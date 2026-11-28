@@ -40,16 +40,39 @@ typography:
     fontWeight: 500
     lineHeight: 1.14
     letterSpacing: "-0.02em"
-  headline:
+  cell-lead:
     fontFamily: "Instrument Sans, system-ui, sans-serif"
-    fontSize: "1.375rem"
+    fontSize: "1.6875rem"
     fontWeight: 600
-    lineHeight: 1.24
-  title:
+    lineHeight: 1.12
+    letterSpacing: "-0.018em"
+  cell-l:
+    fontFamily: "Instrument Sans, system-ui, sans-serif"
+    fontSize: "1.6875rem"
+    fontWeight: 600
+    lineHeight: 1.15
+    letterSpacing: "-0.02em"
+  cell-m-photo:
+    fontFamily: "Instrument Sans, system-ui, sans-serif"
+    fontSize: "1.1875rem"
+    fontWeight: 600
+    lineHeight: 1.2
+    letterSpacing: "-0.012em"
+  cell-m:
     fontFamily: "Instrument Sans, system-ui, sans-serif"
     fontSize: "1.0625rem"
     fontWeight: 500
-    lineHeight: 1.32
+    lineHeight: 1.25
+  cell-s:
+    fontFamily: "Instrument Sans, system-ui, sans-serif"
+    fontSize: "0.9375rem"
+    fontWeight: 500
+    lineHeight: 1.25
+  cell-headline:
+    fontFamily: "Instrument Sans, system-ui, sans-serif"
+    fontSize: "0.84375rem"
+    fontWeight: 500
+    lineHeight: 1.3
   body:
     fontFamily: "Instrument Sans, system-ui, sans-serif"
     fontSize: "0.9375rem"
@@ -162,7 +185,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 - **Deep Marker** (`deep-marker`): Marker Lime's stand-in wherever the accent is text or a line on Proof Paper. Pure lime has no contrast on paper.
 
 ### Secondary
-- **Bone** (`bone`): the Keep colour. It's used for the Kept marker, the Keep wash, the header Scope chip and the Play glyph. On Proof Paper it darkens to `bone-deep`.
+- **Bone** (`bone`): the Keep colour. It's used for the Kept marker, the Keep wash, the header Scope chip and the Play glyph. On Proof Paper it darkens to `bone-deep`, except over a photo, where the Kept marker stays `bone`.
 
 ### Tertiary
 - **Alarm** (`alarm`): errors, and an Item about to Expire. On Proof Paper it deepens to `alarm-deep`. It's rare by design.
@@ -170,7 +193,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 ### Neutral
 - **Darkroom** (`darkroom`): the dark page, and the chrome in the dark theme. Tonal steps lift from it for wells (`darkroom-sunken`), cells and controls (`darkroom-raised`), hover (`darkroom-hover`) and selection (`darkroom-selected`).
 - **Chrome on Paper** (`chrome-on-paper`): the header and toolbars in the light theme. They stay dark over Proof Paper.
-- **Print White → Print Disabled** (`print-white`, `print-grey`, `print-mid`, `print-faint`, `print-disabled`): a five-step text ladder on dark. White is for titles; grey and mid are for summaries and metadata; faint is for Read titles and quiet labels.
+- **Print White → Print Disabled** (`print-white`, `print-grey`, `print-mid`, `print-faint`, `print-disabled`): a five-step text ladder on dark. White is for titles; grey and mid are for summaries, metadata and Read titles; faint is for quiet labels.
 - **Proof Paper** (`proof-paper`): the light-theme page, warm off-white. Cells and sheets sit on `proof-paper-raised` (white), and wells use `proof-paper-sunken`.
 - **Paper Ink** (`paper-ink` → `paper-ink-faint`): the same four-step text ladder on Proof Paper.
 - **Rules**: rules are hairlines. On dark they are white at 5–18% alpha (the `--line-*` family), plus `darkroom-hairline` and `darkroom-control-border`. On paper they are `paper-hairline` and `paper-control-border`.
@@ -178,7 +201,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 ### Named Rules
 **The Grease Pencil Rule.** Marker Lime marks state and nothing else: unread, active, focused, or the one primary action. If removing the lime would lose no information, it doesn't belong there.
 
-**The Dark Frame Rule.** The header, the Peek, media scrims, cell labels over images and the Dock stay dark in both themes. Only the page and the surfaces that sit on it follow the theme.
+**The Dark Frame Rule.** The header, the Peek, media scrims, cell labels and controls over images, and the Dock stay dark in both themes. Only the page and the surfaces that sit on it follow the theme.
 
 ## Typography
 
@@ -190,8 +213,13 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 
 ### Hierarchy
 - **Display** (500, 44px, 1.14, −0.02em): the article title in the reader. Nowhere else.
-- **Headline** (600, 1.375rem, 1.24): the Lead title of a Story cell.
-- **Title** (500, 1.0625rem, 1.32): grid cell titles. They clamp to three lines, or two on L and spanning cells, which step up to 1.1875rem.
+- **Cell titles** take one role each, from the `--type-cell-*` tokens in `web/src/styles.css`. Desktop sizes come first, with the phone's after, at the default root size; a phone grid takes the phone scale even in a wider viewport. Each title clamps to whole lines, from two to four by Size and cell type.
+  - **Cell Lead** (600, 1.6875rem / 1.375rem, 1.12): the Lead title of an L Story, 27px on desktop and 22px on a phone.
+  - **Cell L** (600, 1.6875rem / 1.1875rem, 1.15): an L Item's title, photo or text, 27px or 19px.
+  - **Cell M photo** (600, 1.1875rem, 1.2; 500 at 0.9375rem on a phone): the title of an M image cell, M Stories included, 19px or 15px.
+  - **Cell M** (500, 1.0625rem / 0.9375rem, 1.25): an M text-only cell's title, 17px or 15px.
+  - **Cell S** (500, 0.9375rem, 1.25): an S cell's title, 15px on both.
+  - **Cell Headline** (500, 0.84375rem / 0.875rem, 1.3): a Story's Headline titles, under its Lead.
 - **Body** (400, 0.9375rem, 1.45): cell summaries, settings copy and sheet rows.
 - **Reading** (300 on dark / 400 on paper, 21px, 1.66): article bodies at a 640px measure. Quotes are set italic 300 at 22px with a 2px accent rule.
 - **Reading Heading** (Newsreader 400, 29px, 1.25): headings inside article bodies. The same serif at 1.1875–2rem titles empty states and the end of the feed.
@@ -258,11 +286,11 @@ The header's main switches: Front Page or Chrono, and the Window (Today, Yesterd
 
 ### Grid cells
 The signature component: the frames on the sheet.
-- **Image cell:** the photo covers the cell. The title and feed name sit on a bottom scrim that fades from 95% black, and the age and unread dot sit top right. Every colour inside comes from the media tokens and stays dark in both themes.
-- **Text-only cell:** a page-surface cell with the title at the top and a summary fitted to whole lines. It ends on one mono line holding the feed name, the age and the unread dot.
+- **Image cell:** the photo covers the cell. The title and feed name sit on a bottom scrim that fades from 95% black, and the age and unread dot sit top right. Every colour inside comes from the media tokens and stays dark in both themes: the scrim, title and corner, and the controls over the photo (the Kept marker, the Peek, the hover actions and the Signal markers).
+- **Text-only cell:** a page-surface cell with the title at the top and a summary fitted to whole lines. It ends on one mono line holding the feed name, the age and the unread dot. Its controls follow the page theme.
 - **Story cell:** the Lead cell with its Headlines listed under it as single title lines, each with a Source badge. The Source count sits top left on L and at the end of the feed line on M.
 - **Signal states:** Boost adds a lime wash and a top-left marker. Bury desaturates the media to 62% opacity and quietens the ink. Kept shows a Bone marker or chip.
-- **Read:** the title drops to `print-faint`. Nothing else changes.
+- **Read** looks different in each of the grid's two contexts. With Unread on, a Read cell stays where it was, dimmed: its surface steps down, its photo fades and its title drops to `print-mid` (`paper-ink-tertiary` on paper, `print-grey` over a photo). In All, a Read cell keeps its look and loses its unread dot. In both, its feed line ends on "✓ read", on image cells too. Where the feed line is narrow (a phone two-up cell or a desktop S), the check glyph stands alone so the feed name keeps its width, and the cell's Open label says "read".
 - **Hover actions:** 26px squares (24px on S cells) in a row from a 7px inset. On text cells they sit on a tray of the cell's own surface.
 
 ### Unread dot
@@ -285,7 +313,7 @@ A 7px Marker Lime circle. It enters in 100ms and leaves with a 140ms scale-and-f
 ### Do:
 - **Do** spend Marker Lime (#d6f24b) only on state: unread, active, focus, or the single primary action (The Grease Pencil Rule).
 - **Do** switch accent text and lines to Deep Marker (#5f7a0c) on Proof Paper; lime stays a fill there.
-- **Do** keep the header, the Peek, media scrims and cell labels over images dark in both themes (The Dark Frame Rule).
+- **Do** keep the header, the Peek, media scrims, and cell labels and controls over images dark in both themes (The Dark Frame Rule).
 - **Do** set every bookkeeping string (feed name, age, count, Tag, control label) in IBM Plex Mono (The Edge Print Rule).
 - **Do** take chrome heights, insets and the 724px phone edge from `CODING_STANDARDS.md`, and extend its e2e specs when a change touches a measured rule.
 - **Do** gate motion on the input behind it: slide for pointer and touch, appear in place for keys.
