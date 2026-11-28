@@ -1300,6 +1300,14 @@ function GridContent(props: GridProps) {
                         mobile(),
                         cell().width,
                       );
+                    // A narrow text-only band shared with the time-left
+                    // marker: its actions go compact, and the marker makes
+                    // way while they show, since a pressed Signal, More and
+                    // the marker don't fit in one row there (#95).
+                    const tightTextBand = () =>
+                      !item().media_url &&
+                      expiring() &&
+                      cell().width < fullActionRowWidth;
                     const signalFresh = createSignalFresh(cellSignal);
                     const explanation = createMemo(() => whyText(item()));
                     const readVisuals = createMemo(() =>
@@ -1343,6 +1351,7 @@ function GridContent(props: GridProps) {
                           width: `${cell().width}px`,
                           height: `${cell().height ?? row().height}px`,
                         }}
+                        data-tight-band={tightTextBand() ? "" : undefined}
                         data-signal={cellSignal()}
                         data-signal-fresh={
                           !props.model.archive && signalFresh() ? "" : undefined
@@ -1569,15 +1578,10 @@ function GridContent(props: GridProps) {
                           />
                         </Show>
                         <SignalActions
-                          // A text-only cell's actions share its band with
-                          // the time-left marker, so a narrow one gets More
-                          // alone while the marker shows (#95).
                           compact={
-                            (item().media_url
-                              ? mediaSize().width
-                              : expiring()
-                                ? cell().width
-                                : Number.POSITIVE_INFINITY) < fullActionRowWidth
+                            item().media_url
+                              ? mediaSize().width < fullActionRowWidth
+                              : tightTextBand()
                           }
                           item={item()}
                           size={cell().effectiveSize}

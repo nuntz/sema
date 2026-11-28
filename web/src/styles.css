@@ -2786,6 +2786,9 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .grid-cell:has(.expiry-pill) .signal-actions { top: 36px; }
 /* A text-only cell's title sits just under its band, so its actions stay in it. */
 .refined-grid .grid-row > .grid-cell.text-cell:not(.story-card):has(.expiry-pill) .signal-actions { top: 7px; }
+/* A band too narrow for a pressed Signal, More and the time-left marker gives
+   the marker's place to the actions while they show (#95). */
+.grid-scroll:not(.mobile-refined-grid) .grid-cell[data-tight-band]:is(:hover, :focus-within) > .cell-corner .expiry-pill { opacity: 0; }
 .refined-grid .story-cell.no-media:has(.expiry-pill) .story-lead { padding-top: 66px; }
 .reader-crumb:has(.reader-life) { display: flex; align-items: center; gap: 8px; }
 .reader-crumb__identity { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
