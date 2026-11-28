@@ -4072,6 +4072,84 @@ test.describe("cell copy fit", () => {
     }
   }
 
+  // Worst-case titles: one unbreakable word, and right-to-left script.
+  const unbreakable = `Unbreakable${"x".repeat(160)}`;
+  const arabic = "عنوان طويل باللغة العربية عن أخبار اليوم والتغييرات القادمة";
+  const worstStory = (id: string, size: "M" | "L", media: object) => {
+    const story = storyOf(id, size, media, 0.99);
+    story.items[0].title = unbreakable;
+    story.items[1].title = unbreakable;
+    return story;
+  };
+  const worst = {
+    stories: [
+      worstStory("worst-story-l", "L", photo),
+      worstStory("worst-story-text-l", "L", noPhoto),
+      worstStory("worst-story-m", "M", photo),
+      {
+        ...storyOf("worst-story-arabic", "L", noPhoto, 0.98),
+        items: storyOf("worst-story-arabic", "L", noPhoto, 0.98).items.map(
+          (member, index) => ({
+            ...member,
+            title: index ? "تقرير آخر من مصدر مختلف حول الموضوع نفسه" : arabic,
+          }),
+        ),
+      },
+    ],
+    items: [
+      cellOf("worst-photo-l", "L", photo, 0.9, { title: unbreakable }),
+      cellOf("worst-photo-m", "M", photo, 0.89, { title: unbreakable }),
+      cellOf("worst-text-m", "M", noPhoto, 0.88, { title: unbreakable }),
+      cellOf("worst-text-s", "S", noPhoto, 0.87, { title: unbreakable }),
+      cellOf("worst-arabic", "M", noPhoto, 0.86, { title: arabic }),
+    ],
+  };
+  // Each title that overflows its box or its cell sideways, or that sets
+  // right-to-left script left to right. A one-line Headline strip ends in
+  // an ellipsis instead of wrapping.
+  const worstTitleProblems = (grid: Element) => {
+    const problems: string[] = [];
+    for (const title of grid.querySelectorAll<HTMLElement>(
+      ".grid-row > .grid-cell :is(.cell-copy h2, .story-lead h2, .story-headline .story-related-title)",
+    )) {
+      const cell = title.closest<HTMLElement>(".grid-cell");
+      if (!cell) continue;
+      const id = `${cell.dataset.storyId ?? cell.dataset.itemId} ${title.className || title.tagName}`;
+      const style = getComputedStyle(title);
+      const ellipsis =
+        style.whiteSpace === "nowrap" && style.textOverflow === "ellipsis";
+      if (title.scrollWidth > title.clientWidth + 1 && !ellipsis)
+        problems.push(
+          `${id}: ${title.scrollWidth}px of title in a ${title.clientWidth}px box`,
+        );
+      const box = cell.getBoundingClientRect();
+      const r = title.getBoundingClientRect();
+      if (r.left < box.left - 1 || r.right > box.right + 1)
+        problems.push(`${id}: title runs out of the cell`);
+      if (/[؀-ۿ]/.test(title.textContent ?? "") && style.direction !== "rtl")
+        problems.push(`${id}: Arabic title set ${style.direction}`);
+    }
+    return problems;
+  };
+
+  for (const width of [320, 1440]) {
+    test(`keep unbreakable and right-to-left titles inside their cells at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 4000 });
+      await stubFrontPage(page, worst.stories, worst.items, []);
+      await page.goto("/");
+      await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+        worst.stories.length + worst.items.length,
+      );
+      await expect(page.locator(".story-headline").first()).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await expect
+        .poll(() => page.locator(".grid-scroll").evaluate(worstTitleProblems))
+        .toEqual([]);
+    });
+  }
+
   // On a phone the feed name sits inside the Open area, where a slightly low
   // tap would change the Scope, so Scope by Feed is in the long-press sheet.
   test.describe("on a touch phone", () => {

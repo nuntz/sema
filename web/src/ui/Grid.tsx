@@ -2072,7 +2072,7 @@ export function CellCopy(props: {
   const textOnly = () => !props.item.media_url;
   return (
     <div class="cell-copy">
-      <h2 classList={{ read: props.dimmed }}>
+      <h2 dir="auto" classList={{ read: props.dimmed }}>
         {headlineText(props.item.title)}
       </h2>
       <Show when={reddit() && domain()}>

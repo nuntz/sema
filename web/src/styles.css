@@ -1121,7 +1121,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .cell-copy { position: absolute; inset: auto 0 0; padding: var(--cell-scrim-pad-top) 12px 12px; background: var(--cell-scrim-title); }
 .cell-copy h2 {
   margin: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
-  color: var(--fg-primary); font: 500 var(--type-md)/1.32 "Instrument Sans", sans-serif; text-wrap: pretty;
+  color: var(--fg-primary); font: 500 var(--type-md)/1.32 "Instrument Sans", sans-serif; text-wrap: pretty; overflow-wrap: anywhere;
 }
 .size-l .cell-copy h2 { font-size: var(--type-lg); line-height: 1.28; -webkit-line-clamp: 2; }
 .span-2 .cell-copy, .tall-hero .cell-copy, .hero-cell .cell-copy, .pair-cell .cell-copy, .sub-cell .cell-copy, .compact-cell .cell-copy {
@@ -2342,7 +2342,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .refined-grid .story-related-source b { color: var(--fg-primary); font-weight: 500; }
 .refined-grid .story-related-title {
   color: var(--fg-secondary); font: 500 var(--type-cell-headline)/1.3 "Instrument Sans", sans-serif;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
 }
 .refined-grid .story-headline.focused { background: transparent; outline: none; border-radius: 0; }
 .refined-grid .story-headline:hover { background: var(--card-footer-hover-bg); }

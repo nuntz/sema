@@ -395,6 +395,7 @@ export function StoryCell(props: StoryCellProps) {
                 >
                   <h2
                     ref={measureTitle}
+                    dir="auto"
                     classList={{ read: leadReadVisuals().dimmed }}
                   >
                     {headlineText(item.title)}
