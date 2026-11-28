@@ -1165,7 +1165,6 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .grid-cell:hover .why-m, .grid-cell.focused .why-m, .grid-cell:focus-within .why-m { opacity: 1; }
 .text-cell .cell-copy { inset: 0; padding: 12px; display: flex; flex-direction: column; background: transparent; }
 .text-cell .cell-copy h2 { padding-right: 32px; }
-.all-items-cell.text-cell .cell-copy h2 { padding-right: 56px; }
 .hero-cell.text-cell .cell-copy { padding: var(--cell-pad-l); }
 .pair-cell.text-cell .cell-copy { padding: var(--cell-pad-pair); }
 .hero-cell.text-cell .cell-copy h2 { padding-right: 36px; -webkit-line-clamp: 3; }
@@ -2420,6 +2419,10 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .refined-grid .grid-row > .story-card.no-media .story-lead p[data-no-room] { visibility: hidden; }
 /* The title keeps its clamped lines; the summary gives way when a row is short. */
 .refined-grid .grid-row > .grid-cell.text-cell:not(.story-card) .cell-copy h2 { flex: none; }
+/* A text-only cell's corner shows only a time-left marker, so its title keeps
+   a gutter only beside one, in All too (#97). */
+.refined-grid .grid-row > .grid-cell.text-cell .cell-copy h2 { padding-right: 0; }
+.refined-grid .grid-row > .grid-cell.text-cell:has(> .cell-corner .has-expiry) .cell-copy h2 { padding-right: 32px; }
 .refined-grid .grid-row > .grid-cell.text-cell:not(.story-card) .cell-meta { flex: none; margin-top: auto; padding-top: 0; flex-wrap: nowrap; gap: 6px; }
 .refined-grid .grid-row > .grid-cell.text-cell.size-l:not(.story-card) .cell-copy h2 { font: 600 var(--type-cell-l)/1.15 "Instrument Sans", sans-serif; letter-spacing: -.02em; -webkit-line-clamp: 3; }
 .refined-grid .grid-row > .grid-cell.text-cell.size-m:not(.story-card) .cell-copy h2 { font: 500 var(--type-cell-m)/1.25 "Instrument Sans", sans-serif; -webkit-line-clamp: 3; }

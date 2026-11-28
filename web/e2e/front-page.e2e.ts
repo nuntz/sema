@@ -1,5 +1,5 @@
 import { phoneGridMaxWidth } from "../src/layout/justified";
-import { phoneViewportMaxWidth } from "../src/viewport";
+import { compactHeaderMaxWidth, phoneViewportMaxWidth } from "../src/viewport";
 import { animationsFinished } from "./animations";
 import { nextPageTop } from "./grid-paging";
 import { resizeGrid } from "./grid-resize";
@@ -3986,6 +3986,96 @@ test.describe("cell copy fit", () => {
           ),
         );
     });
+  }
+
+  // A text-only cell's corner shows only a time-left marker, so its title
+  // keeps a gutter only beside one. Checked just below and at the grid's
+  // phone edge, where the narrowest desktop cells are, in Unread and All.
+  const expiring = { published_ts: "2026-08-30T00:00:00Z" };
+  const textCells = [
+    cellOf("gutter-l", "L", noPhoto, 0.99),
+    cellOf("gutter-m", "M", noPhoto, 0.98),
+    cellOf("gutter-s-1", "S", noPhoto, 0.97),
+    cellOf("gutter-s-2", "S", noPhoto, 0.96),
+    cellOf("gutter-s-read", "S", noPhoto, 0.95, { read: true }),
+    cellOf("gutter-s-3", "S", noPhoto, 0.94),
+    cellOf("gutter-m-expiring", "M", noPhoto, 0.93, expiring),
+    cellOf("gutter-s-expiring", "S", noPhoto, 0.92, expiring),
+  ];
+  const textStory = storyOf("gutter-story", "M", noPhoto, 0.91);
+  // Each text-only cell's title gutter, or how the title meets the
+  // time-left marker beside it.
+  const gutterProblems = (grid: Element) => {
+    const problems: string[] = [];
+    for (const cell of grid.querySelectorAll<HTMLElement>(
+      ".grid-row > .grid-cell.text-cell",
+    )) {
+      const id = cell.dataset.storyId ?? cell.dataset.itemId;
+      const width = Math.round(cell.getBoundingClientRect().width);
+      const title = cell.querySelector<HTMLElement>(".cell-copy h2");
+      if (!title) {
+        problems.push(`${id}: no title`);
+        continue;
+      }
+      const marker = cell.querySelector(
+        ".cell-corner .has-expiry .expiry-pill",
+      );
+      const gutter = getComputedStyle(title).paddingRight;
+      if (!marker) {
+        if (gutter !== "0px")
+          problems.push(`${id}: ${gutter} title gutter in a ${width}px cell`);
+      } else if (
+        window.rectsOverlap(
+          marker.getBoundingClientRect(),
+          title.getBoundingClientRect(),
+          1,
+        )
+      )
+        problems.push(`${id}: title meets its time-left marker`);
+    }
+    return problems;
+  };
+
+  for (const width of [phoneGridMaxWidth - 1, phoneGridMaxWidth]) {
+    for (const unread of [true, false]) {
+      test(`give text-only titles a gutter only beside a time-left marker on a ${width}px grid in ${unread ? "Unread" : "All"}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 2400 });
+        await stubFrontPage(page, [textStory], textCells, []);
+        await page.goto("/");
+        const grid = page.locator(".grid-scroll");
+        await expect(
+          page.locator(".grid-row > .grid-cell").first(),
+        ).toBeVisible();
+        // The grid is the viewport less any scrollbar.
+        const scrollbar =
+          width - (await grid.evaluate((element) => element.clientWidth));
+        await resizeGrid(page, width + scrollbar, 2400);
+        await expect(grid).toHaveAttribute("data-layout-width", String(width));
+        if (!unread) {
+          // Below the compact header's edge, Unread is in the filter sheet.
+          if (width + scrollbar < compactHeaderMaxWidth) {
+            await page.locator(".filter-button").click();
+            await page
+              .getByRole("switch", { name: "Unread only", exact: true })
+              .uncheck();
+            await page.getByRole("button", { name: "Close filter" }).click();
+          } else {
+            await page
+              .getByRole("switch", { name: "Unread", exact: true })
+              .uncheck();
+          }
+          await expect(page.locator(".all-items-cell").first()).toBeVisible();
+        }
+        await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+          textCells.length + 1 - (unread ? 1 : 0),
+        );
+        await expect(page.locator(".expiry-pill")).toHaveCount(2);
+        await page.evaluate(() => document.fonts.ready);
+        await expect.poll(() => grid.evaluate(gutterProblems)).toEqual([]);
+      });
+    }
   }
 });
 
