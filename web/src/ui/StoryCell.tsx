@@ -89,6 +89,10 @@ export function StoryCell(props: StoryCellProps) {
       ? mobileStoryCardBorderHeight
       : storyCardBorderHeight);
   const editorial = () => props.story.size === "L";
+  // The Lead Image that failed to load, so a new Lead gets its own try (#96).
+  const [failedMedia, setFailedMedia] = createSignal<string>();
+  const mediaFailed = () =>
+    !!lead()?.media_url && failedMedia() === lead()?.media_url;
   const compactCorner = () =>
     compactExpiry(props.cell.effectiveSize, props.phone ?? false);
   const [copyMetrics, setCopyMetrics] = createSignal({
@@ -184,6 +188,7 @@ export function StoryCell(props: StoryCellProps) {
         expanded: props.cell.headlineExpanded === true,
         "all-items-cell": props.readContext === "all-items",
         "no-media": !lead()?.media_url,
+        "media-failed": mediaFailed(),
         "text-cell": !editorial() && !lead()?.media_url,
         "video-cell": !editorial() && lead()?.media_type === "video",
         "span-2": !editorial() && props.cell.span === 2,
@@ -267,6 +272,7 @@ export function StoryCell(props: StoryCellProps) {
                       maxDimension={768}
                       width={item.media_w}
                       height={item.media_h}
+                      onError={() => setFailedMedia(item.media_url)}
                     />
                   </Show>
                   <div class="cell-scrim" />
@@ -345,6 +351,7 @@ export function StoryCell(props: StoryCellProps) {
                         loading="eager"
                         deferUntilVisible
                         maxDimension={768}
+                        onError={() => setFailedMedia(item.media_url)}
                       />
                     </div>
                   </PrimaryAction>

@@ -234,6 +234,7 @@
   --media-tint-m: #1c1f25;
 
   /* These sit on photographs and deliberately never invert. */
+  --media-surface: #1c1f25;
   --media-fg-primary: #f4f2ee;
   --media-fg-secondary: #c7ccd3;
   --media-action-bg: rgba(12, 14, 17, 0.82);
@@ -2749,6 +2750,14 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .refined-grid .grid-row > .grid-cell[data-signal="1"] { border-color: var(--signal-boost-border); }
 .refined-grid.keyboard-focus .grid-cell.focused[data-signal],
 .refined-grid .grid-row > .grid-cell[data-signal]:has(:is(.cell-main, .story-lead):focus-visible) { outline-color: var(--signal-focus); }
+/* A Lead Image that fails to load leaves the dark media surface under the
+   title scrim. The img keeps its box, since the row is already laid out and
+   the cell measures its photo (#96). It follows and outranks the Read,
+   hover and Bury cell surfaces. */
+.refined-grid .grid-row > .grid-cell.media-failed:not(.video-cell) > img,
+.refined-grid .grid-row > .grid-cell.media-failed .story-media > img { visibility: hidden; }
+.refined-grid .grid-row > .grid-cell.media-failed:not(.video-cell),
+.refined-grid .grid-row > .grid-cell.media-failed .story-media { background: var(--media-surface); }
 
 .mobile-refined-grid .grid-cell:has(.signal-mobile-chip) .story-badges { left: 42px; }
 .signal-why { display: flex; align-items: baseline; min-width: 0; }

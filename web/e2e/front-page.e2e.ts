@@ -1,4 +1,5 @@
 import { phoneGridMaxWidth } from "../src/layout/justified";
+import { fullActionRowWidth } from "../src/signal-feedback";
 import { compactHeaderMaxWidth, phoneViewportMaxWidth } from "../src/viewport";
 import { animationsFinished } from "./animations";
 import { nextPageTop } from "./grid-paging";
@@ -5551,6 +5552,278 @@ test.describe("cell states", () => {
           ];
         });
       expect(insets).toEqual([gutter, gutter]);
+    });
+  }
+
+  // A photo too narrow for the full action row moves its feedback into More,
+  // but the pressed Boost or Bury stays in the row as the cell's top-left
+  // marker; a Kept cell's is its pressed Keep, as a phone's is the Kept chip,
+  // since Keeping always Boosts (#96). At 1280px an L and three M share a
+  // row, leaving each M's photo under the full row's width.
+  test("keep a narrow desktop image cell's pressed Signal as its marker", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 2400 });
+    const narrow = [
+      { size: "L", state: "plain", extra: {} },
+      { size: "M", state: "boosted", extra: { signal: 1 } },
+      { size: "M", state: "buried", extra: { signal: -1 } },
+      { size: "M", state: "kept", extra: { hearted: true, signal: 1 } },
+      { size: "S", state: "plain-1", extra: {} },
+      { size: "S", state: "plain-2", extra: {} },
+      { size: "S", state: "plain-3", extra: {} },
+      { size: "S", state: "plain-4", extra: {} },
+      { size: "S", state: "boosted", extra: { signal: 1 } },
+      { size: "S", state: "buried", extra: { signal: -1 } },
+    ] as const;
+    const cells = narrow.map(({ size, state, extra }, index) => ({
+      ...item(
+        `photo-${size}-${state}`,
+        "a",
+        `Photo ${size} ${state} ${long}`,
+        0.9 - index / 100,
+        size,
+      ),
+      ...photo,
+      ...extra,
+    }));
+    await stubFrontPage(page, [], cells, []);
+    await page.goto("/");
+    await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+      cells.length,
+    );
+    await page.evaluate(() => document.fonts.ready);
+    // At rest: the pointer is over the header, not a cell.
+    await page.mouse.move(1, 1);
+    const signalled = cells.filter(({ signal }) => signal !== 0);
+    // Every signalled cell at once, so a failure names each one it misses.
+    await expect
+      .poll(() =>
+        page.locator(".grid-scroll").evaluate(
+          (grid, { markers, fullRow }) =>
+            Object.entries(markers).flatMap(([id, action]) => {
+              const cell = grid.querySelector<HTMLElement>(
+                `.grid-row > [data-item-id="${id}"]`,
+              );
+              const photo = cell?.querySelector(":scope > img");
+              if (!cell || !photo) return [`${id}: no photo`];
+              const problems: string[] = [];
+              // Each is narrow enough to compact its action row.
+              if (photo.clientWidth >= fullRow)
+                problems.push(`${id}: ${photo.clientWidth}px photo`);
+              const row = [
+                ...cell.querySelectorAll<HTMLElement>(".signal-actions button"),
+              ].map((b) => b.dataset.action);
+              // The pressed Signal first, then More; the rest are in More.
+              if (row.join(" ") !== `${action} more`)
+                problems.push(`${id}: row is [${row.join(", ")}]`);
+              const marker = cell.querySelector(
+                `.signal-actions [data-action="${action}"][aria-pressed="true"]`,
+              );
+              if (!marker) return [...problems, `${id}: no pressed ${action}`];
+              if (getComputedStyle(marker).opacity !== "1")
+                problems.push(`${id}: ${action} hidden at rest`);
+              // One marker: no Kept marker stacks beside the pressed Keep.
+              const kept = cell.querySelector(".kept-marker");
+              if (kept && getComputedStyle(kept).display !== "none")
+                problems.push(`${id}: a second Kept marker shows`);
+              // At the top left, where a wider cell's marker sits.
+              const b = marker.getBoundingClientRect();
+              const c = cell.getBoundingClientRect();
+              if (b.left - c.left > 12 || b.top - c.top > 12)
+                problems.push(`${id}: ${action} is not at the top left`);
+              const more = cell.querySelector(".signal-actions .more");
+              if (more && getComputedStyle(more).opacity !== "0")
+                problems.push(`${id}: More shows at rest`);
+              return problems;
+            }),
+          {
+            markers: Object.fromEntries(
+              signalled.map(({ item_id, signal, hearted }) => [
+                item_id,
+                hearted ? "keep" : signal === 1 ? "boost" : "bury",
+              ]),
+            ),
+            fullRow: fullActionRowWidth,
+          },
+        ),
+      )
+      .toEqual([]);
+    await expect
+      .poll(() => page.locator(".grid-scroll").evaluate(topBandProblems))
+      .toEqual([]);
+    for (const { item_id } of signalled) {
+      await page.locator(`[data-item-id="${item_id}"]`).hover();
+      await expect(
+        page.locator(`[data-item-id="${item_id}"] .signal-actions .more`),
+      ).toHaveCSS("opacity", "1");
+      await expect
+        .poll(() =>
+          page
+            .locator(".grid-scroll")
+            .evaluate(topBandProblems)
+            .then((problems) =>
+              problems.filter((p) => p.startsWith(`${item_id}:`)),
+            ),
+        )
+        .toEqual([]);
+    }
+  });
+
+  // A Lead Image that fails to load leaves the dark media surface under the
+  // title scrim, not the browser's broken-image glyph, and the row the
+  // layout already set keeps its height (#96).
+  for (const width of [320, 1440]) {
+    test(`fall back to the media surface when a Lead Image fails at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 2400 });
+      // Light, where only the fallback can make the media surface dark.
+      await page.addInitScript(() =>
+        localStorage.setItem("sema:theme", "light"),
+      );
+      const lead = { media_url: "/lead-image.svg", media_w: 320, media_h: 180 };
+      const items = [
+        { ...item("item-L", "a", `Photo L ${long}`, 0.9, "L"), ...lead },
+        { ...item("item-M", "a", `Photo M ${long}`, 0.89, "M"), ...lead },
+        // Bury lays its own surface on the cell.
+        {
+          ...item("item-M-buried", "a", `Buried M ${long}`, 0.88, "M"),
+          ...lead,
+          signal: -1,
+        },
+        { ...item("item-S", "a", `Photo S ${long}`, 0.86, "S"), ...photo },
+      ];
+      const stories = [
+        story("story-L", 0.99, lead),
+        { ...story("story-M", 0.98, lead), size: "M" },
+      ];
+      const failing = [
+        '[data-item-id="item-L"]',
+        '[data-item-id="item-M"]',
+        '[data-item-id="item-M-buried"]',
+        '[data-story-id="story-L"]',
+        '[data-story-id="story-M"]',
+      ];
+      let loads = true;
+      await page.route("**/lead-image.svg", (route) =>
+        loads
+          ? route.fulfill({
+              contentType: "image/svg+xml",
+              body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#888"/></svg>',
+            })
+          : route.fulfill({ status: 404 }),
+      );
+      await stubFrontPage(page, stories, items, []);
+      // Each cell's height with its Lead Image loaded is the one to keep.
+      const heights = async () => {
+        await page.goto("/");
+        await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+          items.length + stories.length,
+        );
+        await page.evaluate(() => document.fonts.ready);
+        // The L Story's row grows once its Lead's copy is measured.
+        await expect(page.locator('[data-story-id="story-L"]')).toHaveAttribute(
+          "data-lead-measured",
+          "",
+        );
+        // Wait for every Lead Image to load or fail before measuring.
+        await expect
+          .poll(() =>
+            page
+              .locator(
+                failing.map((s) => `.grid-row > .grid-cell${s}`).join(", "),
+              )
+              .evaluateAll((cells) =>
+                cells.map((cell) => {
+                  const img = cell.querySelector<HTMLImageElement>(
+                    ":scope > img, .story-media > img",
+                  );
+                  return !!img?.getAttribute("src") && img.complete;
+                }),
+              ),
+          )
+          .toEqual(failing.map(() => true));
+        return page
+          .locator(".grid-row > .grid-cell")
+          .evaluateAll((cells) =>
+            Object.fromEntries(
+              cells.map((cell) => [
+                (cell as HTMLElement).dataset.storyId ??
+                  (cell as HTMLElement).dataset.itemId,
+                Math.round(cell.getBoundingClientRect().height),
+              ]),
+            ),
+          );
+      };
+      const loaded = await heights();
+      loads = false;
+      const failed = await heights();
+      const grid = page.locator(".grid-scroll");
+      // The trigger: every failing Lead Image has errored.
+      await expect
+        .poll(() =>
+          grid.evaluate(
+            (grid, failing) =>
+              failing.map((selector) => {
+                const img = grid
+                  .querySelector(`.grid-row > .grid-cell${selector}`)
+                  ?.querySelector<HTMLImageElement>(
+                    ":scope > img, .story-media > img",
+                  );
+                return !!img && img.complete && img.naturalWidth === 0;
+              }),
+            failing,
+          ),
+        )
+        .toEqual(failing.map(() => true));
+      // Every cell keeps the height it had with its Lead Image.
+      expect(failed).toEqual(loaded);
+      // No failed img shows, and the surface it leaves is dark.
+      const fallbackProblems = (grid: Element) => {
+        const problems: string[] = [];
+        const luminance = (color: string) => {
+          const [r, g, b] = (color.match(/[\d.]+/g) ?? []).map(Number);
+          return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+        };
+        for (const img of grid.querySelectorAll<HTMLImageElement>(
+          ".grid-cell img[src]",
+        )) {
+          if (!img.complete || img.naturalWidth > 0) continue;
+          const cell = img.closest<HTMLElement>(".grid-cell");
+          const id = cell?.dataset.storyId ?? cell?.dataset.itemId;
+          if (
+            img.checkVisibility({
+              visibilityProperty: true,
+              opacityProperty: true,
+            })
+          )
+            problems.push(`${id}: shows a broken img`);
+          const surface = img.parentElement;
+          if (!surface) continue;
+          const background = getComputedStyle(surface).backgroundColor;
+          if (luminance(background) > 0.2)
+            problems.push(`${id}: ${background} behind the failed img`);
+        }
+        return problems;
+      };
+      await expect.poll(() => grid.evaluate(fallbackProblems)).toEqual([]);
+      // Hover lays its own surface on a cell.
+      for (const selector of failing) {
+        await page.locator(`.grid-row > .grid-cell${selector}`).hover();
+        await expect
+          .poll(() =>
+            grid.evaluate(
+              (grid, selector) =>
+                grid
+                  .querySelector(`.grid-row > .grid-cell${selector}`)
+                  ?.matches(":hover") ?? false,
+              selector,
+            ),
+          )
+          .toBe(true);
+        await expect.poll(() => grid.evaluate(fallbackProblems)).toEqual([]);
+      }
     });
   }
 

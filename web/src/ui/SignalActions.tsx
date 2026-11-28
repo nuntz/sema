@@ -18,9 +18,25 @@ export function SignalActions(props: {
   onHeart(item: Item): void;
   onMore(): void;
 }) {
+  // A compact row moves its feedback into More, except a pressed Boost or
+  // Bury, which stays as the cell's marker (#96). A Kept cell's marker is
+  // its pressed Keep, as a phone's is the Kept chip, since Keeping always
+  // Boosts and the row has no room for both.
+  const pressedSignal = () =>
+    props.archive
+      ? undefined
+      : props.item.hearted
+        ? ("keep" as const)
+        : props.item.signal === 1
+          ? ("boost" as const)
+          : props.item.signal === -1
+            ? ("bury" as const)
+            : undefined;
   const actions = () =>
     props.compact
-      ? (["more"] as const)
+      ? ([pressedSignal(), "more"] as const).filter(
+          (action) => action !== undefined,
+        )
       : props.archive
         ? (["keep", "more"] as const)
         : clusterActions(props.size);
