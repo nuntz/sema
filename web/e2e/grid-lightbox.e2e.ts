@@ -1,3 +1,4 @@
+import { phoneViewportMaxWidth } from "../src/viewport";
 import {
   animationsFinished,
   animationTimeline,
@@ -9,26 +10,47 @@ import { activateStandalone, rootTint, simulateStatusBar } from "./standalone";
 import { expect, type Locator, test } from "./test";
 import { stubYouTube } from "./youtube-stub";
 
-// The Play button sits at half its Lead Image's height, which a ResizeObserver
-// measures after the image lays out, so wait for it to rest there (#58).
-async function expectPlayButtonCentred(cell: Locator, play: Locator) {
-  const image = cell.locator(":scope > img");
+// Play sits on the photo above the title (#95): on the photo, centred
+// across it and midway between the top band (44px deep) and the title; in
+// the band, where the photo above the title is too short, in the Peek's
+// place at the top right. A ResizeObserver places it after the cell lays
+// out, so wait for it to rest there (#58).
+async function expectPlayAboveTitle(
+  cell: Locator,
+  play: Locator,
+  place: "photo" | "band",
+) {
+  await expect(play).toHaveAttribute("data-place", place);
   await expect
-    .poll(async () => {
-      const bounds = await play.boundingBox();
-      const media = await image.boundingBox();
-      if (!bounds || !media) return "missing Play button or image bounds";
-      return JSON.stringify({
-        size: [bounds.width, bounds.height],
-        x: Math.round(
-          bounds.x + bounds.width / 2 - (media.x + media.width / 2),
-        ),
-        y: Math.round(
-          bounds.y + bounds.height / 2 - (media.y + media.height / 2),
-        ),
-      });
-    })
-    .toBe(JSON.stringify({ size: [48, 48], x: 0, y: 0 }));
+    .poll(() =>
+      cell.evaluate((c, place) => {
+        const p = c.querySelector(".video-play")?.getBoundingClientRect();
+        const t = c.querySelector(".cell-copy h2")?.getBoundingClientRect();
+        if (!p || !t) return "missing Play button or title bounds";
+        const box = c.getBoundingClientRect();
+        if (place === "band")
+          return JSON.stringify({
+            size: [p.width, p.height],
+            // Inset from inside the cell's border, as the Peek's is.
+            top: Math.round(p.top - box.top - c.clientTop),
+            right: Math.round(box.right - c.clientLeft - p.right),
+          });
+        return JSON.stringify({
+          size: [p.width, p.height],
+          x: Math.round((p.left + p.right) / 2 - (box.left + box.right) / 2),
+          // Positioned from the cell's padding box, inside its border.
+          y: Math.round(
+            (p.top + p.bottom) / 2 - (box.top + c.clientTop + 44 + t.top) / 2,
+          ),
+          clearOfTitle: p.bottom <= t.top,
+        });
+      }, place),
+    )
+    .toBe(
+      place === "band"
+        ? JSON.stringify({ size: [30, 30], top: 7, right: 7 })
+        : JSON.stringify({ size: [48, 48], x: 0, y: 0, clearOfTitle: true }),
+    );
 }
 
 test("grid peek grows, navigates, and restores focus without marking read", async ({
@@ -704,7 +726,9 @@ for (const gesture of ["click", "double-click"]) {
 }
 
 for (const width of [1280, 390]) {
-  test(`Video Item Play button has a 40px target on small cells at ${width}`, async ({
+  // On a phone an S cell's title starts under the band, so its Play sits
+  // in the band, an S action's size, with a 44px target as the Peek's (#95).
+  test(`Video Item Play button keeps its target on small cells at ${width}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -714,9 +738,22 @@ for (const width of [1280, 390]) {
       name: "Play Image article",
       exact: true,
     });
+    const inBand = width < phoneViewportMaxWidth;
+    await expect(play).toHaveAttribute("data-place", inBand ? "band" : "photo");
     const box = await play.boundingBox();
-    expect(box?.width).toBe(40);
-    expect(box?.height).toBe(40);
+    expect(box?.width).toBe(inBand ? 24 : 40);
+    expect(box?.height).toBe(inBand ? 24 : 40);
+    if (inBand && box)
+      // The target's edge, 10px out from the glyph's box, is still the Play.
+      await expect
+        .poll(() =>
+          play.evaluate(
+            (button, { x, y }) =>
+              button.contains(document.elementFromPoint(x, y)),
+            { x: box.x - 9, y: box.y + box.height + 9 },
+          ),
+        )
+        .toBe(true);
     await expect(cell.locator(".cell-main")).toHaveAccessibleName(
       /^Open Image article/,
     );
@@ -738,7 +775,11 @@ for (const width of [1280, 390]) {
     await page.mouse.move(1, 1);
     await expect(play).toBeVisible();
     await expect(play).toHaveCSS("opacity", "0.65");
-    await expectPlayButtonCentred(cell, play);
+    await expectPlayAboveTitle(
+      cell,
+      play,
+      width < phoneViewportMaxWidth ? "band" : "photo",
+    );
     await cell.hover();
     await expect(play).toHaveCSS("opacity", "1");
     await expect(cell.locator(".peek-pill")).toHaveCount(0);
@@ -802,7 +843,7 @@ test.describe("touch video Play", () => {
       await expect(play).toHaveCSS("opacity", "1");
       await expect(cell.locator(".peek-pill")).toHaveCount(0);
       // Touch the Play button where it rests, not where it sat before.
-      await expectPlayButtonCentred(cell, play);
+      await expectPlayAboveTitle(cell, play, "band");
       if (gesture === "tap") await play.tap();
       else {
         const box = await play.boundingBox();

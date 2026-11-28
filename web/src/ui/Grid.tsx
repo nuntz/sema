@@ -1295,7 +1295,19 @@ function GridContent(props: GridProps) {
                     const cellSignal = () =>
                       props.model.cell(item()).signal ? item().signal : 0;
                     const compactCorner = () =>
-                      compactExpiry(cell().effectiveSize, mobile());
+                      compactExpiry(
+                        cell().effectiveSize,
+                        mobile(),
+                        cell().width,
+                      );
+                    // A narrow text-only band shared with the time-left
+                    // marker: its actions go compact, and the marker makes
+                    // way while they show, since a pressed Signal, More and
+                    // the marker don't fit in one row there (#95).
+                    const tightTextBand = () =>
+                      !item().media_url &&
+                      expiring() &&
+                      cell().width < fullActionRowWidth;
                     const signalFresh = createSignalFresh(cellSignal);
                     const explanation = createMemo(() => whyText(item()));
                     const readVisuals = createMemo(() =>
@@ -1306,7 +1318,6 @@ function GridContent(props: GridProps) {
                     );
                     const [mediaSize, setMediaSize] = createSignal({
                       width: 0,
-                      height: 0,
                     });
                     return (
                       <article
@@ -1340,6 +1351,7 @@ function GridContent(props: GridProps) {
                           width: `${cell().width}px`,
                           height: `${cell().height ?? row().height}px`,
                         }}
+                        data-tight-band={tightTextBand() ? "" : undefined}
                         data-signal={cellSignal()}
                         data-signal-fresh={
                           !props.model.archive && signalFresh() ? "" : undefined
@@ -1364,7 +1376,6 @@ function GridContent(props: GridProps) {
                                 if (entry)
                                   setMediaSize({
                                     width: entry.contentRect.width,
-                                    height: entry.contentRect.height,
                                   });
                               });
                               observer.observe(image);
@@ -1386,25 +1397,14 @@ function GridContent(props: GridProps) {
                           />
                         </Show>
                         <Show when={isVideoItem(item()) && item().media_url}>
-                          <button
-                            type="button"
-                            class="video-play"
-                            style={{ top: `${mediaSize().height / 2}px` }}
-                            aria-label={`Play ${headlineText(item().title)}`}
-                            onPointerDown={(event) => event.stopPropagation()}
-                            onDblClick={(event) => event.stopPropagation()}
-                            onClick={(event) => {
-                              event.stopPropagation();
+                          <VideoPlay
+                            label={`Play ${headlineText(item().title)}`}
+                            small={cell().effectiveSize === "S"}
+                            onPlay={() => {
                               props.actions.onFocus(item().item_id);
                               void openPeek(item());
                             }}
-                          >
-                            <Icon
-                              name="play"
-                              size={cell().effectiveSize === "S" ? 20 : 24}
-                              filled
-                            />
-                          </button>
+                          />
                         </Show>
                         <Show
                           when={
@@ -1422,8 +1422,22 @@ function GridContent(props: GridProps) {
                           kept={item().hearted}
                         />
                         <div class="cell-corner">
-                          <Show when={!(expiring() && compactCorner())}>
+                          <Show
+                            when={
+                              !props.model.archive &&
+                              !(expiring() && compactCorner())
+                            }
+                          >
                             <UnreadDot visible={readVisuals().unreadDot} />
+                          </Show>
+                          {/* An Archive cell shows no Signal, so its Kept
+                              marker leads the kept age in one flow; a cell
+                              with the compact time-left marker drops the
+                              word "kept", which the marker says (#95). */}
+                          <Show when={props.model.archive && item().hearted}>
+                            <span class="kept-marker" aria-hidden="true">
+                              <Icon name="keep" size={14} filled={true} />
+                            </span>
                           </Show>
                           <div
                             class="cell-corner-meta"
@@ -1458,19 +1472,14 @@ function GridContent(props: GridProps) {
                                   item().hearted_ts || item().published_ts,
                                 )}
                               >
-                                {`kept ${relativeTime(
+                                {`${compactCorner() ? "" : "kept "}${relativeTime(
                                   item().hearted_ts || item().published_ts,
                                 )}`}
                               </span>
                             </Show>
-                            <Show when={!props.model.archive}>
-                              <span class="cell-rank">
-                                {rankBand(cell().effectiveSize)}
-                              </span>
-                            </Show>
                           </div>
                         </div>
-                        <Show when={item().hearted}>
+                        <Show when={!props.model.archive && item().hearted}>
                           <span class="kept-marker" aria-hidden="true">
                             <Icon name="keep" size={14} filled={true} />
                           </span>
@@ -1570,8 +1579,9 @@ function GridContent(props: GridProps) {
                         </Show>
                         <SignalActions
                           compact={
-                            !!item().media_url &&
-                            mediaSize().width < fullActionRowWidth
+                            item().media_url
+                              ? mediaSize().width < fullActionRowWidth
+                              : tightTextBand()
                           }
                           item={item()}
                           size={cell().effectiveSize}
@@ -2045,6 +2055,60 @@ function GridContent(props: GridProps) {
   );
 }
 
+/** A video's Play, centred in the part of the photo above the title and
+ * below the top band, so it sits on neither the title nor the band's
+ * controls: centred on the photo, it covered a phone two-up cell's title
+ * (#95). Where that part is shorter than the Play, as on a phone, whose
+ * titles start a few dozen pixels down, it takes the Peek's place in the
+ * band, which a video cell, whose Play opens the Peek, leaves free. */
+function VideoPlay(props: { label: string; small: boolean; onPlay(): void }) {
+  let button!: HTMLButtonElement;
+  const [top, setTop] = createSignal<number>();
+  onMount(() => {
+    const cell = button.parentElement;
+    if (!cell) return;
+    // The title's top moves with its wrap and the cell's size.
+    const measure = () => {
+      const copy = cell.querySelector<HTMLElement>(".cell-copy");
+      const title = copy?.querySelector<HTMLElement>("h2");
+      const titleTop =
+        copy && title ? copy.offsetTop + title.offsetTop : cell.clientHeight;
+      // The band's depth, the clearance a text-only title takes under it.
+      const band =
+        Number.parseFloat(
+          getComputedStyle(cell).getPropertyValue("--cell-badge-clear"),
+        ) || 0;
+      // The Play's own size, with 8px of air above and below it.
+      const room = (props.small ? 40 : 48) + 16;
+      setTop(titleTop - band >= room ? (band + titleTop) / 2 : undefined);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(cell);
+    const copy = cell.querySelector(".cell-copy");
+    if (copy) observer.observe(copy);
+    onCleanup(() => observer.disconnect());
+  });
+  const inBand = () => top() === undefined;
+  return (
+    <button
+      ref={button}
+      type="button"
+      class="video-play"
+      data-place={inBand() ? "band" : "photo"}
+      style={{ top: inBand() ? undefined : `${top()}px` }}
+      aria-label={props.label}
+      onPointerDown={(event) => event.stopPropagation()}
+      onDblClick={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        props.onPlay();
+      }}
+    >
+      <Icon name="play" size={inBand() ? 16 : props.small ? 20 : 24} filled />
+    </button>
+  );
+}
+
 export function CellCopy(props: {
   item: Item;
   unreadDot: boolean;
@@ -2211,12 +2275,6 @@ function publishedDate(value: string): string {
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
     new Date(value),
   );
-}
-
-export function rankBand(size: "S" | "M" | "L"): string {
-  if (size === "L") return "top 10%";
-  if (size === "M") return "top 40%";
-  return "rest";
 }
 
 function oldestHeartMonth(items: Item[]): string {

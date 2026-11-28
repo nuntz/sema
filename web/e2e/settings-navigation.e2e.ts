@@ -317,10 +317,13 @@ test("desktop archive actions appear only while their cell is hovered", async ({
   await expect(actions).toHaveCSS("opacity", "0");
   await expect(actions).toHaveCSS("pointer-events", "none");
 
+  // The Archive's Kept marker leads the kept age in the corner, clear of
+  // the actions, so it stays while they show (#95).
+  await expect(cell.locator(".cell-corner .kept-marker")).toHaveCount(1);
   await cell.hover();
-  await expect(marker).toHaveCSS("opacity", "0");
   await expect(actions).toHaveCSS("opacity", "1");
   await expect(actions).toHaveCSS("pointer-events", "auto");
+  await expect(marker).toHaveCSS("opacity", "1");
 
   await page.locator(".app-header").hover();
   await expect(marker).toHaveCSS("opacity", "1");

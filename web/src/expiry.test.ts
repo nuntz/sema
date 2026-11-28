@@ -40,13 +40,18 @@ describe("time left", () => {
       ).toBe("none");
     }
   });
-  it("shortens small cells without losing the urgent wording", () => {
+  // The compact marker sits beside a Signal marker in a two-up cell, so it
+  // stays short at every hour count; the full marker and the Open label keep
+  // the sentence (#95).
+  it("shortens small cells at every hour count", () => {
     for (const [hours, full, compact] of [
       [48, "2d left", "2d"],
       [19, "19h left", "19h"],
-      [3, "3h left", "3h left"],
-      [0, "goes now", "goes now"],
-      [-1, "goes now", "goes now"],
+      [6, "6h left", "6h"],
+      [3, "3h left", "3h"],
+      [0.5, "1h left", "1h"],
+      [0, "goes now", "now"],
+      [-1, "goes now", "now"],
     ] as const) {
       expect(expiryLabel(hours)).toBe(full);
       expect(expiryLabel(hours, { compact: true })).toBe(compact);
