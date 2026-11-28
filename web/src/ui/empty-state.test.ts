@@ -31,7 +31,8 @@ const states: [Partial<EmptyStateInputs>, string, string[], string][] = [
     { itemWindow: "all", unreadOnly: true },
     "You're all caught up",
     ["Show read items", "Archive"],
-    "Show read items",
+    // On a phone the caught-up state sends the user on, not back (#98).
+    "Archive",
   ],
 ];
 for (const [input, heading, labels, primary] of states) {

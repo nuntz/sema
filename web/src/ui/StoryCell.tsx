@@ -290,6 +290,7 @@ export function StoryCell(props: StoryCellProps) {
                   <PrimaryAction
                     item={item}
                     signal={cellSignal(item)}
+                    read={item.read && !props.archive}
                     class="cell-main"
                     onFocus={() => props.onFocus(focusID())}
                     onOpen={() => props.onOpenLead(props.story)}
@@ -395,6 +396,7 @@ export function StoryCell(props: StoryCellProps) {
                 <PrimaryAction
                   item={item}
                   signal={cellSignal(item)}
+                  read={item.read && !props.archive}
                   class="story-lead"
                   onFocus={() => props.onFocus(focusID())}
                   onOpen={() => props.onOpenLead(props.story)}
@@ -436,7 +438,8 @@ export function StoryCell(props: StoryCellProps) {
                     <small>· {relativeTime(item.published_ts)}</small>
                     <Show when={item.read}>
                       <span class="refined-read-label">
-                        <Icon name="check" size={13} /> read
+                        <Icon name="check" size={13} />
+                        <span class="refined-read-word">read</span>
                       </span>
                     </Show>
                     <Show when={!cellSignal(item) && whyText(item)}>
@@ -556,6 +559,8 @@ function PrimaryAction(props: {
   "data-focus-id"?: string;
   /** The Lead's Signal, spoken because its marker is aria-hidden. */
   signal?: SignalValue;
+  /** Spoken because a narrow feed line shows the read glyph alone (#98). */
+  read?: boolean;
 }) {
   const route = createMemo(() => redditPrimaryRoute(props.item));
   return (
@@ -571,7 +576,7 @@ function PrimaryAction(props: {
           onFocus={props.onFocus}
           onMouseEnter={props.onMouseEnter}
           onClick={props.onOpen}
-          aria-label={`Open ${headlineText(props.item.title)}${spokenSignal(props.signal ?? 0)}${itemExpiryState(props.item, clockNow()) !== "none" ? `, ${expirySentence(props.item.published_ts, clockNow())}` : ""}`}
+          aria-label={`Open ${headlineText(props.item.title)}${spokenSignal(props.signal ?? 0)}${props.read ? ", read" : ""}${itemExpiryState(props.item, clockNow()) !== "none" ? `, ${expirySentence(props.item.published_ts, clockNow())}` : ""}`}
         >
           {props.children}
         </button>
@@ -585,7 +590,7 @@ function PrimaryAction(props: {
         href={props.item.external_url}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`Open ${headlineText(props.item.title)} on ${externalHost(props.item.external_url)}${spokenSignal(props.signal ?? 0)}${itemExpiryState(props.item, clockNow()) !== "none" ? `, ${expirySentence(props.item.published_ts, clockNow())}` : ""}`}
+        aria-label={`Open ${headlineText(props.item.title)} on ${externalHost(props.item.external_url)}${spokenSignal(props.signal ?? 0)}${props.read ? ", read" : ""}${itemExpiryState(props.item, clockNow()) !== "none" ? `, ${expirySentence(props.item.published_ts, clockNow())}` : ""}`}
         onFocus={props.onFocus}
         onMouseEnter={props.onMouseEnter}
         onClick={() => props.onExternalOpen(props.item)}
