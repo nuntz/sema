@@ -207,7 +207,18 @@ function singleImageCellProblems(grid: Element): string[] {
       meta.getBoundingClientRect().top < title.getBoundingClientRect().bottom
     )
       problems.push(`${id}: feed line is not under the title`);
-    if (meta && feed && meta.innerText.trim() !== feed.innerText.trim())
+    // A Read cell's feed line ends on its read mark (#98).
+    const readMark = meta?.querySelector<HTMLElement>(".refined-read-label");
+    const feedLine = [feed?.innerText, readMark?.innerText]
+      .join(" ")
+      .trim()
+      .split(/\s+/)
+      .join(" ");
+    if (
+      meta &&
+      feed &&
+      meta.innerText.trim().split(/\s+/).join(" ") !== feedLine
+    )
       problems.push(`${id}: feed line reads "${meta.innerText.trim()}"`);
     if (feed) {
       const style = getComputedStyle(feed);
@@ -325,9 +336,13 @@ function storyCellProblems(grid: Element, unread: string[]): string[] {
     const countOnFeedLine = cell.classList.contains("size-m");
     const words = (text: string | undefined) =>
       (text ?? "").trim().split(/\s+/).join(" ");
-    const feedLine = countOnFeedLine
-      ? `${feed?.innerText} ${count?.innerText}`
-      : feed?.innerText;
+    // A Read Story's feed line ends on its read mark (#98).
+    const readMark = meta?.querySelector<HTMLElement>(".refined-read-label");
+    const feedLine = [
+      feed?.innerText,
+      countOnFeedLine ? count?.innerText : "",
+      readMark?.innerText,
+    ].join(" ");
     if (!meta || !feed || words(meta.innerText) !== words(feedLine))
       problems.push(`${id}: feed line reads "${meta?.innerText.trim()}"`);
     let badge: DOMRect | undefined;
@@ -1531,6 +1546,126 @@ test("dark story read visuals follow the grid's All and Unread contexts", async 
   await expect(headlines.first().locator(".unread-dot")).toHaveCount(0);
 });
 
+// DESIGN.md: every cell has a 1px hairline border. A dead text-cell rule
+// once gave text-only cells a 2px left edge in an off-palette colour (#98).
+test("every cell has a 1px hairline border on each side", async ({ page }) => {
+  await stubFrontPage(
+    page,
+    [],
+    [
+      item("border-photo", "one", "Photo", 0.9, "L"),
+      item("border-text", "two", "Text", 0.8, "M"),
+      item("border-small", "three", "Small text", 0.4, "S"),
+    ],
+    [],
+  );
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  for (const width of [1280, 390]) {
+    await resizeGrid(page, width, 900);
+    for (const id of ["border-photo", "border-text", "border-small"])
+      await expect
+        .poll(() =>
+          page.locator(`[data-item-id="${id}"]`).evaluate((cell) => {
+            const style = getComputedStyle(cell);
+            return [
+              style.borderTopWidth,
+              style.borderRightWidth,
+              style.borderBottomWidth,
+              style.borderLeftWidth,
+            ].join(" ");
+          }),
+        )
+        .toBe("1px 1px 1px 1px");
+  }
+});
+
+// In All a Read cell keeps its look and says Read on its feed line, image
+// cells included; where that line is narrow the check glyph stands alone,
+// so the feed name keeps its width and the Open label says it (#98).
+test("Read cells in All show the read mark, the glyph alone on narrow feed lines", async ({
+  page,
+}) => {
+  const photo = { media_url: "/sema-mark.svg", media_w: 320, media_h: 180 };
+  // A name that fits a 320px phone's two-up feed line beside the age and
+  // the glyph, but not beside "✓ read".
+  const night = { feed_id: "night", feed_title: "Nightjar" };
+  const fixtures = [
+    {
+      ...item("read-photo", "night", "Read photo", 0.9, "M"),
+      ...photo,
+      ...night,
+      read: true,
+    },
+    {
+      ...item("unread-photo", "night", "Unread photo", 0.85, "M"),
+      ...photo,
+      ...night,
+    },
+    {
+      ...item("read-text", "night", "Read text", 0.8, "M"),
+      ...night,
+      read: true,
+    },
+    { ...item("unread-text", "night", "Unread text", 0.75, "M"), ...night },
+    {
+      ...item("read-small", "night", "Read small", 0.4, "S"),
+      ...night,
+      read: true,
+    },
+    { ...item("unread-small", "night", "Unread small", 0.35, "S"), ...night },
+  ];
+  await stubFrontPage(page, [], fixtures, []);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("switch", { name: "Unread", exact: true }).uncheck();
+
+  const mark = (id: string) =>
+    page.locator(`[data-item-id="${id}"] .cell-meta .refined-read-label`);
+  const word = (id: string) => mark(id).locator(".refined-read-word");
+  const open = (id: string) =>
+    page.locator(`[data-item-id="${id}"] .cell-main`);
+  for (const id of ["read-photo", "read-text"]) {
+    await expect(page.locator(`[data-item-id="${id}"]`)).not.toHaveClass(
+      /\bis-read\b/,
+    );
+    await expect(mark(id)).toBeVisible();
+    await expect(word(id)).toBeVisible();
+    await expect(word(id)).toHaveText("read");
+    await expect(open(id)).toHaveAccessibleName(/, read\b/);
+  }
+  await expect(mark("read-photo")).toHaveCSS("color", "rgb(199, 204, 211)");
+  for (const id of ["unread-photo", "unread-text"]) {
+    await expect(mark(id)).toHaveCount(0);
+    await expect(open(id)).toHaveAccessibleName(/, unread\b/);
+  }
+  // A desktop S cell's feed line is narrow: the glyph stands alone.
+  await expect(mark("read-small")).toBeVisible();
+  await expect(word("read-small")).toBeHidden();
+  await expect(open("read-small")).toHaveAccessibleName(/, read\b/);
+
+  await resizeGrid(page, 320, 900);
+  await expect(page.locator(".grid-scroll")).toHaveClass(/mobile-refined-grid/);
+  for (const id of ["read-photo", "read-text", "read-small"]) {
+    const feed = page.locator(`[data-item-id="${id}"] .cell-meta .cell-feed`);
+    await expect(mark(id)).toBeVisible();
+    await expect(mark(id).locator(".icon")).toBeVisible();
+    await expect(word(id)).toBeHidden();
+    await expect(open(id)).toHaveAccessibleName(/, read\b/);
+    // Beside the glyph alone, the feed name is set whole.
+    await expect
+      .poll(() =>
+        feed.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return box.width > 0 && element.scrollWidth <= element.clientWidth
+            ? "whole"
+            : `${element.clientWidth}px of ${element.scrollWidth}px`;
+        }),
+      )
+      .toBe("whole");
+  }
+});
+
 test("desktop story titles and summaries fit their cards after resizing and expansion", async ({
   page,
 }) => {
@@ -1694,7 +1829,9 @@ for (const alreadyRead of [false, true]) {
     await expect(
       page.locator('[data-item-id="clear-singleton"]'),
     ).toBeVisible();
-    await page.getByRole("button", { name: /Mark \d+ read & clear/ }).click();
+    await page
+      .getByRole("button", { name: "Mark the rest read & clear" })
+      .click();
     await expect(page.locator(".grid-cell")).toHaveCount(0);
     await expect(
       page.getByRole("heading", { name: "You're all caught up" }),
@@ -1706,10 +1843,59 @@ for (const alreadyRead of [false, true]) {
       page.locator('[data-item-id="clear-singleton"]'),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", {
-        name: `Mark ${alreadyRead ? 1 : 3} read & clear`,
-      }),
+      page.getByRole("button", { name: "Mark the rest read & clear" }),
     ).toBeVisible();
+  });
+}
+
+// Triage ends: the finish card counts nothing still to do, and the caught-up
+// state on a phone sends the user on rather than back into what they read,
+// with no lime fill pulling them there (PRODUCT Principle 1, #98).
+for (const width of [1440, 390]) {
+  test(`the end of the ritual counts no debt at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await stubFrontPage(
+      page,
+      [],
+      [
+        item("ritual-one", "one", "First unread", 0.9, "M"),
+        item("ritual-two", "two", "Second unread", 0.8, "M"),
+        { ...item("ritual-read", "two", "Already read", 0.7, "M"), read: true },
+      ],
+      [],
+    );
+    await page.goto("/");
+    const card = page.locator(".end-of-feed.finish-card");
+    await expect(card).toBeVisible();
+    await expect(
+      card.getByRole("heading", { name: "Everything loaded is behind you" }),
+    ).toBeVisible();
+    await expect(card.locator(".finish-card__copy p")).not.toHaveText(/\d/);
+    const finish = card.getByRole("button", {
+      name: "Mark the rest read & clear",
+      exact: true,
+    });
+    await expect(finish).toBeVisible();
+    await finish.click();
+
+    const caughtUp = page.locator(".end-of-feed.closed-empty--centered");
+    await expect(
+      caughtUp.getByRole("heading", { name: "You're all caught up" }),
+    ).toBeVisible();
+    const actions = caughtUp.locator(".empty-actions button");
+    const phone = width < phoneViewportMaxWidth;
+    await expect(actions).toHaveText(
+      phone
+        ? ["Archive" + "G R", "Show read items" + "A"]
+        : ["Show read items" + "A", "Archive" + "G R"],
+    );
+    for (const action of await actions.all())
+      await expect(action).not.toHaveCSS(
+        "background-color",
+        "rgb(214, 242, 75)",
+      );
   });
 }
 
@@ -4294,24 +4480,53 @@ test.describe("grid thumbnail budget", () => {
   });
 });
 
+// Controls over a photo sit on media tokens in both themes, as DESIGN's image
+// cell and the Dark Frame Rule say; a text-only cell's follow the page (#98).
 for (const theme of ["dark", "light", "system"] as const) {
-  test(`feedback controls follow the ${theme} theme`, async ({ page }) => {
-    const light = theme !== "dark";
-    const rest = light ? "rgb(244, 241, 234)" : "rgba(6, 7, 9, 0.72)";
-    const secondary = light ? "rgb(61, 67, 75)" : "rgb(199, 204, 211)";
-    const selected = light ? "rgb(224, 220, 210)" : "rgb(42, 45, 49)";
-    const hover = light ? selected : "rgb(31, 33, 36)";
-    const primary = light ? "rgb(20, 22, 26)" : "rgb(244, 242, 238)";
-    const fixtures = [
-      { ...item("boosted", "one", "Boosted item", 0.9, "M"), signal: 1 },
-      { ...item("buried", "one", "Buried image", 0.8, "L"), signal: -1 },
-      { ...item("buried-text", "one", "Buried text", 0.7, "M"), signal: -1 },
-      {
-        ...item("kept", "one", "Kept boosted item", 0.6, "M"),
-        signal: 1,
-        hearted: true,
-      },
-    ];
+  const light = theme !== "dark";
+  const media = {
+    rest: "rgba(6, 7, 9, 0.72)",
+    secondary: "rgb(199, 204, 211)",
+    selected: "rgb(42, 45, 49)",
+    hover: "rgb(31, 33, 36)",
+    primary: "rgb(244, 242, 238)",
+    kept: "rgb(232, 230, 225)",
+  };
+  const pageTheme = light
+    ? {
+        rest: "rgb(244, 241, 234)",
+        secondary: "rgb(61, 67, 75)",
+        selected: "rgb(224, 220, 210)",
+        hover: "rgb(224, 220, 210)",
+        primary: "rgb(20, 22, 26)",
+        kept: "rgb(74, 67, 57)",
+      }
+    : media;
+  const photo = { media_url: "/sema-mark.svg", media_w: 320, media_h: 180 };
+  const fixtures = [
+    { ...item("boosted", "one", "Boosted item", 0.9, "M"), signal: 1 },
+    { ...item("buried", "one", "Buried image", 0.8, "L"), signal: -1 },
+    { ...item("buried-text", "one", "Buried text", 0.7, "M"), signal: -1 },
+    {
+      ...item("kept", "one", "Kept boosted item", 0.6, "M"),
+      signal: 1,
+      hearted: true,
+    },
+    {
+      ...item("kept-photo", "one", "Kept photo", 0.5, "S"),
+      ...photo,
+      signal: 1,
+      hearted: true,
+    },
+    {
+      ...item("kept-text", "one", "Kept text", 0.4, "S"),
+      signal: 1,
+      hearted: true,
+    },
+  ];
+  const palette = (fixture: (typeof fixtures)[number]) =>
+    "media_url" in fixture ? media : pageTheme;
+  const open = async (page: Page) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await page.addInitScript(
@@ -4325,13 +4540,40 @@ for (const theme of ["dark", "light", "system"] as const) {
       );
     }
     await page.goto("/");
+  };
+
+  test(`feedback controls follow the ${theme} theme`, async ({ page }) => {
+    await open(page);
     for (const fixture of fixtures) {
+      const { rest, secondary, selected, hover, primary, kept } =
+        palette(fixture);
       const cell = page.locator(`[data-item-id="${fixture.item_id}"]`);
+      await expect(cell).toBeVisible();
+      const actions = await cell
+        .locator(".signal-actions button")
+        .evaluateAll((buttons) =>
+          buttons.map((button) => button.getAttribute("data-action") ?? ""),
+        );
+      if (fixture.hearted && !actions.includes("keep")) {
+        // A cell without the Keep action shows its Kept marker instead.
+        await expect(cell.locator(".kept-marker")).toBeVisible();
+        await expect(cell.locator(".kept-marker")).toHaveCSS("color", kept);
+      }
       await cell.hover();
-      const more = cell.locator('button[data-action="more"]');
-      await expect(more).toHaveCSS("background-color", rest);
-      await expect(more.locator(".icon")).toHaveCSS("color", secondary);
-      for (const action of ["boost", "bury", "keep", "more"]) {
+      if (actions.includes("more")) {
+        const more = cell.locator('button[data-action="more"]');
+        await expect(more).toHaveCSS("background-color", rest);
+        await expect(more.locator(".icon")).toHaveCSS("color", secondary);
+      }
+      if ("media_url" in fixture && fixture.size !== "S") {
+        const peek = cell.locator(".peek-pill > span");
+        await expect(peek).toHaveCSS(
+          "background-color",
+          "rgba(23, 24, 26, 0.72)",
+        );
+        await expect(peek).toHaveCSS("color", primary);
+      }
+      for (const action of actions) {
         const button = cell.locator(`button[data-action="${action}"]`);
         await button.hover();
         const pressed = (await button.getAttribute("aria-pressed")) === "true";
@@ -4355,12 +4597,23 @@ for (const theme of ["dark", "light", "system"] as const) {
       }
     }
     await page.screenshot({ path: `/tmp/sema-feedback-theme-${theme}.png` });
+  });
+
+  // Split from the cells' test so neither nears its timeout under load.
+  test(`Signal chips and the reader's actions follow the ${theme} theme`, async ({
+    page,
+  }) => {
+    await open(page);
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 1000 });
-      for (const [id, action, background, foreground] of [
-        ["boosted", "boost", "rgb(214, 242, 75)", "rgb(18, 22, 10)"],
-        ["buried", "bury", selected, primary],
-      ]) {
+      for (const [id, action, onCell] of [
+        ["boosted", "boost", pageTheme],
+        ["buried", "bury", media],
+      ] as const) {
+        const [background, foreground] =
+          action === "boost"
+            ? ["rgb(214, 242, 75)", "rgb(18, 22, 10)"]
+            : [onCell.selected, onCell.primary];
         const cell = page.locator(`[data-item-id="${id}"]`);
         if (width === 390) {
           const chip = cell.locator(".signal-mobile-chip");
@@ -4368,15 +4621,26 @@ for (const theme of ["dark", "light", "system"] as const) {
           await expect(chip).toHaveCSS("background-color", background);
           await expect(chip.locator(".icon")).toHaveCSS("color", foreground);
         }
+        // The reader is page surface, whichever cell opened it.
+        const [readerBackground, readerForeground] =
+          action === "boost"
+            ? [background, foreground]
+            : [pageTheme.selected, pageTheme.primary];
         await cell.locator(".cell-main").click();
         const button = page.locator(
           `.reader [data-action="${action}"]:visible`,
         );
-        await expect(button).toHaveCSS("background-color", background);
-        await expect(button.locator(".icon")).toHaveCSS("color", foreground);
+        await expect(button).toHaveCSS("background-color", readerBackground);
+        await expect(button.locator(".icon")).toHaveCSS(
+          "color",
+          readerForeground,
+        );
         await button.hover();
-        await expect(button).toHaveCSS("background-color", background);
-        await expect(button.locator(".icon")).toHaveCSS("color", foreground);
+        await expect(button).toHaveCSS("background-color", readerBackground);
+        await expect(button.locator(".icon")).toHaveCSS(
+          "color",
+          readerForeground,
+        );
         await page.keyboard.press("Escape");
       }
     }

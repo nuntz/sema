@@ -104,6 +104,24 @@ describe("styles.css tokens", () => {
     );
     expect([...defined].filter((name) => !used.has(name)).sort()).toEqual([]);
   });
+
+  // DESIGN.md's Three Faces Rule: no weight outside 300–600. The cell titles'
+  // 700s were always overridden, so they said on paper what no cell rendered
+  // (#98).
+  it("sets no font weight outside 300–600", () => {
+    const css = styles.replace(/\/\*[\s\S]*?\*\//g, "");
+    const weights = [
+      ...css.matchAll(/font-weight\s*:\s*([^;}]+)/g),
+      ...css.matchAll(/(?:^|[{;\s])font\s*:\s*(\d{3}|bold(?:er)?)\b/gm),
+    ]
+      .map(([, value]) => value.trim())
+      .filter((value) => {
+        const weight =
+          value === "bold" || value === "bolder" ? 700 : Number(value);
+        return Number.isFinite(weight) && (weight < 300 || weight > 600);
+      });
+    expect(weights).toEqual([]);
+  });
 });
 
 // A phone grid is set by the grid's own width (#85), so grid cell CSS keys on

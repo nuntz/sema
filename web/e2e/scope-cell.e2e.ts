@@ -451,7 +451,7 @@ for (const grouped of [false, true]) {
       page.getByRole("button", { name: "1 new", exact: true }),
     ).toBeVisible();
     await page
-      .getByRole("button", { name: "Mark 2 read & clear", exact: true })
+      .getByRole("button", { name: "Mark the rest read & clear", exact: true })
       .click();
     await expect(page.locator(".grid-cell, .story-card")).toHaveCount(0);
     await expect(page.locator(".scope-cell")).toHaveCount(0);
@@ -888,7 +888,7 @@ test("phone Tag chips drop as soon as their Items are read", async ({
   );
   await expect(chips).toHaveText(["apple1", "art1", "technology1"]);
   await page
-    .getByRole("button", { name: "Mark 2 read & clear", exact: true })
+    .getByRole("button", { name: "Mark the rest read & clear", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "You're all caught up" }),
