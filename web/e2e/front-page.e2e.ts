@@ -207,7 +207,18 @@ function singleImageCellProblems(grid: Element): string[] {
       meta.getBoundingClientRect().top < title.getBoundingClientRect().bottom
     )
       problems.push(`${id}: feed line is not under the title`);
-    if (meta && feed && meta.innerText.trim() !== feed.innerText.trim())
+    // A Read cell's feed line ends on its read mark (#98).
+    const readMark = meta?.querySelector<HTMLElement>(".refined-read-label");
+    const feedLine = [feed?.innerText, readMark?.innerText]
+      .join(" ")
+      .trim()
+      .split(/\s+/)
+      .join(" ");
+    if (
+      meta &&
+      feed &&
+      meta.innerText.trim().split(/\s+/).join(" ") !== feedLine
+    )
       problems.push(`${id}: feed line reads "${meta.innerText.trim()}"`);
     if (feed) {
       const style = getComputedStyle(feed);
@@ -325,9 +336,13 @@ function storyCellProblems(grid: Element, unread: string[]): string[] {
     const countOnFeedLine = cell.classList.contains("size-m");
     const words = (text: string | undefined) =>
       (text ?? "").trim().split(/\s+/).join(" ");
-    const feedLine = countOnFeedLine
-      ? `${feed?.innerText} ${count?.innerText}`
-      : feed?.innerText;
+    // A Read Story's feed line ends on its read mark (#98).
+    const readMark = meta?.querySelector<HTMLElement>(".refined-read-label");
+    const feedLine = [
+      feed?.innerText,
+      countOnFeedLine ? count?.innerText : "",
+      readMark?.innerText,
+    ].join(" ");
     if (!meta || !feed || words(meta.innerText) !== words(feedLine))
       problems.push(`${id}: feed line reads "${meta?.innerText.trim()}"`);
     let badge: DOMRect | undefined;
@@ -4431,50 +4446,50 @@ test.describe("grid thumbnail budget", () => {
 // Controls over a photo sit on media tokens in both themes, as DESIGN's image
 // cell and the Dark Frame Rule say; a text-only cell's follow the page (#98).
 for (const theme of ["dark", "light", "system"] as const) {
-  test(`feedback controls follow the ${theme} theme`, async ({ page }) => {
-    const light = theme !== "dark";
-    const media = {
-      rest: "rgba(6, 7, 9, 0.72)",
-      secondary: "rgb(199, 204, 211)",
-      selected: "rgb(42, 45, 49)",
-      hover: "rgb(31, 33, 36)",
-      primary: "rgb(244, 242, 238)",
-      kept: "rgb(232, 230, 225)",
-    };
-    const pageTheme = light
-      ? {
-          rest: "rgb(244, 241, 234)",
-          secondary: "rgb(61, 67, 75)",
-          selected: "rgb(224, 220, 210)",
-          hover: "rgb(224, 220, 210)",
-          primary: "rgb(20, 22, 26)",
-          kept: "rgb(74, 67, 57)",
-        }
-      : media;
-    const photo = { media_url: "/sema-mark.svg", media_w: 320, media_h: 180 };
-    const fixtures = [
-      { ...item("boosted", "one", "Boosted item", 0.9, "M"), signal: 1 },
-      { ...item("buried", "one", "Buried image", 0.8, "L"), signal: -1 },
-      { ...item("buried-text", "one", "Buried text", 0.7, "M"), signal: -1 },
-      {
-        ...item("kept", "one", "Kept boosted item", 0.6, "M"),
-        signal: 1,
-        hearted: true,
-      },
-      {
-        ...item("kept-photo", "one", "Kept photo", 0.5, "S"),
-        ...photo,
-        signal: 1,
-        hearted: true,
-      },
-      {
-        ...item("kept-text", "one", "Kept text", 0.4, "S"),
-        signal: 1,
-        hearted: true,
-      },
-    ];
-    const palette = (fixture: (typeof fixtures)[number]) =>
-      "media_url" in fixture ? media : pageTheme;
+  const light = theme !== "dark";
+  const media = {
+    rest: "rgba(6, 7, 9, 0.72)",
+    secondary: "rgb(199, 204, 211)",
+    selected: "rgb(42, 45, 49)",
+    hover: "rgb(31, 33, 36)",
+    primary: "rgb(244, 242, 238)",
+    kept: "rgb(232, 230, 225)",
+  };
+  const pageTheme = light
+    ? {
+        rest: "rgb(244, 241, 234)",
+        secondary: "rgb(61, 67, 75)",
+        selected: "rgb(224, 220, 210)",
+        hover: "rgb(224, 220, 210)",
+        primary: "rgb(20, 22, 26)",
+        kept: "rgb(74, 67, 57)",
+      }
+    : media;
+  const photo = { media_url: "/sema-mark.svg", media_w: 320, media_h: 180 };
+  const fixtures = [
+    { ...item("boosted", "one", "Boosted item", 0.9, "M"), signal: 1 },
+    { ...item("buried", "one", "Buried image", 0.8, "L"), signal: -1 },
+    { ...item("buried-text", "one", "Buried text", 0.7, "M"), signal: -1 },
+    {
+      ...item("kept", "one", "Kept boosted item", 0.6, "M"),
+      signal: 1,
+      hearted: true,
+    },
+    {
+      ...item("kept-photo", "one", "Kept photo", 0.5, "S"),
+      ...photo,
+      signal: 1,
+      hearted: true,
+    },
+    {
+      ...item("kept-text", "one", "Kept text", 0.4, "S"),
+      signal: 1,
+      hearted: true,
+    },
+  ];
+  const palette = (fixture: (typeof fixtures)[number]) =>
+    "media_url" in fixture ? media : pageTheme;
+  const open = async (page: Page) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await page.addInitScript(
@@ -4488,6 +4503,10 @@ for (const theme of ["dark", "light", "system"] as const) {
       );
     }
     await page.goto("/");
+  };
+
+  test(`feedback controls follow the ${theme} theme`, async ({ page }) => {
+    await open(page);
     for (const fixture of fixtures) {
       const { rest, secondary, selected, hover, primary, kept } =
         palette(fixture);
@@ -4541,6 +4560,13 @@ for (const theme of ["dark", "light", "system"] as const) {
       }
     }
     await page.screenshot({ path: `/tmp/sema-feedback-theme-${theme}.png` });
+  });
+
+  // Split from the cells' test so neither nears its timeout under load.
+  test(`Signal chips and the reader's actions follow the ${theme} theme`, async ({
+    page,
+  }) => {
+    await open(page);
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 1000 });
       for (const [id, action, onCell] of [

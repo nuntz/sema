@@ -2671,7 +2671,6 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   --signal-action-border: var(--media-control-border);
   --signal-action-active-border: var(--media-control-active-border);
   --signal-kept-fg: var(--media-fg-primary);
-  --signal-focus: var(--accent-loud);
   --cluster-pressed-down: var(--media-control-pressed);
   --kept-marker-fg: var(--media-keep);
   --photo-pill-bg: var(--media-pill-bg);
