@@ -201,7 +201,10 @@ async function openManager(
     return route.fulfill({ json: {} });
   });
   await page.goto("/");
-  await expect(page.locator(".grid-scroll")).toBeVisible();
+  // Feeds with nothing live show the Live Window state (#94).
+  await expect(
+    page.getByRole("heading", { name: "Nothing in the Live Window" }),
+  ).toBeVisible();
   await expect.poll(() => state.counts.length).toBe(1);
   await page.keyboard.press("g");
   await page.keyboard.press("s");
@@ -458,7 +461,9 @@ test("switching from Today requests all-time counts and restores window counts o
   const state = await openManager(page);
   await page.getByRole("searchbox", { name: "Search feeds" }).press("Escape");
   await page.keyboard.press("Escape");
-  await expect(page.locator(".grid-scroll")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Nothing in the Live Window" }),
+  ).toBeVisible();
   await page.keyboard.press("g");
   await page.keyboard.press("t");
   await expect
