@@ -195,13 +195,13 @@ export function TagFilter(props: {
                     when={props.chipOpensPalette}
                     fallback={
                       <Tooltip
-                        name={`Clear tag filter: #${scope().value}`}
+                        name={`Show all feeds, leaving #${scope().value}`}
                         disabled={props.tooltipDisabled}
                       >
                         <button
                           type="button"
                           class="active-tag-chip"
-                          aria-label={`Clear tag filter: #${scope().value}`}
+                          aria-label={`Show all feeds, leaving #${scope().value}`}
                           onClick={clear}
                         >
                           <span class="tag-chip-hash">#</span>
@@ -226,7 +226,7 @@ export function TagFilter(props: {
                       <button
                         type="button"
                         class="tag-chip-close"
-                        aria-label="Clear tag"
+                        aria-label="Show all feeds"
                         onClick={clear}
                       >
                         <Icon name="close" size={13} />
@@ -239,15 +239,13 @@ export function TagFilter(props: {
                   when={props.chipOpensPalette}
                   fallback={
                     <Tooltip
-                      name={activeFeed()?.ariaLabel ?? "Clear feed filter"}
+                      name={activeFeed()?.ariaLabel ?? "Show all feeds"}
                       disabled={props.tooltipDisabled}
                     >
                       <button
                         type="button"
                         class="active-tag-chip active-feed-chip"
-                        aria-label={
-                          activeFeed()?.ariaLabel ?? "Clear feed filter"
-                        }
+                        aria-label={activeFeed()?.ariaLabel ?? "Show all feeds"}
                         onClick={clear}
                       >
                         <SourceBadge
@@ -286,7 +284,7 @@ export function TagFilter(props: {
                     <button
                       type="button"
                       class="tag-chip-close"
-                      aria-label="Clear feed"
+                      aria-label="Show all feeds"
                       onClick={clear}
                     >
                       <Icon name="close" size={13} />
