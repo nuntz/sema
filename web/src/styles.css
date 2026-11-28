@@ -2151,10 +2151,13 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .grid-cell.size-s button.video-play { width: 40px; height: 40px; }
 /* Too little photo above the title, as on a phone: the Play takes the
    Peek's place and look, and the corner makes way as for the Peek (#95). */
-.grid-cell button.video-play[data-place="band"] { top: 7px; right: 7px; left: auto; width: 30px; height: 30px; transform: none; opacity: 1; }
+.grid-cell button.video-play[data-place="band"] { top: 7px; right: 7px; left: auto; width: 30px; height: 30px; transform: none; }
+/* Its target reaches 44px, as the Peek's does. */
+.grid-cell button.video-play[data-place="band"]::before { content: ""; position: absolute; inset: -7px; }
 .grid-cell:has(> .video-play[data-place="band"]) > .cell-corner { right: 49px; }
 /* An S cell's band is an S action's height, above a phone S title. */
 .grid-cell.size-s button.video-play[data-place="band"] { width: 24px; height: 24px; }
+.grid-cell.size-s button.video-play[data-place="band"]::before { inset: -10px; }
 .grid-cell.size-s:has(> .video-play[data-place="band"]) > .cell-corner { right: 37px; }
 /* A desktop S Archive cell's band can't hold More, the Play, the Kept marker
    and the kept age, so the age gives way and the marker stays. */
