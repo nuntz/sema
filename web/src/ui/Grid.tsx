@@ -57,7 +57,7 @@ import { whyText } from "../ranking-display";
 import type { ReadGeometry } from "../read-state";
 import { externalHost, isRedditItem, redditPrimaryRoute } from "../reddit-item";
 import { relativeAge, relativeAgo } from "../relative-time";
-import { spokenSignal } from "../signal-feedback";
+import { fullActionRowWidth, spokenSignal } from "../signal-feedback";
 import type { Item, Story } from "../types";
 import { isVideoItem } from "../video-item";
 import { compactExpiry, ExpiryPill } from "./ExpiryPill";
@@ -2214,10 +2214,6 @@ function publishedDate(value: string): string {
     new Date(value),
   );
 }
-
-// A photo narrower than this can't fit the full feedback row beside the
-// corner's age or rank and the Peek, so feedback moves into More.
-const fullActionRowWidth = 260;
 
 export function rankBand(size: "S" | "M" | "L"): string {
   if (size === "L") return "top 10%";
