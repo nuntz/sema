@@ -194,7 +194,7 @@ function singleImageCellProblems(grid: Element): string[] {
     };
     const title = cell.querySelector(".cell-copy h2");
     const meta = cell.querySelector<HTMLElement>(".cell-meta");
-    const feed = meta?.querySelector<HTMLElement>(".cell-feed-filter");
+    const feed = meta?.querySelector<HTMLElement>(".cell-feed");
     onImage(title, "title");
     onImage(meta, "feed line");
     const summary = cell.querySelector(".cell-copy p");
@@ -307,9 +307,7 @@ function storyCellProblems(grid: Element, unread: string[]): string[] {
     };
     const title = cell.querySelector(".story-lead h2, .cell-copy h2");
     const meta = cell.querySelector<HTMLElement>(".story-meta, .cell-meta");
-    const feed = meta?.querySelector<HTMLElement>(
-      ".story-feed, .cell-feed-filter",
-    );
+    const feed = meta?.querySelector<HTMLElement>(".story-feed, .cell-feed");
     onImage(title, "title");
     onImage(meta, "feed line");
     const summary = cell.querySelector(".story-lead p, .cell-copy p");
@@ -3449,7 +3447,7 @@ test.describe("mobile shared grid design", () => {
         await expect(single.locator(".cell-corner .unread-dot")).toBeVisible();
         await expect(single.locator(".cell-corner .cell-age")).toHaveText("1d");
         await expect(readCard.locator(".unread-dot")).toHaveCount(0);
-        await expect(single.locator(".cell-feed-filter")).toHaveText("Polygon");
+        await expect(single.locator(".cell-feed")).toHaveText("Polygon");
         await expect(single.locator("h2")).toHaveCSS(
           "color",
           "rgb(244, 242, 238)",
@@ -3642,11 +3640,7 @@ test.describe("text-only cells", () => {
                   if (r.width > 0 && !inside(r))
                     problems.push(`${id}: ${el.className || el.tagName} out`);
                 }
-                const parts = [
-                  ".cell-feed-filter",
-                  ".refined-age",
-                  ".unread-dot",
-                ]
+                const parts = [".cell-feed", ".refined-age", ".unread-dot"]
                   .map((selector) => meta.querySelector(selector))
                   .filter((el): el is Element => !!el)
                   .map((el) => el.getBoundingClientRect());
@@ -4077,6 +4071,66 @@ test.describe("cell copy fit", () => {
       });
     }
   }
+
+  // On a phone the feed name sits inside the Open area, where a slightly low
+  // tap would change the Scope, so Scope by Feed is in the long-press sheet.
+  test.describe("on a touch phone", () => {
+    test.use({ hasTouch: true, isMobile: true });
+
+    test("show a cell's feed name as plain text and Scope by Feed from the long-press sheet", async ({
+      page,
+    }) => {
+      await page.setViewportSize({
+        width: phoneViewportMaxWidth - 1,
+        height: 2400,
+      });
+      const stories = [
+        storyOf("scope-story-l", "L", photo, 0.99),
+        storyOf("scope-story-m", "M", photo, 0.97),
+      ];
+      const items = [
+        cellOf("scope-photo", "M", photo, 0.98),
+        cellOf("scope-text", "S", noPhoto, 0.96),
+      ];
+      await stubFrontPage(page, stories, items, []);
+      await page.goto("/");
+      await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+        stories.length + items.length,
+      );
+      for (const id of ["scope-photo", "scope-text"])
+        await expect(
+          page.locator(`[data-item-id="${id}"] .cell-meta`),
+        ).toContainText("The Atlantic");
+      await expect(
+        page.locator('[data-story-id="scope-story-m"] .cell-meta'),
+      ).toContainText("The Atlantic");
+      await expect(page.locator(".cell-feed-filter")).toHaveCount(0);
+
+      const scoped = page.waitForRequest((request) => {
+        const url = new URL(request.url());
+        return (
+          url.pathname === "/api/items" &&
+          url.searchParams.get("feed") === "atlantic"
+        );
+      });
+      await page
+        .locator('[data-item-id="scope-photo"]')
+        .dispatchEvent("pointerdown", {
+          pointerType: "touch",
+          clientX: 40,
+          clientY: 40,
+        });
+      const sheet = page.getByRole("dialog", {
+        name: "Actions for scope-photo",
+      });
+      await expect(sheet).toBeVisible();
+      await sheet
+        .getByRole("button", { name: "Show only The Atlantic", exact: true })
+        .click();
+      await scoped;
+      await expect(sheet).toBeHidden();
+    });
+  });
 });
 
 test.describe("grid thumbnail budget", () => {
@@ -5084,7 +5138,7 @@ test.describe("cell states", () => {
           .poll(() =>
             cell.evaluate((c) => {
               const meta = c.querySelector(".cell-meta");
-              const feed = meta?.querySelector(".cell-feed-filter");
+              const feed = meta?.querySelector(".cell-feed");
               const count = meta?.querySelector('[role="img"]');
               if (!meta || !feed || !count) return "missing feed line parts";
               const m = meta.getBoundingClientRect();
@@ -5422,7 +5476,7 @@ function feedLineProblems(grid: Element): string[] {
   )) {
     const id = cell.dataset.storyId ?? cell.dataset.itemId;
     for (const line of cell.querySelectorAll(".cell-meta, .story-meta")) {
-      const feed = line.querySelector(":scope > .cell-feed-filter");
+      const feed = line.querySelector(":scope > .cell-feed");
       if (!feed || !shown(line)) continue;
       for (const part of line.children) {
         if (part === feed || part.matches(".unread-dot, .source-badge"))

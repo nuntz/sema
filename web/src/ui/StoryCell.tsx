@@ -298,7 +298,9 @@ export function StoryCell(props: StoryCellProps) {
                     story={true}
                     onUndo={() => props.onSignal(item, 0)}
                     dimmed={leadReadVisuals().dimmed}
-                    onApplyFeed={() => props.onApplyFeed(item)}
+                    onApplyFeed={
+                      props.phone ? undefined : () => props.onApplyFeed(item)
+                    }
                     // An M Story's band has no room for its Source count
                     // beside the Signal markers, the corner and the Peek, on
                     // a phone or a narrow desktop cell, so its feed line

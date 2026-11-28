@@ -1502,8 +1502,10 @@ function GridContent(props: GridProps) {
                                 explanation={explanation()}
                                 dimmed={readVisuals().dimmed}
                                 onUndo={() => props.actions.onSignal(item(), 0)}
-                                onApplyFeed={() =>
-                                  props.actions.onApplyFeed(item())
+                                onApplyFeed={
+                                  mobile()
+                                    ? undefined
+                                    : () => props.actions.onApplyFeed(item())
                                 }
                               />
                             </span>
@@ -1532,8 +1534,10 @@ function GridContent(props: GridProps) {
                               explanation={explanation()}
                               dimmed={readVisuals().dimmed}
                               onUndo={() => props.actions.onSignal(item(), 0)}
-                              onApplyFeed={() =>
-                                props.actions.onApplyFeed(item())
+                              onApplyFeed={
+                                mobile()
+                                  ? undefined
+                                  : () => props.actions.onApplyFeed(item())
                               }
                             />
                           </span>
@@ -1963,6 +1967,17 @@ function GridContent(props: GridProps) {
                   <Icon name="search" size={20} />
                   Similar
                 </button>
+                <Show when={!props.model.archive}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      runSheetAction(() => props.actions.onApplyFeed(item))
+                    }
+                  >
+                    <Icon name="scope-filter" size={20} />
+                    Show only {gridSourceName(item)}
+                  </button>
+                </Show>
                 <button
                   type="button"
                   classList={{ selected: item.signal === -1 }}
@@ -2040,6 +2055,8 @@ export function CellCopy(props: {
   effectiveSize: "S" | "M" | "L";
   explanation: string;
   dimmed?: boolean;
+  /** Makes the feed name a Scope target; withheld on a phone, where Scope
+   * by Feed is in the long-press sheet (#97). */
   onApplyFeed?(): void;
   story?: boolean;
   /** An M Story's Source count, which ends its feed line (#84, #87). */
@@ -2084,11 +2101,11 @@ export function CellCopy(props: {
         />
         <Show
           when={!props.archive && props.onApplyFeed}
-          fallback={<span>{gridSourceName(props.item)}</span>}
+          fallback={<span class="cell-feed">{gridSourceName(props.item)}</span>}
         >
           <button
             type="button"
-            class="cell-feed-filter"
+            class="cell-feed cell-feed-filter"
             aria-label={`Filter by feed: ${gridSourceName(props.item)}`}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => {
