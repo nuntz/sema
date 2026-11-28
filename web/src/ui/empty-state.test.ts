@@ -6,14 +6,14 @@ const states: [Partial<EmptyStateInputs>, string, string[], string][] = [
   [
     { scope: { kind: "tag", value: "ai" } },
     "End of #ai",
-    ["Show read items", "Clear tag", "Go to Latest"],
-    "Clear tag",
+    ["Show read items", "Show all feeds", "Go to Latest"],
+    "Show all feeds",
   ],
   [
     { scope: { kind: "feed", value: "verge" }, scopeTitle: "The Verge" },
     "End of The Verge",
-    ["Show read items", "Clear feed"],
-    "Clear feed",
+    ["Show read items", "Show all feeds"],
+    "Show all feeds",
   ],
   [
     { itemWindow: "today" },

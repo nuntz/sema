@@ -19,7 +19,8 @@ export type ItemSession = ReturnType<typeof createItemSession>;
 export function createItemSession(
   api: Pick<AppAPI, "items" | "stories" | "archive">,
   options: {
-    onError(error: unknown): void;
+    /** A failed load or refresh, with the call that retries it. */
+    onError(error: unknown, retry: () => void): void;
     changed(): void;
     beforeReload(): void;
     pagingBlocked(): boolean;
@@ -148,7 +149,7 @@ export function createItemSession(
         setLayoutVersion((value) => value + 1);
       });
     } catch (caught) {
-      options.onError(caught);
+      options.onError(caught, () => void reload());
     } finally {
       if (version === requestVersion) {
         setLoading(false);
@@ -203,7 +204,7 @@ export function createItemSession(
       });
       continueLoading = responseCursor !== "" && visible.length === 0;
     } catch (caught) {
-      options.onError(caught);
+      options.onError(caught, () => void loadMore());
     } finally {
       setLoadingMore(false);
       if (version === requestVersion && continueLoading) void loadMore();
@@ -334,7 +335,7 @@ export function createItemSession(
       }
       return unseen.length;
     } catch (caught) {
-      options.onError(caught);
+      options.onError(caught, () => void pollNew(insert));
       return 0;
     } finally {
       pollInFlight = false;

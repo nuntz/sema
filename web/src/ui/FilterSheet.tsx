@@ -125,8 +125,8 @@ export function FilterSheet(props: {
             <p class="scope-order-lock" id={lockID}>
               <Icon name="lock" size={14} />
               <span>
-                Newest first while filtering by feed. Clear the feed to use
-                Front page.
+                Newest first while scoped to a Feed. Show all feeds to use Front
+                page.
               </span>
             </p>
           </Show>

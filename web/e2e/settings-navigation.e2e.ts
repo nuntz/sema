@@ -141,7 +141,7 @@ async function openApp(
   await page.goto("/");
   await expect(page.locator(".grid-scroll")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Clear tag filter: #tech" }),
+    page.getByRole("button", { name: "Show all feeds, leaving #tech" }),
   ).toBeVisible();
   return state;
 }
@@ -605,7 +605,7 @@ for (const tab of ["Unread", "All"] as const) {
       }),
     ).toHaveAttribute("aria-checked", "true");
     await expect(
-      page.getByRole("button", { name: "Clear tag filter: #tech" }),
+      page.getByRole("button", { name: "Show all feeds, leaving #tech" }),
     ).toBeVisible();
     await expect
       .poll(() =>
@@ -942,7 +942,7 @@ test("finish and clear focuses the empty grid and u restores it", async ({
 }) => {
   await openApp(page);
   await page
-    .getByRole("button", { name: "Clear tag filter: #tech", exact: true })
+    .getByRole("button", { name: "Show all feeds, leaving #tech", exact: true })
     .click();
   await expect(page.locator(".loading-screen")).toHaveCount(0);
   await page.keyboard.press("Shift+G");
