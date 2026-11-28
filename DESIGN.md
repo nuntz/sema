@@ -254,7 +254,7 @@ The header's main switches: Front Page or Chrono, and the Window (Today, Yesterd
 ### Chips
 - **Tag chip:** a 22px capsule (11px radius) with a strong hairline border and mono 0.8125rem text, `print-mid`.
 - **Header Scope chip:** a Bone fill with Marker Ink text. The active Scope is the one bone object in the header.
-- **Cell labels** (age, Source count, rank): 4px radius on a dark 62% scrim, mono label type in `print-grey`. They stay dark in both themes.
+- **Cell labels** (age, Source count): 4px radius on a dark 62% scrim, mono label type in `print-grey`. They stay dark in both themes.
 
 ### Grid cells
 The signature component: the frames on the sheet.
@@ -263,7 +263,7 @@ The signature component: the frames on the sheet.
 - **Story cell:** the Lead cell with its Headlines listed under it as single title lines, each with a Source badge. The Source count sits top left on L and at the end of the feed line on M.
 - **Signal states:** Boost adds a lime wash and a top-left marker. Bury desaturates the media to 62% opacity and quietens the ink. Kept shows a Bone marker or chip.
 - **Read:** the title drops to `print-faint`. Nothing else changes.
-- **Hover actions:** 26px squares (24px on S cells) in a row from a 7px inset. On text cells they sit on a tray of the cell's own surface.
+- **Hover actions:** 26px squares (24px on S cells) in a row from a 7px inset, shown under hover and the keyboard Cursor. On text cells they sit on a tray of the cell's own surface. The corner keeps the age (or time-left marker) under hover and the Cursor; no cell shows a rank, since Size and position are the ranking.
 
 ### Unread dot
 A 7px Marker Lime circle. It enters in 100ms and leaves with a 140ms scale-and-fade when an Item is marked Read.
@@ -295,4 +295,4 @@ A 7px Marker Lime circle. It enters in 100ms and leaves with a 140ms scale-and-f
 - **Don't** give cells, the header or controls a shadow at rest (The Flat Sheet Rule).
 - **Don't** add a fourth typeface or weights outside 300–600 (The Three Faces Rule).
 - **Don't** show interest with badges, scores or colour; Size and position already show it.
-- **Don't** let a top-band control (corner, markers, actions, Source count, Peek) cover a cell's copy or meet another control.
+- **Don't** let a top-band control (corner, markers, actions, Source count, Peek, a video's Play) cover a cell's copy or meet another control.

@@ -27,17 +27,11 @@ import { externalHost, redditPrimaryRoute } from "../reddit-item";
 import { type SignalValue, spokenSignal } from "../signal-feedback";
 import type { Item, Story } from "../types";
 import { compactExpiry, ExpiryPill } from "./ExpiryPill";
-import {
-  CellCopy,
-  FittedSummary,
-  rankBand,
-  relativeTime,
-  UnreadDot,
-} from "./Grid";
+import { CellCopy, FittedSummary, relativeTime, UnreadDot } from "./Grid";
 import { PeekPill } from "./PeekPill";
 import { RelatedCoverage } from "./RelatedCoverage";
 import { ResponsiveImage } from "./ResponsiveImage";
-import { SignalActions } from "./SignalActions";
+import { fullActionRowWidth, SignalActions } from "./SignalActions";
 import { createSignalFresh, SignalMarker, SignalWhy } from "./SignalState";
 import { SourceBadge } from "./SourceBadge";
 
@@ -90,7 +84,11 @@ export function StoryCell(props: StoryCellProps) {
       : storyCardBorderHeight);
   const editorial = () => props.story.size === "L";
   const compactCorner = () =>
-    compactExpiry(props.cell.effectiveSize, props.phone ?? false);
+    compactExpiry(
+      props.cell.effectiveSize,
+      props.phone ?? false,
+      props.cell.width,
+    );
   const [copyMetrics, setCopyMetrics] = createSignal({
     height: 0,
     mediaFloor: 0,
@@ -228,8 +226,8 @@ export function StoryCell(props: StoryCellProps) {
               unread={!item.read}
             />
           );
-          // The age, or the time-left marker near expiry. Hover swaps the age
-          // for the Story's rank band, as on a single Item.
+          // The age, or the time-left marker near expiry. Hover and the
+          // Cursor keep it: Size and position are the ranking (#95).
           const cornerMeta = () => (
             <div
               class="cell-corner-meta"
@@ -244,11 +242,6 @@ export function StoryCell(props: StoryCellProps) {
                 }
               >
                 {marker()}
-              </Show>
-              <Show when={!props.archive}>
-                <span class="cell-rank">
-                  {rankBand(props.cell.effectiveSize)}
-                </span>
               </Show>
             </div>
           );
@@ -311,6 +304,12 @@ export function StoryCell(props: StoryCellProps) {
                     onPeek={() => props.onPeekLead(props.story)}
                   />
                   <SignalActions
+                    // As on an M Item: a narrow photo, or a narrow text-only
+                    // band holding the time-left marker, gets More alone (#95).
+                    compact={
+                      (!!item.media_url || expiring()) &&
+                      props.cell.width < fullActionRowWidth
+                    }
                     item={item}
                     size={props.story.size}
                     story={editorial()}
@@ -346,12 +345,6 @@ export function StoryCell(props: StoryCellProps) {
                     </div>
                   </PrimaryAction>
                 </Show>
-                <Show when={!cellSignal(item)}>
-                  <span class="ranking-hint">
-                    {props.story.source_count} sources
-                    <Show when={whyText(item)}> · {whyText(item)}</Show>
-                  </span>
-                </Show>
                 <div class="story-badges">
                   <span class="story-source-label">{sourceLabel()}</span>
                   <strong
@@ -362,7 +355,6 @@ export function StoryCell(props: StoryCellProps) {
                     <Icon name="stack" size={13} />
                     <b>{props.story.source_count}</b>
                   </strong>
-                  <em>top 10%</em>
                 </div>
                 <PeekPill
                   item={item}

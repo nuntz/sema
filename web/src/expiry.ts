@@ -25,13 +25,16 @@ export function itemExpiryState(
     : expiryState(hoursLeft(item.published_ts, now));
 }
 
+// The compact marker stays short at every hour count, since it shares a
+// two-up cell's band with the Signal marker; the full marker and the Open
+// label keep the sentence (#95).
 export function expiryLabel(hours: number, { compact = false } = {}): string {
-  if (hours <= 0) return "goes now";
+  if (hours <= 0) return compact ? "now" : "goes now";
   const amount =
     hours > 24
       ? `${Math.ceil(hours / 24)}d`
       : `${Math.max(1, Math.ceil(hours))}h`;
-  return compact && hours >= 6 ? amount : `${amount} left`;
+  return compact ? amount : `${amount} left`;
 }
 
 export function expiryRingFraction(hours: number): number {

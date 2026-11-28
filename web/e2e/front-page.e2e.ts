@@ -4,7 +4,7 @@ import { animationsFinished } from "./animations";
 import { nextPageTop } from "./grid-paging";
 import { resizeGrid } from "./grid-resize";
 import { openReader } from "./reader";
-import { expect, type Page, test } from "./test";
+import { expect, type Locator, type Page, test } from "./test";
 
 declare global {
   interface Window {
@@ -344,14 +344,7 @@ function storyCellProblems(grid: Element, unread: string[]): string[] {
     const c = visible(corner);
     if (!c || c.top - lead.top > 14 || lead.right - c.right > 60)
       problems.push(`${id}: corner is not at the top right`);
-    // Under the Cursor or hover the corner swaps the age for the rank band.
-    const shown = (element: Element | null | undefined) =>
-      element && getComputedStyle(element).opacity !== "0"
-        ? visible(element)
-        : undefined;
-    const age =
-      shown(corner?.querySelector(".cell-age, .expiry-pill")) ??
-      shown(corner?.querySelector(".cell-rank"));
+    const age = visible(corner?.querySelector(".cell-age, .expiry-pill"));
     if (!age) problems.push(`${id}: corner shows no age`);
     for (const r of [
       age,
@@ -983,7 +976,6 @@ test("M story cells use singleton anatomy and lead-scoped sheet actions", async 
   const storyCount = storyCell.locator(".cell-meta").getByLabel("2 sources");
   await expect(storyCount).toBeVisible();
   await expect(storyCell.locator(".story-badges")).toHaveCount(0);
-  await expect(storyCell.locator(".cell-rank")).toHaveText("top 40%");
   await expect(storyCell.locator(".story-headlines")).toHaveCount(0);
   await expect
     .poll(() => page.locator(".grid-scroll").evaluate(storyCellProblems, []))
@@ -1818,9 +1810,7 @@ test("Direction A keeps light stories readable and related coverage actionable",
   ).toBeVisible();
   await first.hover();
   await expect(first).toHaveCSS("outline-style", "none");
-  await expect(first.locator(".ranking-hint")).toHaveCSS("opacity", "1");
   await page.locator(".app-header").hover();
-  await expect(first.locator(".ranking-hint")).toHaveCSS("opacity", "0");
   await page.screenshot({ path: "/tmp/sema-direction-a-desktop.png" });
   await first.locator(".story-lead").focus();
   await page.keyboard.press("ArrowDown");
@@ -2089,9 +2079,8 @@ for (const theme of ["light", "dark"] as const) {
     });
 
     await first.hover();
-    await expect(first.locator(".cell-rank")).toHaveText("top 10%");
-    await expect(first.locator(".cell-rank")).toHaveCSS("opacity", "1");
-    await expect(first.locator(".cell-age")).toHaveCSS("opacity", "0");
+    await expect(first.locator(".cell-actions")).toHaveCSS("opacity", "1");
+    await expect(first.locator(".cell-age")).toHaveCSS("opacity", "1");
     const peek = first.getByRole("button", { name: "View images" });
     await expect(peek).toBeVisible();
     const [peekBox, cornerBox, actionsBox] = await Promise.all([
@@ -2105,7 +2094,6 @@ for (const theme of ["light", "dark"] as const) {
     expect(actionsBox.x + actionsBox.width).toBeLessThanOrEqual(cornerBox.x);
     await expiring.hover();
     await expect(expiring.locator(".expiry-pill")).toHaveCSS("opacity", "1");
-    await expect(expiring.locator(".cell-rank")).toHaveCSS("opacity", "1");
 
     await first.locator(".cell-main").focus();
     await page.keyboard.press("ArrowRight");
@@ -2817,7 +2805,11 @@ test("desktop Headline strips show an unread dot at their own heights", async ({
   ]);
 });
 
-test("hover swaps a Story's corner age for its rank", async ({ page }) => {
+// Size and position are the ranking, so no cell shows a rank: hover and the
+// Cursor keep the corner's age, on an Item as on a Story (#95).
+test("hover and the Cursor keep the corner's age on an Item and a Story", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 1200 });
   const story = (storyID: string, size: "L" | "M", score: number) => ({
     story_id: storyID,
@@ -2835,9 +2827,12 @@ test("hover swaps a Story's corner age for its rank", async ({ page }) => {
       },
     ],
   });
-  const singles = Array.from({ length: 6 }, (_, index) =>
-    item(`rank-single-${index}`, "single", `Singleton ${index}`, 0.5, "S"),
-  );
+  const singles = Array.from({ length: 6 }, (_, index) => ({
+    ...item(`rank-single-${index}`, "single", `Singleton ${index}`, 0.5, "S"),
+    media_url: "/sema-mark.svg",
+    media_w: 320,
+    media_h: 180,
+  }));
   await stubFrontPage(
     page,
     [story("rank-l", "L", 1), story("rank-m", "M", 0.7)],
@@ -2845,31 +2840,74 @@ test("hover swaps a Story's corner age for its rank", async ({ page }) => {
     [],
   );
   await page.goto("/");
-  const corner = (storyID: string) => {
-    const cell = page.locator(`[data-story-id="${storyID}"]`);
-    return {
-      cell,
-      age: cell.locator(".cell-corner .cell-age"),
-      rank: cell.locator(".cell-corner .cell-rank"),
-    };
+  const cells = [
+    page.locator('[data-story-id="rank-l"]'),
+    page.locator('[data-story-id="rank-m"]'),
+    page.locator('[data-item-id="rank-single-0"]'),
+  ];
+  // Nothing in the cell reads as a rank: no "top 10%", "top 40%" or "rest"
+  // label in the corner, the Source badges or a hover hint.
+  const keepsItsAge = async (cell: (typeof cells)[number]) => {
+    const age = cell.locator(".cell-corner .cell-age");
+    await expect(age).toHaveText("1d");
+    await expect(age).toHaveCSS("opacity", "1");
+    await expect(age).toBeVisible();
+    await expect
+      .poll(() =>
+        cell.evaluate((c) =>
+          [...c.querySelectorAll("*")]
+            .filter((el) => el.checkVisibility({ opacityProperty: true }))
+            .map((el) => (el as HTMLElement).innerText ?? "")
+            .filter((text) => /\btop \d+%|^rest$/.test(text.trim())),
+        ),
+      )
+      .toEqual([]);
   };
-  // Hovering one Story moves the Cursor to it, so the other shows its age.
-  for (const [hovered, rank, other] of [
-    ["rank-m", "top 40%", "rank-l"],
-    ["rank-l", "top 10%", "rank-m"],
-  ]) {
-    const target = corner(hovered);
-    await target.cell
-      .locator(".story-lead h2, .cell-copy h2")
-      .hover({ force: true });
-    await expect(target.rank).toHaveText(rank);
-    await expect(target.rank).toHaveCSS("opacity", "1");
-    await expect(target.age).toHaveCSS("opacity", "0");
-    await expect(corner(other).age).toHaveText("1d");
-    await expect(corner(other).age).toHaveCSS("opacity", "1");
-    await expect(corner(other).rank).toHaveCSS("opacity", "0");
+  for (const cell of cells) {
+    // Hover puts the Cursor on the cell too.
+    await cell.locator(".story-lead h2, .cell-copy h2").hover({ force: true });
+    await expect(cell).toHaveClass(/\bfocused\b/);
+    await keepsItsAge(cell);
+  }
+  await startKeyboardCursor(page);
+  for (const cell of cells) {
+    await putKeyboardCursorOn(cell);
+    await expect(cell).toHaveClass(/\bfocused\b/);
+    await expect(page.locator(".grid-scroll")).toHaveClass(
+      /\bkeyboard-focus\b/,
+    );
+    await expect
+      .poll(() =>
+        cell.evaluate(
+          (c) => !c.matches(":hover") && !!c.querySelector(":focus-visible"),
+        ),
+      )
+      .toBe(true);
+    await keepsItsAge(cell);
   }
 });
+
+// Puts the keyboard Cursor on `cell` as moving it by key does: the cell is
+// the Cursor, its Open control has keyboard focus, and the pointer is off the
+// grid. An Item's Open control doesn't take the Cursor when focused from
+// script, so the cell gets the `mouseenter` hover would send, which the Grid
+// moves the Cursor on; a real pointer would end the keyboard's focus. Call
+// `startKeyboardCursor` once first. It reads nothing back, so the band test's
+// per-cell passes stay fast; callers check the state they need, as
+// `topBandProblems` does with `only`.
+async function putKeyboardCursorOn(cell: Locator) {
+  await cell.evaluate((c) => {
+    c.dispatchEvent(new MouseEvent("mouseenter"));
+    c.querySelector<HTMLElement>(".story-lead, .cell-main")?.focus();
+  });
+}
+
+// The pointer leaves the grid and a key press marks the grid's focus as the
+// keyboard's.
+async function startKeyboardCursor(page: Page) {
+  await page.mouse.move(0, 0);
+  await page.keyboard.press("Shift");
+}
 
 test("story footers and neighboring singletons share the same bottom edge", async ({
   page,
@@ -3147,7 +3185,6 @@ for (const preference of ["dark", "system"] as const) {
     await page.keyboard.press("ArrowUp");
     await expect(card.locator(".story-lead")).toBeFocused();
     await expect(card).toHaveCSS("outline-color", "rgb(214, 242, 75)");
-    await expect(card.locator(".ranking-hint")).toHaveCSS("opacity", "1");
     await page.locator(".app-header").hover();
     await page.screenshot({
       path: `/tmp/sema-direction-a-dark-${preference}.png`,
@@ -3986,8 +4023,11 @@ for (const theme of ["dark", "light"] as const) {
   test(`time-left markers replace ages and stay on hover in ${theme}`, async ({
     page,
   }) => {
+    // L, whose corner keeps the full marker at any width: a narrow desktop
+    // M cell uses the compact one (#95).
     const near = {
-      ...item("near", "feed", "Near deadline", 0.7, "M"),
+      ...item("near", "feed", "Near deadline", 0.7, "L"),
+      media_url: undefined,
       published_ts: "2026-09-04T18:00:00Z",
     };
     const lead = {
@@ -4029,7 +4069,6 @@ for (const theme of ["dark", "light"] as const) {
     await expect(cell.locator(".cell-corner .cell-age")).toHaveCount(0);
     await cell.hover();
     await expect(cell.locator(".expiry-pill")).toHaveCSS("opacity", "1");
-    await expect(cell.locator(".cell-rank")).toHaveCSS("opacity", "1");
     await expect(
       page.locator('[data-story-id="deadline"] .expiry-pill'),
     ).toHaveText("19h left");
@@ -4345,6 +4384,8 @@ test.describe("cell states", () => {
 
   // About six days old: the corner shows a time-left marker.
   const expiring = { published_ts: "2026-08-30T00:00:00Z" };
+  // Two hours left: under six, where the full marker reads "2h left".
+  const imminent = { published_ts: "2026-08-29T20:00:00Z" };
   const marked = [
     { size: "L", state: "boosted", extra: { signal: 1 } },
     { size: "M", state: "buried", extra: { signal: -1 } },
@@ -4714,14 +4755,22 @@ test.describe("cell states", () => {
     "expiring-boosted": { ...expiring, signal: 1 },
     "expiring-buried": { ...expiring, signal: -1 },
     "expiring-kept": { ...expiring, hearted: true, signal: 1 },
+    // Under six hours the compact marker stays as short as above it, beside
+    // a Signal marker (#95).
+    "imminent-boosted": { ...imminent, signal: 1 },
+    "imminent-buried": { ...imminent, signal: -1 },
   } as const;
   const photo = { media_url: "/sema-mark.svg", media_w: 320, media_h: 180 };
+  // Its Play sits on the photo, so it is checked against the copy too (#95).
+  const video = { ...photo, media_type: "video", video_id: "dQw4w9WgXcQ" };
+  const videoStates = new Set(["plain", "boosted", "kept", "imminent-boosted"]);
   const bandMatrix = {
     items: Object.entries(bandStates).flatMap(([state, extra], index) =>
       (["L", "M", "S"] as const).flatMap((size, s) =>
         [
           ["photo", photo],
           ["text", noPhoto],
+          ...(videoStates.has(state) ? [["video", video]] : []),
         ].map(([kind, media], k) => ({
           ...item(
             `${kind}-${size}-${state}`,
@@ -4752,6 +4801,41 @@ test.describe("cell states", () => {
           })),
         ),
       ),
+    // A Story's Lead has no Play, so the Stories grid carries video Items.
+    storyVideos: (["L", "M", "S"] as const).map((size, s) => ({
+      ...item(
+        `video-${size}-beside-stories`,
+        "a",
+        `video ${size} ${long}`,
+        0.5 - s / 100,
+        size,
+      ),
+      ...video,
+    })),
+    // Kept twelve days ago, so the corner reads "kept 12d".
+    archive: (["L", "M", "S"] as const).flatMap((size, s) =>
+      [
+        ["photo", photo],
+        ["text", noPhoto],
+        ["video", video],
+      ].flatMap(([kind, media], k) =>
+        [1, 2].map((copy) => ({
+          ...item(
+            `archive-${kind}-${size}-${copy}`,
+            "a",
+            `archive ${kind} ${size} ${long}`,
+            0.9 - (s * 6 + k * 2 + copy) / 100,
+            size,
+          ),
+          ...(media as object),
+          hearted: true,
+          hearted_ts: "2026-08-24T18:00:00Z",
+          archived: true,
+          read: true,
+          has_body: true,
+        })),
+      ),
+    ),
   };
   // A live Kept Item is always Boosted, so on a phone one Kept chip in the
   // Signal slot speaks both rather than two markers stacking into the title
@@ -5012,51 +5096,134 @@ test.describe("cell states", () => {
     { viewport: 960 },
     { viewport: 1440 },
   ];
-  for (const theme of ["light", "dark"] as const) {
+  // Hover and the keyboard Cursor show the actions and can change the corner,
+  // so each cell is measured in both as well as at rest: #95's rank label
+  // covered the actions only there. Themes change colours, not the band's
+  // geometry, so those passes run in one theme.
+  const bandPasses = [
+    { pass: "at rest", theme: "light" },
+    { pass: "at rest", theme: "dark" },
+    { pass: "under hover", theme: "dark" },
+    { pass: "under the Cursor", theme: "dark" },
+  ] as const;
+  // A hover or Cursor pass reads each cell in turn, about a quarter second
+  // each, so a kind's cells are split across tests to keep each well inside
+  // its timeout.
+  const bandParts = { items: 5, stories: 2, archive: 1 } as const;
+  for (const { pass, theme } of bandPasses) {
     for (const width of bandWidths) {
       const at =
         "grid" in width
           ? `on a ${width.grid}px grid`
           : `at ${width.viewport}px`;
-      for (const kind of ["items", "stories"] as const) {
-        test(`keep every top-band state of ${kind} clear of copy ${at} in ${theme}`, async ({
-          page,
-        }) => {
-          const viewport = "grid" in width ? width.grid : width.viewport;
-          await page.setViewportSize({ width: viewport, height: 9000 });
-          await page.addInitScript(
-            (theme) => localStorage.setItem("sema:theme", theme),
-            theme,
-          );
-          const stories = kind === "stories" ? bandMatrix.stories : [];
-          const items = kind === "items" ? bandMatrix.items : [];
-          await stubFrontPage(page, stories, items, []);
-          await page.goto("/");
-          if ("grid" in width) {
-            // The grid is the viewport less any scrollbar.
-            const grid = page.locator(".grid-scroll");
-            const scrollbar =
-              viewport -
-              (await grid.evaluate((element) => element.clientWidth));
-            await resizeGrid(page, width.grid + scrollbar, 9000);
-            await expect(grid).toHaveAttribute(
-              "data-layout-width",
-              String(width.grid),
+      for (const kind of ["items", "stories", "archive"] as const) {
+        const parts = pass === "at rest" ? 1 : bandParts[kind];
+        for (let part = 0; part < parts; part++) {
+          const of = parts > 1 ? ` (part ${part + 1} of ${parts})` : "";
+          test(`keep every top-band state of ${kind} clear of copy ${pass} ${at} in ${theme}${of}`, async ({
+            page,
+          }) => {
+            const viewport = "grid" in width ? width.grid : width.viewport;
+            await page.setViewportSize({ width: viewport, height: 9000 });
+            await page.addInitScript(
+              (theme) => localStorage.setItem("sema:theme", theme),
+              theme,
             );
-          }
-          await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
-            stories.length + items.length,
-          );
-          await page.evaluate(() => document.fonts.ready);
-          await expect
-            .poll(() =>
-              page
-                .locator(".grid-scroll")
-                .evaluate(topBandProblems)
-                .then((problems) => problems.sort()),
-            )
-            .toEqual([]);
-        });
+            const stories = kind === "stories" ? bandMatrix.stories : [];
+            const items =
+              kind === "items"
+                ? bandMatrix.items
+                : kind === "stories"
+                  ? bandMatrix.storyVideos
+                  : [item("live", "a", "Live", 0.9, "L")];
+            const cells =
+              kind === "archive"
+                ? bandMatrix.archive.length
+                : stories.length + items.length;
+            await stubFrontPage(page, stories, items, []);
+            if (kind === "archive")
+              await page.route("**/api/archive?*", (route) =>
+                route.fulfill({
+                  json: { items: bandMatrix.archive, next_cursor: "" },
+                }),
+              );
+            await page.goto("/");
+            const grid = page.locator(".grid-scroll");
+            if (kind === "archive") {
+              await expect(page.locator('[data-item-id="live"]')).toBeVisible();
+              await page.keyboard.press("Shift+A");
+              await expect(
+                page.locator(
+                  `[data-item-id="${bandMatrix.archive[0].item_id}"]`,
+                ),
+              ).toBeVisible();
+            }
+            if ("grid" in width) {
+              // The grid is the viewport less any scrollbar.
+              const scrollbar =
+                viewport -
+                (await grid.evaluate((element) => element.clientWidth));
+              await resizeGrid(page, width.grid + scrollbar, 9000);
+              await expect(grid).toHaveAttribute(
+                "data-layout-width",
+                String(width.grid),
+              );
+            }
+            await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+              cells,
+            );
+            await page.evaluate(() => document.fonts.ready);
+            await expect
+              .poll(() =>
+                grid
+                  .evaluate(topBandProblems)
+                  .then((problems) => problems.sort()),
+              )
+              .toEqual([]);
+            if (pass === "at rest") return;
+            // The band's transitions are opacity fades, so with them off each
+            // read is the settled state rather than a fade's first frame,
+            // where a control under 5% opacity doesn't count as shown.
+            await page.addStyleTag({
+              content:
+                "*, *::before, *::after { transition: none !important; }",
+            });
+            // The rows hold still from here, so each cell's title, which
+            // hover moves to, is read once.
+            const targets = await grid.evaluate((g) =>
+              [
+                ...g.querySelectorAll<HTMLElement>(".grid-row > .grid-cell"),
+              ].map((cell) => {
+                const t = cell
+                  .querySelector(".story-lead h2, .cell-copy h2")
+                  ?.getBoundingClientRect();
+                return {
+                  id: cell.dataset.storyId ?? cell.dataset.itemId ?? "",
+                  title: t && { x: t.left + t.width / 2, y: t.top + 2 },
+                };
+              }),
+            );
+            expect(targets).toHaveLength(cells);
+            const state = pass === "under hover" ? "hover" : "cursor";
+            if (state === "cursor") await startKeyboardCursor(page);
+            for (const { id, title } of targets.filter(
+              (_, index) => index % parts === part,
+            )) {
+              if (state === "hover") {
+                if (!title) throw new Error(`${id} has no title`);
+                await page.mouse.move(title.x, title.y);
+              } else
+                await putKeyboardCursorOn(
+                  page.locator(
+                    `.grid-row > .grid-cell:is([data-story-id="${id}"], [data-item-id="${id}"]:not([data-story-id]))`,
+                  ),
+                );
+              await expect
+                .poll(() => grid.evaluate(topBandProblems, { id, state }))
+                .toEqual([]);
+            }
+          });
+        }
       }
     }
   }
@@ -5172,8 +5339,8 @@ test.describe("cell states", () => {
 });
 
 // Lists where something in a cell's top band (corner labels, Signal and Kept
-// markers, visible actions, the Source count) covers the cell's copy or
-// another band item, and where copy runs out of its cell.
+// markers, visible actions, the Source count, a video's Play) covers the
+// cell's copy or another band item, and where copy runs out of its cell.
 function feedLineProblems(grid: Element): string[] {
   const shown = (el: Element) => {
     const r = el.getBoundingClientRect();
@@ -5206,7 +5373,15 @@ function feedLineProblems(grid: Element): string[] {
   return problems;
 }
 
-function topBandProblems(grid: Element): string[] {
+// With `only`, it checks that one cell, the Item or Story with that ID, and
+// first that the cell is in the named state: hovered, or under the keyboard
+// Cursor with the pointer elsewhere.
+function topBandProblems(
+  grid: Element,
+  // Playwright passes `undefined` as `void`, which no optional type accepts.
+  arg?: unknown,
+): string[] {
+  const only = arg as { id: string; state: "hover" | "cursor" } | undefined;
   const shown = (el: Element) => {
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) return false;
@@ -5229,10 +5404,28 @@ function topBandProblems(grid: Element): string[] {
   const name = (el: Element) =>
     `${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]}`;
   const problems: string[] = [];
+  let found = false;
   for (const cell of grid.querySelectorAll<HTMLElement>(
     ".grid-row > .grid-cell",
   )) {
     const id = cell.dataset.storyId ?? cell.dataset.itemId;
+    if (only && id !== only.id) continue;
+    found = true;
+    if (only?.state === "hover" && !cell.matches(":hover")) {
+      problems.push(`${id}: not hovered`);
+      continue;
+    }
+    if (
+      only?.state === "cursor" &&
+      !(
+        cell.matches(".focused:not(:hover)") &&
+        grid.matches(".keyboard-focus") &&
+        cell.querySelector(":focus-visible")
+      )
+    ) {
+      problems.push(`${id}: not under the keyboard Cursor`);
+      continue;
+    }
     const box = cell.getBoundingClientRect();
     // The cell's width, so a failure tells a nudge from a band too full for
     // its cell (#87).
@@ -5240,7 +5433,7 @@ function topBandProblems(grid: Element): string[] {
       problems.push(`${id}: ${problem} in a ${Math.round(box.width)}px cell`);
     const band = [
       ...cell.querySelectorAll(
-        ".cell-corner :is(.unread-dot, .cell-age, .cell-rank, .expiry-pill), .cell-actions button, .signal-mobile-chip, .kept-marker, .story-source-count, .peek-pill > span",
+        ".cell-corner :is(.unread-dot, .cell-age, .cell-rank, .expiry-pill), .cell-actions button, .signal-mobile-chip, .kept-marker, .story-source-count, .peek-pill > span, .video-play",
       ),
     ].filter(shown);
     const copy = [
@@ -5248,9 +5441,21 @@ function topBandProblems(grid: Element): string[] {
         ":is(.cell-copy, .story-lead) :is(h2, p), .cell-meta, .story-meta, .why-hint",
       ),
     ].filter(shown);
+    // A desktop text-only cell's shown actions sit on a tray of the cell's
+    // own surface, which covers the title's start by design (#55).
+    const onTray = (b: Element) => {
+      const row = b.closest(".cell-actions");
+      return (
+        !!row &&
+        !/rgba\(.*, 0\)|transparent/.test(getComputedStyle(row).backgroundColor)
+      );
+    };
     for (const b of band)
       for (const c of copy)
-        if (overlap(b.getBoundingClientRect(), c.getBoundingClientRect()))
+        if (
+          overlap(b.getBoundingClientRect(), c.getBoundingClientRect()) &&
+          !(c.matches("h2") && onTray(b))
+        )
           report(
             `${name(b)} covers ${name(c)} ${by(b.getBoundingClientRect(), c.getBoundingClientRect())}`,
           );
@@ -5278,5 +5483,6 @@ function topBandProblems(grid: Element): string[] {
         report(`${name(c)} runs out of the cell by ${Math.round(out)}px`);
     }
   }
+  if (only && !found) problems.push(`${only.id}: no such cell`);
   return problems;
 }
