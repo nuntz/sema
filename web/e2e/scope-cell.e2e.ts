@@ -117,7 +117,10 @@ async function openGrid(page: Page, empty = false, tag = false) {
     }
   });
   await page.goto("/");
-  await expect(page.locator(".grid-scroll")).toBeVisible();
+  // Feeds with nothing live, unscoped, show the Live Window state (#94).
+  await expect(
+    page.locator(empty && !tag ? ".grid-state" : ".grid-scroll"),
+  ).toBeVisible();
   return requests;
 }
 
@@ -215,7 +218,7 @@ for (const width of [1440, 393]) {
         sheet.getByRole("radio", { name: "Front page", exact: true }),
       ).toBeDisabled();
       await expect(sheet.locator(".scope-order-lock")).toHaveText(
-        "Newest first while filtering by feed. Clear the feed to use Front page.",
+        "Newest first while scoped to a Feed. Show all feeds to use Front page.",
       );
       await page.getByRole("button", { name: "Close filter" }).click();
       await expect(
@@ -237,7 +240,7 @@ for (const width of [1440, 393]) {
     await openGrid(page, true);
     await expect(page.locator(".scope-cell")).toHaveCount(0);
     await expect(
-      page.getByRole("heading", { name: "You're all caught up" }),
+      page.getByRole("heading", { name: "Nothing in the Live Window" }),
     ).toBeVisible();
     await page.keyboard.press("g");
     await page.keyboard.press("t");
@@ -266,7 +269,7 @@ for (const width of [1440, 393]) {
     if (width < phoneViewportMaxWidth)
       await page
         .locator(".end-of-feed")
-        .getByRole("button", { name: "Clear tag", exact: true })
+        .getByRole("button", { name: "Show all feeds", exact: true })
         .click();
     else await page.keyboard.press("Escape");
     if (width < compactHeaderMaxWidth)
@@ -477,7 +480,7 @@ for (const [width, height, theme] of [
     const section = page.locator(".end-of-feed.empty-grid");
     await expect(section.getByRole("heading")).toHaveText("End of #design");
     await expect(section.getByRole("button").first()).toHaveText(
-      width < phoneViewportMaxWidth ? "Clear tagEsc" : "Show read itemsA",
+      width < phoneViewportMaxWidth ? "Show all feedsEsc" : "Show read itemsA",
     );
     if (width >= compactHeaderMaxWidth)
       await expect(page.locator(".scope-cell__count")).toHaveAttribute(

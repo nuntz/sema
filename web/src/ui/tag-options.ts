@@ -134,7 +134,7 @@ export function feedScopeChip(
     (candidate) => candidate.feedID === scope.value,
   );
   const title = option?.title ?? scope.value;
-  return { title, ariaLabel: `Clear feed filter: ${title}`, option };
+  return { title, ariaLabel: `Show all feeds, leaving ${title}`, option };
 }
 
 function domainName(rawURL: string): string {

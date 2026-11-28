@@ -43,12 +43,13 @@ export function emptyState(input: EmptyStateInputs) {
   if (input.scope) {
     const tag = input.scope.kind === "tag";
     heading = `End of ${input.scopeTitle ?? `${tag ? "#" : ""}${input.scope.value}`}`;
-    const clear: EmptyStateAction = {
-      label: tag ? "Clear tag" : "Clear feed",
+    // Dropping a Scope is "Show all feeds", never a Clear (GLOSSARY.md, #94).
+    const showAllFeeds: EmptyStateAction = {
+      label: "Show all feeds",
       key: "Esc",
       run: () => input.onClearScope?.(),
     };
-    actions = input.phone ? [clear, showRead] : [showRead, clear];
+    actions = input.phone ? [showAllFeeds, showRead] : [showRead, showAllFeeds];
     if (tag)
       actions.push({
         label: input.order === "chrono" ? "Go to Front page" : "Go to Latest",
