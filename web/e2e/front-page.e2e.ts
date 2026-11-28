@@ -4256,14 +4256,30 @@ test.describe("grid thumbnail budget", () => {
   });
 });
 
+// Controls over a photo sit on media tokens in both themes, as DESIGN's image
+// cell and the Dark Frame Rule say; a text-only cell's follow the page (#98).
 for (const theme of ["dark", "light", "system"] as const) {
   test(`feedback controls follow the ${theme} theme`, async ({ page }) => {
     const light = theme !== "dark";
-    const rest = light ? "rgb(244, 241, 234)" : "rgba(6, 7, 9, 0.72)";
-    const secondary = light ? "rgb(61, 67, 75)" : "rgb(199, 204, 211)";
-    const selected = light ? "rgb(224, 220, 210)" : "rgb(42, 45, 49)";
-    const hover = light ? selected : "rgb(31, 33, 36)";
-    const primary = light ? "rgb(20, 22, 26)" : "rgb(244, 242, 238)";
+    const media = {
+      rest: "rgba(6, 7, 9, 0.72)",
+      secondary: "rgb(199, 204, 211)",
+      selected: "rgb(42, 45, 49)",
+      hover: "rgb(31, 33, 36)",
+      primary: "rgb(244, 242, 238)",
+      kept: "rgb(232, 230, 225)",
+    };
+    const pageTheme = light
+      ? {
+          rest: "rgb(244, 241, 234)",
+          secondary: "rgb(61, 67, 75)",
+          selected: "rgb(224, 220, 210)",
+          hover: "rgb(224, 220, 210)",
+          primary: "rgb(20, 22, 26)",
+          kept: "rgb(74, 67, 57)",
+        }
+      : media;
+    const photo = { media_url: "/sema-mark.svg", media_w: 320, media_h: 180 };
     const fixtures = [
       { ...item("boosted", "one", "Boosted item", 0.9, "M"), signal: 1 },
       { ...item("buried", "one", "Buried image", 0.8, "L"), signal: -1 },
@@ -4273,7 +4289,20 @@ for (const theme of ["dark", "light", "system"] as const) {
         signal: 1,
         hearted: true,
       },
+      {
+        ...item("kept-photo", "one", "Kept photo", 0.5, "S"),
+        ...photo,
+        signal: 1,
+        hearted: true,
+      },
+      {
+        ...item("kept-text", "one", "Kept text", 0.4, "S"),
+        signal: 1,
+        hearted: true,
+      },
     ];
+    const palette = (fixture: (typeof fixtures)[number]) =>
+      "media_url" in fixture ? media : pageTheme;
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await page.addInitScript(
@@ -4288,12 +4317,35 @@ for (const theme of ["dark", "light", "system"] as const) {
     }
     await page.goto("/");
     for (const fixture of fixtures) {
+      const { rest, secondary, selected, hover, primary, kept } =
+        palette(fixture);
       const cell = page.locator(`[data-item-id="${fixture.item_id}"]`);
+      await expect(cell).toBeVisible();
+      const actions = await cell
+        .locator(".signal-actions button")
+        .evaluateAll((buttons) =>
+          buttons.map((button) => button.getAttribute("data-action") ?? ""),
+        );
+      if (fixture.hearted && !actions.includes("keep")) {
+        // A cell without the Keep action shows its Kept marker instead.
+        await expect(cell.locator(".kept-marker")).toBeVisible();
+        await expect(cell.locator(".kept-marker")).toHaveCSS("color", kept);
+      }
       await cell.hover();
-      const more = cell.locator('button[data-action="more"]');
-      await expect(more).toHaveCSS("background-color", rest);
-      await expect(more.locator(".icon")).toHaveCSS("color", secondary);
-      for (const action of ["boost", "bury", "keep", "more"]) {
+      if (actions.includes("more")) {
+        const more = cell.locator('button[data-action="more"]');
+        await expect(more).toHaveCSS("background-color", rest);
+        await expect(more.locator(".icon")).toHaveCSS("color", secondary);
+      }
+      if ("media_url" in fixture && fixture.size !== "S") {
+        const peek = cell.locator(".peek-pill > span");
+        await expect(peek).toHaveCSS(
+          "background-color",
+          "rgba(23, 24, 26, 0.72)",
+        );
+        await expect(peek).toHaveCSS("color", primary);
+      }
+      for (const action of actions) {
         const button = cell.locator(`button[data-action="${action}"]`);
         await button.hover();
         const pressed = (await button.getAttribute("aria-pressed")) === "true";
@@ -4319,10 +4371,14 @@ for (const theme of ["dark", "light", "system"] as const) {
     await page.screenshot({ path: `/tmp/sema-feedback-theme-${theme}.png` });
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 1000 });
-      for (const [id, action, background, foreground] of [
-        ["boosted", "boost", "rgb(214, 242, 75)", "rgb(18, 22, 10)"],
-        ["buried", "bury", selected, primary],
-      ]) {
+      for (const [id, action, onCell] of [
+        ["boosted", "boost", pageTheme],
+        ["buried", "bury", media],
+      ] as const) {
+        const [background, foreground] =
+          action === "boost"
+            ? ["rgb(214, 242, 75)", "rgb(18, 22, 10)"]
+            : [onCell.selected, onCell.primary];
         const cell = page.locator(`[data-item-id="${id}"]`);
         if (width === 390) {
           const chip = cell.locator(".signal-mobile-chip");
@@ -4330,15 +4386,26 @@ for (const theme of ["dark", "light", "system"] as const) {
           await expect(chip).toHaveCSS("background-color", background);
           await expect(chip.locator(".icon")).toHaveCSS("color", foreground);
         }
+        // The reader is page surface, whichever cell opened it.
+        const [readerBackground, readerForeground] =
+          action === "boost"
+            ? [background, foreground]
+            : [pageTheme.selected, pageTheme.primary];
         await cell.locator(".cell-main").click();
         const button = page.locator(
           `.reader [data-action="${action}"]:visible`,
         );
-        await expect(button).toHaveCSS("background-color", background);
-        await expect(button.locator(".icon")).toHaveCSS("color", foreground);
+        await expect(button).toHaveCSS("background-color", readerBackground);
+        await expect(button.locator(".icon")).toHaveCSS(
+          "color",
+          readerForeground,
+        );
         await button.hover();
-        await expect(button).toHaveCSS("background-color", background);
-        await expect(button.locator(".icon")).toHaveCSS("color", foreground);
+        await expect(button).toHaveCSS("background-color", readerBackground);
+        await expect(button.locator(".icon")).toHaveCSS(
+          "color",
+          readerForeground,
+        );
         await page.keyboard.press("Escape");
       }
     }
