@@ -4956,8 +4956,9 @@ test.describe("cell states", () => {
 
   // A photo too narrow for the full action row moves its feedback into More,
   // but the pressed Boost or Bury stays in the row as the cell's top-left
-  // marker; Kept keeps its own marker (#96). At 1280px an L and three M
-  // share a row, leaving each M's photo under the full row's width.
+  // marker; a Kept cell's is its pressed Keep, as a phone's is the Kept chip,
+  // since Keeping always Boosts (#96). At 1280px an L and three M share a
+  // row, leaving each M's photo under the full row's width.
   test("keep a narrow desktop image cell's pressed Signal as its marker", async ({
     page,
   }) => {
@@ -4998,8 +4999,8 @@ test.describe("cell states", () => {
     await expect
       .poll(() =>
         page.locator(".grid-scroll").evaluate(
-          (grid, { ids, fullRow }) =>
-            ids.flatMap((id) => {
+          (grid, { markers, fullRow }) =>
+            Object.entries(markers).flatMap(([id, action]) => {
               const cell = grid.querySelector<HTMLElement>(
                 `.grid-row > [data-item-id="${id}"]`,
               );
@@ -5009,7 +5010,6 @@ test.describe("cell states", () => {
               // Each is narrow enough to compact its action row.
               if (photo.clientWidth >= fullRow)
                 problems.push(`${id}: ${photo.clientWidth}px photo`);
-              const action = cell.dataset.signal === "1" ? "boost" : "bury";
               const row = [
                 ...cell.querySelectorAll<HTMLElement>(".signal-actions button"),
               ].map((b) => b.dataset.action);
@@ -5022,6 +5022,10 @@ test.describe("cell states", () => {
               if (!marker) return [...problems, `${id}: no pressed ${action}`];
               if (getComputedStyle(marker).opacity !== "1")
                 problems.push(`${id}: ${action} hidden at rest`);
+              // One marker: no Kept marker stacks beside the pressed Keep.
+              const kept = cell.querySelector(".kept-marker");
+              if (kept && getComputedStyle(kept).display !== "none")
+                problems.push(`${id}: a second Kept marker shows`);
               // At the top left, where a wider cell's marker sits.
               const b = marker.getBoundingClientRect();
               const c = cell.getBoundingClientRect();
@@ -5033,16 +5037,17 @@ test.describe("cell states", () => {
               return problems;
             }),
           {
-            ids: signalled.map(({ item_id }) => item_id),
+            markers: Object.fromEntries(
+              signalled.map(({ item_id, signal, hearted }) => [
+                item_id,
+                hearted ? "keep" : signal === 1 ? "boost" : "bury",
+              ]),
+            ),
             fullRow: fullActionRowWidth,
           },
         ),
       )
       .toEqual([]);
-    // A Kept cell keeps its Kept marker beside the Boost.
-    await expect(
-      page.locator('[data-item-id="photo-M-kept"] .kept-marker'),
-    ).toBeVisible();
     await expect
       .poll(() => page.locator(".grid-scroll").evaluate(topBandProblems))
       .toEqual([]);

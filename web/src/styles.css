@@ -2636,9 +2636,6 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .grid-cell.size-s .signal-actions button { width: var(--cell-action-size-s); height: var(--cell-action-size-s); }
 .grid-cell:has(.signal-actions button.heart) .kept-marker { display: none; }
 .grid-cell.size-s .kept-marker { top: 40px; opacity: 1; }
-/* A compact row keeps a pressed Boost or Bury at the top left, so the Kept
-   marker takes the slot More shows in on hover (#96). */
-.refined-grid:where(:not(.mobile-refined-grid)) .grid-row > .grid-cell:not(.size-s):not(:has(.expiry-pill)):has(> .signal-actions :is(.boost, .bury)[aria-pressed="true"]) > .kept-marker { top: calc(var(--cell-inset) + (var(--cell-action-size) - 14px) / 2); left: calc(var(--cell-inset) + var(--cell-action-size) + var(--cell-action-gap) + (var(--cell-action-size) - 14px) / 2); }
 /* Hovered actions cover the start of a text-only title, so they sit on a tray
    of the cell's own surface, Signal surfaces included, rather than over loose
    words (#55). It grows around the buttons by the cell inset wherever the
