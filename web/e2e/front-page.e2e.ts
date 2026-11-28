@@ -3848,6 +3848,147 @@ test.describe("text-only cells", () => {
   }
 });
 
+// Copy that gave up room it needn't: a gutter for a hidden corner, a phone
+// Scope target inside the Open area, unbreakable titles and px titles (#97).
+test.describe("cell copy fit", () => {
+  const photo = { media_url: "/sema-mark.svg", media_w: 320, media_h: 180 };
+  const noPhoto = {
+    media_url: undefined,
+    media_w: undefined,
+    media_h: undefined,
+  };
+  const long = "with a title long enough to wrap across more than one line";
+  const cellOf = (
+    id: string,
+    size: "S" | "M" | "L",
+    media: object,
+    score: number,
+    extra: Record<string, unknown> = {},
+  ) => ({
+    ...item(id, "atlantic", `${id} ${long}`, score, size),
+    ...media,
+    feed_title: "The Atlantic",
+    ...extra,
+  });
+  const storyOf = (
+    id: string,
+    size: "M" | "L",
+    media: object,
+    order: number,
+  ) => ({
+    story_id: id,
+    source_count: 3,
+    order_key: order,
+    size,
+    items: [
+      cellOf(`${id}-lead`, size, media, order, { story_id: id }),
+      cellOf(`${id}-angle`, "S", noPhoto, 0.5, {
+        story_id: id,
+        feed_id: "angle",
+        title: "A different angle on the same news from another Source",
+      }),
+      cellOf(`${id}-also`, "S", noPhoto, 0.4, {
+        story_id: id,
+        feed_id: "also",
+      }),
+    ],
+  });
+  // Every cell title role: photo and text Items by Size, and photo and text
+  // Stories with their Headlines.
+  const roles = {
+    stories: [
+      storyOf("story-photo-l", "L", photo, 0.99),
+      storyOf("story-text-l", "L", noPhoto, 0.97),
+      storyOf("story-photo-m", "M", photo, 0.95),
+      storyOf("story-text-m", "M", noPhoto, 0.93),
+    ],
+    items: [
+      cellOf("photo-l", "L", photo, 0.98),
+      cellOf("photo-m", "M", photo, 0.96),
+      cellOf("photo-s", "S", photo, 0.94),
+      cellOf("text-l", "L", noPhoto, 0.92),
+      cellOf("text-m", "M", noPhoto, 0.91),
+      cellOf("text-s", "S", noPhoto, 0.9),
+    ],
+  };
+  // Each title's computed font size in px, keyed by its cell and role.
+  const titleSizes = (grid: Element) =>
+    Object.fromEntries(
+      [
+        ...grid.querySelectorAll<HTMLElement>(
+          ".grid-row > .grid-cell :is(.cell-copy h2, .story-lead h2, .story-headline .story-related-title)",
+        ),
+      ].map((title) => {
+        const cell = title.closest<HTMLElement>(".grid-cell");
+        const id = cell?.dataset.storyId ?? cell?.dataset.itemId;
+        const headline = title.closest(".story-headline");
+        const role = headline
+          ? `headline ${[...(cell?.querySelectorAll(".story-headline") ?? [])].indexOf(headline)}`
+          : "title";
+        return [
+          `${id} ${role}`,
+          Number.parseFloat(getComputedStyle(title).fontSize),
+        ];
+      }),
+    );
+  // The sizes each title rendered at in px before they moved onto rem
+  // tokens (#97): the rendered scale is the truth (#93).
+  const desktopSizes = {
+    "photo-l title": 27,
+    "photo-m title": 19,
+    "photo-s title": 15,
+    "story-photo-l headline 0": 13.5,
+    "story-photo-l title": 27,
+    "story-photo-m title": 19,
+    "story-text-l headline 0": 13.5,
+    "story-text-l title": 27,
+    "story-text-m title": 17,
+    "text-l title": 27,
+    "text-m title": 17,
+    "text-s title": 15,
+  };
+  const phoneSizes = {
+    "photo-l title": 19,
+    "photo-m title": 15,
+    "photo-s title": 15,
+    "story-photo-l headline 0": 14,
+    "story-photo-l title": 22,
+    "story-photo-m title": 15,
+    "story-text-l headline 0": 14,
+    "story-text-l title": 22,
+    "story-text-m title": 15,
+    "text-l title": 19,
+    "text-m title": 15,
+    "text-s title": 15,
+  };
+
+  for (const width of [390, 1440]) {
+    test(`keep every cell title's size at the default root size and scale it with the root at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 4000 });
+      await stubFrontPage(page, roles.stories, roles.items, []);
+      await page.goto("/");
+      await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+        roles.stories.length + roles.items.length,
+      );
+      const grid = page.locator(".grid-scroll");
+      const sizes = width < phoneGridMaxWidth ? phoneSizes : desktopSizes;
+      await expect.poll(() => grid.evaluate(titleSizes)).toEqual(sizes);
+      // A larger root size scales the titles with the why-line and feed
+      // line, which are rem already.
+      await page.addStyleTag({ content: ":root { font-size: 20px; }" });
+      await expect
+        .poll(() => grid.evaluate(titleSizes))
+        .toEqual(
+          Object.fromEntries(
+            Object.entries(sizes).map(([title, px]) => [title, px * 1.25]),
+          ),
+        );
+    });
+  }
+});
+
 test.describe("grid thumbnail budget", () => {
   test.use({ viewport: { width: 1470, height: 833 }, deviceScaleFactor: 2 });
 
