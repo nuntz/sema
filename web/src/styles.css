@@ -2593,7 +2593,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 :where(.mobile-refined-grid) .end-of-feed.closed-empty p { font-size: 15px; }
 :where(.mobile-refined-grid) .empty-actions { gap: 10px; }
 :where(.mobile-refined-grid) .end-of-feed.closed-empty button { height: 38px; min-height: 38px; padding: 0 15px; border: 1px solid var(--line-rule); border-radius: 7px; }
-:where(.mobile-refined-grid) .end-of-feed.closed-empty button:first-child { background: var(--accent-block); color: var(--accent-ink); }
+/* The caught-up state's actions stay quiet: no lime pulls the user back in (#98). */
+:where(.mobile-refined-grid) .end-of-feed.closed-empty:not(.closed-empty--centered) button:first-child { background: var(--accent-block); color: var(--accent-ink); }
 :where(.mobile-refined-grid) .empty-key { display: none; }
 
 

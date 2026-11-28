@@ -82,10 +82,14 @@ export function emptyState(input: EmptyStateInputs) {
     ];
   } else {
     centered = true;
-    actions = [
-      showRead,
-      { label: "Archive", key: "G R", run: () => input.onOpenArchive?.() },
-    ];
+    // On a phone, Archive leads: Show read items would send the user back into
+    // what they just finished (PRODUCT Principle 1, #98).
+    const archive: EmptyStateAction = {
+      label: "Archive",
+      key: "G R",
+      run: () => input.onOpenArchive?.(),
+    };
+    actions = input.phone ? [archive, showRead] : [showRead, archive];
   }
   return { heading, body, actions, centered };
 }

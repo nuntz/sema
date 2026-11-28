@@ -1697,13 +1697,10 @@ function GridContent(props: GridProps) {
                         >
                           <div class="finish-card__copy finish-card__variant">
                             <h2>Everything loaded is behind you</h2>
+                            {/* No count: what is left is not debt
+                                (PRODUCT Principle 1, #98). */}
                             <p>
-                              {props.model.unreadCount}{" "}
-                              {props.model.unreadCount === 1
-                                ? "item is"
-                                : "items are"}{" "}
-                              still unread. Clearing marks them and empties the
-                              grid
+                              Clearing marks the rest read and empties the grid
                               <span class="finish-card__hint">
                                 {" "}
                                 — new arrivals come back as a pill at the top.
@@ -1726,7 +1723,7 @@ function GridContent(props: GridProps) {
                               }
                             >
                               <span class="finish-card__button-label">
-                                Mark {props.model.unreadCount} read &amp; clear
+                                Mark the rest read &amp; clear
                               </span>
                             </Show>
                           </button>

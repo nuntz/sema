@@ -947,7 +947,9 @@ test("finish and clear focuses the empty grid and u restores it", async ({
   await expect(page.locator(".loading-screen")).toHaveCount(0);
   await page.keyboard.press("Shift+G");
 
-  const action = page.getByRole("button", { name: /Mark \d+ read & clear/ });
+  const action = page.getByRole("button", {
+    name: "Mark the rest read & clear",
+  });
   const scroller = page.locator(".grid-scroll");
   // Shift+G lands at the end once the grid stops growing; snapshot it there.
   await expect

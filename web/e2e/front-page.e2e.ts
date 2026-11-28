@@ -1787,7 +1787,9 @@ for (const alreadyRead of [false, true]) {
     await expect(
       page.locator('[data-item-id="clear-singleton"]'),
     ).toBeVisible();
-    await page.getByRole("button", { name: /Mark \d+ read & clear/ }).click();
+    await page
+      .getByRole("button", { name: "Mark the rest read & clear" })
+      .click();
     await expect(page.locator(".grid-cell")).toHaveCount(0);
     await expect(
       page.getByRole("heading", { name: "You're all caught up" }),
@@ -1799,10 +1801,59 @@ for (const alreadyRead of [false, true]) {
       page.locator('[data-item-id="clear-singleton"]'),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", {
-        name: `Mark ${alreadyRead ? 1 : 3} read & clear`,
-      }),
+      page.getByRole("button", { name: "Mark the rest read & clear" }),
     ).toBeVisible();
+  });
+}
+
+// Triage ends: the finish card counts nothing still to do, and the caught-up
+// state on a phone sends the user on rather than back into what they read,
+// with no lime fill pulling them there (PRODUCT Principle 1, #98).
+for (const width of [1440, 390]) {
+  test(`the end of the ritual counts no debt at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await stubFrontPage(
+      page,
+      [],
+      [
+        item("ritual-one", "one", "First unread", 0.9, "M"),
+        item("ritual-two", "two", "Second unread", 0.8, "M"),
+        { ...item("ritual-read", "two", "Already read", 0.7, "M"), read: true },
+      ],
+      [],
+    );
+    await page.goto("/");
+    const card = page.locator(".end-of-feed.finish-card");
+    await expect(card).toBeVisible();
+    await expect(
+      card.getByRole("heading", { name: "Everything loaded is behind you" }),
+    ).toBeVisible();
+    await expect(card.locator(".finish-card__copy p")).not.toHaveText(/\d/);
+    const finish = card.getByRole("button", {
+      name: "Mark the rest read & clear",
+      exact: true,
+    });
+    await expect(finish).toBeVisible();
+    await finish.click();
+
+    const caughtUp = page.locator(".end-of-feed.closed-empty--centered");
+    await expect(
+      caughtUp.getByRole("heading", { name: "You're all caught up" }),
+    ).toBeVisible();
+    const actions = caughtUp.locator(".empty-actions button");
+    const phone = width < phoneViewportMaxWidth;
+    await expect(actions).toHaveText(
+      phone
+        ? ["Archive" + "G R", "Show read items" + "A"]
+        : ["Show read items" + "A", "Archive" + "G R"],
+    );
+    for (const action of await actions.all())
+      await expect(action).not.toHaveCSS(
+        "background-color",
+        "rgb(214, 242, 75)",
+      );
   });
 }
 
