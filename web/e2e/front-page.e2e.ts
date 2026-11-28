@@ -1538,6 +1538,92 @@ test("dark story read visuals follow the grid's All and Unread contexts", async 
   await expect(headlines.first().locator(".unread-dot")).toHaveCount(0);
 });
 
+// In All a Read cell keeps its look and says Read on its feed line, image
+// cells included; where that line is narrow the check glyph stands alone,
+// so the feed name keeps its width and the Open label says it (#98).
+test("Read cells in All show the read mark, the glyph alone on narrow feed lines", async ({
+  page,
+}) => {
+  const photo = { media_url: "/sema-mark.svg", media_w: 320, media_h: 180 };
+  // A name that fits a 320px phone's two-up feed line beside the age and
+  // the glyph, but not beside "✓ read".
+  const night = { feed_id: "night", feed_title: "Nightjar" };
+  const fixtures = [
+    {
+      ...item("read-photo", "night", "Read photo", 0.9, "M"),
+      ...photo,
+      ...night,
+      read: true,
+    },
+    {
+      ...item("unread-photo", "night", "Unread photo", 0.85, "M"),
+      ...photo,
+      ...night,
+    },
+    {
+      ...item("read-text", "night", "Read text", 0.8, "M"),
+      ...night,
+      read: true,
+    },
+    { ...item("unread-text", "night", "Unread text", 0.75, "M"), ...night },
+    {
+      ...item("read-small", "night", "Read small", 0.4, "S"),
+      ...night,
+      read: true,
+    },
+    { ...item("unread-small", "night", "Unread small", 0.35, "S"), ...night },
+  ];
+  await stubFrontPage(page, [], fixtures, []);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("switch", { name: "Unread", exact: true }).uncheck();
+
+  const mark = (id: string) =>
+    page.locator(`[data-item-id="${id}"] .cell-meta .refined-read-label`);
+  const word = (id: string) => mark(id).locator(".refined-read-word");
+  const open = (id: string) =>
+    page.locator(`[data-item-id="${id}"] .cell-main`);
+  for (const id of ["read-photo", "read-text"]) {
+    await expect(page.locator(`[data-item-id="${id}"]`)).not.toHaveClass(
+      /\bis-read\b/,
+    );
+    await expect(mark(id)).toBeVisible();
+    await expect(word(id)).toBeVisible();
+    await expect(word(id)).toHaveText("read");
+    await expect(open(id)).toHaveAccessibleName(/, read\b/);
+  }
+  await expect(mark("read-photo")).toHaveCSS("color", "rgb(199, 204, 211)");
+  for (const id of ["unread-photo", "unread-text"]) {
+    await expect(mark(id)).toHaveCount(0);
+    await expect(open(id)).toHaveAccessibleName(/, unread\b/);
+  }
+  // A desktop S cell's feed line is narrow: the glyph stands alone.
+  await expect(mark("read-small")).toBeVisible();
+  await expect(word("read-small")).toBeHidden();
+  await expect(open("read-small")).toHaveAccessibleName(/, read\b/);
+
+  await resizeGrid(page, 320, 900);
+  await expect(page.locator(".grid-scroll")).toHaveClass(/mobile-refined-grid/);
+  for (const id of ["read-photo", "read-text", "read-small"]) {
+    const feed = page.locator(`[data-item-id="${id}"] .cell-meta .cell-feed`);
+    await expect(mark(id)).toBeVisible();
+    await expect(mark(id).locator(".icon")).toBeVisible();
+    await expect(word(id)).toBeHidden();
+    await expect(open(id)).toHaveAccessibleName(/, read\b/);
+    // Beside the glyph alone, the feed name is set whole.
+    await expect
+      .poll(() =>
+        feed.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return box.width > 0 && element.scrollWidth <= element.clientWidth
+            ? "whole"
+            : `${element.clientWidth}px of ${element.scrollWidth}px`;
+        }),
+      )
+      .toBe("whole");
+  }
+});
+
 test("desktop story titles and summaries fit their cards after resizing and expansion", async ({
   page,
 }) => {

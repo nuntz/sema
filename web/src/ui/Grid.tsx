@@ -1492,7 +1492,7 @@ function GridContent(props: GridProps) {
                                   }
                                   openPrimary(item());
                                 }}
-                                aria-label={`Open ${headlineText(item().title)}${spokenSignal(cellSignal())}${readVisuals().unreadDot ? ", unread" : ""}${expiryName()}`}
+                                aria-label={`Open ${headlineText(item().title)}${spokenSignal(cellSignal())}${readVisuals().unreadDot ? ", unread" : ""}${item().read && !props.model.archive ? ", read" : ""}${expiryName()}`}
                               />
                               <CellCopy
                                 item={item()}
@@ -1520,7 +1520,7 @@ function GridContent(props: GridProps) {
                               onClick={() =>
                                 props.actions.onExternalOpen(item())
                               }
-                              aria-label={`Open ${headlineText(item().title)} on ${externalHost(item().external_url)}${spokenSignal(cellSignal())}${readVisuals().unreadDot ? ", unread" : ""}${expiryName()}`}
+                              aria-label={`Open ${headlineText(item().title)} on ${externalHost(item().external_url)}${spokenSignal(cellSignal())}${readVisuals().unreadDot ? ", unread" : ""}${item().read && !props.model.archive ? ", read" : ""}${expiryName()}`}
                             >
                               <span class="sr-only">
                                 Open {headlineText(item().title)}
@@ -2135,7 +2135,8 @@ export function CellCopy(props: {
         </span>
         <Show when={props.item.read && !props.archive}>
           <span class="refined-read-label">
-            <Icon name="check" size={13} /> read
+            <Icon name="check" size={13} />
+            <span class="refined-read-word">read</span>
           </span>
         </Show>
       </div>

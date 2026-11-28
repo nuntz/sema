@@ -2520,14 +2520,21 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell):is(:hover, .focused, :focus-within) .reddit-domain { color: var(--media-fg-primary); }
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) .cell-meta,
 .refined-grid .grid-row > .story-card:not(.no-media) .story-meta { margin-top: 7px; padding-top: 0; flex-wrap: nowrap; }
-.refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) .cell-meta > :is(.unread-dot, .source-badge, .refined-age, .refined-read-label),
-.refined-grid .grid-row > .story-card:not(.no-media) .story-meta > :is(.unread-dot, .source-badge, small, .refined-read-label, em) { display: none; }
+.refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) .cell-meta > :is(.unread-dot, .source-badge, .refined-age),
+.refined-grid .grid-row > .story-card:not(.no-media) .story-meta > :is(.unread-dot, .source-badge, small, em) { display: none; }
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) :is(.cell-feed-filter, .cell-meta > span),
 .refined-grid .grid-row > .story-card:not(.no-media) .story-meta > .story-feed {
   flex: 0 1 auto; min-width: 0; min-height: 0; overflow: hidden; color: var(--media-fg-secondary);
   font: 400 12px/1.2 "IBM Plex Mono", monospace; white-space: nowrap; text-overflow: ellipsis;
 }
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) .cell-feed-filter:hover { color: var(--media-fg-primary); }
+/* In All a Read cell keeps its look, and its feed line ends on the read mark,
+   over a photo too. Where that line is narrow, on a phone two-up cell or a
+   desktop S, the check glyph stands alone so the feed name keeps its width,
+   and the cell's Open label says "read" (#98). */
+.refined-grid .grid-row > .grid-cell:not(.text-cell):not(.no-media) :is(.cell-meta, .story-meta) > .refined-read-label { flex: none; overflow: visible; color: var(--media-fg-secondary); white-space: nowrap; }
+.refined-grid:not(.mobile-refined-grid) .grid-row > .grid-cell.size-s .refined-read-word,
+.mobile-refined-grid .grid-row > .grid-cell:is(.size-m, .size-s) .refined-read-word { display: none; }
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) > .cell-corner,
 .refined-grid .grid-row > .story-card:not(.no-media) .story-lead-shell > .cell-corner { display: flex; }
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) > .cell-corner .unread-dot,
