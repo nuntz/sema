@@ -1538,6 +1538,40 @@ test("dark story read visuals follow the grid's All and Unread contexts", async 
   await expect(headlines.first().locator(".unread-dot")).toHaveCount(0);
 });
 
+// DESIGN.md: every cell has a 1px hairline border. A dead text-cell rule
+// once gave text-only cells a 2px left edge in an off-palette colour (#98).
+test("every cell has a 1px hairline border on each side", async ({ page }) => {
+  await stubFrontPage(
+    page,
+    [],
+    [
+      item("border-photo", "one", "Photo", 0.9, "L"),
+      item("border-text", "two", "Text", 0.8, "M"),
+      item("border-small", "three", "Small text", 0.4, "S"),
+    ],
+    [],
+  );
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  for (const width of [1280, 390]) {
+    await resizeGrid(page, width, 900);
+    for (const id of ["border-photo", "border-text", "border-small"])
+      await expect
+        .poll(() =>
+          page.locator(`[data-item-id="${id}"]`).evaluate((cell) => {
+            const style = getComputedStyle(cell);
+            return [
+              style.borderTopWidth,
+              style.borderRightWidth,
+              style.borderBottomWidth,
+              style.borderLeftWidth,
+            ].join(" ");
+          }),
+        )
+        .toBe("1px 1px 1px 1px");
+  }
+});
+
 // In All a Read cell keeps its look and says Read on its feed line, image
 // cells included; where that line is narrow the check glyph stands alone,
 // so the feed name keeps its width and the Open label says it (#98).
