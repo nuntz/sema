@@ -226,6 +226,7 @@
   --media-tint-m: #1c1f25;
 
   /* These sit on photographs and deliberately never invert. */
+  --media-surface: #1c1f25;
   --media-fg-primary: #f4f2ee;
   --media-fg-secondary: #c7ccd3;
   --media-action-bg: rgba(12, 14, 17, 0.82);
@@ -2635,6 +2636,9 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .grid-cell.size-s .signal-actions button { width: var(--cell-action-size-s); height: var(--cell-action-size-s); }
 .grid-cell:has(.signal-actions button.heart) .kept-marker { display: none; }
 .grid-cell.size-s .kept-marker { top: 40px; opacity: 1; }
+/* A compact row keeps a pressed Boost or Bury at the top left, so the Kept
+   marker takes the slot More shows in on hover (#96). */
+.refined-grid:where(:not(.mobile-refined-grid)) .grid-row > .grid-cell:not(.size-s):not(:has(.expiry-pill)):has(> .signal-actions :is(.boost, .bury)[aria-pressed="true"]) > .kept-marker { top: calc(var(--cell-inset) + (var(--cell-action-size) - 14px) / 2); left: calc(var(--cell-inset) + var(--cell-action-size) + var(--cell-action-gap) + (var(--cell-action-size) - 14px) / 2); }
 /* Hovered actions cover the start of a text-only title, so they sit on a tray
    of the cell's own surface, Signal surfaces included, rather than over loose
    words (#55). It grows around the buttons by the cell inset wherever the
@@ -2692,6 +2696,14 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .refined-grid .grid-row > .grid-cell[data-signal="1"] { border-color: var(--signal-boost-border); }
 .refined-grid.keyboard-focus .grid-cell.focused[data-signal],
 .refined-grid .grid-row > .grid-cell[data-signal]:has(:is(.cell-main, .story-lead):focus-visible) { outline-color: var(--signal-focus); }
+/* A Lead Image that fails to load leaves the dark media surface under the
+   title scrim. The img keeps its box, since the row is already laid out and
+   the cell measures its photo (#96). It follows and outranks the Read,
+   hover and Bury cell surfaces. */
+.refined-grid .grid-row > .grid-cell.media-failed:not(.video-cell) > img,
+.refined-grid .grid-row > .grid-cell.media-failed .story-media > img { visibility: hidden; }
+.refined-grid .grid-row > .grid-cell.media-failed:not(.video-cell),
+.refined-grid .grid-row > .grid-cell.media-failed .story-media { background: var(--media-surface); }
 
 .mobile-refined-grid .grid-cell:has(.signal-mobile-chip) .story-badges { left: 42px; }
 .signal-why { display: flex; align-items: baseline; min-width: 0; }
