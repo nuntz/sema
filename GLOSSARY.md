@@ -92,6 +92,10 @@ _Avoid_: Favourites, saved items, library
 The state of an Item the user is done with, whether they opened it or paged past it. Read never influences ranking and lapses with the Live Window.
 _Avoid_: Seen, cleared, dismissed, skipped
 
+**Clear**:
+Emptying the grid of everything already loaded, so only what arrives afterwards shows. Clearing marks nothing Read by itself; marking the rest Read is a separate choice made with it. Dropping a Scope is not a Clear.
+_Avoid_: Dismiss, hide, archive (as a verb), clear (for leaving a Scope)
+
 ### Grid
 
 **Front Page**:

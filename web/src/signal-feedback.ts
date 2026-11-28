@@ -33,6 +33,11 @@ export function signalActionLabel(
       ? "Buried (− to undo)"
       : "Bury (−)";
 }
+// A cell narrower than this can't fit the full feedback row beside the
+// corner's age or time-left marker and the Peek, so feedback moves into More:
+// on a photo always, on a text-only cell while the time-left marker shares
+// its band (#95).
+export const fullActionRowWidth = 260;
 export function clusterActions(size: "S" | "M" | "L") {
   return size === "S"
     ? (["boost", "bury"] as const)

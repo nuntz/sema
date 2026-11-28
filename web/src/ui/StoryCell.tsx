@@ -24,14 +24,18 @@ import {
 import { type ReadStateContext, readVisualState } from "../layout/read-state";
 import { whyText } from "../ranking-display";
 import { externalHost, redditPrimaryRoute } from "../reddit-item";
-import { type SignalValue, spokenSignal } from "../signal-feedback";
+import {
+  fullActionRowWidth,
+  type SignalValue,
+  spokenSignal,
+} from "../signal-feedback";
 import type { Item, Story } from "../types";
 import { compactExpiry, ExpiryPill } from "./ExpiryPill";
 import { CellCopy, FittedSummary, relativeTime, UnreadDot } from "./Grid";
 import { PeekPill } from "./PeekPill";
 import { RelatedCoverage } from "./RelatedCoverage";
 import { ResponsiveImage } from "./ResponsiveImage";
-import { fullActionRowWidth, SignalActions } from "./SignalActions";
+import { SignalActions } from "./SignalActions";
 import { createSignalFresh, SignalMarker, SignalWhy } from "./SignalState";
 import { SourceBadge } from "./SourceBadge";
 
@@ -83,6 +87,10 @@ export function StoryCell(props: StoryCellProps) {
       ? mobileStoryCardBorderHeight
       : storyCardBorderHeight);
   const editorial = () => props.story.size === "L";
+  // The Lead Image that failed to load, so a new Lead gets its own try (#96).
+  const [failedMedia, setFailedMedia] = createSignal<string>();
+  const mediaFailed = () =>
+    !!lead()?.media_url && failedMedia() === lead()?.media_url;
   const compactCorner = () =>
     compactExpiry(
       props.cell.effectiveSize,
@@ -182,6 +190,7 @@ export function StoryCell(props: StoryCellProps) {
         expanded: props.cell.headlineExpanded === true,
         "all-items-cell": props.readContext === "all-items",
         "no-media": !lead()?.media_url,
+        "media-failed": mediaFailed(),
         "text-cell": !editorial() && !lead()?.media_url,
         "video-cell": !editorial() && lead()?.media_type === "video",
         "span-2": !editorial() && props.cell.span === 2,
@@ -260,6 +269,7 @@ export function StoryCell(props: StoryCellProps) {
                       maxDimension={768}
                       width={item.media_w}
                       height={item.media_h}
+                      onError={() => setFailedMedia(item.media_url)}
                     />
                   </Show>
                   <div class="cell-scrim" />
@@ -291,7 +301,9 @@ export function StoryCell(props: StoryCellProps) {
                     story={true}
                     onUndo={() => props.onSignal(item, 0)}
                     dimmed={leadReadVisuals().dimmed}
-                    onApplyFeed={() => props.onApplyFeed(item)}
+                    onApplyFeed={
+                      props.phone ? undefined : () => props.onApplyFeed(item)
+                    }
                     // An M Story's band has no room for its Source count
                     // beside the Signal markers, the corner and the Peek, on
                     // a phone or a narrow desktop cell, so its feed line
@@ -341,6 +353,7 @@ export function StoryCell(props: StoryCellProps) {
                         loading="eager"
                         deferUntilVisible
                         maxDimension={768}
+                        onError={() => setFailedMedia(item.media_url)}
                       />
                     </div>
                   </PrimaryAction>
@@ -385,6 +398,7 @@ export function StoryCell(props: StoryCellProps) {
                 >
                   <h2
                     ref={measureTitle}
+                    dir="auto"
                     classList={{ read: leadReadVisuals().dimmed }}
                   >
                     {headlineText(item.title)}

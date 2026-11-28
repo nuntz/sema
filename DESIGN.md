@@ -258,7 +258,7 @@ The header's main switches: Front Page or Chrono, and the Window (Today, Yesterd
 
 ### Grid cells
 The signature component: the frames on the sheet.
-- **Image cell:** the photo covers the cell. The title and feed name sit on a bottom scrim that fades from 95% black, and the age and unread dot sit top right. Every colour inside comes from the media tokens and stays dark in both themes.
+- **Image cell:** the photo covers the cell. The title and feed name sit on a bottom scrim that fades from 95% black, and the age and unread dot sit top right. Every colour inside comes from the media tokens and stays dark in both themes. A photo that fails to load leaves the dark media surface (`--media-surface`) in its place.
 - **Text-only cell:** a page-surface cell with the title at the top and a summary fitted to whole lines. It ends on one mono line holding the feed name, the age and the unread dot.
 - **Story cell:** the Lead cell with its Headlines listed under it as single title lines, each with a Source badge. The Source count sits top left on L and at the end of the feed line on M.
 - **Signal states:** Boost adds a lime wash and a top-left marker. Bury desaturates the media to 62% opacity and quietens the ink. Kept shows a Bone marker or chip.

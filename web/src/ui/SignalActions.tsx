@@ -8,12 +8,6 @@ import {
 } from "../signal-feedback";
 import type { Item } from "../types";
 
-/** A cell narrower than this can't fit the full feedback row beside the
- * corner's age or time-left marker and the Peek, so feedback moves into
- * More: on a photo always, on a text-only cell while the time-left marker
- * shares its band (#95). */
-export const fullActionRowWidth = 260;
-
 export function SignalActions(props: {
   item: Item;
   size: "S" | "M" | "L";
@@ -24,9 +18,25 @@ export function SignalActions(props: {
   onHeart(item: Item): void;
   onMore(): void;
 }) {
+  // A compact row moves its feedback into More, except a pressed Boost or
+  // Bury, which stays as the cell's marker (#96). A Kept cell's marker is
+  // its pressed Keep, as a phone's is the Kept chip, since Keeping always
+  // Boosts and the row has no room for both.
+  const pressedSignal = () =>
+    props.archive
+      ? undefined
+      : props.item.hearted
+        ? ("keep" as const)
+        : props.item.signal === 1
+          ? ("boost" as const)
+          : props.item.signal === -1
+            ? ("bury" as const)
+            : undefined;
   const actions = () =>
     props.compact
-      ? (["more"] as const)
+      ? ([pressedSignal(), "more"] as const).filter(
+          (action) => action !== undefined,
+        )
       : props.archive
         ? (["keep", "more"] as const)
         : clusterActions(props.size);

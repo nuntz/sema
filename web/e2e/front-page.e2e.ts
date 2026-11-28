@@ -1,5 +1,6 @@
 import { phoneGridMaxWidth } from "../src/layout/justified";
-import { phoneViewportMaxWidth } from "../src/viewport";
+import { fullActionRowWidth } from "../src/signal-feedback";
+import { compactHeaderMaxWidth, phoneViewportMaxWidth } from "../src/viewport";
 import { animationsFinished } from "./animations";
 import { nextPageTop } from "./grid-paging";
 import { resizeGrid } from "./grid-resize";
@@ -194,7 +195,7 @@ function singleImageCellProblems(grid: Element): string[] {
     };
     const title = cell.querySelector(".cell-copy h2");
     const meta = cell.querySelector<HTMLElement>(".cell-meta");
-    const feed = meta?.querySelector<HTMLElement>(".cell-feed-filter");
+    const feed = meta?.querySelector<HTMLElement>(".cell-feed");
     onImage(title, "title");
     onImage(meta, "feed line");
     const summary = cell.querySelector(".cell-copy p");
@@ -307,9 +308,7 @@ function storyCellProblems(grid: Element, unread: string[]): string[] {
     };
     const title = cell.querySelector(".story-lead h2, .cell-copy h2");
     const meta = cell.querySelector<HTMLElement>(".story-meta, .cell-meta");
-    const feed = meta?.querySelector<HTMLElement>(
-      ".story-feed, .cell-feed-filter",
-    );
+    const feed = meta?.querySelector<HTMLElement>(".story-feed, .cell-feed");
     onImage(title, "title");
     onImage(meta, "feed line");
     const summary = cell.querySelector(".story-lead p, .cell-copy p");
@@ -3486,7 +3485,7 @@ test.describe("mobile shared grid design", () => {
         await expect(single.locator(".cell-corner .unread-dot")).toBeVisible();
         await expect(single.locator(".cell-corner .cell-age")).toHaveText("1d");
         await expect(readCard.locator(".unread-dot")).toHaveCount(0);
-        await expect(single.locator(".cell-feed-filter")).toHaveText("Polygon");
+        await expect(single.locator(".cell-feed")).toHaveText("Polygon");
         await expect(single.locator("h2")).toHaveCSS(
           "color",
           "rgb(244, 242, 238)",
@@ -3679,11 +3678,7 @@ test.describe("text-only cells", () => {
                   if (r.width > 0 && !inside(r))
                     problems.push(`${id}: ${el.className || el.tagName} out`);
                 }
-                const parts = [
-                  ".cell-feed-filter",
-                  ".refined-age",
-                  ".unread-dot",
-                ]
+                const parts = [".cell-feed", ".refined-age", ".unread-dot"]
                   .map((selector) => meta.querySelector(selector))
                   .filter((el): el is Element => !!el)
                   .map((el) => el.getBoundingClientRect());
@@ -3883,6 +3878,375 @@ test.describe("text-only cells", () => {
       });
     }
   }
+});
+
+// Copy that gave up room it needn't: a gutter for a hidden corner, a phone
+// Scope target inside the Open area, unbreakable titles and px titles (#97).
+test.describe("cell copy fit", () => {
+  const photo = { media_url: "/sema-mark.svg", media_w: 320, media_h: 180 };
+  const noPhoto = {
+    media_url: undefined,
+    media_w: undefined,
+    media_h: undefined,
+  };
+  const long = "with a title long enough to wrap across more than one line";
+  const cellOf = (
+    id: string,
+    size: "S" | "M" | "L",
+    media: object,
+    score: number,
+    extra: Record<string, unknown> = {},
+  ) => ({
+    ...item(id, "atlantic", `${id} ${long}`, score, size),
+    ...media,
+    feed_title: "The Atlantic",
+    ...extra,
+  });
+  const storyOf = (
+    id: string,
+    size: "M" | "L",
+    media: object,
+    order: number,
+  ) => ({
+    story_id: id,
+    source_count: 3,
+    order_key: order,
+    size,
+    items: [
+      cellOf(`${id}-lead`, size, media, order, { story_id: id }),
+      cellOf(`${id}-angle`, "S", noPhoto, 0.5, {
+        story_id: id,
+        feed_id: "angle",
+        title: "A different angle on the same news from another Source",
+      }),
+      cellOf(`${id}-also`, "S", noPhoto, 0.4, {
+        story_id: id,
+        feed_id: "also",
+      }),
+    ],
+  });
+  // Every cell title role: photo and text Items by Size, and photo and text
+  // Stories with their Headlines.
+  const roles = {
+    stories: [
+      storyOf("story-photo-l", "L", photo, 0.99),
+      storyOf("story-text-l", "L", noPhoto, 0.97),
+      storyOf("story-photo-m", "M", photo, 0.95),
+      storyOf("story-text-m", "M", noPhoto, 0.93),
+    ],
+    items: [
+      cellOf("photo-l", "L", photo, 0.98),
+      cellOf("photo-m", "M", photo, 0.96),
+      cellOf("photo-s", "S", photo, 0.94),
+      cellOf("text-l", "L", noPhoto, 0.92),
+      cellOf("text-m", "M", noPhoto, 0.91),
+      cellOf("text-s", "S", noPhoto, 0.9),
+    ],
+  };
+  // Each title's computed font size in px, keyed by its cell and role.
+  const titleSizes = (grid: Element) =>
+    Object.fromEntries(
+      [
+        ...grid.querySelectorAll<HTMLElement>(
+          ".grid-row > .grid-cell :is(.cell-copy h2, .story-lead h2, .story-headline .story-related-title)",
+        ),
+      ].map((title) => {
+        const cell = title.closest<HTMLElement>(".grid-cell");
+        const id = cell?.dataset.storyId ?? cell?.dataset.itemId;
+        const headline = title.closest(".story-headline");
+        const role = headline
+          ? `headline ${[...(cell?.querySelectorAll(".story-headline") ?? [])].indexOf(headline)}`
+          : "title";
+        return [
+          `${id} ${role}`,
+          Number.parseFloat(getComputedStyle(title).fontSize),
+        ];
+      }),
+    );
+  // The sizes each title rendered at in px before they moved onto rem
+  // tokens (#97): the rendered scale is the truth (#93).
+  const desktopSizes = {
+    "photo-l title": 27,
+    "photo-m title": 19,
+    "photo-s title": 15,
+    "story-photo-l headline 0": 13.5,
+    "story-photo-l title": 27,
+    "story-photo-m title": 19,
+    "story-text-l headline 0": 13.5,
+    "story-text-l title": 27,
+    "story-text-m title": 17,
+    "text-l title": 27,
+    "text-m title": 17,
+    "text-s title": 15,
+  };
+  const phoneSizes = {
+    "photo-l title": 19,
+    "photo-m title": 15,
+    "photo-s title": 15,
+    "story-photo-l headline 0": 14,
+    "story-photo-l title": 22,
+    "story-photo-m title": 15,
+    "story-text-l headline 0": 14,
+    "story-text-l title": 22,
+    "story-text-m title": 15,
+    "text-l title": 19,
+    "text-m title": 15,
+    "text-s title": 15,
+  };
+
+  for (const width of [390, 1440]) {
+    test(`keep every cell title's size at the default root size and scale it with the root at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 4000 });
+      await stubFrontPage(page, roles.stories, roles.items, []);
+      await page.goto("/");
+      await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+        roles.stories.length + roles.items.length,
+      );
+      const grid = page.locator(".grid-scroll");
+      const sizes = width < phoneGridMaxWidth ? phoneSizes : desktopSizes;
+      await expect.poll(() => grid.evaluate(titleSizes)).toEqual(sizes);
+      // A larger root size scales the titles with the why-line and feed
+      // line, which are rem already.
+      await page.addStyleTag({ content: ":root { font-size: 20px; }" });
+      await expect
+        .poll(() => grid.evaluate(titleSizes))
+        .toEqual(
+          Object.fromEntries(
+            Object.entries(sizes).map(([title, px]) => [title, px * 1.25]),
+          ),
+        );
+    });
+  }
+
+  // A text-only cell's corner shows only a time-left marker, so its title
+  // keeps a gutter only beside one. Checked just below and at the grid's
+  // phone edge, where the narrowest desktop cells are, in Unread and All.
+  const expiring = { published_ts: "2026-08-30T00:00:00Z" };
+  const textCells = [
+    cellOf("gutter-l", "L", noPhoto, 0.99),
+    cellOf("gutter-m", "M", noPhoto, 0.98),
+    cellOf("gutter-s-1", "S", noPhoto, 0.97),
+    cellOf("gutter-s-2", "S", noPhoto, 0.96),
+    cellOf("gutter-s-read", "S", noPhoto, 0.95, { read: true }),
+    cellOf("gutter-s-3", "S", noPhoto, 0.94),
+    cellOf("gutter-m-expiring", "M", noPhoto, 0.93, expiring),
+    cellOf("gutter-s-expiring", "S", noPhoto, 0.92, expiring),
+  ];
+  const textStory = storyOf("gutter-story", "M", noPhoto, 0.91);
+  // Each text-only cell's title gutter, or how the title meets the
+  // time-left marker beside it.
+  const gutterProblems = (grid: Element) => {
+    const problems: string[] = [];
+    for (const cell of grid.querySelectorAll<HTMLElement>(
+      ".grid-row > .grid-cell.text-cell",
+    )) {
+      const id = cell.dataset.storyId ?? cell.dataset.itemId;
+      const width = Math.round(cell.getBoundingClientRect().width);
+      const title = cell.querySelector<HTMLElement>(".cell-copy h2");
+      if (!title) {
+        problems.push(`${id}: no title`);
+        continue;
+      }
+      const marker = cell.querySelector(
+        ".cell-corner .has-expiry .expiry-pill",
+      );
+      const gutter = getComputedStyle(title).paddingRight;
+      if (!marker) {
+        if (gutter !== "0px")
+          problems.push(`${id}: ${gutter} title gutter in a ${width}px cell`);
+      } else if (
+        window.rectsOverlap(
+          marker.getBoundingClientRect(),
+          title.getBoundingClientRect(),
+          1,
+        )
+      )
+        problems.push(`${id}: title meets its time-left marker`);
+    }
+    return problems;
+  };
+
+  for (const width of [phoneGridMaxWidth - 1, phoneGridMaxWidth]) {
+    for (const unread of [true, false]) {
+      test(`give text-only titles a gutter only beside a time-left marker on a ${width}px grid in ${unread ? "Unread" : "All"}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 2400 });
+        await stubFrontPage(page, [textStory], textCells, []);
+        await page.goto("/");
+        const grid = page.locator(".grid-scroll");
+        await expect(
+          page.locator(".grid-row > .grid-cell").first(),
+        ).toBeVisible();
+        // The grid is the viewport less any scrollbar.
+        const scrollbar =
+          width - (await grid.evaluate((element) => element.clientWidth));
+        await resizeGrid(page, width + scrollbar, 2400);
+        await expect(grid).toHaveAttribute("data-layout-width", String(width));
+        if (!unread) {
+          // Below the compact header's edge, Unread is in the filter sheet.
+          if (width + scrollbar < compactHeaderMaxWidth) {
+            await page.locator(".filter-button").click();
+            await page
+              .getByRole("switch", { name: "Unread only", exact: true })
+              .uncheck();
+            await page.getByRole("button", { name: "Close filter" }).click();
+          } else {
+            await page
+              .getByRole("switch", { name: "Unread", exact: true })
+              .uncheck();
+          }
+          await expect(page.locator(".all-items-cell").first()).toBeVisible();
+        }
+        await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+          textCells.length + 1 - (unread ? 1 : 0),
+        );
+        await expect(page.locator(".expiry-pill")).toHaveCount(2);
+        await page.evaluate(() => document.fonts.ready);
+        await expect.poll(() => grid.evaluate(gutterProblems)).toEqual([]);
+      });
+    }
+  }
+
+  // Worst-case titles: one unbreakable word, and right-to-left script.
+  const unbreakable = `Unbreakable${"x".repeat(160)}`;
+  const arabic = "عنوان طويل باللغة العربية عن أخبار اليوم والتغييرات القادمة";
+  const worstStory = (id: string, size: "M" | "L", media: object) => {
+    const story = storyOf(id, size, media, 0.99);
+    story.items[0].title = unbreakable;
+    story.items[1].title = unbreakable;
+    return story;
+  };
+  const worst = {
+    stories: [
+      worstStory("worst-story-l", "L", photo),
+      worstStory("worst-story-text-l", "L", noPhoto),
+      worstStory("worst-story-m", "M", photo),
+      {
+        ...storyOf("worst-story-arabic", "L", noPhoto, 0.98),
+        items: storyOf("worst-story-arabic", "L", noPhoto, 0.98).items.map(
+          (member, index) => ({
+            ...member,
+            title: index ? "تقرير آخر من مصدر مختلف حول الموضوع نفسه" : arabic,
+          }),
+        ),
+      },
+    ],
+    items: [
+      cellOf("worst-photo-l", "L", photo, 0.9, { title: unbreakable }),
+      cellOf("worst-photo-m", "M", photo, 0.89, { title: unbreakable }),
+      cellOf("worst-text-m", "M", noPhoto, 0.88, { title: unbreakable }),
+      cellOf("worst-text-s", "S", noPhoto, 0.87, { title: unbreakable }),
+      cellOf("worst-arabic", "M", noPhoto, 0.86, { title: arabic }),
+    ],
+  };
+  // Each title that overflows its box or its cell sideways, or that sets
+  // right-to-left script left to right. A one-line Headline strip ends in
+  // an ellipsis instead of wrapping.
+  const worstTitleProblems = (grid: Element) => {
+    const problems: string[] = [];
+    for (const title of grid.querySelectorAll<HTMLElement>(
+      ".grid-row > .grid-cell :is(.cell-copy h2, .story-lead h2, .story-headline .story-related-title)",
+    )) {
+      const cell = title.closest<HTMLElement>(".grid-cell");
+      if (!cell) continue;
+      const id = `${cell.dataset.storyId ?? cell.dataset.itemId} ${title.className || title.tagName}`;
+      const style = getComputedStyle(title);
+      const ellipsis =
+        style.whiteSpace === "nowrap" && style.textOverflow === "ellipsis";
+      if (title.scrollWidth > title.clientWidth + 1 && !ellipsis)
+        problems.push(
+          `${id}: ${title.scrollWidth}px of title in a ${title.clientWidth}px box`,
+        );
+      const box = cell.getBoundingClientRect();
+      const r = title.getBoundingClientRect();
+      if (r.left < box.left - 1 || r.right > box.right + 1)
+        problems.push(`${id}: title runs out of the cell`);
+      if (/[؀-ۿ]/.test(title.textContent ?? "") && style.direction !== "rtl")
+        problems.push(`${id}: Arabic title set ${style.direction}`);
+    }
+    return problems;
+  };
+
+  for (const width of [320, 1440]) {
+    test(`keep unbreakable and right-to-left titles inside their cells at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 4000 });
+      await stubFrontPage(page, worst.stories, worst.items, []);
+      await page.goto("/");
+      await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+        worst.stories.length + worst.items.length,
+      );
+      await expect(page.locator(".story-headline").first()).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await expect
+        .poll(() => page.locator(".grid-scroll").evaluate(worstTitleProblems))
+        .toEqual([]);
+    });
+  }
+
+  // On a phone the feed name sits inside the Open area, where a slightly low
+  // tap would change the Scope, so Scope by Feed is in the long-press sheet.
+  test.describe("on a touch phone", () => {
+    test.use({ hasTouch: true, isMobile: true });
+
+    test("show a cell's feed name as plain text and Scope by Feed from the long-press sheet", async ({
+      page,
+    }) => {
+      await page.setViewportSize({
+        width: phoneViewportMaxWidth - 1,
+        height: 2400,
+      });
+      const stories = [
+        storyOf("scope-story-l", "L", photo, 0.99),
+        storyOf("scope-story-m", "M", photo, 0.97),
+      ];
+      const items = [
+        cellOf("scope-photo", "M", photo, 0.98),
+        cellOf("scope-text", "S", noPhoto, 0.96),
+      ];
+      await stubFrontPage(page, stories, items, []);
+      await page.goto("/");
+      await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+        stories.length + items.length,
+      );
+      for (const id of ["scope-photo", "scope-text"])
+        await expect(
+          page.locator(`[data-item-id="${id}"] .cell-meta`),
+        ).toContainText("The Atlantic");
+      await expect(
+        page.locator('[data-story-id="scope-story-m"] .cell-meta'),
+      ).toContainText("The Atlantic");
+      await expect(page.locator(".cell-feed-filter")).toHaveCount(0);
+
+      const scoped = page.waitForRequest((request) => {
+        const url = new URL(request.url());
+        return (
+          url.pathname === "/api/items" &&
+          url.searchParams.get("feed") === "atlantic"
+        );
+      });
+      await page
+        .locator('[data-item-id="scope-photo"]')
+        .dispatchEvent("pointerdown", {
+          pointerType: "touch",
+          clientX: 40,
+          clientY: 40,
+        });
+      const sheet = page.getByRole("dialog", {
+        name: "Actions for scope-photo",
+      });
+      await expect(sheet).toBeVisible();
+      await sheet
+        .getByRole("button", { name: "Show only The Atlantic", exact: true })
+        .click();
+      await scoped;
+      await expect(sheet).toBeHidden();
+    });
+  });
 });
 
 test.describe("grid thumbnail budget", () => {
@@ -4937,7 +5301,7 @@ test.describe("cell states", () => {
           .poll(() =>
             cell.evaluate((c) => {
               const meta = c.querySelector(".cell-meta");
-              const feed = meta?.querySelector(".cell-feed-filter");
+              const feed = meta?.querySelector(".cell-feed");
               const count = meta?.querySelector('[role="img"]');
               if (!meta || !feed || !count) return "missing feed line parts";
               const m = meta.getBoundingClientRect();
@@ -5034,6 +5398,278 @@ test.describe("cell states", () => {
           ];
         });
       expect(insets).toEqual([gutter, gutter]);
+    });
+  }
+
+  // A photo too narrow for the full action row moves its feedback into More,
+  // but the pressed Boost or Bury stays in the row as the cell's top-left
+  // marker; a Kept cell's is its pressed Keep, as a phone's is the Kept chip,
+  // since Keeping always Boosts (#96). At 1280px an L and three M share a
+  // row, leaving each M's photo under the full row's width.
+  test("keep a narrow desktop image cell's pressed Signal as its marker", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 2400 });
+    const narrow = [
+      { size: "L", state: "plain", extra: {} },
+      { size: "M", state: "boosted", extra: { signal: 1 } },
+      { size: "M", state: "buried", extra: { signal: -1 } },
+      { size: "M", state: "kept", extra: { hearted: true, signal: 1 } },
+      { size: "S", state: "plain-1", extra: {} },
+      { size: "S", state: "plain-2", extra: {} },
+      { size: "S", state: "plain-3", extra: {} },
+      { size: "S", state: "plain-4", extra: {} },
+      { size: "S", state: "boosted", extra: { signal: 1 } },
+      { size: "S", state: "buried", extra: { signal: -1 } },
+    ] as const;
+    const cells = narrow.map(({ size, state, extra }, index) => ({
+      ...item(
+        `photo-${size}-${state}`,
+        "a",
+        `Photo ${size} ${state} ${long}`,
+        0.9 - index / 100,
+        size,
+      ),
+      ...photo,
+      ...extra,
+    }));
+    await stubFrontPage(page, [], cells, []);
+    await page.goto("/");
+    await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+      cells.length,
+    );
+    await page.evaluate(() => document.fonts.ready);
+    // At rest: the pointer is over the header, not a cell.
+    await page.mouse.move(1, 1);
+    const signalled = cells.filter(({ signal }) => signal !== 0);
+    // Every signalled cell at once, so a failure names each one it misses.
+    await expect
+      .poll(() =>
+        page.locator(".grid-scroll").evaluate(
+          (grid, { markers, fullRow }) =>
+            Object.entries(markers).flatMap(([id, action]) => {
+              const cell = grid.querySelector<HTMLElement>(
+                `.grid-row > [data-item-id="${id}"]`,
+              );
+              const photo = cell?.querySelector(":scope > img");
+              if (!cell || !photo) return [`${id}: no photo`];
+              const problems: string[] = [];
+              // Each is narrow enough to compact its action row.
+              if (photo.clientWidth >= fullRow)
+                problems.push(`${id}: ${photo.clientWidth}px photo`);
+              const row = [
+                ...cell.querySelectorAll<HTMLElement>(".signal-actions button"),
+              ].map((b) => b.dataset.action);
+              // The pressed Signal first, then More; the rest are in More.
+              if (row.join(" ") !== `${action} more`)
+                problems.push(`${id}: row is [${row.join(", ")}]`);
+              const marker = cell.querySelector(
+                `.signal-actions [data-action="${action}"][aria-pressed="true"]`,
+              );
+              if (!marker) return [...problems, `${id}: no pressed ${action}`];
+              if (getComputedStyle(marker).opacity !== "1")
+                problems.push(`${id}: ${action} hidden at rest`);
+              // One marker: no Kept marker stacks beside the pressed Keep.
+              const kept = cell.querySelector(".kept-marker");
+              if (kept && getComputedStyle(kept).display !== "none")
+                problems.push(`${id}: a second Kept marker shows`);
+              // At the top left, where a wider cell's marker sits.
+              const b = marker.getBoundingClientRect();
+              const c = cell.getBoundingClientRect();
+              if (b.left - c.left > 12 || b.top - c.top > 12)
+                problems.push(`${id}: ${action} is not at the top left`);
+              const more = cell.querySelector(".signal-actions .more");
+              if (more && getComputedStyle(more).opacity !== "0")
+                problems.push(`${id}: More shows at rest`);
+              return problems;
+            }),
+          {
+            markers: Object.fromEntries(
+              signalled.map(({ item_id, signal, hearted }) => [
+                item_id,
+                hearted ? "keep" : signal === 1 ? "boost" : "bury",
+              ]),
+            ),
+            fullRow: fullActionRowWidth,
+          },
+        ),
+      )
+      .toEqual([]);
+    await expect
+      .poll(() => page.locator(".grid-scroll").evaluate(topBandProblems))
+      .toEqual([]);
+    for (const { item_id } of signalled) {
+      await page.locator(`[data-item-id="${item_id}"]`).hover();
+      await expect(
+        page.locator(`[data-item-id="${item_id}"] .signal-actions .more`),
+      ).toHaveCSS("opacity", "1");
+      await expect
+        .poll(() =>
+          page
+            .locator(".grid-scroll")
+            .evaluate(topBandProblems)
+            .then((problems) =>
+              problems.filter((p) => p.startsWith(`${item_id}:`)),
+            ),
+        )
+        .toEqual([]);
+    }
+  });
+
+  // A Lead Image that fails to load leaves the dark media surface under the
+  // title scrim, not the browser's broken-image glyph, and the row the
+  // layout already set keeps its height (#96).
+  for (const width of [320, 1440]) {
+    test(`fall back to the media surface when a Lead Image fails at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 2400 });
+      // Light, where only the fallback can make the media surface dark.
+      await page.addInitScript(() =>
+        localStorage.setItem("sema:theme", "light"),
+      );
+      const lead = { media_url: "/lead-image.svg", media_w: 320, media_h: 180 };
+      const items = [
+        { ...item("item-L", "a", `Photo L ${long}`, 0.9, "L"), ...lead },
+        { ...item("item-M", "a", `Photo M ${long}`, 0.89, "M"), ...lead },
+        // Bury lays its own surface on the cell.
+        {
+          ...item("item-M-buried", "a", `Buried M ${long}`, 0.88, "M"),
+          ...lead,
+          signal: -1,
+        },
+        { ...item("item-S", "a", `Photo S ${long}`, 0.86, "S"), ...photo },
+      ];
+      const stories = [
+        story("story-L", 0.99, lead),
+        { ...story("story-M", 0.98, lead), size: "M" },
+      ];
+      const failing = [
+        '[data-item-id="item-L"]',
+        '[data-item-id="item-M"]',
+        '[data-item-id="item-M-buried"]',
+        '[data-story-id="story-L"]',
+        '[data-story-id="story-M"]',
+      ];
+      let loads = true;
+      await page.route("**/lead-image.svg", (route) =>
+        loads
+          ? route.fulfill({
+              contentType: "image/svg+xml",
+              body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#888"/></svg>',
+            })
+          : route.fulfill({ status: 404 }),
+      );
+      await stubFrontPage(page, stories, items, []);
+      // Each cell's height with its Lead Image loaded is the one to keep.
+      const heights = async () => {
+        await page.goto("/");
+        await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+          items.length + stories.length,
+        );
+        await page.evaluate(() => document.fonts.ready);
+        // The L Story's row grows once its Lead's copy is measured.
+        await expect(page.locator('[data-story-id="story-L"]')).toHaveAttribute(
+          "data-lead-measured",
+          "",
+        );
+        // Wait for every Lead Image to load or fail before measuring.
+        await expect
+          .poll(() =>
+            page
+              .locator(
+                failing.map((s) => `.grid-row > .grid-cell${s}`).join(", "),
+              )
+              .evaluateAll((cells) =>
+                cells.map((cell) => {
+                  const img = cell.querySelector<HTMLImageElement>(
+                    ":scope > img, .story-media > img",
+                  );
+                  return !!img?.getAttribute("src") && img.complete;
+                }),
+              ),
+          )
+          .toEqual(failing.map(() => true));
+        return page
+          .locator(".grid-row > .grid-cell")
+          .evaluateAll((cells) =>
+            Object.fromEntries(
+              cells.map((cell) => [
+                (cell as HTMLElement).dataset.storyId ??
+                  (cell as HTMLElement).dataset.itemId,
+                Math.round(cell.getBoundingClientRect().height),
+              ]),
+            ),
+          );
+      };
+      const loaded = await heights();
+      loads = false;
+      const failed = await heights();
+      const grid = page.locator(".grid-scroll");
+      // The trigger: every failing Lead Image has errored.
+      await expect
+        .poll(() =>
+          grid.evaluate(
+            (grid, failing) =>
+              failing.map((selector) => {
+                const img = grid
+                  .querySelector(`.grid-row > .grid-cell${selector}`)
+                  ?.querySelector<HTMLImageElement>(
+                    ":scope > img, .story-media > img",
+                  );
+                return !!img && img.complete && img.naturalWidth === 0;
+              }),
+            failing,
+          ),
+        )
+        .toEqual(failing.map(() => true));
+      // Every cell keeps the height it had with its Lead Image.
+      expect(failed).toEqual(loaded);
+      // No failed img shows, and the surface it leaves is dark.
+      const fallbackProblems = (grid: Element) => {
+        const problems: string[] = [];
+        const luminance = (color: string) => {
+          const [r, g, b] = (color.match(/[\d.]+/g) ?? []).map(Number);
+          return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+        };
+        for (const img of grid.querySelectorAll<HTMLImageElement>(
+          ".grid-cell img[src]",
+        )) {
+          if (!img.complete || img.naturalWidth > 0) continue;
+          const cell = img.closest<HTMLElement>(".grid-cell");
+          const id = cell?.dataset.storyId ?? cell?.dataset.itemId;
+          if (
+            img.checkVisibility({
+              visibilityProperty: true,
+              opacityProperty: true,
+            })
+          )
+            problems.push(`${id}: shows a broken img`);
+          const surface = img.parentElement;
+          if (!surface) continue;
+          const background = getComputedStyle(surface).backgroundColor;
+          if (luminance(background) > 0.2)
+            problems.push(`${id}: ${background} behind the failed img`);
+        }
+        return problems;
+      };
+      await expect.poll(() => grid.evaluate(fallbackProblems)).toEqual([]);
+      // Hover lays its own surface on a cell.
+      for (const selector of failing) {
+        await page.locator(`.grid-row > .grid-cell${selector}`).hover();
+        await expect
+          .poll(() =>
+            grid.evaluate(
+              (grid, selector) =>
+                grid
+                  .querySelector(`.grid-row > .grid-cell${selector}`)
+                  ?.matches(":hover") ?? false,
+              selector,
+            ),
+          )
+          .toBe(true);
+        await expect.poll(() => grid.evaluate(fallbackProblems)).toEqual([]);
+      }
     });
   }
 
@@ -5358,7 +5994,7 @@ function feedLineProblems(grid: Element): string[] {
   )) {
     const id = cell.dataset.storyId ?? cell.dataset.itemId;
     for (const line of cell.querySelectorAll(".cell-meta, .story-meta")) {
-      const feed = line.querySelector(":scope > .cell-feed-filter");
+      const feed = line.querySelector(":scope > .cell-feed");
       if (!feed || !shown(line)) continue;
       for (const part of line.children) {
         if (part === feed || part.matches(".unread-dot, .source-badge"))

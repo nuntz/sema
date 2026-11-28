@@ -5,7 +5,7 @@ import {
   expiryState,
   hoursLeft,
 } from "../expiry";
-import { fullActionRowWidth } from "./SignalActions";
+import { fullActionRowWidth } from "../signal-feedback";
 
 /** Whether a cell's corner uses the compact time-left marker: an S cell, a
  * phone two-up M cell, Item or Story, which is too narrow for the full marker
