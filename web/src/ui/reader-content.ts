@@ -7,9 +7,10 @@ export function hasLeadingImage(markup: string): boolean {
 }
 
 export interface PreparedReaderBody {
-  markup: string;
   element: HTMLDivElement;
   leadingImage: boolean;
+  /** Words of the text the reader shows, for the reading time. */
+  words: number;
 }
 
 export async function prepareReaderBody(
@@ -42,7 +43,8 @@ export async function prepareReaderBody(
     // Broken or stalled media must not block the article indefinitely.
     await decodeImageWithin(image, 4_000);
   }
-  return { markup, element, leadingImage };
+  const words = (element.textContent ?? "").split(/\s+/).filter(Boolean).length;
+  return { element, leadingImage, words };
 }
 
 export function firstPartyThumbnail(image: HTMLImageElement): boolean {

@@ -3,7 +3,7 @@ import {
   phoneViewportMaxWidth,
   wideReaderMinWidth,
 } from "../src/viewport";
-import { headerYieldErrors, readerHeaderFit } from "./reader";
+import { headerYieldErrors, openReader, readerHeaderFit } from "./reader";
 import { expect, type Page, test } from "./test";
 
 const now = new Date("2026-09-08T02:00:00Z");
@@ -203,14 +203,18 @@ for (const width of [
   wideReaderMinWidth - 1,
   wideReaderMinWidth,
 ]) {
-  test(`fresh reader shows no pill, and its header gives up space in order, at ${width}px`, async ({
+  test(`fresh reader shows no pill or deadline, and its header gives up space in order, at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
     await open(page, "dark");
     await page.locator('[data-item-id="fresh"] .cell-main').click();
+    await expect(openReader(page).locator(".article h1")).toHaveText(
+      "Article fresh",
+    );
+    // 100 hours left: the deadline line waits for the pill's 48 hours (#121, R25).
     await expect(page.locator(".reader-life")).toHaveCount(0);
-    await expect(page.locator(".reader-deadline")).toBeVisible();
+    await expect(page.locator(".reader-deadline")).toHaveCount(0);
     if (width >= phoneViewportMaxWidth)
       await expect
         .poll(async () => headerYieldErrors(await readerHeaderFit(page), false))

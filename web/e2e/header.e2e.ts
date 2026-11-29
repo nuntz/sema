@@ -303,11 +303,12 @@ test("scrolled reader actions adopt their desktop posture", async ({
     if (!header) throw new Error("Reader header is missing");
     const probe = document.createElement("i");
     probe.style.backgroundColor = "var(--surface-chrome-raised)";
-    probe.style.color = "var(--chrome-fg-on)";
+    // A pressed Keep is Bone, not lime (#121).
+    probe.style.color = "var(--chrome-fg-kept)";
     document.body.append(probe);
     const colors = {
       header: getComputedStyle(header).backgroundColor,
-      on: getComputedStyle(probe).color,
+      kept: getComputedStyle(probe).color,
       raised: getComputedStyle(probe).backgroundColor,
     };
     probe.remove();
@@ -343,7 +344,7 @@ test("scrolled reader actions adopt their desktop posture", async ({
   await expect(keep).toHaveAttribute("aria-pressed", "true");
   await expect
     .poll(() => keep.evaluate((button) => getComputedStyle(button).color))
-    .toBe(expectedColors.on);
+    .toBe(expectedColors.kept);
 
   await page.setViewportSize({ width: 1000, height: 900 });
   await openFixture(page, "reader", "loaded");
@@ -1195,10 +1196,10 @@ test("phone reader exposes six native actions and clears the final line", async 
   ).toEqual([
     "Boost (+)",
     "Bury (−)",
-    "Keep in archive",
+    "Keep",
     "More actions",
     "Previous item",
-    "Next unread item",
+    "Next item",
   ]);
   const heights = await actions.evaluateAll((buttons) =>
     buttons.map((button) => button.getBoundingClientRect().height),
@@ -1810,7 +1811,7 @@ test.describe("header controls under a coarse pointer", () => {
             "Scope to top scoring links",
             "Keep",
             "Send to reading list",
-            "Next unread item",
+            "Next item",
           ]),
         );
         const expected = Object.fromEntries(
