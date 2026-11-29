@@ -7,6 +7,7 @@ import {
   Show,
 } from "solid-js";
 import { Icon } from "../components/Icon";
+import { feedName } from "../grid-display";
 import { isRedditItem, redditPrimaryRoute } from "../reddit-item";
 import type { Item } from "../types";
 import { phoneViewportQuery } from "../viewport";
@@ -317,7 +318,7 @@ export function RelatedPanel(props: {
                           </a>
                         </Show>
                         <span>
-                          {item.feed_title || "Feed"} ·{" "}
+                          {feedName(item)} ·{" "}
                           {item.hearted
                             ? `kept ${relativeTime(item.hearted_ts || item.published_ts)} · `
                             : relativeTime(item.published_ts)}

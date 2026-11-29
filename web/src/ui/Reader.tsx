@@ -19,6 +19,7 @@ import { Icon } from "../components/Icon";
 import { TooltipBubble } from "../components/Tooltip";
 import { hoursLeft } from "../expiry";
 import { feedbackEligibility } from "../feedback";
+import { feedName } from "../grid-display";
 import { decodeImageWithin } from "../image-decode";
 import { createMediaQuery } from "../media-query";
 import { readerDeadlineLine } from "../reader-expiry";
@@ -1212,21 +1213,21 @@ export function Reader(props: ReaderProps) {
                 class="reader-crumb__identity"
                 style={{
                   // Ten characters and the ellipsis, or the whole name.
-                  "--feed-name-floor": `calc(${Math.min([...(props.item.feed_title || "Feed")].length, 11)}ch + 1px)`,
+                  "--feed-name-floor": `calc(${Math.min([...feedName(props.item)].length, 11)}ch + 1px)`,
                 }}
               >
                 <Show
                   when={!narrowHeader() && !props.archive}
                   fallback={
                     <span class="reader-crumb__source">
-                      {props.item.feed_title || "Feed"}
+                      {feedName(props.item)}
                     </span>
                   }
                 >
                   <button
                     type="button"
                     class="reader-crumb__source reader-feed-filter"
-                    aria-label={`Scope to ${props.item.feed_title || "Feed"}`}
+                    aria-label={`Scope to ${feedName(props.item)}`}
                     tabIndex={headerScrolled() ? -1 : 0}
                     onClick={(event) => {
                       event.preventDefault();
@@ -1234,7 +1235,7 @@ export function Reader(props: ReaderProps) {
                       props.onApplyFeed();
                     }}
                   >
-                    {props.item.feed_title || "Feed"}
+                    {feedName(props.item)}
                   </button>
                 </Show>
                 <Show when={!showExpiryPill()}>
@@ -1843,7 +1844,7 @@ export function Reader(props: ReaderProps) {
               <i class="sheet-handle" aria-hidden="true" />
               <header>
                 <strong>{props.item.title}</strong>
-                <span>{props.item.feed_title || "Feed"}</span>
+                <span>{feedName(props.item)}</span>
               </header>
               <button
                 ref={sheetFirstAction}
