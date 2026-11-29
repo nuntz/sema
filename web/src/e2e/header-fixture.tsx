@@ -6,6 +6,7 @@ import { APIClient } from "../api/client";
 import { AppHeader } from "../components/AppHeader";
 import { Icon } from "../components/Icon";
 import { Tooltip } from "../components/Tooltip";
+import { HOUR } from "../expiry";
 import { createInputModality } from "../input-modality";
 import { ITEM_WINDOWS } from "../item-view";
 import { createMediaQuery } from "../media-query";
@@ -28,6 +29,8 @@ import {
  * - `reddit=link|image` makes it a Reddit post; with `media=video`, one linking to YouTube.
  * - `lightbox` opens the reader as an Overlay and adds a 2000px image variant.
  * - `font=loaded` stands a local font in for IBM Plex Mono.
+ * - `long=1` gives the Item a one-word title, summary and author, each wider than a phone.
+ * - `expiring=1` publishes the Item 165 hours ago, so it Expires in about 3 hours.
  * Every Item loads its body from `/e2e/reader-body.html`; route that URL to swap the body.
  *
  * Counters on `<body>` appear with their first event, so assert a missing one, not "0":
@@ -70,6 +73,14 @@ const item: Item = {
   read: false,
   signal: 0,
   hearted: false,
+  ...(parameters.has("long") && {
+    title: "Pneumonoultramicroscopicsilicovolcanoconiosis",
+    summary: "Antidisestablishmentarianism".repeat(3),
+    author: "Hubert-Blaine-Wolfeschlegelsteinhausenbergerdorff",
+  }),
+  ...(parameters.has("expiring") && {
+    published_ts: new Date(Date.now() - 165 * HOUR).toISOString(),
+  }),
 };
 
 function GridHeaderFixture() {
