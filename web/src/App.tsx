@@ -85,6 +85,7 @@ import { Reader } from "./ui/Reader";
 import { RelatedPanel } from "./ui/RelatedPanel";
 import { SearchResults } from "./ui/SearchResults";
 import { SignalHint } from "./ui/SignalHint";
+import { createSegmentGroup } from "./ui/segment-group";
 import {
   TagFilter,
   type TagFilterMode,
@@ -324,6 +325,8 @@ export function App(props: {
         ? "Latest"
         : "the Front Page";
   const feedScoped = createMemo(() => scope()?.kind === "feed");
+  const orderSegments = createSegmentGroup(gridOrder);
+  const windowSegments = createSegmentGroup(itemWindow);
   const activeFeedTitle = createMemo(() => {
     const current = scope();
     if (current?.kind !== "feed") return "";
@@ -1404,6 +1407,8 @@ export function App(props: {
                     role="radiogroup"
                     aria-label="Item order"
                     aria-disabled={feedScoped()}
+                    onFocusOut={orderSegments.onFocusOut}
+                    onKeyDown={orderSegments.onKeyDown}
                     title={
                       feedScoped()
                         ? "Latest only while scoped to a Feed"
@@ -1416,7 +1421,9 @@ export function App(props: {
                       classList={{ active: gridOrder() === "interest" }}
                       role="radio"
                       aria-checked={gridOrder() === "interest"}
+                      tabIndex={orderSegments.tabIndex("interest")}
                       disabled={feedScoped()}
+                      onFocus={() => orderSegments.onFocus("interest")}
                       title="Toggle order (t)"
                       onClick={() => void selectOrder("interest")}
                     >
@@ -1428,7 +1435,9 @@ export function App(props: {
                       classList={{ active: gridOrder() === "chrono" }}
                       role="radio"
                       aria-checked={gridOrder() === "chrono"}
+                      tabIndex={orderSegments.tabIndex("chrono")}
                       disabled={feedScoped()}
+                      onFocus={() => orderSegments.onFocus("chrono")}
                       title="Toggle order (t)"
                       onClick={() => void selectOrder("chrono")}
                     >
@@ -1439,6 +1448,8 @@ export function App(props: {
                     class="segmented segmented-control"
                     role="radiogroup"
                     aria-label="Window"
+                    onFocusOut={windowSegments.onFocusOut}
+                    onKeyDown={windowSegments.onKeyDown}
                   >
                     <For each={ITEM_WINDOWS}>
                       {(option) => (
@@ -1448,6 +1459,8 @@ export function App(props: {
                           classList={{ active: itemWindow() === option.value }}
                           role="radio"
                           aria-checked={itemWindow() === option.value}
+                          tabIndex={windowSegments.tabIndex(option.value)}
+                          onFocus={() => windowSegments.onFocus(option.value)}
                           title={`${option.label} (${scopeShortcuts[option.value]})`}
                           onClick={() => void selectWindow(option.value)}
                         >
