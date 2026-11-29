@@ -1446,7 +1446,10 @@ export function Reader(props: ReaderProps) {
               </Show>
             </div>
           </Show>
-          <h1 ref={heading}>{props.item.title}</h1>
+          {/* The title, byline and summary take their own direction (#122). */}
+          <h1 ref={heading} dir="auto">
+            {props.item.title}
+          </h1>
           {/* Only near the end, as the pill, so a fresh Item doesn't read as debt (#121). */}
           <Show when={showExpiryPill()}>
             <p
@@ -1463,10 +1466,10 @@ export function Reader(props: ReaderProps) {
             <Show
               when={isVideoItem(props.item)}
               fallback={
-                <p class="byline">
-                  {props.item.author
-                    ? `By ${props.item.author}`
-                    : props.item.feed_title}
+                <p class="byline" dir="auto">
+                  {/* Isolated, so an Arabic name can't pull the date into its run. */}
+                  {props.item.author ? "By " : ""}
+                  <bdi>{props.item.author || props.item.feed_title}</bdi>
                   <Show when={props.item.display_date}>
                     {` · ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(props.item.display_date ?? ""))}`}
                   </Show>
@@ -1536,7 +1539,7 @@ export function Reader(props: ReaderProps) {
                       : "summary · generated"}
                   </div>
                 </Show>
-                <p>{summary}</p>
+                <p dir="auto">{summary}</p>
               </div>
             )}
           </Show>
