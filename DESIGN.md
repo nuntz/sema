@@ -248,11 +248,11 @@ The exact contracts, with their e2e coverage, are in `CODING_STANDARDS.md` under
 
 ## Elevation & Depth
 
-Surfaces lie flat on the sheet; only what floats above it casts a shadow. In the dark theme cells and controls have no shadow at all (`--shadow-raised: none`), and depth comes from the tonal steps from Darkroom up to Selected plus 1px hairlines. The light theme gives raised controls a single hairline shadow so white reads against Proof Paper. Real shadows are deep and soft, and belong only to things over the grid: menus, popovers and tooltips (6–10px offsets), toasts, the action sheet (−18px, upward), the Feeds drawer and Related panel (−18px, sideways), and dialogs (18–24px). Each comes with its own scrim, from 46% for sheets to 76% for modals.
+Surfaces lie flat on the sheet; only what floats above it casts a shadow. In the dark theme cells and controls have no shadow at all (`--shadow-raised: none`), and depth comes from the tonal steps from Darkroom up to Selected plus 1px hairlines. The light theme gives raised controls a single hairline shadow so white reads against Proof Paper. Real shadows are deep and soft, and belong only to things over the grid: menus and popovers (6–10px offsets), toasts, the action sheet (−18px, upward), the Feeds drawer and Related panel (−18px, sideways), and dialogs (18–24px). Each comes with its own scrim, from 46% for sheets to 76% for modals.
 
 ### Shadow Vocabulary
 - **Raised** (`--shadow-raised`): none on dark; `0 1px 2px` at 7% on paper. Used for segmented controls and raised controls.
-- **Menu / Popover / Tooltip** (`--shadow-menu`, `--shadow-popover`, `--shadow-tooltip`): `0 6–10px 18–24px` at 45% black.
+- **Menu / Popover** (`--shadow-menu`, `--shadow-popover`): `0 6–10px 18–24px` at 45% black.
 - **Sheet** (`--shadow-action-sheet`): `0 -18px 50px` at 42%. The phone action sheet rises from the bottom.
 - **Drawer** (`--shadow-drawer`): `-18px 0 50px` at 45%. The Feeds drawer comes in from the right.
 - **Dialog** (`--shadow-dialog`, `--shadow-confirm`): `0 18–24px 44–70px` at 55%.

@@ -83,6 +83,16 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
+function goFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return goFiles(path);
+    return /\.go$/.test(entry.name) && !/_test\.go$/.test(entry.name)
+      ? [path]
+      : [];
+  });
+}
+
 describe("styles.css tokens", () => {
   it("declares the same light tokens for the light choice and the light system theme", () => {
     const chosen = declarations(block(':root[data-theme="light"]'));
@@ -103,6 +113,45 @@ describe("styles.css tokens", () => {
       [...sources.matchAll(/var\(\s*(--[\w-]+)/g)].map(([, name]) => name),
     );
     expect([...defined].filter((name) => !used.has(name)).sort()).toEqual([]);
+  });
+
+  // A rule whose class no source writes matches nothing. #107 removed the
+  // split chip's class while #102's small-phone rules still targeted it; the
+  // two merged without a conflict and the rules went quiet (f37c040).
+  it("styles only classes that some source writes", () => {
+    const css = styles.replace(/\/\*[\s\S]*?\*\//g, "");
+    const selectors = [...css.matchAll(/([^{}]+)\{/g)]
+      .map(([, selector]) => selector)
+      .join("\n");
+    const styled = new Set(
+      [...selectors.matchAll(/\.([a-zA-Z][\w-]*)/g)].map(([, name]) => name),
+    );
+    // The app's TypeScript and page, plus the Go extractor that writes the
+    // stored reader bodies' classes. Tests and the static header fixture
+    // don't count: a class only they write is gone from the app.
+    const goDir = join(srcDir, "../../internal");
+    const sources = [
+      ...sourceFiles(srcDir).filter(
+        (path) =>
+          /\.tsx?$/.test(path) &&
+          !/\.test\.tsx?$/.test(path) &&
+          !path.includes("/e2e/"),
+      ),
+      join(srcDir, "../index.html"),
+      ...goFiles(goDir),
+    ]
+      .map((path) => readFileSync(path, "utf8"))
+      .join("\n");
+    // A class built from a template, as `icon-${size()}`, counts by prefix.
+    const prefixes = [...sources.matchAll(/([a-z][\w-]*-)\$\{/g)].map(
+      ([, prefix]) => prefix,
+    );
+    const unwritten = [...styled].filter(
+      (name) =>
+        !sources.includes(name) &&
+        !prefixes.some((prefix) => name.startsWith(prefix)),
+    );
+    expect(unwritten.sort()).toEqual([]);
   });
 
   // DESIGN.md's Three Faces Rule: no weight outside 300–600. The cell titles'
