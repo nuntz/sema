@@ -16,6 +16,7 @@ import { isOlderThanThirtyDays } from "../archive";
 import { useClock } from "../clock";
 import { AppHeader } from "../components/AppHeader";
 import { Icon } from "../components/Icon";
+import { TooltipBubble } from "../components/Tooltip";
 import { hoursLeft } from "../expiry";
 import { feedbackEligibility } from "../feedback";
 import { decodeImageWithin } from "../image-decode";
@@ -289,6 +290,9 @@ export function Reader(props: ReaderProps) {
   const headerScrolled = createMemo(() =>
     narrowHeader() ? !headlineVisible() : scrolled(),
   );
+
+  const originalName = () =>
+    isRedditItem(props.item) ? "Open discussion" : "Open original";
 
   const originalReason = (): "extraction" | "titles-only" =>
     !displaySummary() && props.item.extract_quality === 0
@@ -1104,10 +1108,13 @@ export function Reader(props: ReaderProps) {
               </span>
             </button>
           </Show>
+          {/* Scrolled or narrow, the header hides these labels, so each
+              control names itself and shows its key (#117). */}
           <button
             type="button"
-            class="chrome-btn chrome-btn--hold"
+            class="chrome-btn chrome-btn--hold has-tooltip"
             classList={{ "chrome-btn--on": props.hearted }}
+            aria-label="Keep"
             aria-pressed={props.hearted}
             onClick={props.onHeart}
           >
@@ -1115,6 +1122,7 @@ export function Reader(props: ReaderProps) {
             <span class="chrome-btn__label">
               {props.hearted ? "kept" : "keep"}
             </span>
+            <TooltipBubble name="Keep" shortcut="f" />
           </button>
           <Show when={props.sendLabel}>
             {(label) => (
@@ -1136,8 +1144,9 @@ export function Reader(props: ReaderProps) {
         <div class="chrome-group chrome-group--secondary">
           <button
             type="button"
-            class="chrome-btn chrome-btn--quiet chrome-btn--collapse-1"
+            class="chrome-btn chrome-btn--quiet chrome-btn--collapse-1 has-tooltip"
             classList={{ "chrome-btn--on": props.linkActionActive }}
+            aria-label="Copy link"
             onClick={props.onCopy}
           >
             {props.linkActionActive ? (
@@ -1146,14 +1155,17 @@ export function Reader(props: ReaderProps) {
               <Icon name="copy-link" />
             )}
             <span class="chrome-btn__label">copy link</span>
+            <TooltipBubble name="Copy link" shortcut="c" />
           </button>
           <button
             type="button"
-            class="chrome-btn chrome-btn--quiet chrome-btn--collapse-1"
+            class="chrome-btn chrome-btn--quiet chrome-btn--collapse-1 has-tooltip"
+            aria-label="Similar"
             onClick={props.onRelated}
           >
             <Icon name="search" />
             <span class="chrome-btn__label">similar</span>
+            <TooltipBubble name="Similar" shortcut="r" />
           </button>
         </div>
         <span class="chrome-divider reader-leave-divider" aria-hidden="true" />
@@ -1161,13 +1173,15 @@ export function Reader(props: ReaderProps) {
           href={props.item.url}
           target="_blank"
           rel="noopener noreferrer"
-          class="chrome-btn chrome-btn--quiet chrome-btn--original chrome-btn--collapse-1"
+          class="chrome-btn chrome-btn--quiet chrome-btn--original chrome-btn--collapse-1 has-tooltip"
+          aria-label={originalName()}
           onClick={props.onOriginal}
         >
           <span class="chrome-btn__label">
             {isRedditItem(props.item) ? "discussion" : "original"}
           </span>
           <Icon name="open-original" />
+          <TooltipBubble name={originalName()} shortcut="v" />
         </a>
         <button
           type="button"

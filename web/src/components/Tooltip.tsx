@@ -27,3 +27,18 @@ export function Tooltip(props: {
     </span>
   );
 }
+
+/**
+ * A tooltip drawn inside its control, which takes the `has-tooltip` class:
+ * for a control whose group spaces it by its sibling controls, where a
+ * Tooltip's wrapper would come between them. The bubble is visual only, so the
+ * control names itself with `aria-label`.
+ */
+export function TooltipBubble(props: { name: string; shortcut: string }) {
+  return (
+    <span class="tooltip-bubble" aria-hidden="true">
+      <span>{props.name}</span>
+      <kbd>{props.shortcut}</kbd>
+    </span>
+  );
+}

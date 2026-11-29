@@ -347,6 +347,39 @@ test("scrolled reader actions adopt their desktop posture", async ({
   ).toBeHidden();
 });
 
+// Scrolled, the desktop header drops its labels; each control keeps its name,
+// and a tooltip names it with its key (#117, R6). The fixture's Item shows a
+// time-left pill, which below 1200px moves copy link, similar and original
+// into More.
+for (const width of [wideReaderMinWidth, 1280]) {
+  test(`scrolled reader controls keep their names and name their keys at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openFixture(page, "reader", "loaded");
+    await scrollReaderPastHeadline(page);
+    const header = page.locator(".app-header--reader");
+    await expect(header).toMatchAriaSnapshot(`
+      - button "Keep" [pressed=false]
+      - button "Copy link"
+      - button "Similar"
+      - link "Open original"
+    `);
+    for (const [role, name, key] of [
+      ["button", "Keep", "f"],
+      ["button", "Copy link", "c"],
+      ["button", "Similar", "r"],
+      ["link", "Open original", "v"],
+    ] as const) {
+      const control = header.getByRole(role, { name, exact: true });
+      await control.hover();
+      const tooltip = control.locator(".tooltip-bubble");
+      await expect(tooltip).toBeVisible();
+      await expect(tooltip).toHaveText(`${name}${key}`);
+    }
+  });
+}
+
 test("phone reader progress remains full width and scroll-gated", async ({
   page,
 }) => {
