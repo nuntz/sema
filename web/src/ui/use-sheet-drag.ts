@@ -14,12 +14,17 @@ export function useSheetDrag(options: {
   onDismiss(): void;
   enabled?(): boolean;
   scrollTop?(target: EventTarget | null): number | undefined;
+  // Where a drag may start, such as a sheet's grabber and header, whose
+  // `touch-action: none` keeps the browser from cancelling it to pan. A drag
+  // from there takes the pointer only once it moves, so a tap still clicks.
+  handle?(target: EventTarget | null): boolean;
 }) {
   const [offset, setOffset] = createSignal(0);
   const [dragging, setDragging] = createSignal(false);
   let gesture: SheetDragGesture | undefined;
   let pointerID: number | undefined;
   let deferDragForScroll = false;
+  let deferDragForTap = false;
   let dismissTimer: number | undefined;
 
   const startDragging = (event: PointerEvent) => {
@@ -38,11 +43,13 @@ export function useSheetDrag(options: {
     gesture = undefined;
     pointerID = undefined;
     deferDragForScroll = false;
+    deferDragForTap = false;
     setDragging(false);
   };
 
   const onPointerDown = (event: PointerEvent) => {
     if (options.enabled && !options.enabled()) return;
+    if (options.handle && !options.handle(event.target)) return;
     const scrollTop = options.scrollTop?.(event.target);
     const next = beginSheetDrag(
       event.pointerType,
@@ -54,7 +61,8 @@ export function useSheetDrag(options: {
     gesture = next;
     pointerID = event.pointerId;
     deferDragForScroll = scrollTop !== undefined;
-    if (!deferDragForScroll) startDragging(event);
+    deferDragForTap = options.handle !== undefined;
+    if (!deferDragForScroll && !deferDragForTap) startDragging(event);
   };
 
   const onPointerMove = (event: PointerEvent) => {
