@@ -472,15 +472,17 @@ export function App(props: {
   };
 
   // A Scope whose Tag or Feed is gone lapses, and the profile forgets it, so
-  // it doesn't come back next session (GLOSSARY › Scope, #103). Callers reload.
+  // it doesn't come back next session (GLOSSARY › Scope, #103). Returns
+  // whether it lapsed; callers reload.
   const lapseStaleScope = (feeds: Feed[]) => {
     const lapsed = scope();
-    if (!lapsed || scopeMatchesFeeds(lapsed, feeds)) return;
+    if (!lapsed || scopeMatchesFeeds(lapsed, feeds)) return false;
     const forget =
       lapsed.kind === "feed" ? { feed_pref: "" } : { tag_pref: "" };
     setScope(null);
     setProfile((current) => (current ? { ...current, ...forget } : current));
     api.patchMe(forget).catch(handleError);
+    return true;
   };
 
   const bootstrap = async () => {
@@ -488,9 +490,7 @@ export function App(props: {
     setError("");
     setLoadFailure();
     try {
-      // The Feed list arrives with the profile so a remembered Scope that has
-      // lapsed is dropped before the grid loads in it (#103).
-      const [me, availableFeeds] = await Promise.all([api.me(), api.feeds()]);
+      const me = await api.me();
       setProfile(me.profile);
       setSignalCount(me.signal_count);
       setHeartCount(me.heart_count ?? me.profile.heart_count ?? 0);
@@ -501,15 +501,23 @@ export function App(props: {
         : me.profile.tag_pref
           ? { kind: "tag", value: me.profile.tag_pref }
           : null;
-      setFeedFilters(availableFeeds);
       setScope(rememberedScope);
-      lapseStaleScope(availableFeeds);
-      await reload(
-        me.profile.order_pref || "interest",
-        unreadOnly(),
-        "live",
-        scope(),
-      );
+      // The grid loads in the remembered Scope beside the Feed list; if the
+      // Scope has lapsed by the time the list arrives, the grid reloads
+      // unscoped, so a stale Scope paints at most briefly (#103).
+      await Promise.all([
+        api.feeds().then(async (availableFeeds) => {
+          setFeedFilters(availableFeeds);
+          if (lapseStaleScope(availableFeeds))
+            await reload(order(), unreadOnly(), mode(), scope());
+        }),
+        reload(
+          me.profile.order_pref || "interest",
+          unreadOnly(),
+          "live",
+          rememberedScope,
+        ),
+      ]);
     } catch (caught) {
       handleLoadError(caught, { retry: () => void bootstrap(), startup: true });
     } finally {

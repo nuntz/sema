@@ -54,6 +54,8 @@ interface Stub {
 async function openGrid(
   page: Page,
   remembered: { feed_pref?: string; tag_pref?: string },
+  // Holds the Feed list until it settles, to show what loads without it.
+  feedList?: Promise<void>,
 ): Promise<Stub> {
   await page.clock.install({ time: new Date("2026-09-08T02:00:00Z") });
   await page.addInitScript(() => localStorage.setItem("sema.signed-in", "1"));
@@ -97,8 +99,10 @@ async function openGrid(
           },
         },
       });
-    if (url.pathname === "/api/feeds")
+    if (url.pathname === "/api/feeds") {
+      await feedList;
       return route.fulfill({ json: { feeds: current } });
+    }
     if (url.pathname === "/api/feeds/counts")
       return route.fulfill({
         json: {
@@ -133,7 +137,7 @@ async function openGrid(
   });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
-  await expect(page.locator(".grid-scroll")).toBeVisible();
+  if (!feedList) await expect(page.locator(".grid-scroll")).toBeVisible();
   return stub;
 }
 
@@ -165,9 +169,27 @@ test.describe("a stale remembered Scope", () => {
     await expect(page.getByText("gone-feed")).toHaveCount(0);
     await expect(page.getByText(/^0 unread items/)).toHaveCount(0);
     await expect.poll(() => stub.patches).toContainEqual({ feed_pref: "" });
-    expect(
-      stub.itemRequests.filter((url) => url.searchParams.has("feed")),
-    ).toEqual([]);
+  });
+
+  // Startup asks for the grid and the Feed list together once the profile is
+  // in, so the remembered Scope may paint briefly before it lapses.
+  test("the grid loads while the Feed list is on its way, then a stale Scope lapses", async ({
+    page,
+  }) => {
+    let release = () => {};
+    const feedList = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const stub = await openGrid(page, { feed_pref: "gone-feed" }, feedList);
+    await expect
+      .poll(() => stub.itemRequests.map((url) => url.searchParams.get("feed")))
+      .toContain("gone-feed");
+    expect(stub.patches).toEqual([]);
+    release();
+    await expectUnscoped(page, stub);
+    await expect(page.getByText("gone-feed")).toHaveCount(0);
+    await expect(page.getByText(/^0 unread items/)).toHaveCount(0);
+    await expect.poll(() => stub.patches).toContainEqual({ feed_pref: "" });
   });
 
   test("a remembered Tag Scope that no Feed carries is dropped and forgotten", async ({
@@ -177,9 +199,6 @@ test.describe("a stale remembered Scope", () => {
     await expectUnscoped(page, stub);
     await expect(page.getByText("#retired")).toHaveCount(0);
     await expect.poll(() => stub.patches).toContainEqual({ tag_pref: "" });
-    expect(
-      stub.itemRequests.filter((url) => url.searchParams.has("tag")),
-    ).toEqual([]);
   });
 
   test("a remembered Scope that still matches is kept and not patched", async ({
