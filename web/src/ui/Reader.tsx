@@ -921,6 +921,9 @@ export function Reader(props: ReaderProps) {
       reclaimTimer = window.setTimeout(reclaimFocus);
     };
 
+    // The keys act on the article from the moment it opens, by click or by
+    // key, rather than on the grid cell behind it (#117).
+    article.focus({ preventScroll: true });
     seedDwell();
     startDwell();
     dwellTimer = window.setInterval(() => {
