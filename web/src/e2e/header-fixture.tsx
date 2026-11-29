@@ -87,7 +87,7 @@ function GridHeaderFixture() {
               role="radio"
               aria-checked="true"
             >
-              <span>Front page</span>
+              <span>Front Page</span>
             </button>
             <button
               type="button"
@@ -137,7 +137,7 @@ function GridHeaderFixture() {
           class="chrome-btn filter-button header-filter-summary"
           classList={{ "is-hidden": !compactDisplayControls() }}
           aria-haspopup="dialog"
-          aria-label="Filter: Front page, All dates, Unread only, 183 items"
+          aria-label="Filter: Front Page, All dates, Unread only, 183 items"
         >
           <Icon name="filter" size={15} />
           <span class="header-filter-summary__label">Unread</span>

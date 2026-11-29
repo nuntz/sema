@@ -110,6 +110,8 @@ type Toast = {
   message: string;
 };
 type HeaderMenu = "overflow";
+/** A failed grid load and how to retry it (#94). */
+type LoadFailure = { retry(): void; startup?: boolean };
 const READER_EXIT_MS = 220;
 
 export function App(props: {
@@ -137,10 +139,7 @@ export function App(props: {
   // grid's error state, never first run; over a loaded grid, a banner.
   // `startup` marks a failed /api/me or /api/feeds, which only a bootstrap
   // retries, so a later grid reload doesn't drop it.
-  const [loadFailure, setLoadFailure] = createSignal<{
-    retry(): void;
-    startup?: boolean;
-  }>();
+  const [loadFailure, setLoadFailure] = createSignal<LoadFailure>();
   const [readerID, setReaderID] = createSignal("");
   const [readerClosing, setReaderClosing] = createSignal(false);
   const [readerReveal, setReaderReveal] = createSignal(0);
@@ -300,6 +299,14 @@ export function App(props: {
     () => searchOpen() || tagFilterOpen() || Boolean(headerMenu()),
   );
   const gridOrder = createMemo(() => effectiveGridOrder(order(), scope()));
+  // What the grid's loading and load-error states call it: the Front Page is
+  // the grid in interest order only (GLOSSARY, #93).
+  const gridName = () =>
+    mode() === "archive"
+      ? "the Archive"
+      : gridOrder() === "chrono"
+        ? "Chrono order"
+        : "the Front Page";
   const feedScoped = createMemo(() => scope()?.kind === "feed");
   const activeFeedTitle = createMemo(() => {
     const current = scope();
@@ -310,26 +317,26 @@ export function App(props: {
     return feed ? displayFeedTitle(feed) : current.value;
   });
 
-  const handleError = (caught: unknown) => {
-    if (caught instanceof UnauthorizedError) {
-      props.signOut();
-      return;
-    }
-    setError(
-      caught instanceof Error ? caught.message : "Something went wrong.",
-    );
-  };
-
-  const handleLoadError = (
+  // A lapsed session signs out whatever failed; anything else is shown, by
+  // default as the dismissable error message.
+  const handleError = (
     caught: unknown,
-    failure: { retry(): void; startup?: boolean },
+    show: () => void = () =>
+      setError(
+        caught instanceof Error ? caught.message : "Something went wrong.",
+      ),
   ) => {
     if (caught instanceof UnauthorizedError) {
       props.signOut();
       return;
     }
-    setLoadFailure((current) => (current?.startup ? current : failure));
+    show();
   };
+
+  const handleLoadError = (caught: unknown, failure: LoadFailure) =>
+    handleError(caught, () =>
+      setLoadFailure((current) => (current?.startup ? current : failure)),
+    );
 
   const retryLoad = () => {
     const failure = loadFailure();
@@ -1417,7 +1424,7 @@ export function App(props: {
                       title="Toggle order (t)"
                       onClick={() => void selectOrder("interest")}
                     >
-                      <span>Front page</span>
+                      <span>Front Page</span>
                     </button>
                     <button
                       type="button"
@@ -1763,19 +1770,13 @@ export function App(props: {
             fallback={
               <div class="loading-screen">
                 <i />
-                <span>
-                  {mode() === "archive"
-                    ? "Loading the Archive…"
-                    : "Loading the Front Page…"}
-                </span>
+                <span>{`Loading ${gridName()}…`}</span>
               </div>
             }
           >
             <Show
               when={!(loadFailure() && nothingLoaded())}
-              fallback={
-                <LoadError archive={mode() === "archive"} onRetry={retryLoad} />
-              }
+              fallback={<LoadError name={gridName()} onRetry={retryLoad} />}
             >
               <Show
                 when={
@@ -2113,10 +2114,10 @@ function removeSearchItem(
   };
 }
 
-function LoadError(props: { archive: boolean; onRetry(): void }) {
+function LoadError(props: { name: string; onRetry(): void }) {
   return (
     <section class="grid-state load-error" role="alert">
-      <h1>Couldn't load the {props.archive ? "Archive" : "Front Page"}</h1>
+      <h1>Couldn't load {props.name}</h1>
       <p>The server returned an error. Your Feeds and Kept Items are safe.</p>
       <button type="button" class="grid-state-primary" onClick={props.onRetry}>
         Retry

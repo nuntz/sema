@@ -213,10 +213,10 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 
 ### Hierarchy
 - **Display** (500, 44px, 1.14, −0.02em): the article title in the reader. Nowhere else.
-- **Cell titles** take one role each, from the `--type-cell-*` tokens in `web/src/styles.css`. Desktop sizes come first, with the phone's after, at the default root size; a phone grid takes the phone scale even in a wider viewport. Each title clamps to whole lines, from two to four by Size and cell type.
-  - **Cell Lead** (600, 1.6875rem / 1.375rem, 1.12): the Lead title of an L Story, 27px on desktop and 22px on a phone.
-  - **Cell L** (600, 1.6875rem / 1.1875rem, 1.15): an L Item's title, photo or text, 27px or 19px.
-  - **Cell M photo** (600, 1.1875rem, 1.2; 500 at 0.9375rem on a phone): the title of an M image cell, M Stories included, 19px or 15px.
+- **Cell titles** take one role each, from the `--type-cell-*` tokens in `web/src/styles.css`. Desktop sizes and line-heights come first, with the phone's after, at the default root size; a phone grid takes the phone scale even in a wider viewport. These are the values the grid renders (#93). Each title clamps to whole lines, from two to four by Size and cell type.
+  - **Cell Lead** (600, 1.6875rem / 1.375rem, 1.12 / 1.18): the Lead title of an L Story, photo or text, 27px on desktop and 22px on a phone.
+  - **Cell L** (600, 1.6875rem / 1.1875rem; 1.12 over a photo and 1.15 on a text cell, 1.2 on a phone): an L Item's title, photo or text, 27px or 19px.
+  - **Cell M photo** (600, 1.1875rem, 1.2; 500 at 0.9375rem, 1.25, on a phone): the title of an M image cell, M Stories included, 19px or 15px.
   - **Cell M** (500, 1.0625rem / 0.9375rem, 1.25): an M text-only cell's title, 17px or 15px.
   - **Cell S** (500, 0.9375rem, 1.25): an S cell's title, 15px on both.
   - **Cell Headline** (500, 0.84375rem / 0.875rem, 1.3): a Story's Headline titles, under its Lead.
@@ -288,10 +288,11 @@ The header's main switches: Front Page or Chrono, and the Window (Today, Yesterd
 The signature component: the frames on the sheet.
 - **Image cell:** the photo covers the cell. The title and feed name sit on a bottom scrim that fades from 95% black, and the age and unread dot sit top right. Every colour inside comes from the media tokens and stays dark in both themes: the scrim, title and corner, and the controls over the photo (the Kept marker, the Peek, the hover actions and the Signal markers). A photo that fails to load leaves the dark media surface (`--media-surface`) in its place.
 - **Text-only cell:** a page-surface cell with the title at the top and a summary fitted to whole lines. It ends on one mono line holding the feed name, the age and the unread dot. Its controls follow the page theme.
+- **Video cell:** an image cell whose Play (48px, 40px on S) sits centred in the photo between the top band and the title. Where that gap is under 64px (56px on S), as on a phone, the Play moves to the top right in the Peek's place and size, since a video cell has no Peek.
 - **Story cell:** the Lead cell with its Headlines listed under it as single title lines, each with a Source badge. The Source count sits top left on L and at the end of the feed line on M.
 - **Signal states:** Boost adds a lime wash and a top-left marker. Bury desaturates the media to 62% opacity and quietens the ink. Kept shows a Bone marker or chip.
 - **Read** looks different in each of the grid's two contexts. With Unread on, a Read cell stays where it was, dimmed: its surface steps down, its photo fades and its title drops to `print-mid` (`paper-ink-tertiary` on paper, `print-grey` over a photo). In All, a Read cell keeps its look and loses its unread dot. In both, its feed line ends on "✓ read", on image cells too. Where the feed line is narrow (a phone two-up cell or a desktop S), the check glyph stands alone so the feed name keeps its width, and the cell's Open label says "read".
-- **Hover actions:** 26px squares (24px on S cells) in a row from a 7px inset, shown under hover and the keyboard Cursor. On text cells they sit on a tray of the cell's own surface. The corner keeps the age (or time-left marker) under hover and the Cursor; no cell shows a rank, since Size and position are the ranking.
+- **Hover actions:** 26px squares (24px on S cells) in a row from a 7px inset, shown under hover and the keyboard Cursor. On text cells they sit on a tray of the cell's own surface. The corner keeps the age (or time-left marker) under hover and the Cursor; no cell shows a rank, since Size and position are the ranking. A cell too narrow for the full row keeps only its pressed Boost or Bury and pressed Keep beside More, and where even that row would meet the corner it wraps, More dropping under the markers; the corner never gives way.
 
 ### Unread dot
 A 7px Marker Lime circle. It enters in 100ms and leaves with a 140ms scale-and-fade when an Item is marked Read.

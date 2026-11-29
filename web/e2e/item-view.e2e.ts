@@ -201,7 +201,7 @@ test("go sequences select scopes directly and preserve legacy bindings", async (
       page.getByRole("radio", { name: label, exact: true }),
     ).toBeChecked();
     await expect(
-      page.getByRole("radio", { name: "Front page", exact: true }),
+      page.getByRole("radio", { name: "Front Page", exact: true }),
     ).toBeChecked();
     await page.keyboard.press("g");
     await page.keyboard.press("r");
@@ -321,7 +321,7 @@ test("disabling character shortcuts persists and keeps native navigation availab
     page.getByRole("switch", { name: "Unread", exact: true }),
   ).toBeChecked();
   await expect(
-    page.getByRole("radio", { name: "Front page", exact: true }),
+    page.getByRole("radio", { name: "Front Page", exact: true }),
   ).toBeChecked();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.keyboard.press("ArrowRight");

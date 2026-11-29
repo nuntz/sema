@@ -116,15 +116,15 @@
       },
       "cell-lead": {
         "displayName": "Cell Lead",
-        "purpose": "An L Story's Lead title; 1.375rem on a phone."
+        "purpose": "An L Story's Lead title; 1.375rem at 1.18 on a phone."
       },
       "cell-l": {
         "displayName": "Cell L",
-        "purpose": "An L Item's title, photo or text; 1.1875rem on a phone."
+        "purpose": "An L Item's title, photo or text; 1.12 over a photo; 1.1875rem at 1.2 on a phone."
       },
       "cell-m-photo": {
         "displayName": "Cell M photo",
-        "purpose": "An M image cell's title, M Stories included; 500 at 0.9375rem on a phone."
+        "purpose": "An M image cell's title, M Stories included; 500 at 0.9375rem, 1.25, on a phone."
       },
       "cell-m": {
         "displayName": "Cell M",

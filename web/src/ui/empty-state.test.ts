@@ -62,7 +62,7 @@ it("uses the current order for tag navigation", () => {
       scope: { kind: "tag", value: "ai" },
       order: "chrono",
     }).actions[2],
-  ).toMatchObject({ label: "Go to Front page", key: "T" });
+  ).toMatchObject({ label: "Go to Front Page", key: "T" });
 });
 it("dispatches actions to their matching callbacks and exposes existing shortcuts", () => {
   const callbacks = {

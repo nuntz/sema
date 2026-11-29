@@ -1265,8 +1265,9 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .kept-marker { position: absolute; top: 7px; left: 7px; z-index: 4; width: 14px; height: 14px; display: grid; place-items: center; background: transparent; color: var(--kept-marker-fg); pointer-events: none; transition: opacity 120ms ease-out; }
 .kept-marker .icon { color: currentColor; }
 /* Shown actions start where the top-left marker sits, under hover or focus,
-   the keyboard Cursor's included (#95); a phone grid shows no actions. */
-.grid-cell:hover > .kept-marker, .grid-cell:has(.cell-actions button:focus-visible) > .kept-marker, .grid-scroll:not(.mobile-refined-grid) .grid-cell:focus-within > .kept-marker { opacity: 0; }
+   the keyboard Cursor's included (#95); a phone grid shows no actions. An S
+   cell's row holds no Keep, so its marker sits under the row and stays. */
+.grid-cell:not(.size-s):hover > .kept-marker, .grid-cell:not(.size-s):has(.cell-actions button:focus-visible) > .kept-marker, .grid-scroll:not(.mobile-refined-grid) .grid-cell:not(.size-s):focus-within > .kept-marker { opacity: 0; }
 /* An Archive cell's Kept marker leads its kept age in the corner's flow, so
    the Peek's offset moves both, and no actions meet it (#95). */
 .cell-corner > .kept-marker { position: static; }
@@ -2147,8 +2148,9 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .feed-icon.source-badge, .feed-drawer > header .feed-icon.source-badge { width: var(--badge-size); height: var(--badge-size); border-radius: 0; }
 .candidate-card > .source-badge { flex: none; }
 
-.grid-cell button.video-play { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 4; width: 48px; height: 48px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; background: var(--photo-pill-bg); color: var(--photo-pill-fg, var(--fg-primary)); backdrop-filter: blur(12px); cursor: pointer; opacity: .65; transition: opacity 120ms ease-out, background 120ms ease-out; }
-.grid-cell.size-s button.video-play { width: 40px; height: 40px; }
+/* The Play's size over the photo, which VideoPlay reads to place it. */
+.grid-cell button.video-play { --video-play-size: 48px; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 4; width: var(--video-play-size); height: var(--video-play-size); padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; background: var(--photo-pill-bg); color: var(--photo-pill-fg, var(--fg-primary)); backdrop-filter: blur(12px); cursor: pointer; opacity: .65; transition: opacity 120ms ease-out, background 120ms ease-out; }
+.grid-cell.size-s button.video-play { --video-play-size: 40px; }
 /* Too little photo above the title, as on a phone: the Play takes the
    Peek's place and look, and the corner makes way as for the Peek (#95). */
 .grid-cell button.video-play[data-place="band"] { top: 7px; right: 7px; left: auto; width: 30px; height: 30px; transform: none; }
@@ -2523,8 +2525,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   padding-right: 0; color: var(--media-fg-primary); font: 500 var(--type-cell-s)/1.25 "Instrument Sans", sans-serif; letter-spacing: -.008em; -webkit-line-clamp: 2;
 }
 .refined-grid .grid-row > .grid-cell.size-m:not(.story-card):not(.text-cell) .cell-copy h2 { font: 600 var(--type-cell-m-photo)/1.2 "Instrument Sans", sans-serif; letter-spacing: -.012em; }
-.refined-grid .grid-row > .grid-cell.size-l:not(.story-card):not(.text-cell) .cell-copy h2,
-.refined-grid .grid-row > .grid-cell.story-card .story-lead h2 { font: 600 var(--type-cell-l)/1.12 "Instrument Sans", sans-serif; letter-spacing: -.018em; -webkit-line-clamp: 3; }
+.refined-grid .grid-row > .grid-cell.size-l:not(.story-card):not(.text-cell) .cell-copy h2 { font: 600 var(--type-cell-l)/1.12 "Instrument Sans", sans-serif; letter-spacing: -.018em; -webkit-line-clamp: 3; }
+.refined-grid .grid-row > .grid-cell.story-card .story-lead h2 { font: 600 var(--type-cell-lead)/1.12 "Instrument Sans", sans-serif; letter-spacing: -.018em; -webkit-line-clamp: 3; }
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) .cell-copy p { display: none; }
 .refined-grid:not(.mobile-refined-grid) .grid-row > .grid-cell.size-l:not(.story-card):not(.text-cell) .cell-copy p,
 .refined-grid .grid-row > .story-card:not(.no-media) .story-lead p:not(.story-summary-hidden) {
@@ -2705,7 +2707,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .grid-cell:is(:hover, :focus-within) .signal-actions button:disabled { opacity: .4; background: var(--signal-action-bg); color: var(--signal-action-fg); }
 .grid-cell.size-s .signal-actions button { width: var(--cell-action-size-s); height: var(--cell-action-size-s); }
 .grid-cell:has(.signal-actions button.heart) .kept-marker { display: none; }
-.grid-cell.size-s .kept-marker { top: 40px; opacity: 1; }
+.grid-cell.size-s .kept-marker { top: 40px; }
 /* Hovered actions cover the start of a text-only title, so they sit on a tray
    of the cell's own surface, Signal surfaces included, rather than over loose
    words (#55). It grows around the buttons by the cell inset wherever the
@@ -2789,9 +2791,6 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .grid-cell:has(.expiry-pill) .signal-actions { top: 36px; }
 /* A text-only cell's title sits just under its band, so its actions stay in it. */
 .refined-grid .grid-row > .grid-cell.text-cell:not(.story-card):has(.expiry-pill) .signal-actions { top: 7px; }
-/* A band too narrow for a pressed Signal, More and the time-left marker gives
-   the marker's place to the actions while they show (#95). */
-.grid-scroll:not(.mobile-refined-grid) .grid-cell[data-tight-band]:is(:hover, :focus-within) > .cell-corner .expiry-pill { opacity: 0; }
 .refined-grid .story-cell.no-media:has(.expiry-pill) .story-lead { padding-top: 66px; }
 .reader-crumb:has(.reader-life) { display: flex; align-items: center; gap: 8px; }
 .reader-crumb__identity { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
