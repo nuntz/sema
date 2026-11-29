@@ -1697,7 +1697,7 @@ function GridContent(props: GridProps) {
                                 grid.
                                 <span class="finish-card__hint">
                                   {" "}
-                                  New arrivals come back as a pill at the top.
+                                  New arrivals come back as a pill.
                                 </span>
                               </p>
                             </div>
@@ -1711,7 +1711,7 @@ function GridContent(props: GridProps) {
                               Clearing marks the rest read and empties the grid
                               <span class="finish-card__hint">
                                 {" "}
-                                — new arrivals come back as a pill at the top.
+                                — new arrivals come back as a pill.
                               </span>
                             </p>
                           </div>

@@ -455,7 +455,8 @@ for (const grouped of [false, true]) {
       .getByRole("button", { name: "Mark the rest read & clear", exact: true })
       .click();
     await expect(page.locator(".grid-cell, .story-card")).toHaveCount(0);
-    await expect(page.locator(".scope-cell")).toHaveCount(0);
+    // The Scope cell stays at 0, holding the pill's row (#112).
+    await expect(count).toHaveText("0");
     await expect(
       page.getByRole("heading", { name: "You're all caught up" }),
     ).toBeVisible();

@@ -1095,6 +1095,7 @@ test("phone floating controls drop by the standalone viewport gap", async ({
         "finish-undo-toast",
         "feed-undo",
         "signal-hint",
+        "new-items-pill",
       ].map((name) => {
         const probe = document.createElement("div");
         probe.className = name;
@@ -1111,6 +1112,7 @@ test("phone floating controls drop by the standalone viewport gap", async ({
     "finish-undo-toast": `${14 - 62}px`,
     "feed-undo": `${26 - 62}px`,
     "signal-hint": `${20 - 62}px`,
+    "new-items-pill": `${3 - 62}px`,
   });
 });
 
