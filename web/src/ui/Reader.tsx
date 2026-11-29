@@ -288,9 +288,6 @@ export function Reader(props: ReaderProps) {
     narrowHeader() ? !headlineVisible() : scrolled(),
   );
 
-  const originalName = () =>
-    isRedditItem(props.item) ? "Open discussion" : "Open original";
-
   /** Why the reader shows no body, which decides the note and its remedy
    * (#121, R4). Until the API sends `link_item`, a Link Item reads as a failed
    * extraction. */
@@ -1300,7 +1297,8 @@ export function Reader(props: ReaderProps) {
                 onClick={() => props.onSend?.()}
               >
                 <Icon name="send" />
-                <span class="chrome-btn__label">{label().toLowerCase()}</span>
+                {/* As the user wrote it: it is their name (#121). */}
+                <span class="chrome-btn__label">{label()}</span>
               </button>
             )}
           </Show>
@@ -1338,14 +1336,13 @@ export function Reader(props: ReaderProps) {
           target="_blank"
           rel="noopener noreferrer"
           class="chrome-btn chrome-btn--quiet chrome-btn--original has-tooltip"
-          aria-label={originalName()}
+          aria-label="Open original"
           onClick={props.onOriginal}
         >
-          <span class="chrome-btn__label">
-            {isRedditItem(props.item) ? "discussion" : "original"}
-          </span>
+          {/* The Original has one name, a Reddit post's included (#121). */}
+          <span class="chrome-btn__label">original</span>
           <Icon name="open-original" />
-          <TooltipBubble name={originalName()} shortcut="v" />
+          <TooltipBubble name="Open original" shortcut="v" />
         </a>
         <button
           ref={overflowButton}
@@ -1417,9 +1414,7 @@ export function Reader(props: ReaderProps) {
               role="menuitem"
               onClick={() => runMenuAction(props.onOriginal)}
             >
-              <span>
-                {isRedditItem(props.item) ? "discussion" : "original"}
-              </span>
+              <span>original</span>
               <Icon name="open-original" />
             </a>
           </div>
@@ -1835,7 +1830,7 @@ export function Reader(props: ReaderProps) {
                 }
               >
                 <Icon name="open-original" size={20} />
-                {isRedditItem(props.item) ? "Discussion" : "Original"}
+                Open original
               </button>
             </section>
           </div>

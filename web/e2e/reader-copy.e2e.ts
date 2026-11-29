@@ -1,3 +1,4 @@
+import { phoneViewportMaxWidth } from "../src/viewport";
 import { animationsFinished } from "./animations";
 import { openReader } from "./reader";
 import { expect, type Locator, type Page, test } from "./test";
@@ -111,6 +112,55 @@ test("the phone toolbar's Keep is named Keep and says whether it is pressed", as
   await expect(toolbar.getByRole("button", { name: /archive/i })).toHaveCount(
     0,
   );
+});
+
+// The Original (GLOSSARY.md) has one name: "original" in mono chrome, "Open
+// original" on buttons and sheet rows (#121, R27). A Reddit post is its Item's
+// Original too.
+for (const [kind, params] of [
+  ["an article", ""],
+  ["a Reddit post", "reddit=link&"],
+] as const) {
+  test(`the reader names the Original of ${kind} one way`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openFixtureReader(page, params);
+    const header = openReader(page).locator(".app-header--reader");
+    const original = header.locator(".chrome-btn--original");
+    await expect(original).toHaveAttribute("aria-label", "Open original");
+    await expect(original.locator(".chrome-btn__label")).toHaveText(
+      "original",
+    );
+
+    // At 724px Send and the time-left pill move original into More.
+    await page.setViewportSize({ width: phoneViewportMaxWidth, height: 800 });
+    await openFixtureReader(page, `${params}send=1&expiring=1`);
+    await openReader(page).locator(".chrome-overflow").click();
+    await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText([
+      "copy link",
+      "similar",
+      "original",
+    ]);
+
+    await page.setViewportSize({ width: 390, height: 780 });
+    await openFixtureReader(page, params);
+    await openReader(page)
+      .locator(".reader-bottom-actions")
+      .getByRole("button", { name: "More actions" })
+      .click();
+    await expect(
+      page.locator(".reader-action-sheet").getByRole("button"),
+    ).toHaveText(["Copy link", "Similar", "Open original"]);
+  });
+}
+
+test("the reader header shows the Destination's label as the user wrote it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await openFixtureReader(page, "send=1");
+  await expect(
+    openReader(page).locator('[data-action="send"] .chrome-btn__label'),
+  ).toHaveText("Send to reading list");
 });
 
 // Bone is the Keep colour everywhere (DESIGN.md): the header stays dark in both
