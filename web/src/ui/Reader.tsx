@@ -58,6 +58,7 @@ import { ResponsiveImage } from "./ResponsiveImage";
 import { type PreparedReaderBody, prepareReaderBody } from "./reader-content";
 import { mountReaderVideos } from "./reader-videos";
 import { SourceBadge } from "./SourceBadge";
+import { StorySources } from "./StorySources";
 import {
   expandToolbar,
   initialToolbarCollapseState,
@@ -113,6 +114,12 @@ interface ReaderProps {
   onRelated(): void;
   onApplyFeed(): void;
   onRetry(): void;
+  /** One Member per other Source of the Front Page Story this Item belongs
+   * to, the Lead's first; empty outside one, so in Chrono order and in the
+   * Archive (#123). */
+  storySources: Item[];
+  /** Opens a Member named under the byline, as its grid cell would. */
+  onOpenMember(item: Item): void;
   onDwell(itemID: string, dwellMS: number): void;
   /** Any Play starting in the reader, so another video can stop. */
   onPlay?(): void;
@@ -1489,6 +1496,21 @@ export function Reader(props: ReaderProps) {
                 </span>
               </div>
             </Show>
+          </Show>
+          {/* A sibling under the byline, not inside it (#123). Keyed, so
+              "+N more" closes again on the next Item. */}
+          <Show
+            when={
+              props.storySources.length > 0 ? props.item.item_id : undefined
+            }
+            keyed
+          >
+            {(_itemID) => (
+              <StorySources
+                members={props.storySources}
+                onOpen={props.onOpenMember}
+              />
+            )}
           </Show>
           <Show
             when={isRedditItem(props.item) ? props.item.item_id : undefined}

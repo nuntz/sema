@@ -2907,6 +2907,14 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .article .reader-deadline { margin: 10px 0 16px; color: var(--reader-deadline-ink); font: 400 12.5px/1.5 "IBM Plex Mono", monospace; }
 .article .reader-deadline--urgent { color: var(--reader-deadline-urgent); }
 
+/* A Story Member's other Sources sit tight under its byline, and take the
+   byline's air below them (#123). Feed names are bookkeeping, so mono. */
+.article :is(.byline, .video-channel-line):has(+ .reader-sources) { margin-bottom: 8px; }
+.article .reader-sources { margin: 0 0 34px; color: var(--fg-tertiary); font: 400 12.5px/1.6 "IBM Plex Mono", monospace; overflow-wrap: anywhere; }
+.article .reader-sources button { padding: 0; background: transparent; color: var(--fg-secondary); font: inherit; text-align: start; text-decoration: underline; text-decoration-color: var(--line-prominent); text-underline-offset: 3px; }
+.article .reader-sources button:hover { color: var(--fg-primary); text-decoration-color: currentColor; }
+@media (max-width: 723px) { .article .reader-sources { margin-bottom: 18px; } }
+
 .feed-manager-title p button { padding: 0; background: transparent; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .feed-filters { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 7px; overflow-x: auto; scrollbar-width: none; padding: 3px 0 14px; }
 .feed-filters::-webkit-scrollbar { display: none; }
