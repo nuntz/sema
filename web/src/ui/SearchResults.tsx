@@ -1,5 +1,6 @@
 import { createMemo, For, onCleanup, onMount, Show } from "solid-js";
 import { Icon } from "../components/Icon";
+import { feedName } from "../grid-display";
 import {
   externalHost,
   isRedditItem,
@@ -370,7 +371,7 @@ function ResultCopy(props: { item: Item; archive: boolean }) {
           size={16}
         />
         <span>
-          {props.item.feed_title || "Feed"} ·{" "}
+          {feedName(props.item)} ·{" "}
           {props.archive
             ? `kept ${relativeTime(props.item.hearted_ts || props.item.published_ts)}`
             : relativeTime(props.item.published_ts)}

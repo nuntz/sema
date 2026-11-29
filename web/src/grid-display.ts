@@ -34,8 +34,13 @@ export function headlineText(value: string): string {
   );
 }
 
+/** The Item's Feed's name as Sema shows it, or "Feed" when the Feed has none. */
+export function feedName(item: Pick<Item, "feed_title">): string {
+  return item.feed_title || "Feed";
+}
+
 export function gridSourceName(item: Pick<Item, "feed_title">): string {
-  const title = headlineText(item.feed_title || "Feed").trim();
+  const title = headlineText(feedName(item)).trim();
   const known: Record<string, string> = {
     "hacker news: front page": "Hacker News",
     "hn hacker news: front page": "Hacker News",

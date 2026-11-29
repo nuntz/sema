@@ -8,6 +8,7 @@ import {
   hasWithheldStories,
   mergeFrontPage,
   moveFrontPageFocus,
+  readerPlace,
 } from "./front-page";
 
 const item = (item_id: string, score = 0) => ({ item_id, score }) as Item;
@@ -149,5 +150,62 @@ describe("front-page focus", () => {
       "two-b",
       "grid-b",
     ]);
+  });
+});
+
+describe("where the reader's Item sits in grid order", () => {
+  const long: Story = {
+    ...story("long", 0.6),
+    items: Array.from({ length: 8 }, (_, index) =>
+      item(index ? `long-${index}` : "lead-long"),
+    ),
+  };
+  const sequence = frontPageSequence([
+    { kind: "item", item: item("grid-a") },
+    { kind: "story", story: story("two", 0.7, "M") },
+    { kind: "story", story: long },
+    { kind: "item", item: item("grid-b") },
+  ]);
+  const ids = (place: ReturnType<typeof readerPlace>) => ({
+    cell: place.cell?.id,
+    previous: place.previous?.id,
+    next: place.next?.id,
+  });
+
+  it("puts a listed Item between its neighbours, on its own cell", () => {
+    expect(ids(readerPlace(sequence, "lead-two", "two"))).toEqual({
+      cell: "story:two",
+      previous: "grid-a",
+      next: "story:long",
+    });
+    expect(ids(readerPlace(sequence, "grid-a"))).toEqual({
+      cell: "grid-a",
+      previous: undefined,
+      next: "story:two",
+    });
+  });
+
+  it("puts an M Story's Headline right after its Lead, on the Story's cell", () => {
+    expect(ids(readerPlace(sequence, "two-a", "two"))).toEqual({
+      cell: "story:two",
+      previous: "story:two",
+      next: "story:long",
+    });
+  });
+
+  it("puts a Headline past the shown ones after the last shown Headline", () => {
+    expect(ids(readerPlace(sequence, "long-7", "long"))).toEqual({
+      cell: "story:long",
+      previous: "long-5",
+      next: "grid-b",
+    });
+  });
+
+  it("places an Item the grid doesn't hold nowhere", () => {
+    expect(ids(readerPlace(sequence, "elsewhere"))).toEqual({
+      cell: undefined,
+      previous: undefined,
+      next: undefined,
+    });
   });
 });

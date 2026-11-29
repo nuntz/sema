@@ -165,7 +165,7 @@ components:
 
 Sema is a photographer's proof sheet for the day's Feeds. Frames sit edge to edge on a justified grid, the important ones printed larger, and the user goes down the sheet with a grease pencil, marking what to keep and letting the rest go. Interest is told by Size and position, so the chrome never has to shout: it is the dark border of the sheet, printed in small mono type like the edge print on film, with one marker colour reserved for what needs a mark.
 
-The system is dense and quiet. Images and titles carry the page; controls are small, mono-labelled and tightly grouped, and stay out of the way until a hand or key reaches for them. Reading happens in a serif, Newsreader, at a comfortable 640px measure. Light and dark themes share one structure: the page turns from Darkroom to Proof Paper, but the header, the Peek and every image surface stay dark, because they are the frame and the darkroom, not the paper.
+The system is dense and quiet. Images and titles carry the page; controls are small, mono-labelled and tightly grouped, and stay out of the way until a hand or key reaches for them. Reading happens in a serif, Newsreader, at a comfortable 640px measure. Light and dark themes share one structure: the page turns from Darkroom to Proof Paper, but the header, the Peek and every image surface stay dark, because they are the frame and the darkroom, not the paper. Only the phone reader's bars turn with the page, since there the article is the whole sheet.
 
 Motion is short and mechanical (90–220ms), follows the input that caused it, and never decorates.
 
@@ -185,14 +185,14 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 - **Deep Marker** (`deep-marker`): Marker Lime's stand-in wherever the accent is text or a line on Proof Paper. Pure lime has no contrast on paper.
 
 ### Secondary
-- **Bone** (`bone`): the Keep colour. It's used for the Kept marker, the Keep wash, the header Scope chip, the header's Archive control and the Play glyph. On Proof Paper it darkens to `bone-deep`, except over a photo, where the Kept marker stays `bone`.
+- **Bone** (`bone`): the Keep colour. It's used for the Kept marker, the Keep wash, a pressed Keep in the grid and the reader, the header Scope chip, the header's Archive control and the Play glyph. On Proof Paper it darkens to `bone-deep`, except over a photo and on the dark chrome, where it stays `bone`. The reader lends it to nothing else: a reader control that isn't about Keep, such as Open original beside a missing body, takes a neutral raised fill.
 
 ### Tertiary
 - **Alarm** (`alarm`): errors, and an Item about to Expire. On Proof Paper it deepens to `alarm-deep`. It's rare by design.
 
 ### Neutral
 - **Darkroom** (`darkroom`): the dark page, and the chrome in the dark theme. Tonal steps lift from it for wells (`darkroom-sunken`), cells and controls (`darkroom-raised`), hover (`darkroom-hover`) and selection (`darkroom-selected`).
-- **Chrome on Paper** (`chrome-on-paper`): the header and toolbars in the light theme. They stay dark over Proof Paper.
+- **Chrome on Paper** (`chrome-on-paper`): the grid header and the desktop reader header in the light theme. They stay dark over Proof Paper; the phone reader's bars are page material instead (The Dark Frame Rule).
 - **Print White → Print Disabled** (`print-white`, `print-grey`, `print-mid`, `print-faint`, `print-disabled`): a five-step text ladder on dark. White is for titles; grey and mid are for summaries, metadata and Read titles; faint is for quiet labels.
 - **Proof Paper** (`proof-paper`): the light-theme page, warm off-white. Cells and sheets sit on `proof-paper-raised` (white), and wells use `proof-paper-sunken`.
 - **Paper Ink** (`paper-ink` → `paper-ink-faint`): the same four-step text ladder on Proof Paper.
@@ -201,7 +201,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 ### Named Rules
 **The Grease Pencil Rule.** Marker Lime marks state and nothing else: unread, active, focused, or the one primary action. If removing the lime would lose no information, it doesn't belong there.
 
-**The Dark Frame Rule.** The header, the Peek, media scrims, cell labels and controls over images, and the Dock stay dark in both themes. Only the page and the surfaces that sit on it follow the theme.
+**The Dark Frame Rule.** The grid header, the desktop reader header, the Peek, media scrims, cell labels and controls over images, and the Dock stay dark in both themes. Only the page and the surfaces that sit on it follow the theme. The one exception is the phone reader: its nav bar, toolbar and More sheet are page material, translucent over the article, so a light article reads as one sheet of paper from edge to edge. In the installed app the status bar takes its tint from that material.
 
 ## Typography
 
@@ -221,9 +221,9 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
   - **Cell S** (500, 0.9375rem, 1.25): an S cell's title, 15px on both.
   - **Cell Headline** (500, 0.84375rem / 0.875rem, 1.3): a Story's Headline titles, under its Lead.
 - **Body** (400, 0.9375rem, 1.45): cell summaries, settings copy and sheet rows.
-- **Reading** (300 on dark / 400 on paper, 21px, 1.66): article bodies at a 640px measure. Quotes are set italic 300 at 22px with a 2px accent rule.
+- **Reading** (300 on dark / 400 on paper, 21px, 1.66): article bodies at a 640px measure. Bold and table headers sit 200 above it, 500 on dark / 600 on paper. Quotes are set italic 300 at 22px with a 2px accent rule that ends with the last line. Tables leave the paragraph spacing below them.
 - **Reading Heading** (Newsreader 400, 29px, 1.25): headings inside article bodies. The same serif at 1.1875–2rem titles empty states and the end of the feed.
-- **Label** (IBM Plex Mono 500/400, 0.8125rem, line-height 1, 0.01em): feed names, ages, counts, chips, the header's segmented controls and crumbs. All chrome text is label type.
+- **Label** (IBM Plex Mono 500/400, 0.8125rem, line-height 1, 0.01em): feed names, ages, counts, chips, the header's segmented controls and crumbs. All chrome text is label type. Label text that can wrap, such as a Story's other Sources under the reader's byline, takes line-height 1.5.
 
 ### Named Rules
 **The Edge Print Rule.** Anything that is bookkeeping is mono: a feed name, an age, a count, a Tag, a control label. Anything that is content is sans or serif. In the header, the scrolled reader title is the only sans text.
@@ -248,7 +248,7 @@ The exact contracts, with their e2e coverage, are in `CODING_STANDARDS.md` under
 
 ## Elevation & Depth
 
-Surfaces lie flat on the sheet; only what floats above it casts a shadow. In the dark theme cells and controls have no shadow at all (`--shadow-raised: none`), and depth comes from the tonal steps from Darkroom up to Selected plus 1px hairlines. The light theme gives raised controls a single hairline shadow so white reads against Proof Paper. Real shadows are deep and soft, and belong only to things over the grid: menus and popovers (6–10px offsets), toasts, the action sheet (−18px, upward), the Feeds drawer and Related panel (−18px, sideways), and dialogs (18–24px). Each comes with its own scrim, from 46% for sheets to 76% for modals.
+Surfaces lie flat on the sheet; only what floats above it casts a shadow. In the dark theme cells and controls have no shadow at all (`--shadow-raised: none`), and depth comes from the tonal steps from Darkroom up to Selected plus 1px hairlines. The light theme gives raised controls a single hairline shadow so white reads against Proof Paper. Real shadows are deep and soft, and belong only to things over the grid: menus and popovers (6–10px offsets), toasts, the action sheet (−18px, upward; the reader's More sheet has none, like the bars it opens from), the Feeds drawer and Related panel (−18px, sideways), and dialogs (18–24px). Each comes with its own scrim, from 46% for sheets to 76% for modals.
 
 ### Shadow Vocabulary
 - **Raised** (`--shadow-raised`): none on dark; `0 1px 2px` at 7% on paper. Used for segmented controls and raised controls.
@@ -262,7 +262,7 @@ Surfaces lie flat on the sheet; only what floats above it casts a shadow. In the
 
 ## Shapes
 
-Corners are small and get bigger with the size of the object. Labels and age pills use 4–5px, controls 7px, the segmented track and media frames 8px, grid cells 10px, and the action sheet's top corners 14px. Tag chips are 11px capsules, and unread dots are circles. Images are clipped to their cell and covered edge to edge, with no inner padding. Every cell has a 1px hairline border.
+Corners are small and get bigger with the size of the object. Labels and age pills use 4–5px, controls 7px, the segmented track and media frames 8px, grid cells 10px, and the action sheet's top corners 14px (7px for the reader's More sheet, which is drawn like the phone bars). Tag chips are 11px capsules, and unread dots are circles. Images are clipped to their cell and covered edge to edge, with no inner padding. Every cell has a 1px hairline border.
 
 ## Components
 
@@ -300,25 +300,25 @@ A 7px Marker Lime circle. It enters in 100ms and leaves with a 140ms scale-and-f
 
 ### Navigation
 - **Header:** a 56px dark shell. The brand mark sits left, then the segmented switches; Filter, Search, Archive, Theme and Settings icons trail on the right (icons that navigate elsewhere trail; icons that act on the current Item lead). Icons are Lucide at 14–24px, with stroke 2–2.5 depending on size.
-- **Phone:** a 44px translucent nav bar with a toolbar in the same material and 0.5px hairlines, and content scrolling under both.
+- **Phone:** a 44px translucent nav bar with a toolbar in the same material and 0.5px hairlines, and content scrolling under both. In the reader both are page material and follow the theme (The Dark Frame Rule).
 - **Tag strip:** 52px, holding 36px chips, under the phone grid header.
 
 ### Overlays
-- **Action sheet** (phone): rises from the bottom on the panel surface, with 14px top corners, a 34×4px grabber and 48px rows. Scrim at 46%.
+- **Action sheet** (phone): rises from the bottom on the panel surface, with 14px top corners, a 34×4px grabber and 48px rows. Scrim at 46%. The reader's More sheet shares the phone bars' material instead: translucent page, 7px top corners and no shadow, so it reads as the toolbar opening rather than a card over it.
 - **Feeds drawer:** 420px wide, entering from the right, with a 46% scrim.
 - **Confirm card:** 352px wide with a 10px radius on a raised panel.
 - **Peek:** a media surface. Its bars, controls and caption stay dark in both themes.
-- **Motion:** sheets and drawers enter in 180ms ease-out. The reader slides on `cubic-bezier(.2, .75, .2, 1)` at 200–220ms, and phone toolbars on `cubic-bezier(.32, .72, 0, 1)`. A surface opened by key appears in place without sliding (`web/src/input-modality.ts`).
+- **Motion:** sheets and drawers enter in 180ms ease-out. The reader slides on `cubic-bezier(.2, .75, .2, 1)` at 200–220ms, and phone toolbars on `cubic-bezier(.32, .72, 0, 1)`. What moves follows the last input (`web/src/input-modality.ts`, #88): the reader slides only for touch, where the slide is how its swipe lands; Peeks, the image lightbox and the Dock move for any pointer; and nothing slides for a key.
 
 ## Do's and Don'ts
 
 ### Do:
 - **Do** spend Marker Lime (#d6f24b) only on state: unread, active, focus, or the single primary action (The Grease Pencil Rule).
 - **Do** switch accent text and lines to Deep Marker (#5f7a0c) on Proof Paper; lime stays a fill there.
-- **Do** keep the header, the Peek, media scrims, and cell labels and controls over images dark in both themes (The Dark Frame Rule).
+- **Do** keep the grid header, the desktop reader header, the Peek, media scrims, and cell labels and controls over images dark in both themes, and let the phone reader's bars follow the page (The Dark Frame Rule).
 - **Do** set every bookkeeping string (feed name, age, count, Tag, control label) in IBM Plex Mono (The Edge Print Rule).
 - **Do** take chrome heights, insets and the 724px phone edge from `CODING_STANDARDS.md`, and extend its e2e specs when a change touches a measured rule.
-- **Do** gate motion on the input behind it: slide for pointer and touch, appear in place for keys.
+- **Do** gate motion on the input behind it: the reader slides for touch only, Peeks, the image lightbox and the Dock move for any pointer, and a key moves nothing.
 
 ### Don't:
 - **Don't** set Marker Lime as text on Proof Paper or on white; it fails contrast.

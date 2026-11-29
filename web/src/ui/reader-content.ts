@@ -7,9 +7,10 @@ export function hasLeadingImage(markup: string): boolean {
 }
 
 export interface PreparedReaderBody {
-  markup: string;
   element: HTMLDivElement;
   leadingImage: boolean;
+  /** Words of the text the reader shows, for the reading time. */
+  words: number;
 }
 
 export async function prepareReaderBody(
@@ -27,8 +28,17 @@ export async function prepareReaderBody(
   )) {
     if (!firstPartyThumbnail(image)) image.remove();
   }
+  // A body led by its own image shows it in place of the Lead Image. A body
+  // led by the marked copy of the Lead Image is not image-led: the Lead Image
+  // shows at the top, even when another image follows the copy.
+  const leadingImage =
+    hasLeadingImage(template.innerHTML) &&
+    !template.content.querySelector("img")?.hasAttribute("data-lead-image");
+  // Ingest marks the body's copy of the Lead Image; the Lead Image already
+  // shows at the top, so the copy goes, caption and all.
+  for (const copy of template.content.querySelectorAll("img[data-lead-image]"))
+    (copy.closest("figure") ?? copy).remove();
   element.append(template.content);
-  const leadingImage = hasLeadingImage(markup);
   const image = leadingImage ? element.querySelector("img") : null;
   if (image) {
     // Decode the node that will actually be displayed. Recreating it from HTML
@@ -38,7 +48,8 @@ export async function prepareReaderBody(
     // Broken or stalled media must not block the article indefinitely.
     await decodeImageWithin(image, 4_000);
   }
-  return { markup, element, leadingImage };
+  const words = (element.textContent ?? "").split(/\s+/).filter(Boolean).length;
+  return { element, leadingImage, words };
 }
 
 export function firstPartyThumbnail(image: HTMLImageElement): boolean {

@@ -6,19 +6,20 @@ Rules a reviewer applies to a diff. Mechanical rules live in tooling (`make chec
 
 UI code must follow `DESIGN.md`: its tokens, type roles and named rules. The contracts below are the parts with fixed measurements.
 
-These hold for the grid and reader headers, the phone reader, the Peek, and grid cells. Rules marked _(e2e)_ are asserted by `web/e2e/header.e2e.ts` unless their section names another spec; check the rest by reading the diff, and extend that spec when a change touches a rule it doesn't cover.
+These hold for the grid and reader headers, the phone reader, the Peek, the reader's article, and grid cells. Rules marked _(e2e)_ are asserted by `web/e2e/header.e2e.ts` unless their section names another spec; check the rest by reading the diff, and extend that spec when a change touches a rule it doesn't cover.
 
 ### Desktop headers (724px and wider)
 
 - Grid and reader headers sit on a 56px shell with 20px edge padding, a 60px brand slot, and a 2px bottom band. _(e2e: shell height, edge padding, band)_
 - The reader read-progress gauge is 2px, inside the header band, centred on the article measure, and quiet by default. _(e2e: size and position)_
 - At 1200px and wider, reader identity aligns to the 640px article measure; below 1200px the shim collapses. _(e2e: alignment, from 1280px)_
+- The reader header gives up space in a fixed order until its crumb fits: Send's label, then the other labels, then copy link, similar and original move into More, and only then is the feed name cut, never below 10 characters. The time-left pill is never clipped. Reader.tsx measures the fit, so the order holds whatever the feed name, Send's label or the pointer (#120). _(e2e: 724, 859, 860, 1199, 1200 and 1280px, with and without Send and the pill, and under a coarse pointer; `expiry.e2e.ts` through the App, with a long feed name)_
 
 ### Header text and icons
 
 - The scrolled header title is the one sans-serif text in the header; all other header text stays mono. _(e2e)_
 - Trailing icons navigate elsewhere; leading icons act on the current item.
-- Under a coarse pointer every header control keeps its drawn size and takes a touch target of at least 44 by 44px that no neighbour's target covers: the icons, theme toggle, clear-Scope ×, Scope chip, filter summary, segments and Unread switch, from 431px up. Search and Feeds & settings, which end the icon run, reach outward over free space so the icons between them sit 7px apart. _(e2e: 431, 723 and 859px, and 1280px with and without a Scope)_
+- Under a coarse pointer every header control keeps its drawn size and takes a touch target of at least 44 by 44px that no neighbour's target covers: the icons, theme toggle, clear-Scope ×, Scope chip, filter summary, segments and Unread switch, from 431px up. Search and Feeds & settings, which end the icon run, reach outward over free space so the icons between them sit 7px apart. From 724px up the same holds for every reader header control; the feed name is bare text, so its own box takes the 44px. _(e2e: 431, 723 and 859px, and 1280px with and without a Scope; the reader at 724, 859, 860, 1199, 1200 and 1280px)_
 - The header, the Tag strip and the More sheet take `user-select: none` and `-webkit-touch-callout: none`, so a long press on a control selects nothing; the reader's text stays selectable. _(e2e: user-select)_
 
 ### Grid header below 860px
@@ -37,7 +38,13 @@ These hold for the grid and reader headers, the phone reader, the Peek, and grid
 - The phone reader and Peek bars add 16px below the top inset to clear the system edge blur.
 - Phone reader content starts 16px under the nav bar, the same air the bar leaves under the status blur. _(e2e)_
 - The phone reader toolbar sits 12px into the home-indicator inset.
+- With a Destination set, every phone toolbar action is fully on screen at 320px. Back has its own glyph, never Previous's chevron. _(e2e)_
+- A phone article ends on a hairline, then Next or "You're at the end". _(e2e)_
 - The Peek is a media surface: its bars, controls and caption stay dark in both themes and at every width. _(e2e: `lightbox.e2e.ts`)_
+
+### Reader article
+
+- A Front Page Story Member's reader names the Story's other Sources in one mono line under the byline, "Also covered by {Source} · {Source}", on the phone and on desktop and never in Chrono order or the Archive. Each Source is named once, the Lead's first, then the Headlines' in Story order, and opens that Source's first Member as its grid cell would: the Lead opens the Story. Past three Sources the line names three and "+N more", which names the rest in place and moves focus to the first it revealed. A Member the grid doesn't list, such as an M Story's Headline, sits after its Story's last listed entry for Previous and Next, and closing its reader returns to the Story's cell (`readerPlace`, #123). _(e2e: `reader-story.e2e.ts`)_
 
 ### Grid cells
 

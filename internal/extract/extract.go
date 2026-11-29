@@ -711,8 +711,14 @@ func Quality(extractedHTML string, pageWordCount int) float64 {
 	return clamp(0.5*coverage + 0.3*linkScore + 0.2*paragraphScore)
 }
 
-// RemoveLeadImage removes the image selected for lead media from the body.
-func RemoveLeadImage(raw, sourceURL string) (string, bool) {
+// LeadImageAttr marks the body copy of the Lead Image that ingest could not
+// remove without losing its caption; the reader drops it with its figure.
+const LeadImageAttr = "data-lead-image"
+
+// DeduplicateLeadImage keeps the image selected for lead media from showing
+// twice: it removes the body's copy, or marks it with LeadImageAttr when it
+// sits in a captioned figure. It reports whether it changed raw.
+func DeduplicateLeadImage(raw, sourceURL string) (string, bool) {
 	sourceURL = strings.TrimSpace(sourceURL)
 	if strings.TrimSpace(raw) == "" || sourceURL == "" {
 		return raw, false
@@ -726,15 +732,19 @@ func RemoveLeadImage(raw, sourceURL string) (string, bool) {
 		root.AppendChild(node)
 	}
 	image := matchingImage(root, sourceURL)
-	if image == nil || hasCaptionedFigure(image, root) {
+	if image == nil {
 		return raw, false
 	}
-	parent := image.Parent
-	parent.RemoveChild(image)
-	for node := parent; node != root && emptyNode(node); {
-		parent = node.Parent
-		parent.RemoveChild(node)
-		node = parent
+	if hasCaptionedFigure(image, root) {
+		setAttr(image, LeadImageAttr, "")
+	} else {
+		parent := image.Parent
+		parent.RemoveChild(image)
+		for node := parent; node != root && emptyNode(node); {
+			parent = node.Parent
+			parent.RemoveChild(node)
+			node = parent
+		}
 	}
 	var rendered strings.Builder
 	for node := root.FirstChild; node != nil; node = node.NextSibling {

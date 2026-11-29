@@ -120,6 +120,38 @@ export function moveFrontPageFocus(
   ];
 }
 
+/**
+ * Where the reader's Item sits in grid order: the cell that holds it, and the
+ * entries Previous and Next reach. A Member of `storyID` the grid doesn't list,
+ * such as an M Story's Headline opened from the reader's Sources line, sits
+ * just after its Story's last listed entry and is held by the Story's cell
+ * (#123).
+ */
+export function readerPlace(
+  sequence: FrontPageFocus[],
+  itemID: string,
+  storyID?: string,
+): { cell?: FrontPageFocus; previous?: FrontPageFocus; next?: FrontPageFocus } {
+  const index = sequence.findIndex(({ item }) => item.item_id === itemID);
+  if (index >= 0)
+    return {
+      cell: sequence[index],
+      previous: sequence[index - 1],
+      next: sequence[index + 1],
+    };
+  if (!storyID) return {};
+  let last = sequence.length - 1;
+  while (last >= 0 && sequence[last].storyID !== storyID) last--;
+  if (last < 0) return {};
+  return {
+    cell: sequence.find(
+      (entry) => entry.kind === "story" && entry.storyID === storyID,
+    ),
+    previous: sequence[last],
+    next: sequence[last + 1],
+  };
+}
+
 export function frontPageUnreadIDsAfter(
   entries: FrontPageEntry[],
   focusedID: string,

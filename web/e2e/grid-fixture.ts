@@ -24,6 +24,12 @@ export async function openGrid(
     story?: boolean;
     /** A second Item: the same kind, or an article that is not a Video Item. */
     second?: boolean | "article";
+    /** A third article after the second, so a step can tell one Next from two. */
+    third?: boolean;
+    /** The article body's markup, in place of a paragraph and two images. */
+    body?: string;
+    /** The Feed's name, in place of "Daily". */
+    feedTitle?: string;
     read?: boolean;
     external?: boolean;
     order?: string;
@@ -33,7 +39,7 @@ export async function openGrid(
   const item = {
     item_id: "peek",
     feed_id: "daily",
-    feed_title: "Daily",
+    feed_title: options.feedTitle ?? "Daily",
     url:
       kind === "youtube"
         ? "https://youtu.be/dQw4w9WgXcQ"
@@ -89,23 +95,36 @@ export async function openGrid(
     } else if (path === "/api/items" || path === "/api/archive")
       await route.fulfill({
         json: {
-          items: options.second
-            ? [
-                item,
-                {
-                  ...item,
-                  item_id: "other",
-                  title: "Other image",
-                  media_url: "/media/e2e/lightbox-images/2.svg",
-                  ...(options.second === "article"
-                    ? {
-                        url: "https://example.com/other",
-                        title: "Other article",
-                      }
-                    : {}),
-                },
-              ]
-            : [item],
+          items: [
+            item,
+            ...(options.second
+              ? [
+                  {
+                    ...item,
+                    item_id: "other",
+                    title: "Other image",
+                    media_url: "/media/e2e/lightbox-images/2.svg",
+                    ...(options.second === "article"
+                      ? {
+                          url: "https://example.com/other",
+                          title: "Other article",
+                        }
+                      : {}),
+                  },
+                ]
+              : []),
+            ...(options.third
+              ? [
+                  {
+                    ...item,
+                    item_id: "third",
+                    url: "https://example.com/third",
+                    title: "Third article",
+                    media_url: "/media/e2e/lightbox-images/3.svg",
+                  },
+                ]
+              : []),
+          ],
           next_cursor: null,
         },
       });
@@ -125,6 +144,7 @@ export async function openGrid(
                       ...item,
                       item_id: "headline",
                       feed_id: "other",
+                      feed_title: "Wire",
                       title: "Another headline",
                       media_url: "/media/e2e/lightbox-images/2.svg",
                       story_id: "peek-story",
@@ -156,14 +176,19 @@ export async function openGrid(
   await page.route("**/archive/peek.html", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: '<p>Article body</p><img src="/media/e2e/lightbox-images/2.svg" width="1600" height="1000" alt="Second"><img src="/media/e2e/lightbox-images/3.svg" width="1600" height="1000" alt="Third">',
+      body:
+        options.body ??
+        '<p>Article body</p><img src="/media/e2e/lightbox-images/2.svg" width="1600" height="1000" alt="Second"><img src="/media/e2e/lightbox-images/3.svg" width="1600" height="1000" alt="Third">',
     }),
   );
   await page.goto("/");
   if (options.read)
     await page.getByRole("switch", { name: "Unread", exact: true }).uncheck();
+  // Chrono order shows no Story, so its Lead is a plain cell there.
   const cell = page.locator(
-    options.story ? '[data-story-id="peek-story"]' : '[data-item-id="peek"]',
+    options.story && options.order !== "chrono"
+      ? '[data-story-id="peek-story"]'
+      : '[data-item-id="peek"]',
   );
   await expect(cell).toBeVisible();
   await cell.locator(".cell-main, .story-lead").first().focus();

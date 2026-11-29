@@ -6,6 +6,12 @@ import {
   wideReaderMinWidth,
 } from "../src/viewport";
 import { animationsFinished } from "./animations";
+import {
+  everyLabel,
+  headerYieldErrors,
+  openReader,
+  readerHeaderFit,
+} from "./reader";
 import { settledScrollExtent } from "./scroll-extent";
 import { activateStandalone, simulateStatusBar } from "./standalone";
 import { expect, type Locator, type Page, test } from "./test";
@@ -297,11 +303,12 @@ test("scrolled reader actions adopt their desktop posture", async ({
     if (!header) throw new Error("Reader header is missing");
     const probe = document.createElement("i");
     probe.style.backgroundColor = "var(--surface-chrome-raised)";
-    probe.style.color = "var(--chrome-fg-on)";
+    // A pressed Keep is Bone, not lime (#121).
+    probe.style.color = "var(--chrome-fg-kept)";
     document.body.append(probe);
     const colors = {
       header: getComputedStyle(header).backgroundColor,
-      on: getComputedStyle(probe).color,
+      kept: getComputedStyle(probe).color,
       raised: getComputedStyle(probe).backgroundColor,
     };
     probe.remove();
@@ -337,7 +344,7 @@ test("scrolled reader actions adopt their desktop posture", async ({
   await expect(keep).toHaveAttribute("aria-pressed", "true");
   await expect
     .poll(() => keep.evaluate((button) => getComputedStyle(button).color))
-    .toBe(expectedColors.on);
+    .toBe(expectedColors.kept);
 
   await page.setViewportSize({ width: 1000, height: 900 });
   await openFixture(page, "reader", "loaded");
@@ -346,6 +353,153 @@ test("scrolled reader actions adopt their desktop posture", async ({
     page.locator(".chrome-btn--prev .chrome-btn__label"),
   ).toBeHidden();
 });
+
+// Scrolled, the desktop header drops its labels; each control keeps its name,
+// and a tooltip names it with its key (#117, R6).
+for (const width of [wideReaderMinWidth, 1280]) {
+  test(`scrolled reader controls keep their names and name their keys at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openFixture(page, "reader", "loaded");
+    await scrollReaderPastHeadline(page);
+    const header = page.locator(".app-header--reader");
+    await expect(header).toMatchAriaSnapshot(`
+      - button "Keep" [pressed=false]
+      - button "Copy link"
+      - button "Similar"
+      - link "Open original"
+    `);
+    for (const [role, name, key] of [
+      ["button", "Keep", "f"],
+      ["button", "Copy link", "c"],
+      ["button", "Similar", "r"],
+      ["link", "Open original", "v"],
+    ] as const) {
+      const control = header.getByRole(role, { name, exact: true });
+      await control.hover();
+      const tooltip = control.locator(".tooltip-bubble");
+      await expect(tooltip).toBeVisible();
+      await expect(tooltip).toHaveText(`${name}${key}`);
+    }
+  });
+}
+
+// At 724px, Send and an Item about to Expire move copy link, similar and
+// original into the header's More menu, an Overlay like any other (#117, R8;
+// #120, R3). At 859px they fit beside a short Feed name, so a long one moves
+// them there.
+for (const { width, params } of [
+  { width: phoneViewportMaxWidth, params: "send=1&expiring=1" },
+  { width: compactHeaderMaxWidth - 1, params: "send=1&expiring=1&feed=long" },
+]) {
+  test(`the reader's More menu behaves as an Overlay at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    // `lightbox` opens the reader as an Overlay, so Escape and Back can close it.
+    await page.goto(
+      `/e2e/header-fixture.html?view=reader&${params}&lightbox=1`,
+    );
+    const reader = openReader(page);
+    await expect(reader.locator(".reader-life")).toContainText("left");
+    const more = reader.locator(".chrome-overflow");
+    const menu = page.getByRole("menu");
+    const items = menu.getByRole("menuitem");
+
+    await more.click();
+    await expect(items).toHaveText(["copy link", "similar", "original"]);
+    await expect(items.first()).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(items.nth(1)).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(items.nth(2)).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(items.first()).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(items.nth(2)).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect(items.first()).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(items.nth(2)).toBeFocused();
+
+    // Escape closes the menu and hands focus back to More; a second Escape,
+    // with no menu left, closes the reader.
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(more).toBeFocused();
+    await expect(reader.locator(".article h1")).toBeVisible();
+
+    // A pointerdown outside the menu closes it, and leaves the reader open.
+    await more.click();
+    await expect(items.first()).toBeFocused();
+    await reader.locator(".article h1").click();
+    await expect(menu).toHaveCount(0);
+
+    // Back closes the menu, then the reader.
+    await more.click();
+    await expect(items.first()).toBeFocused();
+    await page.goBack();
+    await expect(menu).toHaveCount(0);
+    // The reader is still there to open it again.
+    await more.click();
+    await expect(items.first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await page.goBack();
+    await expect(page.locator(".reader")).toHaveCount(0);
+  });
+}
+
+const fixtureFeed = "top scoring links";
+
+for (const params of ["", "send=1", "expiring=1", "send=1&expiring=1"]) {
+  test(`the reader header gives up space in order${params ? ` with ${params}` : ""}`, async ({
+    page,
+  }) => {
+    for (const width of [
+      phoneViewportMaxWidth,
+      compactHeaderMaxWidth - 1,
+      compactHeaderMaxWidth,
+      wideReaderMinWidth - 1,
+      wideReaderMinWidth,
+      1280,
+    ]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(
+        `/e2e/header-fixture.html?view=reader&font=loaded&${params}`,
+      );
+      await expect(page.locator(".reader-crumb__source")).toHaveText(
+        fixtureFeed,
+      );
+      await expect
+        .poll(
+          async () => [
+            width,
+            ...headerYieldErrors(
+              await readerHeaderFit(page),
+              params.includes("expiring"),
+            ),
+          ],
+          { message: `at ${width}px` },
+        )
+        .toEqual([width]);
+    }
+    // With neither Send nor the pill, the widest checked header gives nothing
+    // up, and with both the narrowest moves copy link, similar and original
+    // into More.
+    if (!params)
+      await expect
+        .poll(() => readerHeaderFit(page))
+        .toMatchObject({ labels: everyLabel, nameShown: fixtureFeed.length });
+    if (params === "send=1&expiring=1") {
+      await page.setViewportSize({ width: phoneViewportMaxWidth, height: 800 });
+      await expect
+        .poll(() => readerHeaderFit(page))
+        .toMatchObject({ more: true, labels: [], sendLabel: false });
+    }
+  });
+}
 
 test("phone reader progress remains full width and scroll-gated", async ({
   page,
@@ -913,16 +1067,6 @@ test("responsive chrome visibility, semantics, and overflow stay valid", async (
   await expect(page.locator(".chrome-overflow")).toBeHidden();
   await expect(page.locator(".reader-slot__text")).toBeVisible();
 
-  await page.setViewportSize({ width: 900, height: 780 });
-  await openFixture(page, "reader");
-  await expect(
-    page.locator(".chrome-group--secondary .chrome-btn__label").first(),
-  ).toBeHidden();
-  await expect(
-    page.locator(".chrome-group--judge .chrome-btn__label").first(),
-  ).toBeHidden();
-  await expect(page.locator(".chrome-overflow")).toBeVisible();
-
   await page.setViewportSize({ width: phoneViewportMaxWidth, height: 780 });
   await openFixture(page, "reader");
   await expect(
@@ -937,6 +1081,109 @@ test("responsive chrome visibility, semantics, and overflow stay valid", async (
   await openFixture(page, "grid");
   await expect(page.locator(".header-filter-summary")).toBeVisible();
   await expect(page.locator(".header-segments")).toBeHidden();
+});
+
+// A phone article ends on a hairline and Next, or the end of the grid, inside
+// the article's measure and clear of the toolbar (#120, R15).
+for (const width of [320, phoneViewportMaxWidth - 1]) {
+  for (const last of [false, true]) {
+    test(`phone article ends on a hairline and ${last ? "the end" : "Next"} at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await page.goto(
+        `/e2e/header-fixture.html?view=reader${last ? "&last=1" : ""}`,
+      );
+      await page.locator("#reader-last-line").waitFor();
+      const end = page.locator(".article-next");
+      const button = end.getByRole("button");
+      await expect(button).toHaveText(
+        last ? "You’re at the end" : "Continue to the next item",
+      );
+      await expect(button).toBeEnabled({ enabled: !last });
+      await page.locator(".reader-scroll").evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      await expect
+        .poll(() =>
+          end.evaluate((footer) => {
+            const box = footer.getBoundingClientRect();
+            const article = footer.closest(".article");
+            const toolbar = document.querySelector(".reader-bottom-actions");
+            if (!article || !toolbar) return "missing article or toolbar";
+            const style = getComputedStyle(article);
+            const left =
+              article.getBoundingClientRect().left +
+              Number.parseFloat(style.paddingLeft);
+            const right =
+              article.getBoundingClientRect().right -
+              Number.parseFloat(style.paddingRight);
+            const parts = [...footer.querySelectorAll("*")].map((part) =>
+              part.getBoundingClientRect(),
+            );
+            return {
+              hairline:
+                getComputedStyle(footer).borderTopStyle === "solid" &&
+                Number.parseFloat(getComputedStyle(footer).borderTopWidth) > 0,
+              inMeasure: [box, ...parts].every(
+                (part) => part.left >= left - 0.5 && part.right <= right + 0.5,
+              ),
+              clearsToolbar:
+                box.height > 0 &&
+                box.bottom <= toolbar.getBoundingClientRect().top,
+            };
+          }),
+        )
+        .toEqual({ hairline: true, inMeasure: true, clearsToolbar: true });
+    });
+  }
+}
+
+// With a Destination the phone toolbar holds seven actions, all on screen at
+// 320px, and Back is drawn apart from Previous (#120, R7).
+test("phone reader toolbar fits Send at 320px, and Back is not Previous", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/e2e/header-fixture.html?view=reader&send=1");
+  const actions = page.locator(".reader-bottom-actions button");
+  await expect(actions).toHaveCount(7);
+  await expect
+    .poll(() =>
+      actions.evaluateAll((buttons) => {
+        const boxes = buttons.map((button) => ({
+          name: button.getAttribute("aria-label"),
+          box: button.getBoundingClientRect(),
+        }));
+        const errors: string[] = [];
+        for (const [index, { name, box }] of boxes.entries()) {
+          if (box.left < -0.5 || box.right > window.innerWidth + 0.5)
+            errors.push(`${name} off screen at ${box.left}-${box.right}`);
+          if (box.width < 44 || box.height < 44)
+            errors.push(`${name} is ${box.width}x${box.height}`);
+          const next = boxes[index + 1];
+          if (next && next.box.left < box.right - 0.5)
+            errors.push(`${name} | ${next.name}`);
+        }
+        return errors;
+      }),
+    )
+    .toEqual([]);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const glyph = (selector: string) =>
+          document.querySelector(`${selector} svg`)?.innerHTML;
+        const back = glyph(".reader-back");
+        return {
+          drawn: !!back,
+          previous:
+            back ===
+            glyph('.reader-bottom-actions [aria-label="Previous item"]'),
+        };
+      }),
+    )
+    .toEqual({ drawn: true, previous: false });
 });
 
 test("phone reader exposes six native actions and clears the final line", async ({
@@ -955,10 +1202,10 @@ test("phone reader exposes six native actions and clears the final line", async 
   ).toEqual([
     "Boost (+)",
     "Bury (−)",
-    "Keep in archive",
+    "Keep",
     "More actions",
     "Previous item",
-    "Next unread item",
+    "Next item",
   ]);
   const heights = await actions.evaluateAll((buttons) =>
     buttons.map((button) => button.getBoundingClientRect().height),
@@ -1529,6 +1776,68 @@ test.describe("header controls under a coarse pointer", () => {
       }
       await expect.poll(() => touchTargets(controls)).toEqual(expected);
     });
+  }
+
+  // Every reader header control, at each step the header gives up space in,
+  // takes a 44px target at its drawn size; the feed name is bare text, so its
+  // own box is the target (#120, R11).
+  for (const params of ["send=1", "send=1&expiring=1"]) {
+    for (const width of [
+      phoneViewportMaxWidth,
+      compactHeaderMaxWidth - 1,
+      compactHeaderMaxWidth,
+      wideReaderMinWidth - 1,
+      wideReaderMinWidth,
+      1280,
+    ]) {
+      test(`take a 44px touch target at their own size on the reader header at ${width}px with ${params}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(
+          `/e2e/header-fixture.html?view=reader&font=loaded&${params}`,
+        );
+        const header = page.locator(".app-header--reader");
+        await expect(header.locator(".reader-feed-filter")).toBeVisible();
+        const all = await header
+          .locator(":is(button, a):not(.app-header__brand)")
+          .all();
+        const controls: Record<string, Locator> = {};
+        for (const control of all) {
+          if (!(await control.isVisible())) continue;
+          const name =
+            (await control.getAttribute("aria-label")) ??
+            (await control.textContent()) ??
+            "";
+          controls[name] = control;
+        }
+        expect(Object.keys(controls)).toEqual(
+          expect.arrayContaining([
+            "Back to grid",
+            "Scope to top scoring links",
+            "Keep",
+            "Send to reading list",
+            "Next item",
+          ]),
+        );
+        const expected = Object.fromEntries(
+          Object.keys(controls).map((name) => [
+            name,
+            name.startsWith("Scope to") ? fingerSized(44) : fingerSized(30),
+          ]),
+        );
+        await expect.poll(() => touchTargets(controls)).toEqual(expected);
+        // The wider spacing still gives up space in order.
+        await expect
+          .poll(async () =>
+            headerYieldErrors(
+              await readerHeaderFit(page),
+              params.includes("expiring"),
+            ),
+          )
+          .toEqual([]);
+      });
+    }
   }
 });
 

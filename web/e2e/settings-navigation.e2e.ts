@@ -279,7 +279,9 @@ test("desktop-width touch profiles do not force grid actions visible", async ({
     await page.getByRole("button", { name: "Archive", exact: true }).click();
     const archiveCell = page.locator(".grid-cell").first();
     const heart = archiveCell.getByRole("button", {
-      name: "Remove from archive",
+      name: "Keep",
+      pressed: true,
+      exact: true,
     });
     const more = archiveCell.getByRole("button", { name: "More actions" });
     await expect(heart).toHaveCSS("width", "26px");
@@ -366,7 +368,9 @@ for (const width of [390, 1280]) {
     ).toHaveCount(0);
     const keep =
       width < phoneViewportMaxWidth
-        ? page.getByRole("button", { name: "Remove from archive", exact: true })
+        ? page
+            .locator(".reader-bottom-actions")
+            .getByRole("button", { name: "Keep", pressed: true, exact: true })
         : page.locator(".chrome-group--judge button");
     await expect(keep).toBeVisible();
     await page.keyboard.press("+");

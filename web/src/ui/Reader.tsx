@@ -16,8 +16,10 @@ import { isOlderThanThirtyDays } from "../archive";
 import { useClock } from "../clock";
 import { AppHeader } from "../components/AppHeader";
 import { Icon } from "../components/Icon";
+import { TooltipBubble } from "../components/Tooltip";
 import { hoursLeft } from "../expiry";
 import { feedbackEligibility } from "../feedback";
+import { feedName } from "../grid-display";
 import { decodeImageWithin } from "../image-decode";
 import { createMediaQuery } from "../media-query";
 import { readerDeadlineLine } from "../reader-expiry";
@@ -35,12 +37,7 @@ import {
 import { signalActionLabel } from "../signal-feedback";
 import type { Item } from "../types";
 import { isVideoItem, videoItemID, videoItemURL } from "../video-item";
-import {
-  narrowerThan,
-  phoneViewportMaxWidth,
-  phoneViewportQuery,
-  wideReaderMinWidth,
-} from "../viewport";
+import { phoneViewportQuery } from "../viewport";
 import {
   type PlaybackState,
   type VideoPlayer as Player,
@@ -62,6 +59,7 @@ import { ResponsiveImage } from "./ResponsiveImage";
 import { type PreparedReaderBody, prepareReaderBody } from "./reader-content";
 import { mountReaderVideos } from "./reader-videos";
 import { SourceBadge } from "./SourceBadge";
+import { StorySources } from "./StorySources";
 import {
   expandToolbar,
   initialToolbarCollapseState,
@@ -117,11 +115,32 @@ interface ReaderProps {
   onRelated(): void;
   onApplyFeed(): void;
   onRetry(): void;
+  /** One Member per other Source of the Front Page Story this Item belongs
+   * to, the Lead's first; empty outside one, so in Chrono order and in the
+   * Archive (#123). */
+  storySources: Item[];
+  /** Opens a Member named under the byline, as its grid cell would. */
+  onOpenMember(item: Item): void;
   onDwell(itemID: string, dwellMS: number): void;
   /** Any Play starting in the reader, so another video can stop. */
   onPlay?(): void;
   /** The lead video was live when the reader left its Item. */
   onDock?(item: Item, seconds: number, dwellMS: number, archive: boolean): void;
+}
+
+/** Whether `target` sits in an element, inside the reader's scroller, that can
+ * scroll sideways. */
+function startsOnSideScroller(target: EventTarget | null, root: Element) {
+  for (
+    let element = target instanceof Element ? target : null;
+    element && element !== root;
+    element = element.parentElement
+  ) {
+    if (element.scrollWidth <= element.clientWidth) continue;
+    const overflow = getComputedStyle(element).overflowX;
+    if (overflow === "auto" || overflow === "scroll") return true;
+  }
+  return false;
 }
 
 export function Reader(props: ReaderProps) {
@@ -202,6 +221,8 @@ export function Reader(props: ReaderProps) {
   let readerHeader!: HTMLElement;
   let toolbar!: HTMLElement;
   let moreButton!: HTMLButtonElement;
+  let overflowButton: HTMLButtonElement | undefined;
+  let overflowMenu: HTMLDivElement | undefined;
   let sheetPanel!: HTMLElement;
   let sheetFirstAction!: HTMLButtonElement;
   const [lightbox, setLightbox] = createSignal<{
@@ -212,6 +233,9 @@ export function Reader(props: ReaderProps) {
   const [redditImageAttempt, setRedditImageAttempt] =
     createSignal<RedditResolvedImageAttempt>();
   const [body, setBody] = createSignal<PreparedReaderBody>();
+  /** The stored body didn't load; Try again fetches it again. */
+  const [bodyFailed, setBodyFailed] = createSignal(false);
+  const [bodyAttempt, setBodyAttempt] = createSignal(0);
   const [loading, setLoading] = createSignal(
     !!props.item.body_url && props.item.has_body,
   );
@@ -247,12 +271,9 @@ export function Reader(props: ReaderProps) {
     if (!props.active || props.closing) stopPageScroll();
   });
   const narrowHeader = createMediaQuery(phoneViewportQuery);
-  const mediumHeader = createMediaQuery(
-    `(min-width: ${phoneViewportMaxWidth}px) and ${narrowerThan(wideReaderMinWidth)}`,
-  );
   const showExpiryPill = () =>
     showLifetime() && hoursLeft(props.item.published_ts, now()) <= 48;
-  const lifetimeOverflow = () => showExpiryPill() && mediumHeader();
+  const [secondaryInMore, setSecondaryInMore] = createSignal(false);
   let trackedID = props.item.item_id;
   let dwellMS = 0;
   let activeSince = 0;
@@ -275,10 +296,42 @@ export function Reader(props: ReaderProps) {
     narrowHeader() ? !headlineVisible() : scrolled(),
   );
 
-  const originalReason = (): "extraction" | "titles-only" =>
-    !displaySummary() && props.item.extract_quality === 0
+  /** Why the reader shows no body, which decides the note and its remedy
+   * (#121, R4). An Item stored before ingest flagged Link Items omits
+   * `link_item`, so it reads as a failed extraction. */
+  const missingBody = (): MissingBody => {
+    if (bodyFailed()) return "unloaded";
+    if (props.item.link_item === true) return "link";
+    return !displaySummary() && props.item.extract_quality === 0
       ? "titles-only"
       : "extraction";
+  };
+  /** The note a missing body shows and the retry it offers; a Link Item has
+   * none, since it never had a body. */
+  const missingBodyNote = createMemo(
+    (): { sentence: string; retry?: () => void } | undefined => {
+      switch (missingBody()) {
+        case "link":
+          return undefined;
+        case "titles-only":
+          return {
+            sentence:
+              "This feed publishes titles only — there was never a body to fetch.",
+          };
+        case "unloaded":
+          return {
+            sentence: "The article didn't load.",
+            retry: () => setBodyAttempt((attempt) => attempt + 1),
+          };
+        case "extraction":
+          // Only the live grid can ask the server to extract it again.
+          return {
+            sentence: "Sema couldn't extract this page's text.",
+            retry: props.archive ? undefined : props.onRetry,
+          };
+      }
+    },
+  );
 
   const canDwell = (focused = document.hasFocus()) => {
     const states = [playbackState, ...inlinePlayback.values()];
@@ -371,7 +424,7 @@ export function Reader(props: ReaderProps) {
     setProgress(0);
     setScrolled(false);
     setHeadlineVisible(true);
-    setOverflowOpen(false);
+    closeMenu();
     setToolbarState(initialToolbarCollapseState());
     if (sheetOpen()) {
       closeOverlay("action-sheet");
@@ -384,8 +437,10 @@ export function Reader(props: ReaderProps) {
 
   createEffect(() => {
     const source = bodySource();
+    bodyAttempt();
     const url = source.url;
     setBody(undefined);
+    setBodyFailed(false);
     setLoading(false);
     if (!url || !source.hasBody) return;
     const controller = new AbortController();
@@ -402,8 +457,10 @@ export function Reader(props: ReaderProps) {
         if (!controller.signal.aborted) setBody(prepared);
       })
       .catch((error) => {
-        if (!controller.signal.aborted && error.name !== "AbortError")
+        if (!controller.signal.aborted && error.name !== "AbortError") {
           setBody(undefined);
+          setBodyFailed(true);
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -462,6 +519,146 @@ export function Reader(props: ReaderProps) {
     closeSheet();
     action();
   };
+
+  // The desktop header's More menu is an Overlay: Escape and Back close it
+  // rather than the reader, as does a pointerdown outside it, and the arrow
+  // keys move between its items (#117).
+  const menuItems = () =>
+    Array.from(
+      overflowMenu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+    );
+  let menuFocusFrame = 0;
+  const focusMenuItem = (index: number) => {
+    const items = menuItems();
+    items.at(index % items.length)?.focus({ preventScroll: true });
+  };
+  const hideMenu = (restoreFocus: boolean) => {
+    setOverflowOpen(false);
+    cancelAnimationFrame(menuFocusFrame);
+    if (restoreFocus) overflowButton?.focus({ preventScroll: true });
+  };
+  const openMenu = () => {
+    if (overflowOpen()) return;
+    pushOverlay("reader-menu", () => hideMenu(true));
+    setOverflowOpen(true);
+    cancelAnimationFrame(menuFocusFrame);
+    menuFocusFrame = requestAnimationFrame(() => focusMenuItem(0));
+  };
+  const closeMenu = (restoreFocus = false) => {
+    if (!overflowOpen()) return;
+    closeOverlay("reader-menu");
+    hideMenu(restoreFocus);
+  };
+  const runMenuAction = (action: () => void) => {
+    closeMenu();
+    action();
+  };
+  const onMenuKey = (event: KeyboardEvent) => {
+    const items = menuItems();
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    switch (event.key) {
+      case "Escape":
+        closeMenu(true);
+        break;
+      case "ArrowDown":
+        focusMenuItem(index + 1);
+        break;
+      case "ArrowUp":
+        focusMenuItem(index < 0 ? -1 : index - 1 + items.length);
+        break;
+      case "Home":
+        focusMenuItem(0);
+        break;
+      case "End":
+        focusMenuItem(-1);
+        break;
+      case "Tab":
+        closeMenu();
+        return;
+      default:
+        return;
+    }
+    event.preventDefault();
+  };
+  createEffect(() => {
+    if (!overflowOpen()) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (overflowMenu?.contains(target) || overflowButton?.contains(target))
+        return;
+      closeMenu();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    onCleanup(() =>
+      document.removeEventListener("pointerdown", onPointerDown, true),
+    );
+  });
+  createEffect(() => {
+    if (!secondaryInMore()) closeMenu();
+  });
+
+  let crumb!: HTMLSpanElement;
+  /** The desktop header gives up space in a fixed order until the crumb fits
+   * (#120): Send's label, then the other labels, then copy link, similar and
+   * original move into More. Only then is the feed name left cut, at no less
+   * than the floor `--feed-name-floor` sets, and the time-left pill never is.
+   * Each step is a token of the header's `data-yield`, which styles.css keys
+   * on. Scrolled, the header hides its labels and crumb, so it keeps the steps
+   * it had until the crumb shows again. */
+  const yieldSteps = ["", "send", "send labels", "send labels secondary"];
+  /** Whether the pill shows whole and the feed name uncut. The name may
+   * shrink at every step, so its text is measured against its box. */
+  const crumbFits = () => {
+    if (crumb.scrollWidth > crumb.clientWidth) return false;
+    const name = crumb.querySelector(".reader-crumb__source");
+    if (!name) return true;
+    const text = document.createRange();
+    text.selectNodeContents(name);
+    return (
+      text.getBoundingClientRect().width <=
+      name.getBoundingClientRect().width + 0.01
+    );
+  };
+  const fitHeader = () => {
+    if (!readerHeader || !crumb || headerScrolled()) return;
+    if (narrowHeader()) {
+      delete readerHeader.dataset.yield;
+      setSecondaryInMore(false);
+      return;
+    }
+    let step = 0;
+    for (; step < yieldSteps.length - 1; step += 1) {
+      readerHeader.dataset.yield = yieldSteps[step];
+      if (crumbFits()) break;
+    }
+    readerHeader.dataset.yield = yieldSteps[step];
+    setSecondaryInMore(step === yieldSteps.length - 1);
+  };
+  createEffect(() => {
+    // What the crumb and the controls show, and so how wide they are.
+    void [
+      props.item.feed_title,
+      props.item.signal,
+      props.archive,
+      props.hearted,
+      props.sendLabel,
+      showExpiryPill() && now(),
+      narrowHeader(),
+      headerScrolled(),
+    ];
+    fitHeader();
+  });
+  onMount(() => {
+    if (typeof ResizeObserver === "undefined") return;
+    // The header's own size; the steps change only what is inside it.
+    const resize = new ResizeObserver(() => fitHeader());
+    resize.observe(readerHeader);
+    document.fonts?.addEventListener("loadingdone", fitHeader);
+    onCleanup(() => {
+      resize.disconnect();
+      document.fonts?.removeEventListener("loadingdone", fitHeader);
+    });
+  });
 
   const sheetDrag = useSheetDrag({
     panel: () => sheetPanel,
@@ -557,6 +754,12 @@ export function Reader(props: ReaderProps) {
 
   const onTouchStart = (event: TouchEvent) => {
     if (lightboxOpen() || event.touches.length !== 1) return;
+    // A touch on content that scrolls sideways, such as a wide table or a
+    // `pre`, is that content's for the whole gesture, even at its edge (#117).
+    if (startsOnSideScroller(event.target, article)) {
+      swipe = undefined;
+      return;
+    }
     const touch = event.touches[0];
     touchX = touch.clientX;
     swipe = beginSwipe(
@@ -778,6 +981,10 @@ export function Reader(props: ReaderProps) {
       event.preventDefault();
       return;
     }
+    if (overflowOpen()) {
+      onMenuKey(event);
+      return;
+    }
     if (sheetOpen() || event.metaKey || event.ctrlKey || event.altKey) return;
     const command = readerCommand(event.key);
     if (event.repeat && (command === "page-down" || command === "page-up")) {
@@ -900,6 +1107,9 @@ export function Reader(props: ReaderProps) {
       reclaimTimer = window.setTimeout(reclaimFocus);
     };
 
+    // The keys act on the article from the moment it opens, by click or by
+    // key, rather than on the grid cell behind it (#117).
+    article.focus({ preventScroll: true });
     seedDwell();
     startDwell();
     dwellTimer = window.setInterval(() => {
@@ -947,7 +1157,9 @@ export function Reader(props: ReaderProps) {
       window.clearTimeout(reclaimTimer);
       cancelAnimationFrame(carryFrame);
       cancelAnimationFrame(sheetFocusFrame);
+      cancelAnimationFrame(menuFocusFrame);
       if (sheetOpen()) closeOverlay("action-sheet");
+      if (overflowOpen()) closeOverlay("reader-menu");
     });
   });
 
@@ -980,7 +1192,8 @@ export function Reader(props: ReaderProps) {
           onClick={props.onClose}
           aria-label="Back to grid"
         >
-          <Icon name={narrowHeader() ? "previous-item" : "back-to-grid"} />
+          {/* Its own glyph at every width, never Previous's chevron (#120). */}
+          <Icon name="back-to-grid" />
         </button>
         <div class="reader-slot">
           <SourceBadge
@@ -991,20 +1204,30 @@ export function Reader(props: ReaderProps) {
             class="reader-favicon reader-badge"
           />
           <span class="reader-slot__text">
-            <span class="reader-crumb" aria-hidden={headerScrolled()}>
-              <span class="reader-crumb__identity">
+            <span
+              ref={crumb}
+              class="reader-crumb"
+              aria-hidden={headerScrolled()}
+            >
+              <span
+                class="reader-crumb__identity"
+                style={{
+                  // Ten characters and the ellipsis, or the whole name.
+                  "--feed-name-floor": `calc(${Math.min([...feedName(props.item)].length, 11)}ch + 1px)`,
+                }}
+              >
                 <Show
                   when={!narrowHeader() && !props.archive}
                   fallback={
                     <span class="reader-crumb__source">
-                      {props.item.feed_title || "Feed"}
+                      {feedName(props.item)}
                     </span>
                   }
                 >
                   <button
                     type="button"
                     class="reader-crumb__source reader-feed-filter"
-                    aria-label={`Scope to ${props.item.feed_title || "Feed"}`}
+                    aria-label={`Scope to ${feedName(props.item)}`}
                     tabIndex={headerScrolled() ? -1 : 0}
                     onClick={(event) => {
                       event.preventDefault();
@@ -1012,7 +1235,7 @@ export function Reader(props: ReaderProps) {
                       props.onApplyFeed();
                     }}
                   >
-                    {props.item.feed_title || "Feed"}
+                    {feedName(props.item)}
                   </button>
                 </Show>
                 <Show when={!showExpiryPill()}>
@@ -1044,7 +1267,7 @@ export function Reader(props: ReaderProps) {
           <Show when={!props.archive}>
             <button
               type="button"
-              class="chrome-btn chrome-btn--quiet chrome-btn--collapse-2"
+              class="chrome-btn chrome-btn--quiet"
               classList={{ "chrome-btn--on": props.item.signal === 1 }}
               aria-label={signalActionLabel(
                 props.item.signal,
@@ -1062,7 +1285,7 @@ export function Reader(props: ReaderProps) {
             </button>
             <button
               type="button"
-              class="chrome-btn chrome-btn--quiet chrome-btn--collapse-2"
+              class="chrome-btn chrome-btn--quiet"
               classList={{ "chrome-btn--on": props.item.signal === -1 }}
               aria-label={signalActionLabel(
                 props.item.signal,
@@ -1080,10 +1303,13 @@ export function Reader(props: ReaderProps) {
               </span>
             </button>
           </Show>
+          {/* Scrolled or narrow, the header hides these labels, so each
+              control names itself and shows its key (#117). */}
           <button
             type="button"
-            class="chrome-btn chrome-btn--hold"
+            class="chrome-btn chrome-btn--hold has-tooltip"
             classList={{ "chrome-btn--on": props.hearted }}
+            aria-label="Keep"
             aria-pressed={props.hearted}
             onClick={props.onHeart}
           >
@@ -1091,12 +1317,13 @@ export function Reader(props: ReaderProps) {
             <span class="chrome-btn__label">
               {props.hearted ? "kept" : "keep"}
             </span>
+            <TooltipBubble name="Keep" shortcut="f" visualOnly />
           </button>
           <Show when={props.sendLabel}>
             {(label) => (
               <button
                 type="button"
-                class="chrome-btn chrome-btn--quiet chrome-btn--collapse-1"
+                class="chrome-btn chrome-btn--quiet"
                 data-action="send"
                 aria-label={label()}
                 aria-busy={props.sending}
@@ -1104,7 +1331,8 @@ export function Reader(props: ReaderProps) {
                 onClick={() => props.onSend?.()}
               >
                 <Icon name="send" />
-                <span class="chrome-btn__label">{label().toLowerCase()}</span>
+                {/* As the user wrote it: it is their name (#121). */}
+                <span class="chrome-btn__label">{label()}</span>
               </button>
             )}
           </Show>
@@ -1112,8 +1340,9 @@ export function Reader(props: ReaderProps) {
         <div class="chrome-group chrome-group--secondary">
           <button
             type="button"
-            class="chrome-btn chrome-btn--quiet chrome-btn--collapse-1"
+            class="chrome-btn chrome-btn--quiet has-tooltip"
             classList={{ "chrome-btn--on": props.linkActionActive }}
+            aria-label="Copy link"
             onClick={props.onCopy}
           >
             {props.linkActionActive ? (
@@ -1122,14 +1351,17 @@ export function Reader(props: ReaderProps) {
               <Icon name="copy-link" />
             )}
             <span class="chrome-btn__label">copy link</span>
+            <TooltipBubble name="Copy link" shortcut="c" visualOnly />
           </button>
           <button
             type="button"
-            class="chrome-btn chrome-btn--quiet chrome-btn--collapse-1"
+            class="chrome-btn chrome-btn--quiet has-tooltip"
+            aria-label="Similar"
             onClick={props.onRelated}
           >
             <Icon name="search" />
             <span class="chrome-btn__label">similar</span>
+            <TooltipBubble name="Similar" shortcut="r" visualOnly />
           </button>
         </div>
         <span class="chrome-divider reader-leave-divider" aria-hidden="true" />
@@ -1137,22 +1369,23 @@ export function Reader(props: ReaderProps) {
           href={props.item.url}
           target="_blank"
           rel="noopener noreferrer"
-          class="chrome-btn chrome-btn--quiet chrome-btn--original chrome-btn--collapse-1"
+          class="chrome-btn chrome-btn--quiet chrome-btn--original has-tooltip"
+          aria-label="Open original"
           onClick={props.onOriginal}
         >
-          <span class="chrome-btn__label">
-            {isRedditItem(props.item) ? "discussion" : "original"}
-          </span>
+          {/* The Original has one name, a Reddit post's included (#121). */}
+          <span class="chrome-btn__label">original</span>
           <Icon name="open-original" />
+          <TooltipBubble name="Open original" shortcut="v" visualOnly />
         </a>
         <button
+          ref={overflowButton}
           type="button"
           class="chrome-btn chrome-btn--icon chrome-overflow"
-          classList={{ "is-hidden": !narrowHeader() && !lifetimeOverflow() }}
           aria-label="More actions"
           aria-haspopup="menu"
           aria-expanded={overflowOpen()}
-          onClick={() => setOverflowOpen((open) => !open)}
+          onClick={() => (overflowOpen() ? closeMenu(true) : openMenu())}
         >
           <Icon name="more" />
         </button>
@@ -1172,22 +1405,24 @@ export function Reader(props: ReaderProps) {
             class="chrome-btn chrome-btn--emphasis"
             onClick={props.onNext}
             disabled={!props.canNext}
-            aria-label="Next unread item"
+            aria-label="Next item"
           >
-            <span>next</span>
+            <span class="chrome-btn__label">next</span>
             <Icon name="next-item" />
           </button>
         </div>
-        <Show when={overflowOpen() && (narrowHeader() || lifetimeOverflow())}>
-          <div class="reader-overflow-menu" role="menu">
+        <Show when={overflowOpen() && secondaryInMore()}>
+          <div
+            ref={overflowMenu}
+            class="reader-overflow-menu"
+            role="menu"
+            aria-label="More actions"
+          >
             <button
               type="button"
               class="chrome-btn"
               role="menuitem"
-              onClick={() => {
-                setOverflowOpen(false);
-                props.onCopy();
-              }}
+              onClick={() => runMenuAction(props.onCopy)}
             >
               {props.linkActionActive ? (
                 <Icon name="check" />
@@ -1200,10 +1435,7 @@ export function Reader(props: ReaderProps) {
               type="button"
               class="chrome-btn"
               role="menuitem"
-              onClick={() => {
-                setOverflowOpen(false);
-                props.onRelated();
-              }}
+              onClick={() => runMenuAction(props.onRelated)}
             >
               <Icon name="search" />
               <span>similar</span>
@@ -1214,14 +1446,9 @@ export function Reader(props: ReaderProps) {
               rel="noopener noreferrer"
               class="chrome-btn"
               role="menuitem"
-              onClick={() => {
-                setOverflowOpen(false);
-                props.onOriginal();
-              }}
+              onClick={() => runMenuAction(props.onOriginal)}
             >
-              <span>
-                {isRedditItem(props.item) ? "discussion" : "original"}
-              </span>
+              <span>original</span>
               <Icon name="open-original" />
             </a>
           </div>
@@ -1236,20 +1463,22 @@ export function Reader(props: ReaderProps) {
       >
         <article class="article">
           <Show when={!isVideoItem(props.item) && !isRedditItem(props.item)}>
+            {/* The reading time counts the text shown, and only a body has one (#121). */}
             <div class="article-kicker">
-              ARTICLE ·{" "}
-              {Math.max(
-                1,
-                Math.round(
-                  (body()?.markup || displaySummary() || "").split(/\s+/)
-                    .length / 220,
-                ),
-              )}{" "}
-              MIN READ
+              ARTICLE
+              <Show when={body()}>
+                {(prepared) =>
+                  ` · ${Math.max(1, Math.round(prepared().words / 220))} MIN READ`
+                }
+              </Show>
             </div>
           </Show>
-          <h1 ref={heading}>{props.item.title}</h1>
-          <Show when={showLifetime()}>
+          {/* The title, byline and summary take their own direction (#122). */}
+          <h1 ref={heading} dir="auto">
+            {props.item.title}
+          </h1>
+          {/* Only near the end, as the pill, so a fresh Item doesn't read as debt (#121). */}
+          <Show when={showExpiryPill()}>
             <p
               class="reader-deadline"
               classList={{
@@ -1264,10 +1493,10 @@ export function Reader(props: ReaderProps) {
             <Show
               when={isVideoItem(props.item)}
               fallback={
-                <p class="byline">
-                  {props.item.author
-                    ? `By ${props.item.author}`
-                    : props.item.feed_title}
+                <p class="byline" dir="auto">
+                  {/* Isolated, so an Arabic name can't pull the date into its run. */}
+                  {props.item.author ? "By " : ""}
+                  <bdi>{props.item.author || props.item.feed_title}</bdi>
                   <Show when={props.item.display_date}>
                     {` · ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(props.item.display_date ?? ""))}`}
                   </Show>
@@ -1298,6 +1527,21 @@ export function Reader(props: ReaderProps) {
               </div>
             </Show>
           </Show>
+          {/* A sibling under the byline, not inside it (#123). Keyed, so
+              "+N more" closes again on the next Item. */}
+          <Show
+            when={
+              props.storySources.length > 0 ? props.item.item_id : undefined
+            }
+            keyed
+          >
+            {(_itemID) => (
+              <StorySources
+                members={props.storySources}
+                onOpen={props.onOpenMember}
+              />
+            )}
+          </Show>
           <Show
             when={isRedditItem(props.item) ? props.item.item_id : undefined}
             keyed
@@ -1322,7 +1566,7 @@ export function Reader(props: ReaderProps) {
                       : "summary · generated"}
                   </div>
                 </Show>
-                <p>{summary}</p>
+                <p dir="auto">{summary}</p>
               </div>
             )}
           </Show>
@@ -1383,16 +1627,30 @@ export function Reader(props: ReaderProps) {
                     showsReaderOriginalFallback(props.item)
                   }
                 >
-                  <OriginalRequired
-                    reason={originalReason()}
-                    url={redditReaderOriginalURL(props.item)}
-                    retry={
-                      !props.archive && originalReason() === "extraction"
-                        ? props.onRetry
-                        : undefined
+                  <Show
+                    when={missingBodyNote()}
+                    fallback={
+                      // A Link Item has no body by nature: no note, and the
+                      // Archive already ends on its own Open original.
+                      <Show when={!props.archive}>
+                        <div class="link-original">
+                          <OriginalLink
+                            url={redditReaderOriginalURL(props.item)}
+                            onOriginal={props.onOriginal}
+                          />
+                        </div>
+                      </Show>
                     }
-                    onOriginal={props.onOriginal}
-                  />
+                  >
+                    {(note) => (
+                      <OriginalRequired
+                        sentence={note().sentence}
+                        url={redditReaderOriginalURL(props.item)}
+                        retry={note().retry}
+                        onOriginal={props.onOriginal}
+                      />
+                    )}
+                  </Show>
                 </Show>
               </Show>
             }
@@ -1428,7 +1686,8 @@ export function Reader(props: ReaderProps) {
             </div>
           </Show>
           <footer class="article-next">
-            <span>{props.archive ? "NEXT KEPT" : "NEXT UNREAD"}</span>
+            {/* Next walks the grid in view, Read Items included (#121). */}
+            <span>{props.archive ? "NEXT KEPT" : "NEXT"}</span>
             <button
               type="button"
               onClick={props.onNext}
@@ -1491,9 +1750,8 @@ export function Reader(props: ReaderProps) {
           <button
             type="button"
             class="reader-toolbar-action"
-            aria-label={
-              props.hearted ? "Remove from archive" : "Keep in archive"
-            }
+            data-action="keep"
+            aria-label="Keep"
             aria-pressed={props.hearted}
             onClick={props.onHeart}
           >
@@ -1540,7 +1798,7 @@ export function Reader(props: ReaderProps) {
             class="reader-toolbar-action"
             onClick={props.onNext}
             disabled={!props.canNext}
-            aria-label="Next unread item"
+            aria-label="Next item"
           >
             <Icon name="next-item" />
           </button>
@@ -1586,7 +1844,7 @@ export function Reader(props: ReaderProps) {
               <i class="sheet-handle" aria-hidden="true" />
               <header>
                 <strong>{props.item.title}</strong>
-                <span>{props.item.feed_title || "Feed"}</span>
+                <span>{feedName(props.item)}</span>
               </header>
               <button
                 ref={sheetFirstAction}
@@ -1620,7 +1878,7 @@ export function Reader(props: ReaderProps) {
                 }
               >
                 <Icon name="open-original" size={20} />
-                {isRedditItem(props.item) ? "Discussion" : "Original"}
+                Open original
               </button>
             </section>
           </div>
@@ -1677,8 +1935,8 @@ function RedditReaderIntro(props: {
           rel="noopener noreferrer"
           onClick={props.onClickThrough}
         >
-          <Icon name="discussion" size={14} />
-          Discussion
+          <Icon name="open-original" size={14} />
+          Open original
         </a>
       </div>
       <Show when={!textPost()}>
@@ -2073,33 +2331,34 @@ function DescriptionTokenView(props: {
   );
 }
 
+type MissingBody = "link" | "titles-only" | "extraction" | "unloaded";
+
+function OriginalLink(props: { url: string; onOriginal(): void }) {
+  return (
+    <a
+      class="original-cta"
+      href={props.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={props.onOriginal}
+    >
+      Open original
+      <Icon name="open-original" />
+    </a>
+  );
+}
+
 function OriginalRequired(props: {
-  reason: "extraction" | "titles-only" | "paywall";
+  sentence: string;
   url: string;
   retry?: () => void;
   onOriginal(): void;
 }) {
-  const sentence = () => {
-    if (props.reason === "titles-only")
-      return "This feed publishes titles only — there was never a body to fetch.";
-    if (props.reason === "paywall")
-      return "The publisher requires a subscription to read past the first paragraph.";
-    return "Sema couldn't extract a clean body from this page — the text is split across script-rendered sections.";
-  };
   return (
     <div class="original-required">
-      <p>{sentence()}</p>
+      <p>{props.sentence}</p>
       <div>
-        <a
-          class="original-cta"
-          href={props.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={props.onOriginal}
-        >
-          Read the original
-          <Icon name="open-original" />
-        </a>
+        <OriginalLink url={props.url} onOriginal={props.onOriginal} />
         <Show when={props.retry}>
           {(retry) => (
             <button type="button" onClick={retry()}>

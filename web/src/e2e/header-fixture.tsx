@@ -6,12 +6,14 @@ import { APIClient } from "../api/client";
 import { AppHeader } from "../components/AppHeader";
 import { Icon } from "../components/Icon";
 import { Tooltip } from "../components/Tooltip";
+import { HOUR } from "../expiry";
 import { createInputModality } from "../input-modality";
 import { ITEM_WINDOWS } from "../item-view";
 import { createMediaQuery } from "../media-query";
-import type { Item } from "../types";
+import type { Item, Story } from "../types";
 import { pushOverlay } from "../ui/overlay-history";
 import { Reader } from "../ui/Reader";
+import { otherSources } from "../ui/story-layout";
 import "../styles.css";
 import {
   compactHeaderMaxWidth,
@@ -28,11 +30,23 @@ import {
  * - `reddit=link|image` makes it a Reddit post; with `media=video`, one linking to YouTube.
  * - `lightbox` opens the reader as an Overlay and adds a 2000px image variant.
  * - `font=loaded` stands a local font in for IBM Plex Mono.
+ * - `long=1` gives the Item a one-word title, summary and author, each wider than a phone.
+ * - `feed=long` names the Item's Feed with 47 characters, too wide for the 724–859px crumb.
+ * - `rtl=feed` gives the Item an Arabic title, summary and feed name; `rtl=author` an Arabic author too.
+ * - `expiring=1` publishes the Item 165 hours ago, so it Expires in about 3 hours; otherwise it
+ *   was published two hours ago, so it shows no time-left pill.
+ * - `send=1` gives the user a Destination, so the reader shows Send with this label, as App does.
+ * - `last=1` makes the Item the grid's last, so there is no Next.
+ * - `body=none` gives the Item no stored body, as when extraction failed; `body=link` makes it a
+ *   Link Item without one; `body=titles` an Item of a titles-only Feed.
+ * - `story=N` (1–5) makes the Item a Front Page Story's Lead with N other Sources.
  * Every Item loads its body from `/e2e/reader-body.html`; route that URL to swap the body.
  *
  * Counters on `<body>` appear with their first event, so assert a missing one, not "0":
+ * - `data-opened-member` holds the Item ID of the last Member opened from the byline's Sources.
  * - `data-plays` counts `onOriginal`: each Play, and each Open original.
  * - `data-dwell` holds the last dwell report, in ms.
+ * - `data-retries` counts `onRetry`, the server re-extraction.
  *
  * The content is short: the video reader scrolls about 515px at 1280×500, so a spec that pages
  * past the player appends its own spacer. Reader chrome differs by width; the first "More actions"
@@ -49,6 +63,11 @@ if (parameters.get("font") === "loaded") {
   document.head.append(font);
 }
 
+// The Item is fresh against the real clock, so only `expiring=1` shows the
+// time-left pill (#120).
+const twoHoursAgo = new Date(Date.now() - 2 * HOUR).toISOString();
+/** The label of the user's Destination, as `/api/me` names it. */
+const sendLabel = parameters.has("send") ? "Send to reading list" : undefined;
 const item: Item = {
   item_id: "header-fixture",
   feed_id: "fixture-feed",
@@ -59,9 +78,9 @@ const item: Item = {
     "Undersea cable repairs are taking three times longer than a decade ago",
   summary: "A compact summary used by the header acceptance fixture.",
   summary_source: "feed",
-  published_ts: "2026-08-25T18:00:00Z",
-  fetched_ts: "2026-08-25T18:00:00Z",
-  display_date: "2026-08-25T18:00:00Z",
+  published_ts: twoHoursAgo,
+  fetched_ts: twoHoursAgo,
+  display_date: twoHoursAgo,
   body_url: "/e2e/reader-body.html",
   has_body: true,
   extract_quality: 1,
@@ -70,6 +89,62 @@ const item: Item = {
   read: false,
   signal: 0,
   hearted: false,
+  ...(parameters.has("long") && {
+    title: "Pneumonoultramicroscopicsilicovolcanoconiosis",
+    summary: "Antidisestablishmentarianism".repeat(3),
+    author: "Hubert-Blaine-Wolfeschlegelsteinhausenbergerdorff",
+  }),
+  ...(parameters.get("feed") === "long" && {
+    feed_title: "Daily reports from a very long publication name",
+  }),
+  ...(parameters.has("rtl") && {
+    title: "إصلاح الكابلات البحرية يستغرق ثلاثة أضعاف ما كان عليه قبل عقد",
+    summary: "ملخص قصير يستخدمه اختبار القارئ.",
+    feed_title: "أخبار الشبكة",
+  }),
+  ...(parameters.get("rtl") === "author" && { author: "أحمد منصور" }),
+  ...(parameters.has("expiring") && {
+    published_ts: new Date(Date.now() - 165 * HOUR).toISOString(),
+  }),
+  ...(parameters.get("body") === "none" && { has_body: false }),
+  ...(parameters.get("body") === "link" && {
+    has_body: false,
+    link_item: true,
+  }),
+  ...(parameters.get("body") === "titles" && {
+    has_body: false,
+    summary: "",
+    extract_quality: 0,
+  }),
+};
+
+/** `story=N`: the Item leads a Front Page Story with N other Sources, named as
+ * App names them, through `otherSources`. */
+const storySourceNames = [
+  "The Wire Service",
+  "Morning Ledger",
+  "Coastal Gazette",
+  "Harbour Notes",
+  "Evening Post",
+];
+const story: Story = {
+  story_id: "fixture-story",
+  source_count: 1 + Number(parameters.get("story") ?? 0),
+  order_key: 1,
+  size: "L",
+  items: [
+    { ...item, story_id: "fixture-story" },
+    ...storySourceNames
+      .slice(0, Number(parameters.get("story") ?? 0))
+      .map((feedTitle, index) => ({
+        ...item,
+        item_id: `member-${index + 1}`,
+        story_id: "fixture-story",
+        feed_id: `member-feed-${index + 1}`,
+        feed_title: feedTitle,
+        title: `${feedTitle} covers the cable repairs`,
+      })),
+  ],
 };
 
 function GridHeaderFixture() {
@@ -250,7 +325,7 @@ function ReaderFixture() {
         hearted={readerItem().hearted}
         linkActionActive={false}
         canPrevious={true}
-        canNext={true}
+        canNext={!parameters.has("last")}
         closing={false}
         enteredInPlace={false}
         leavesInPlace={false}
@@ -280,6 +355,9 @@ function ReaderFixture() {
           }))
         }
         onCopy={() => undefined}
+        sendLabel={sendLabel}
+        sending={false}
+        onSend={() => undefined}
         onOriginal={() => {
           document.body.dataset.plays = String(
             Number(document.body.dataset.plays || 0) + 1,
@@ -287,7 +365,15 @@ function ReaderFixture() {
         }}
         onRelated={() => undefined}
         onApplyFeed={() => undefined}
-        onRetry={() => undefined}
+        onRetry={() => {
+          document.body.dataset.retries = String(
+            Number(document.body.dataset.retries || 0) + 1,
+          );
+        }}
+        storySources={otherSources(story, readerItem().item_id)}
+        onOpenMember={(member) => {
+          document.body.dataset.openedMember = member.item_id;
+        }}
         onDwell={(_id, ms) => {
           document.body.dataset.dwell = String(ms);
         }}

@@ -4,6 +4,8 @@ export type OverlayKind =
   | "reader"
   | "lightbox"
   | "action-sheet"
+  /** The desktop reader header's More menu. */
+  | "reader-menu"
   | "related"
   | "feeds"
   | "keyboard-help"

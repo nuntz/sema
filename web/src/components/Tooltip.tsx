@@ -17,13 +17,36 @@ export function Tooltip(props: {
     >
       {props.children}
       <Show when={!props.disabled}>
-        <span class="tooltip-bubble" role="tooltip">
-          <span>{props.name}</span>
-          <Show when={props.shortcut}>
-            {(shortcut) => <kbd>{shortcut()}</kbd>}
-          </Show>
-        </span>
+        <TooltipBubble
+          name={props.name}
+          shortcut={props.shortcut}
+          visualOnly={false}
+        />
       </Show>
+    </span>
+  );
+}
+
+/**
+ * A tooltip's bubble. A Tooltip draws it beside its control as the control's
+ * `role="tooltip"`. A control whose group spaces it by its sibling controls,
+ * where a Tooltip's wrapper would come between them, draws it inside itself
+ * with the `has-tooltip` class and `visualOnly`: the bubble is then hidden from
+ * assistive technology, so the control names itself with `aria-label`.
+ */
+export function TooltipBubble(props: {
+  name: string;
+  shortcut: string | undefined;
+  visualOnly: boolean;
+}) {
+  return (
+    <span
+      class="tooltip-bubble"
+      role={props.visualOnly ? undefined : "tooltip"}
+      aria-hidden={props.visualOnly ? "true" : undefined}
+    >
+      <span>{props.name}</span>
+      <Show when={props.shortcut}>{(shortcut) => <kbd>{shortcut()}</kbd>}</Show>
     </span>
   );
 }

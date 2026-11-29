@@ -56,6 +56,10 @@ _Avoid_: Entry, article, post, card
 The one image that stands for an Item: shown in its cell, at the top of its reader, and first in a Send. A Video Item's Lead Image is the frame YouTube publishes for it, which its Poster shows; ranking weighs every other Item's Lead Image.
 _Avoid_: Lead (alone, which is a Story's), hero, cover, featured image, main image, thumbnail
 
+**Original**:
+The page an Item links to, at its source: the article, video or post Sema read the Item from.
+_Avoid_: Source page, source (which is a Story's), article, link
+
 **Live Window**:
 The seven days after publication during which an Item stays in the grid. An Item fetched late gets only what is left, and one published more than seven days ago never enters. Anything not kept by the end of the Live Window is gone.
 _Avoid_: Retention period, queue, TTL
@@ -131,7 +135,7 @@ A Cluster with two or more Sources. Only Stories appear on the Front Page; a sin
 _Avoid_: Cluster (once it qualifies), topic, event, bundle
 
 **Member**:
-An Item that belongs to a Cluster. Marking a Story read marks every Member.
+An Item that belongs to a Cluster. Marking a Story read marks every Member. Opening a Story, from its cell or by its Lead's Source in a reader's "Also covered by" line, marks it read; opening a Headline, from either place, marks only that Member read (#123).
 _Avoid_: Child, entry, duplicate
 
 **Lead**:

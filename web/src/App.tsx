@@ -66,7 +66,11 @@ import {
   filterSummaryDescription,
   filterSummaryLabel,
 } from "./ui/filter-summary";
-import { frontPageEntriesForState, frontPageSequence } from "./ui/front-page";
+import {
+  frontPageEntriesForState,
+  frontPageSequence,
+  readerPlace,
+} from "./ui/front-page";
 import { Grid } from "./ui/Grid";
 import { HeaderSheet } from "./ui/HeaderSheet";
 import { KeyboardMap } from "./ui/KeyboardMap";
@@ -86,6 +90,7 @@ import { RelatedPanel } from "./ui/RelatedPanel";
 import { SearchResults } from "./ui/SearchResults";
 import { SignalHint } from "./ui/SignalHint";
 import { createSegmentGroup } from "./ui/segment-group";
+import { otherSources } from "./ui/story-layout";
 import {
   TagFilter,
   type TagFilterMode,
@@ -154,6 +159,8 @@ export function App(props: {
   const [readerClosing, setReaderClosing] = createSignal(false);
   const [readerReveal, setReaderReveal] = createSignal(0);
   const [readerDragging, setReaderDragging] = createSignal(false);
+  // Bumped to hand focus to the Cursor's cell, as the reader closes.
+  const [cursorFocusVersion, setCursorFocusVersion] = createSignal(0);
   // How the reader came in and how it leaves, each settled once at its
   // moment (input-modality.ts holds the policy). Entering in place holds
   // for the reader's whole visit, or a swipe would restart its slide-in.
@@ -792,10 +799,8 @@ export function App(props: {
       cursor(),
     ),
   );
-  const frontPageItems = createMemo(() =>
-    frontPageSequence(frontPageEntries(), expandedStoryIDs()).map(
-      ({ item }) => item,
-    ),
+  const frontPageFocusSequence = createMemo(() =>
+    frontPageSequence(frontPageEntries(), expandedStoryIDs()),
   );
   const searchItems = createMemo(() => {
     const result = searchResponse();
@@ -822,8 +827,26 @@ export function App(props: {
       readerItem(),
     );
   });
-  const selectedIndex = createMemo(() =>
-    frontPageItems().findIndex((item) => item.item_id === readerID()),
+  // The Front Page Story an Item sits in on the grid, if any: none in Chrono
+  // order or the Archive, whose grids show no Story (#123).
+  const gridStoryOf = (id: string) => {
+    for (const entry of frontPageEntries())
+      if (
+        entry.kind === "story" &&
+        entry.story.items.some((item) => item.item_id === id)
+      )
+        return entry.story;
+    return undefined;
+  };
+  const readerStory = createMemo(() =>
+    readerArchive() ? undefined : gridStoryOf(readerID()),
+  );
+  const readerStorySources = createMemo(() => {
+    const story = readerStory();
+    return story ? otherSources(story, readerID()) : [];
+  });
+  const readerGridPlace = createMemo(() =>
+    readerPlace(frontPageFocusSequence(), readerID(), readerStory()?.story_id),
   );
 
   const openRelated = (item: Item) => {
@@ -871,9 +894,22 @@ export function App(props: {
     setReaderDragging(false);
   };
 
+  // Closing the reader onto the grid puts the Cursor, and focus, on the cell
+  // of the last Item it showed, so j and k carry on from there (#117). An
+  // Overlay still open under it, such as Search or Related, keeps focus.
+  const returnCursorFromReader = () => {
+    if (keyOwnership().overlays.length > 0) return;
+    // A Headline the grid doesn't list returns to its Story's cell (#123).
+    const entry = readerGridPlace().cell;
+    if (!entry) return;
+    setFocusedID(entry.id);
+    setCursorFocusVersion((value) => value + 1);
+  };
+
   const beginReaderClose = (popHistory: boolean) => {
     if (!readerID() || readerClosing()) return;
     if (popHistory) closeOverlay("reader");
+    returnCursorFromReader();
     const inPlace = !inputModality.slidesCoreNavigation();
     setReaderLeavesInPlace(inPlace);
     setReaderClosing(true);
@@ -1305,14 +1341,19 @@ export function App(props: {
     }
   };
 
-  const moveReader = (delta: number) => {
-    const next = frontPageItems()[selectedIndex() + delta];
-    if (!next) return;
-    const story = stories().find(
-      (candidate) => candidate.items[0]?.item_id === next.item_id,
-    );
-    if (story) markStoryOpened(story);
-    else markOpened(next);
+  // Opens an Item as its grid cell does: a Story's Lead opens the Story,
+  // marking every Member Read; any other Item, a Headline included, marks
+  // only itself (GLOSSARY: Lead).
+  const openAsOnGrid = (item: Item) => {
+    const story = gridStoryOf(item.item_id);
+    if (story?.items[0]?.item_id === item.item_id) markStoryOpened(story);
+    else markOpened(item);
+  };
+
+  const moveReader = (delta: -1 | 1) => {
+    const place = readerGridPlace();
+    const next = delta < 0 ? place.previous : place.next;
+    if (next) openAsOnGrid(next.item);
   };
 
   const gridModel = createMemo(() =>
@@ -1888,6 +1929,7 @@ export function App(props: {
                     scrollTarget: scrollTarget(),
                     focusedID: focusedID(),
                     scrollToTopKey: scrollTopVersion(),
+                    cursorFocusKey: cursorFocusVersion(),
                     initialScrollTop: session.scrollTop,
                     layoutKey: layoutVersion(),
                   }}
@@ -1996,17 +2038,15 @@ export function App(props: {
                 initialPlayback={videoPlayback()}
                 active={
                   keyboard().owner === "reader" ||
-                  (keyboard().owner === "action-sheet" &&
+                  ((keyboard().owner === "action-sheet" ||
+                    keyboard().owner === "reader-menu") &&
                     keyboard().overlays.includes("reader"))
                 }
                 archive={readerArchive()}
                 hearted={item().hearted}
                 linkActionActive={linkActionID() === item().item_id}
-                canPrevious={selectedIndex() > 0}
-                canNext={
-                  selectedIndex() >= 0 &&
-                  selectedIndex() < frontPageItems().length - 1
-                }
+                canPrevious={readerGridPlace().previous !== undefined}
+                canNext={readerGridPlace().next !== undefined}
                 closing={readerClosing()}
                 enteredInPlace={readerEnteredInPlace()}
                 leavesInPlace={readerLeavesInPlace()}
@@ -2037,6 +2077,8 @@ export function App(props: {
                     .then(() => showToast("success", "Extraction queued"))
                     .catch(handleError);
                 }}
+                storySources={readerStorySources()}
+                onOpenMember={openAsOnGrid}
                 onDwell={(itemID, dwellMS) =>
                   !readerArchive() && queueEvent(itemID, { dwell_ms: dwellMS })
                 }

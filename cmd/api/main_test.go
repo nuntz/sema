@@ -146,6 +146,48 @@ func TestGetItemsReturnsUnreadPageWithReadAnchor(t *testing.T) {
 	}
 }
 
+// A Link Item has no body and that is not a failure (GLOSSARY), so its JSON
+// says so with link_item; an ordinary Item's JSON leaves the key out.
+func TestItemResponsesFlagOnlyLinkItems(t *testing.T) {
+	link := domain.Item{ItemID: "link", FeedID: "feed", LinkItem: true}
+	ordinary := domain.Item{ItemID: "ordinary", FeedID: "feed"}
+	server := &server{store: &fakeAPIStore{
+		itemsForFeeds: func(context.Context, string, domain.Order, string, int, bool, bool, map[string]bool, map[string]bool, domain.FetchWindow, map[string]bool) ([]domain.Item, string, *domain.Item, error) {
+			return []domain.Item{link, ordinary}, "", nil, nil
+		},
+		archiveItem: func(_ context.Context, _, itemID string) (domain.Item, error) {
+			if itemID == "link" {
+				return link, nil
+			}
+			return ordinary, nil
+		},
+	}, snapshotStore: withFeeds([]domain.Feed{{FeedID: "feed"}})}
+
+	got := server.getItems(context.Background(), server.requestSnapshot("user"), map[string]string{})
+	var page struct {
+		Items []map[string]json.RawMessage `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(got.Body), &page); err != nil || len(page.Items) != 2 {
+		t.Fatalf("items = %d, %s (%v)", got.StatusCode, got.Body, err)
+	}
+	if flag := string(page.Items[0]["link_item"]); flag != "true" {
+		t.Errorf("Link Item's link_item = %q, want true", flag)
+	}
+	if flag, present := page.Items[1]["link_item"]; present {
+		t.Errorf("ordinary Item carries link_item = %s", flag)
+	}
+
+	for itemID, want := range map[string]bool{"link": true, "ordinary": false} {
+		got := server.getArchiveItem(context.Background(), "user", itemID)
+		if got.StatusCode != http.StatusOK {
+			t.Fatalf("archive item %s = %d, %s", itemID, got.StatusCode, got.Body)
+		}
+		if present := strings.Contains(got.Body, `"link_item":true`); present != want || (!want && strings.Contains(got.Body, `"link_item"`)) {
+			t.Errorf("archive item %s body = %s, want link_item %v", itemID, got.Body, want)
+		}
+	}
+}
+
 func TestGetItemsReportsHasReadWithoutAnchor(t *testing.T) {
 	for _, test := range []struct {
 		name    string
