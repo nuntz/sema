@@ -25,6 +25,7 @@ These hold for the grid and reader headers, the phone reader, the Peek, and grid
 - At 430px and below, the grid header is 44px.
 - At 430px and below, the open Scope picker fills the header row in place of the header tools; its field and every option row are at least 44px, and a Tag stays on one line, ending in an ellipsis if it must. _(e2e)_
 - The filter summary is the one raised control in the trailing group; Search and More are bare glyphs. _(e2e)_
+- The filter summary names only what differs from the launch defaults (Front Page, All, unread only), so at the defaults it is its icon and count, and with Unread off it says "With read". When the row runs short, its words yield before the Scope chip shrinks, so at 320, 360 and 390px at least 10 characters of a Tag or Feed Scope's name show beside the icon and a three-digit count. _(e2e: `filter-summary.e2e.ts`)_
 
 ### Phone reader and Peek
 

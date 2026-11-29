@@ -2,13 +2,20 @@ import { describe, expect, it } from "vitest";
 import { filterSummaryDescription, filterSummaryLabel } from "./filter-summary";
 
 describe("filterSummaryLabel", () => {
-  it("shows only what differs from the defaults", () => {
-    expect(filterSummaryLabel("interest", "all", false)).toBe("All");
-    expect(filterSummaryLabel("interest", "all", true)).toBe("Unread");
-    expect(filterSummaryLabel("chrono", "all", true)).toBe("Latest · Unread");
-    expect(filterSummaryLabel("interest", "today", false)).toBe("Today");
+  it("is empty at the launch defaults", () => {
+    expect(filterSummaryLabel("interest", "all", true)).toBe("");
+  });
+  it("names only the order and Window that differ from the defaults", () => {
+    expect(filterSummaryLabel("chrono", "all", true)).toBe("Latest");
+    expect(filterSummaryLabel("interest", "today", true)).toBe("Today");
     expect(filterSummaryLabel("chrono", "yesterday", true)).toBe(
-      "Latest · Yesterday · Unread",
+      "Latest · Yesterday",
+    );
+  });
+  it('says "With read" when Unread is off', () => {
+    expect(filterSummaryLabel("interest", "all", false)).toBe("With read");
+    expect(filterSummaryLabel("chrono", "today", false)).toBe(
+      "Latest · Today · With read",
     );
   });
 });

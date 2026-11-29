@@ -157,7 +157,7 @@ for (const width of [1440, 393]) {
     );
     await expect(cell).toHaveText(
       width < compactHeaderMaxWidth
-        ? "Latest · Unread30"
+        ? "Latest30"
         : "All30 unread items · 2 feeds",
     );
     // Polled: the grid lays out under the heading from a ResizeObserver, so a
@@ -182,7 +182,7 @@ for (const width of [1440, 393]) {
     await page.keyboard.press("t");
     await expect(cell).toHaveText(
       width < compactHeaderMaxWidth
-        ? "Latest · Today18"
+        ? "Latest · Today · With read18"
         : "Today18 items · 2 feeds",
     );
     const request = requests.findLast(
@@ -200,7 +200,7 @@ for (const width of [1440, 393]) {
       await expect(page.locator(".active-tag-chip .tag-chip-name")).toHaveText(
         "design",
       );
-      await expect(cell).toHaveText("Latest · Today18");
+      await expect(cell).toHaveText("Latest · Today · With read18");
     } else await expect(cell).toHaveText("#design18 items today · 2 feeds");
     await page.keyboard.press("Escape");
     await page.keyboard.press("#");
@@ -557,9 +557,7 @@ test("phone tag strip hops scopes in one tap and the sheet owns order", async ({
     "news",
   );
   await expect(chips).toHaveText(["design24"]);
-  await expect(page.locator(".header-filter-summary")).toHaveText(
-    "Latest · Unread6",
-  );
+  await expect(page.locator(".header-filter-summary")).toHaveText("Latest6");
   await page.locator(".active-tag-chip .tag-chip-close").click();
   await expect(page.locator(".active-tag-chip")).toHaveCount(0);
   await expect(chips).toHaveText(["design24", "news6"]);
@@ -587,7 +585,7 @@ test("phone tag strip hops scopes in one tap and the sheet owns order", async ({
     sheet.getByRole("radio", { name: "Front Page", exact: true }),
   ).toBeChecked();
   await page.getByRole("button", { name: "Close filter" }).click();
-  await expect(page.locator(".header-filter-summary")).toHaveText("Unread30");
+  await expect(page.locator(".header-filter-summary")).toHaveText("30");
 });
 
 // Enter on a focused header control is the control's, not the grid's: the grid
@@ -652,7 +650,12 @@ test("scoped header fits at 360 with the longest summary", async ({ page }) => {
   await page.keyboard.press("g");
   await page.keyboard.press("y");
   const summary = page.locator(".header-filter-summary");
-  await expect(summary).toContainText("Latest · Yesterday · Unread");
+  await expect(summary).toContainText("Latest · Yesterday");
+  // The sheet's switch, since `a` waits out the Window's reload.
+  await summary.click();
+  await page.getByRole("switch", { name: "Unread only" }).click();
+  await page.getByRole("button", { name: "Close filter" }).click();
+  await expect(summary).toContainText("Latest · Yesterday · With read");
   const chip = await page.locator(".active-tag-chip").boundingBox();
   const menu = await page.getByRole("button", { name: "More" }).boundingBox();
   const search = await page

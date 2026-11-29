@@ -1482,13 +1482,19 @@ export function App(props: {
                   onClick={openFilter}
                 >
                   <Icon name="filter" size={15} />
-                  <span class="header-filter-summary__label">
-                    {filterSummaryLabel(
+                  <Show
+                    when={filterSummaryLabel(
                       gridOrder(),
                       itemWindow(),
                       unreadOnly(),
                     )}
-                  </span>
+                  >
+                    {(label) => (
+                      <span class="header-filter-summary__label">
+                        {label()}
+                      </span>
+                    )}
+                  </Show>
                   <Show when={scopeCell()?.count !== undefined}>
                     <span class="scope-count">
                       {scopeCell()?.count?.toLocaleString("en-US")}
