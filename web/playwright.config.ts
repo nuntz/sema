@@ -11,6 +11,11 @@ export default defineConfig({
   testMatch: "*.e2e.ts",
   outputDir: `/tmp/sema-playwright-results${portOverride ? `-${port}` : ""}`,
   fullyParallel: true,
+  // Concurrent full suites each defaulting to half the cores overload the
+  // machine, and every report fills with slow-guard failures (#100's build).
+  workers: process.env.SEMA_E2E_WORKERS
+    ? Number(process.env.SEMA_E2E_WORKERS)
+    : undefined,
   // CI uploads the JSON report from every e2e leg, and
   // scripts/ci-e2e-report.sh reads a run's failures and slowest tests from it.
   reporter: [
