@@ -120,6 +120,29 @@ func TestItemPayloadOmitsAbsentOptionalFields(t *testing.T) {
 	}
 }
 
+// The API's link_item flag is for Sema's reader; Send's public payload stays
+// as it was (ADR 0001).
+func TestItemPayloadOfALinkItemCarriesNoLinkItemFlag(t *testing.T) {
+	item := domain.Item{ItemID: "item-3", FeedID: "feed-3", Connector: "bluesky", URL: "https://bsky.app/profile/a/post/b", Title: "Post", LinkItem: true}
+	feed := domain.Feed{FeedID: "feed-3", Connector: "bluesky", SiteURL: "https://bsky.app/profile/a"}
+
+	got, err := ItemPayload(item, feed, "receiver-user", sentAt, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := compactJSON(t, `{
+		"version": 1, "event": "item.send", "sent_at": "2026-09-26T18:04:11Z", "user_id": "receiver-user",
+		"item": {
+			"id": "item-3", "url": "https://bsky.app/profile/a/post/b", "title": "Post",
+			"feed": {"connector": "bluesky", "url": "https://bsky.app/profile/a"},
+			"images": [], "kept": false, "tags": []
+		}
+	}`)
+	if string(got) != want {
+		t.Fatalf("payload =\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestPingPayloadCarriesOnlyTheEnvelope(t *testing.T) {
 	got, err := PingPayload("receiver-user", sentAt)
 	if err != nil {
