@@ -1770,6 +1770,68 @@ test.describe("header controls under a coarse pointer", () => {
       await expect.poll(() => touchTargets(controls)).toEqual(expected);
     });
   }
+
+  // Every reader header control, at each step the header gives up space in,
+  // takes a 44px target at its drawn size; the feed name is bare text, so its
+  // own box is the target (#120, R11).
+  for (const params of ["send=1", "send=1&expiring=1"]) {
+    for (const width of [
+      phoneViewportMaxWidth,
+      compactHeaderMaxWidth - 1,
+      compactHeaderMaxWidth,
+      wideReaderMinWidth - 1,
+      wideReaderMinWidth,
+      1280,
+    ]) {
+      test(`take a 44px touch target at their own size on the reader header at ${width}px with ${params}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(
+          `/e2e/header-fixture.html?view=reader&font=loaded&${params}`,
+        );
+        const header = page.locator(".app-header--reader");
+        await expect(header.locator(".reader-feed-filter")).toBeVisible();
+        const all = await header
+          .locator(":is(button, a):not(.app-header__brand)")
+          .all();
+        const controls: Record<string, Locator> = {};
+        for (const control of all) {
+          if (!(await control.isVisible())) continue;
+          const name =
+            (await control.getAttribute("aria-label")) ??
+            (await control.textContent()) ??
+            "";
+          controls[name] = control;
+        }
+        expect(Object.keys(controls)).toEqual(
+          expect.arrayContaining([
+            "Back to grid",
+            "Scope to top scoring links",
+            "Keep",
+            "Send to reading list",
+            "Next unread item",
+          ]),
+        );
+        const expected = Object.fromEntries(
+          Object.keys(controls).map((name) => [
+            name,
+            name.startsWith("Scope to") ? fingerSized(44) : fingerSized(30),
+          ]),
+        );
+        await expect.poll(() => touchTargets(controls)).toEqual(expected);
+        // The wider spacing still gives up space in order.
+        await expect
+          .poll(async () =>
+            headerYieldErrors(
+              await readerHeaderFit(page),
+              params.includes("expiring"),
+            ),
+          )
+          .toEqual([]);
+      });
+    }
+  }
 });
 
 /** Whether the wordmark ends before the first visible control after the brand
