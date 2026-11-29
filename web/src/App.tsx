@@ -20,7 +20,11 @@ import {
 } from "./behaviour-events";
 import { AppHeader } from "./components/AppHeader";
 import { Icon } from "./components/Icon";
-import { ThemeToggle } from "./components/ThemeToggle";
+import {
+  ThemeToggle,
+  themeToggleIcon,
+  themeToggleLabel,
+} from "./components/ThemeToggle";
 import { Tooltip } from "./components/Tooltip";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { storyCursorID } from "./cursor";
@@ -41,7 +45,7 @@ import { resolveReaderItem } from "./reader-item";
 import { normalizeSearchResponse, SEARCH_DEBOUNCE_MS } from "./search";
 import { sendFailureToast, sendToast } from "./send-action";
 import { nextSignalNotice, type SignalNotice } from "./signal-feedback";
-import { nextThemePreference, type ThemeController } from "./theme";
+import type { ThemeController } from "./theme";
 import type {
   Feed,
   GridScope,
@@ -60,6 +64,7 @@ import {
 } from "./ui/filter-summary";
 import { frontPageEntriesForState, frontPageSequence } from "./ui/front-page";
 import { Grid } from "./ui/Grid";
+import { HeaderSheet } from "./ui/HeaderSheet";
 import { KeyboardMap } from "./ui/KeyboardMap";
 import {
   allowsAppShortcut,
@@ -171,6 +176,7 @@ export function App(props: {
     initialToolbarCollapseState(),
   );
   const [headerMenu, setHeaderMenu] = createSignal<HeaderMenu>();
+  let moreButton: HTMLButtonElement | undefined;
   const phoneHeader = createMediaQuery(narrowerThan(smallPhoneMaxWidth));
   const compactDisplayControls = createMediaQuery(
     narrowerThan(compactHeaderMaxWidth),
@@ -665,11 +671,6 @@ export function App(props: {
       ) {
         event.preventDefault();
         focusSearch();
-        return;
-      }
-      if (event.key === "Escape" && headerMenu()) {
-        event.preventDefault();
-        setHeaderMenu();
         return;
       }
       if (editing) {
@@ -1607,6 +1608,7 @@ export function App(props: {
               </button>
             </Tooltip>
             <button
+              ref={moreButton}
               type="button"
               class="chrome-icon header-icon-button grid-overflow-trigger"
               classList={{ "is-hidden": !phoneHeader() }}
@@ -1674,56 +1676,42 @@ export function App(props: {
             />
           </Show>
           <Show when={headerMenu() === "overflow"}>
-            <div class="overflow-sheet-layer">
+            <HeaderSheet
+              class="more-sheet"
+              label="More options"
+              title="More"
+              closeLabel="Close more options"
+              returnFocus={() => moreButton}
+              onClose={() => setHeaderMenu()}
+            >
               <button
                 type="button"
-                class="overflow-sheet-backdrop"
-                aria-label="Close more options"
-                onClick={() => setHeaderMenu()}
-              />
-              <section
-                class="overflow-sheet header-overflow-sheet"
-                role="dialog"
-                aria-modal="true"
-                aria-label="More options"
+                classList={{ selected: mode() === "archive" }}
+                aria-pressed={mode() === "archive"}
+                onClick={() => {
+                  setHeaderMenu();
+                  void toggleArchive();
+                }}
               >
-                <button
-                  type="button"
-                  classList={{ active: mode() === "archive" }}
-                  aria-pressed={mode() === "archive"}
-                  onClick={() => {
-                    setHeaderMenu();
-                    void toggleArchive();
-                  }}
-                >
-                  <Icon name="archive" size={18} />
-                  <span>Archive</span>
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Theme: ${props.theme.preference()} — switch to ${nextThemePreference(props.theme.preference())}`}
-                  onClick={props.theme.cyclePreference}
-                >
-                  <Icon
-                    name={
-                      props.theme.preference() === "system"
-                        ? "theme-system"
-                        : props.theme.preference() === "light"
-                          ? "theme-light"
-                          : "theme-dark"
-                    }
-                    size={18}
-                  />
-                  <span>Theme: {props.theme.preference()}</span>
-                  <kbd>next</kbd>
-                </button>
-                <button type="button" onClick={() => openFeedsAndSettings()}>
-                  <Icon name="settings" size={18} />
-                  <span>Feeds &amp; settings</span>
-                  <kbd>G S</kbd>
-                </button>
-              </section>
-            </div>
+                <Icon name="archive" size={18} />
+                <span>Archive</span>
+              </button>
+              <button
+                type="button"
+                aria-label={themeToggleLabel(props.theme.preference())}
+                onClick={props.theme.cyclePreference}
+              >
+                <Icon
+                  name={themeToggleIcon(props.theme.preference())}
+                  size={18}
+                />
+                <span>Theme: {props.theme.preference()}</span>
+              </button>
+              <button type="button" onClick={() => openFeedsAndSettings()}>
+                <Icon name="settings" size={18} />
+                <span>Feeds &amp; settings</span>
+              </button>
+            </HeaderSheet>
           </Show>
           <Show
             when={

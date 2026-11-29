@@ -1115,3 +1115,229 @@ test("phone floating controls drop by the standalone viewport gap", async ({
     "new-items-pill": `${3 - 62}px`,
   });
 });
+
+/** The server's longest allowed Tag: 32 characters. */
+const longestTag = "infrastructure-and-observability";
+
+/** The whole app over two tagged Feeds, one carrying the longest allowed Tag. */
+async function openTaggedGrid(page: Page) {
+  await page.addInitScript(() => localStorage.setItem("sema.signed-in", "1"));
+  await page.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.pathname.startsWith("/api/")) {
+      await route.continue();
+      return;
+    }
+    if (route.request().method() !== "GET")
+      await route.fulfill({ status: 204 });
+    else if (url.pathname === "/api/me")
+      await route.fulfill({
+        json: {
+          profile: {
+            email: "reader@example.com",
+            order_pref: "interest",
+            tag_pref: "",
+            heart_count: 0,
+          },
+          heart_count: 0,
+          signal_count: 0,
+          model: {
+            explicit_count: 0,
+            liked_count: 0,
+            disliked_count: 0,
+            implicit_count: 0,
+          },
+        },
+      });
+    else if (url.pathname === "/api/feeds")
+      await route.fulfill({
+        json: {
+          feeds: [
+            {
+              feed_id: "daily",
+              title: "Daily",
+              url: "https://example.com/feed",
+              tags: [longestTag, "design"],
+            },
+            {
+              feed_id: "other",
+              title: "Other",
+              url: "https://example.org/feed",
+              tags: ["design"],
+            },
+          ],
+        },
+      });
+    else if (url.pathname === "/api/feeds/counts")
+      await route.fulfill({
+        json: {
+          feeds: {
+            daily: { all: 1200, unread: 24 },
+            other: { all: 4, unread: 6 },
+          },
+        },
+      });
+    else if (url.pathname === "/api/stories")
+      await route.fulfill({ json: { stories: [] } });
+    else if (url.pathname === "/api/items")
+      await route.fulfill({
+        json: {
+          items: [
+            {
+              item_id: "one",
+              feed_id: "daily",
+              feed_title: "Daily",
+              url: "https://example.com/one",
+              title: "One",
+              summary: "Summary of one",
+              published_ts: "2026-09-01T12:00:00Z",
+              fetched_ts: "2026-09-01T12:00:00Z",
+              has_body: false,
+              extract_quality: 0.8,
+              score: 0.5,
+              size: "M",
+              read: false,
+              signal: 0,
+              hearted: false,
+            },
+          ],
+          next_cursor: null,
+        },
+      });
+    else await route.fulfill({ json: {} });
+  });
+  await page.goto("/");
+  await expect(page.locator('[data-item-id="one"]')).toBeVisible();
+}
+
+/** Opens the Scope picker by tapping the Tag strip's hash chip. */
+async function openPhonePicker(page: Page) {
+  await page.locator(".tag-strip__chip--hash").tap();
+  await expect(page.getByRole("combobox")).toBeFocused();
+  await expect(page.getByRole("option").first()).toBeVisible();
+}
+
+test.describe("the phone Scope picker", () => {
+  test.use({ hasTouch: true });
+
+  for (const width of [320, smallPhoneMaxWidth - 1]) {
+    test(`fills the header row and fits a finger at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 780 });
+      await openTaggedGrid(page);
+      await openPhonePicker(page);
+      const header = page.locator(".app-header");
+      const field = page.locator(".tag-combobox");
+      const row = await header.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const box = element.getBoundingClientRect();
+        return {
+          left: box.left + Number.parseFloat(style.paddingLeft),
+          right: box.right - Number.parseFloat(style.paddingRight),
+        };
+      });
+      // The field spans the header's content box: nothing else shares the row.
+      await expect
+        .poll(() =>
+          field.evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            return { left: box.left, right: box.right };
+          }),
+        )
+        .toEqual(row);
+      await expect(header.locator(".header-tools")).toBeHidden();
+      await expect(page.getByRole("button", { name: "More" })).toBeHidden();
+
+      await expect
+        .poll(() =>
+          field.evaluate((element) => element.getBoundingClientRect().height),
+        )
+        .toBeGreaterThanOrEqual(44);
+      const options = page.getByRole("option");
+      // Both Tags and both Feeds, whatever else the picker offers.
+      await expect.poll(() => options.count()).toBeGreaterThanOrEqual(4);
+      await expect
+        .poll(() =>
+          options.evaluateAll((elements) =>
+            Math.min(
+              ...elements.map(
+                (element) => element.getBoundingClientRect().height,
+              ),
+            ),
+          ),
+        )
+        .toBeGreaterThanOrEqual(44);
+    });
+
+    test(`keeps the longest Tag on one line at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 780 });
+      await openTaggedGrid(page);
+      await openPhonePicker(page);
+      const option = page.getByRole("option", {
+        name: new RegExp(longestTag),
+      });
+      await expect(option).toBeVisible();
+      await expect
+        .poll(() =>
+          option.evaluate((element) => {
+            const name = element.querySelector("span");
+            if (!name) return undefined;
+            const range = document.createRange();
+            range.selectNodeContents(name);
+            const lines = new Set(
+              [...range.getClientRects()].map((rect) => Math.round(rect.top)),
+            );
+            const own = element.getBoundingClientRect();
+            const label = name.getBoundingClientRect();
+            const next = element.nextElementSibling?.getBoundingClientRect();
+            return {
+              lines: lines.size,
+              ellipsis: getComputedStyle(name).textOverflow === "ellipsis",
+              cut: name.scrollWidth > name.clientWidth,
+              insideRow: label.top >= own.top && label.bottom <= own.bottom,
+              clearOfNext: !next || own.bottom <= next.top,
+            };
+          }),
+        )
+        .toEqual({
+          lines: 1,
+          ellipsis: true,
+          // At 320px the row is too short for all 32 characters, so the ellipsis shows.
+          cut: width === 320,
+          insideRow: true,
+          clearOfNext: true,
+        });
+    });
+  }
+
+  test(`keeps its current layout at ${smallPhoneMaxWidth}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: smallPhoneMaxWidth, height: 780 });
+    await openTaggedGrid(page);
+    await openPhonePicker(page);
+    await expect
+      .poll(() =>
+        page.locator(".tag-combobox").evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return { width: box.width, height: box.height };
+        }),
+      )
+      .toEqual({ width: 284, height: 30 });
+    await expect
+      .poll(() =>
+        page
+          .getByRole("option")
+          .evaluateAll((elements) => [
+            ...new Set(
+              elements.map((element) => element.getBoundingClientRect().height),
+            ),
+          ]),
+      )
+      .toEqual([32]);
+    await expect(page.locator(".app-header .header-tools")).toBeVisible();
+  });
+});
