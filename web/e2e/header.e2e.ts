@@ -1076,6 +1076,53 @@ test("responsive chrome visibility, semantics, and overflow stay valid", async (
   await expect(page.locator(".header-segments")).toBeHidden();
 });
 
+// With a Destination the phone toolbar holds seven actions, all on screen at
+// 320px, and Back is drawn apart from Previous (#120, R7).
+test("phone reader toolbar fits Send at 320px, and Back is not Previous", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/e2e/header-fixture.html?view=reader&send=1");
+  const actions = page.locator(".reader-bottom-actions button");
+  await expect(actions).toHaveCount(7);
+  await expect
+    .poll(() =>
+      actions.evaluateAll((buttons) => {
+        const boxes = buttons.map((button) => ({
+          name: button.getAttribute("aria-label"),
+          box: button.getBoundingClientRect(),
+        }));
+        const errors: string[] = [];
+        for (const [index, { name, box }] of boxes.entries()) {
+          if (box.left < -0.5 || box.right > window.innerWidth + 0.5)
+            errors.push(`${name} off screen at ${box.left}-${box.right}`);
+          if (box.width < 44 || box.height < 44)
+            errors.push(`${name} is ${box.width}x${box.height}`);
+          const next = boxes[index + 1];
+          if (next && next.box.left < box.right - 0.5)
+            errors.push(`${name} | ${next.name}`);
+        }
+        return errors;
+      }),
+    )
+    .toEqual([]);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const glyph = (selector: string) =>
+          document.querySelector(`${selector} svg`)?.innerHTML;
+        const back = glyph(".reader-back");
+        return {
+          drawn: !!back,
+          previous:
+            back ===
+            glyph('.reader-bottom-actions [aria-label="Previous item"]'),
+        };
+      }),
+    )
+    .toEqual({ drawn: true, previous: false });
+});
+
 test("phone reader exposes six native actions and clears the final line", async ({
   page,
 }) => {

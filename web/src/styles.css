@@ -1775,7 +1775,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .reader-toolbar-action:disabled, .reader-toolbar-action:disabled:hover { background: transparent; color: var(--fg-quaternary); opacity: .45; }
   .reader-toolbar-action:active { background: transparent; opacity: .4; transform: none; }
   .reader-toolbar-action:focus-visible { border-radius: var(--control-radius); outline: 2px solid var(--accent); outline-offset: 2px; }
-  .reader-bottom-actions__gap { width: 34px; flex: none; }
+  /* The gap gives way first, so seven 44px actions fit at 320px (#120). */
+  .reader-bottom-actions__gap { min-width: 0; flex: 0 1 34px; }
   .reader-bottom-actions.collapsed { height: calc(28px + var(--reader-bottom-pad)); }
   .reader-bottom-actions.collapsed .reader-bottom-actions__row { height: 28px; opacity: .35; }
   .reader-bottom-actions.collapsed .reader-toolbar-action .icon { width: 18px; height: 18px; }

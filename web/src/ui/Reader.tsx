@@ -1135,7 +1135,8 @@ export function Reader(props: ReaderProps) {
           onClick={props.onClose}
           aria-label="Back to grid"
         >
-          <Icon name={narrowHeader() ? "previous-item" : "back-to-grid"} />
+          {/* Its own glyph at every width, never Previous's chevron (#120). */}
+          <Icon name="back-to-grid" />
         </button>
         <div class="reader-slot">
           <SourceBadge
