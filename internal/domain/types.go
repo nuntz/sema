@@ -138,7 +138,7 @@ type MediaVariant struct {
 }
 
 type Item struct {
-	LinkItem           bool   `dynamodbav:"link_item,omitempty" json:"-"`
+	LinkItem           bool   `dynamodbav:"link_item,omitempty" json:"link_item,omitempty"`
 	RecordBodyOutcome  bool   `dynamodbav:"-" json:"-"`
 	BodyOutcomesBefore string `dynamodbav:"-" json:"-"`
 

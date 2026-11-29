@@ -27,8 +27,12 @@ export async function prepareReaderBody(
   )) {
     if (!firstPartyThumbnail(image)) image.remove();
   }
+  // Ingest marks the body's copy of the Lead Image; the Lead Image already
+  // shows at the top, so the copy goes, caption and all.
+  for (const copy of template.content.querySelectorAll("img[data-lead-image]"))
+    (copy.closest("figure") ?? copy).remove();
+  const leadingImage = hasLeadingImage(template.innerHTML);
   element.append(template.content);
-  const leadingImage = hasLeadingImage(markup);
   const image = leadingImage ? element.querySelector("img") : null;
   if (image) {
     // Decode the node that will actually be displayed. Recreating it from HTML
