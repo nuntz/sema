@@ -23,9 +23,9 @@ const groups = [
     title: "Views",
     bindings: [
       ["g → u", "Toggle unread only"],
-      ["g → t", "Set date to Today"],
-      ["g → y", "Set date to Yesterday"],
-      ["g → a", "Show all dates"],
+      ["g → t", "Set the Window to Today"],
+      ["g → y", "Set the Window to Yesterday"],
+      ["g → a", "Set the Window to All"],
       ["g → r", "Open Archive"],
       ["g → s", "Open / close Feeds & settings"],
       ["a", "Toggle unread only"],
@@ -56,8 +56,8 @@ const groups = [
     title: "General",
     bindings: [
       ["/", "Search"],
-      ["#", "Filter by tag or feed"],
-      ["Escape", "Close reader, dialog or active filter"],
+      ["#", "Scope to a tag or feed"],
+      ["Escape", "Close reader or Overlay, or show all feeds"],
       ["Opening key", "Close overlay (Escape only when it holds a text input)"],
       ["?", "Open / close keyboard help"],
     ],

@@ -7,6 +7,8 @@ import {
   scopeFilterOptions,
   scopeForClosedEscape,
   scopeForEnter,
+  scopeOptionCountTitle,
+  scopeToLabel,
 } from "./tag-options";
 
 describe("grid tag filter", () => {
@@ -50,9 +52,21 @@ describe("grid tag filter", () => {
 
     expect(scopeFilterOptions(feeds).map(({ kind }) => kind)).toEqual([
       "tag",
-      "tag",
       "feed",
     ]);
+  });
+
+  it("offers untagged only when some unmuted Feed carries no Tag", () => {
+    const tagged = { feed_id: "tagged", tags: ["dev"], item_count: 3 };
+    const plain = { feed_id: "plain", tags: [], item_count: 0 };
+    const mutedPlain = { ...plain, feed_id: "muted", muted: true };
+    const tags = (feeds: object[]) =>
+      feedTagOptions(feeds as Feed[]).map(({ tag }) => tag);
+
+    expect(tags([])).toEqual([]);
+    expect(tags([tagged])).toEqual(["dev"]);
+    expect(tags([tagged, mutedPlain])).toEqual(["dev"]);
+    expect(tags([tagged, plain])).toEqual(["dev", "untagged"]);
   });
 
   it("matches feed titles case-insensitively", () => {
@@ -109,10 +123,7 @@ describe("grid tag filter", () => {
     ];
     const chip = feedScopeChip({ kind: "feed", value: "daily" }, feeds);
 
-    expect(chip).toMatchObject({
-      title: "My Daily",
-      ariaLabel: "Show all feeds, leaving My Daily",
-    });
+    expect(chip).toMatchObject({ title: "My Daily" });
   });
 
   it("clears an active feed scope on Escape", () => {
@@ -152,5 +163,23 @@ describe("feed scope options", () => {
       { feedID: "alpha", title: "Aardvark", count: 5 },
       { feedID: "zeta", title: "Zeta", count: 3 },
     ]);
+  });
+});
+
+describe("scope control names", () => {
+  it("names a Scope by its Tag or Feed and its count", () => {
+    expect(scopeToLabel("#tech", 64)).toBe("Scope to #tech, 64 items");
+    expect(scopeToLabel("My Daily", 1)).toBe("Scope to My Daily, 1 item");
+    expect(scopeToLabel("#tech", 80729)).toBe("Scope to #tech, 80,729 items");
+  });
+  it("leaves the count out until it is known", () => {
+    expect(scopeToLabel("#tech", undefined)).toBe("Scope to #tech");
+  });
+  it("says what a picker option's count counts", () => {
+    expect(scopeOptionCountTitle(80729, true)).toBe("80,729 unread items");
+    expect(scopeOptionCountTitle(1, true)).toBe("1 unread item");
+    expect(scopeOptionCountTitle(3, false)).toBe(
+      "3 items in the current Window",
+    );
   });
 });

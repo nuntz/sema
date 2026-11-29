@@ -8,7 +8,7 @@ import {
 import { animationsFinished } from "./animations";
 import { settledScrollExtent } from "./scroll-extent";
 import { activateStandalone, simulateStatusBar } from "./standalone";
-import { expect, type Page, test } from "./test";
+import { expect, type Locator, type Page, test } from "./test";
 
 async function openFixture(
   page: Page,
@@ -1095,6 +1095,7 @@ test("phone floating controls drop by the standalone viewport gap", async ({
         "finish-undo-toast",
         "feed-undo",
         "signal-hint",
+        "new-items-pill",
       ].map((name) => {
         const probe = document.createElement("div");
         probe.className = name;
@@ -1111,5 +1112,551 @@ test("phone floating controls drop by the standalone viewport gap", async ({
     "finish-undo-toast": `${14 - 62}px`,
     "feed-undo": `${26 - 62}px`,
     "signal-hint": `${20 - 62}px`,
+    "new-items-pill": `${3 - 62}px`,
+  });
+});
+
+/** The server's longest allowed Tag: 32 characters. */
+const longestTag = "infrastructure-and-observability";
+
+/** The whole app over two tagged Feeds, one carrying the longest allowed Tag,
+ * scoped to `tag` when one is given. */
+async function openTaggedGrid(page: Page, tag = "") {
+  await page.addInitScript(() => localStorage.setItem("sema.signed-in", "1"));
+  await page.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.pathname.startsWith("/api/")) {
+      await route.continue();
+      return;
+    }
+    if (route.request().method() !== "GET")
+      await route.fulfill({ status: 204 });
+    else if (url.pathname === "/api/me")
+      await route.fulfill({
+        json: {
+          profile: {
+            email: "reader@example.com",
+            order_pref: "interest",
+            tag_pref: tag,
+            heart_count: 0,
+          },
+          heart_count: 0,
+          signal_count: 0,
+          model: {
+            explicit_count: 0,
+            liked_count: 0,
+            disliked_count: 0,
+            implicit_count: 0,
+          },
+        },
+      });
+    else if (url.pathname === "/api/feeds")
+      await route.fulfill({
+        json: {
+          feeds: [
+            {
+              feed_id: "daily",
+              title: "Daily",
+              url: "https://example.com/feed",
+              tags: [longestTag, "design"],
+            },
+            {
+              feed_id: "other",
+              title: "Other",
+              url: "https://example.org/feed",
+              tags: ["design"],
+            },
+          ],
+        },
+      });
+    else if (url.pathname === "/api/feeds/counts")
+      await route.fulfill({
+        json: {
+          feeds: {
+            daily: { all: 1200, unread: 24 },
+            other: { all: 4, unread: 6 },
+          },
+        },
+      });
+    else if (url.pathname === "/api/stories")
+      await route.fulfill({ json: { stories: [] } });
+    else if (url.pathname === "/api/items")
+      await route.fulfill({
+        json: {
+          items: [
+            {
+              item_id: "one",
+              feed_id: "daily",
+              feed_title: "Daily",
+              url: "https://example.com/one",
+              title: "One",
+              summary: "Summary of one",
+              published_ts: "2026-09-01T12:00:00Z",
+              fetched_ts: "2026-09-01T12:00:00Z",
+              has_body: false,
+              extract_quality: 0.8,
+              score: 0.5,
+              size: "M",
+              read: false,
+              signal: 0,
+              hearted: false,
+            },
+          ],
+          next_cursor: null,
+        },
+      });
+    else await route.fulfill({ json: {} });
+  });
+  await page.goto("/");
+  await expect(page.locator('[data-item-id="one"]')).toBeVisible();
+}
+
+/** Opens the Scope picker by tapping the Tag strip's hash chip. */
+async function openPhonePicker(page: Page) {
+  await page.locator(".tag-strip__chip--hash").tap();
+  await expect(page.getByRole("combobox")).toBeFocused();
+  await expect(page.getByRole("option").first()).toBeVisible();
+}
+
+test.describe("the phone Scope picker", () => {
+  test.use({ hasTouch: true });
+
+  for (const width of [320, smallPhoneMaxWidth - 1]) {
+    test(`fills the header row and fits a finger at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 780 });
+      await openTaggedGrid(page);
+      await openPhonePicker(page);
+      const header = page.locator(".app-header");
+      const field = page.locator(".tag-combobox");
+      const row = await header.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const box = element.getBoundingClientRect();
+        return {
+          left: box.left + Number.parseFloat(style.paddingLeft),
+          right: box.right - Number.parseFloat(style.paddingRight),
+        };
+      });
+      // The field spans the header's content box: nothing else shares the row.
+      await expect
+        .poll(() =>
+          field.evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            return { left: box.left, right: box.right };
+          }),
+        )
+        .toEqual(row);
+      await expect(header.locator(".header-tools")).toBeHidden();
+      await expect(page.getByRole("button", { name: "More" })).toBeHidden();
+
+      await expect
+        .poll(() =>
+          field.evaluate((element) => element.getBoundingClientRect().height),
+        )
+        .toBeGreaterThanOrEqual(44);
+      const options = page.getByRole("option");
+      // Both Tags and both Feeds, whatever else the picker offers.
+      await expect.poll(() => options.count()).toBeGreaterThanOrEqual(4);
+      await expect
+        .poll(() =>
+          options.evaluateAll((elements) =>
+            Math.min(
+              ...elements.map(
+                (element) => element.getBoundingClientRect().height,
+              ),
+            ),
+          ),
+        )
+        .toBeGreaterThanOrEqual(44);
+    });
+
+    test(`keeps the longest Tag on one line at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 780 });
+      await openTaggedGrid(page);
+      await openPhonePicker(page);
+      const option = page.getByRole("option", {
+        name: new RegExp(longestTag),
+      });
+      await expect(option).toBeVisible();
+      await expect
+        .poll(() =>
+          option.evaluate((element) => {
+            const name = element.querySelector("span");
+            if (!name) return undefined;
+            const range = document.createRange();
+            range.selectNodeContents(name);
+            const lines = new Set(
+              [...range.getClientRects()].map((rect) => Math.round(rect.top)),
+            );
+            const own = element.getBoundingClientRect();
+            const label = name.getBoundingClientRect();
+            const next = element.nextElementSibling?.getBoundingClientRect();
+            return {
+              lines: lines.size,
+              ellipsis: getComputedStyle(name).textOverflow === "ellipsis",
+              cut: name.scrollWidth > name.clientWidth,
+              insideRow: label.top >= own.top && label.bottom <= own.bottom,
+              clearOfNext: !next || own.bottom <= next.top,
+            };
+          }),
+        )
+        .toEqual({
+          lines: 1,
+          ellipsis: true,
+          // At 320px the row is too short for all 32 characters, so the ellipsis shows.
+          cut: width === 320,
+          insideRow: true,
+          clearOfNext: true,
+        });
+    });
+  }
+
+  test(`keeps its current layout at ${smallPhoneMaxWidth}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: smallPhoneMaxWidth, height: 780 });
+    await openTaggedGrid(page);
+    await openPhonePicker(page);
+    await expect
+      .poll(() =>
+        page.locator(".tag-combobox").evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return { width: box.width, height: box.height };
+        }),
+      )
+      .toEqual({ width: 284, height: 30 });
+    await expect
+      .poll(() =>
+        page
+          .getByRole("option")
+          .evaluateAll((elements) => [
+            ...new Set(
+              elements.map((element) => element.getBoundingClientRect().height),
+            ),
+          ]),
+      )
+      .toEqual([32]);
+    await expect(page.locator(".app-header .header-tools")).toBeVisible();
+  });
+});
+
+/** Each control's drawn size, and its touch target: the run of whole pixels
+ * through the control's centre, across and down, where a tap lands on it, so a
+ * neighbour's target that covers part of it counts against it. The target is
+ * "finger-sized" when both runs reach 44px and its corners land on it too. */
+async function touchTargets(controls: Record<string, Locator>) {
+  const entries = await Promise.all(
+    Object.entries(controls).map(async ([name, control]) => [
+      name,
+      await control.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const x = Math.floor(box.left + box.width / 2);
+        const y = Math.floor(box.top + box.height / 2);
+        const lands = (px: number, py: number) => {
+          const hit = document.elementFromPoint(px, py);
+          return Boolean(hit && element.contains(hit));
+        };
+        const reach = (dx: number, dy: number) => {
+          if (!lands(x, y)) return -1;
+          let step = 0;
+          while (step < 60 && lands(x + dx * (step + 1), y + dy * (step + 1)))
+            step += 1;
+          return step;
+        };
+        const [left, right, up, down] = [
+          reach(-1, 0),
+          reach(1, 0),
+          reach(0, -1),
+          reach(0, 1),
+        ];
+        const across = left + right + 1;
+        const tall = up + down + 1;
+        const corners = [
+          [x - left, y - up],
+          [x + right, y - up],
+          [x - left, y + down],
+          [x + right, y + down],
+        ].every(([px, py]) => lands(px, py));
+        return {
+          width: box.width,
+          height: box.height,
+          target:
+            across >= 44 && tall >= 44 && corners
+              ? "finger-sized"
+              : `${across}x${tall}${corners ? "" : ", corners missed"}`,
+        };
+      }),
+    ]),
+  );
+  return Object.fromEntries(entries);
+}
+
+/** A 44px target around a control drawn `height` tall, and `width` wide when given. */
+const fingerSized = (height: unknown, width?: number) => ({
+  width: width ?? expect.any(Number),
+  height,
+  target: "finger-sized",
+});
+
+test.describe("header controls under a coarse pointer", () => {
+  test.use({ hasTouch: true });
+
+  for (const width of [
+    smallPhoneMaxWidth,
+    phoneViewportMaxWidth - 1,
+    compactHeaderMaxWidth - 1,
+  ]) {
+    test(`take a 44px touch target at their own size at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 780 });
+      await openTaggedGrid(page, "design");
+      await expect
+        .poll(() =>
+          page.evaluate(() => matchMedia("(pointer: coarse)").matches),
+        )
+        .toBe(true);
+      const header = page.locator(".app-header");
+      await expect
+        .poll(() =>
+          touchTargets({
+            search: header.getByRole("button", { name: "Search", exact: true }),
+            archive: header.getByRole("button", {
+              name: "Archive",
+              exact: true,
+            }),
+            theme: header.getByRole("button", { name: /^Theme:/ }),
+            settings: header.getByRole("button", { name: "Feeds & settings" }),
+            clearScope: header.getByRole("button", { name: "Show all feeds" }),
+            chip: header.locator(".tag-chip-body"),
+            summary: header.locator(".header-filter-summary"),
+          }),
+        )
+        .toEqual({
+          search: fingerSized(30, 30),
+          archive: fingerSized(30, 30),
+          theme: fingerSized(30, 30),
+          settings: fingerSized(30, 30),
+          clearScope: fingerSized(32, 32),
+          chip: fingerSized(32),
+          summary: fingerSized(30),
+        });
+    });
+  }
+
+  // At 430px and below the icons are drawn 44px, but the split Scope chip
+  // stays 32px tall and its × 26px wide, so the × reaches 44px over its own
+  // chip's body, which stays finger-sized beside it.
+  for (const width of [320, smallPhoneMaxWidth - 1]) {
+    test(`take a 44px touch target with a Scope set at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 780 });
+      await openTaggedGrid(page, "design");
+      const header = page.locator(".app-header");
+      await expect
+        .poll(() =>
+          touchTargets({
+            search: header.getByRole("button", { name: "Search", exact: true }),
+            more: header.getByRole("button", { name: "More", exact: true }),
+            clearScope: header.getByRole("button", { name: "Show all feeds" }),
+            chip: header.locator(".tag-chip-body"),
+          }),
+        )
+        .toEqual({
+          search: fingerSized(44, 44),
+          more: fingerSized(44, 44),
+          clearScope: fingerSized(32, 26),
+          chip: fingerSized(32),
+        });
+    });
+  }
+
+  for (const tag of ["design", ""]) {
+    test(`take a 44px touch target at their own size on a desktop header${tag ? " with a Scope set" : ""}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await openTaggedGrid(page, tag);
+      const header = page.locator(".app-header");
+      const radios = await header.getByRole("radio").all();
+      expect(radios).toHaveLength(5);
+      const controls: Record<string, Locator> = {
+        search: header.getByRole("button", { name: "Search", exact: true }),
+        archive: header.getByRole("button", { name: "Archive", exact: true }),
+        theme: header.getByRole("button", { name: /^Theme:/ }),
+        settings: header.getByRole("button", { name: "Feeds & settings" }),
+        unread: header.getByRole("switch", { name: "Unread" }),
+      };
+      const expected: Record<string, unknown> = {
+        search: fingerSized(30, 30),
+        archive: fingerSized(30, 30),
+        theme: fingerSized(30, 30),
+        settings: fingerSized(30, 30),
+        unread: fingerSized(30),
+      };
+      for (const [index, radio] of radios.entries()) {
+        controls[`segment ${index}`] = radio;
+        expected[`segment ${index}`] = fingerSized(30);
+      }
+      if (tag) {
+        // The Scope chip's two parts: its body and its clearing × (#107).
+        controls.chip = header.locator(".tag-chip-body");
+        expected.chip = fingerSized(30);
+        controls.clearScope = header.getByRole("button", {
+          name: "Show all feeds",
+          exact: true,
+        });
+        expected.clearScope = fingerSized(30, 32);
+      } else {
+        controls.scope = header.locator(".tag-trigger");
+        expected.scope = fingerSized(30, 30);
+      }
+      await expect.poll(() => touchTargets(controls)).toEqual(expected);
+    });
+  }
+});
+
+/** Whether the wordmark ends before the first visible control after the brand
+ * slot, how far past the slot's end that control starts, and which visible
+ * controls overlap one another, spill out of their own box or run past the
+ * header's content box. */
+function headerRow(page: Page) {
+  return page.locator(".app-header").evaluate((header) => {
+    const slot = header.querySelector(":scope > .tooltip-wrap:first-child");
+    const wordmark = slot?.querySelector(".app-header__brand > span");
+    if (!slot || !wordmark) return undefined;
+    const controls = [...header.querySelectorAll("button, input, a")]
+      .filter((control) => !slot.contains(control))
+      .map((control) => ({
+        name: control.getAttribute("aria-label") ?? control.textContent?.trim(),
+        box: control.getBoundingClientRect(),
+        spills: [...control.querySelectorAll("*")].some((part) => {
+          const own = control.getBoundingClientRect();
+          const box = part.getBoundingClientRect();
+          return (
+            box.width > 0 &&
+            (box.left < own.left - 0.5 || box.right > own.right + 0.5)
+          );
+        }),
+        hidden: getComputedStyle(control).visibility === "hidden",
+      }))
+      .filter(({ box, hidden }) => box.width > 0 && box.height > 0 && !hidden);
+    const next = Math.min(...controls.map(({ box }) => box.left));
+    const style = getComputedStyle(header);
+    const end =
+      header.getBoundingClientRect().right -
+      Number.parseFloat(style.paddingRight);
+    const overlaps: string[] = [];
+    for (const [index, a] of controls.entries()) {
+      if (a.box.right > end + 0.5) overlaps.push(`${a.name} | header end`);
+      if (a.spills) overlaps.push(`${a.name} | its own box`);
+      for (const b of controls.slice(index + 1))
+        if (
+          Math.min(a.box.right, b.box.right) -
+            Math.max(a.box.left, b.box.left) >
+          0.5
+        )
+          overlaps.push(`${a.name} | ${b.name}`);
+    }
+    return {
+      wordmark: next - wordmark.getBoundingClientRect().right > 0,
+      slot: next - slot.getBoundingClientRect().right,
+      overlaps,
+    };
+  });
+}
+
+for (const touch of [false, true]) {
+  test.describe(`the wordmark${touch ? " under a coarse pointer" : ""}`, () => {
+    test.use({ hasTouch: touch });
+
+    for (const width of [
+      smallPhoneMaxWidth,
+      phoneViewportMaxWidth - 1,
+      phoneViewportMaxWidth,
+      compactHeaderMaxWidth - 1,
+    ]) {
+      test(`ends before the next control, which overlaps no other, with a Scope set and with Search open at ${width}px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 780 });
+        await openTaggedGrid(page, longestTag);
+        const header = page.locator(".app-header");
+        await expect(
+          header.getByRole("button", { name: "Show all feeds" }),
+        ).toBeVisible();
+        // The brand-to-next gap, from the brand slot's end.
+        const clear = { wordmark: true, slot: 24, overlaps: [] };
+        await expect.poll(() => headerRow(page)).toEqual(clear);
+
+        await header
+          .getByRole("button", { name: "Search", exact: true })
+          .click();
+        await expect(
+          header.getByRole("searchbox", { name: "Search window and archive" }),
+        ).toBeFocused();
+        await expect.poll(() => headerRow(page)).toEqual(clear);
+      });
+    }
+  });
+}
+
+/** The user-select and -webkit-touch-callout values in force on a surface and
+ * on each control inside it. */
+function selectionOf(surface: Locator) {
+  return surface.evaluate((element) =>
+    [element, ...element.querySelectorAll("button, a")].map((part) => {
+      const style = getComputedStyle(part);
+      return [
+        style.userSelect || style.webkitUserSelect,
+        style.getPropertyValue("-webkit-touch-callout") || "unsupported",
+      ].join(" ");
+    }),
+  );
+}
+
+test.describe("a long press on a phone", () => {
+  test.use({ hasTouch: true });
+
+  test("selects nothing in the header, the Tag strip or the More sheet", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: smallPhoneMaxWidth - 1, height: 780 });
+    await openTaggedGrid(page);
+    const header = page.locator(".app-header");
+    const strip = page.locator(".tag-strip");
+    await expect(strip).toBeVisible();
+    await header.getByRole("button", { name: "More" }).tap();
+    const more = page.getByRole("dialog", { name: "More options" });
+    await expect(more).toBeVisible();
+    for (const surface of [header, strip, more]) {
+      const values = await selectionOf(surface);
+      expect(values.length).toBeGreaterThan(1);
+      // Chromium ignores -webkit-touch-callout, so where it reads it at all it must be none.
+      expect(new Set(values)).toEqual(
+        new Set(
+          values.some((value) => value.endsWith("unsupported"))
+            ? ["none unsupported"]
+            : ["none none"],
+        ),
+      );
+    }
+  });
+
+  test("still selects the reader's text", async ({ page }) => {
+    await openFixture(page, "reader");
+    const line = page.locator("#reader-last-line");
+    await line.scrollIntoViewIfNeeded();
+    await line.click({ clickCount: 3 });
+    await expect
+      .poll(() => page.evaluate(() => getSelection()?.toString().trim()))
+      .toBe((await line.textContent())?.trim());
+    await expect
+      .poll(async () => (await selectionOf(page.locator(".app-header")))[0])
+      .toMatch(/^none /);
   });
 });

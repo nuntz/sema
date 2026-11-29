@@ -1004,7 +1004,7 @@ export function Reader(props: ReaderProps) {
                   <button
                     type="button"
                     class="reader-crumb__source reader-feed-filter"
-                    aria-label={`Filter by feed: ${props.item.feed_title || "Feed"}`}
+                    aria-label={`Scope to ${props.item.feed_title || "Feed"}`}
                     tabIndex={headerScrolled() ? -1 : 0}
                     onClick={(event) => {
                       event.preventDefault();

@@ -1,3 +1,4 @@
+import { formatCount, itemNoun } from "./count-label";
 import { ITEM_WINDOWS, type ItemWindow } from "./item-view";
 import type { Feed, FeedItemCounts, GridScope } from "./types";
 import { displayFeedTitle } from "./ui/tag-options";
@@ -17,16 +18,15 @@ export function formatScopeMeta(
   feeds?: number,
   phone = false,
 ): string {
-  const amount =
-    count === undefined ? "counting" : count.toLocaleString("en-US");
-  const unit = count === 1 ? "item" : "items";
+  const amount = count === undefined ? "counting" : formatCount(count);
+  const unit = itemNoun(count);
   const words =
     qualifier === "unread"
       ? phone
         ? "unread"
         : `unread ${unit}`
       : `${unit}${qualifier ? ` ${qualifier}` : ""}`;
-  return `${amount} ${words}${!phone && feeds !== undefined ? ` · ${feeds.toLocaleString("en-US")} ${feeds === 1 ? "feed" : "feeds"}` : ""}`;
+  return `${amount} ${words}${!phone && feeds !== undefined ? ` · ${formatCount(feeds)} ${feeds === 1 ? "feed" : "feeds"}` : ""}`;
 }
 
 export function scopeCellModel(

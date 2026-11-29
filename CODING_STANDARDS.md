@@ -18,12 +18,18 @@ These hold for the grid and reader headers, the phone reader, the Peek, and grid
 
 - The scrolled header title is the one sans-serif text in the header; all other header text stays mono. _(e2e)_
 - Trailing icons navigate elsewhere; leading icons act on the current item.
+- Under a coarse pointer every header control keeps its drawn size and takes a touch target of at least 44 by 44px that no neighbour's target covers: the icons, theme toggle, clear-Scope ×, Scope chip, filter summary, segments and Unread switch, from 431px up. Search and Feeds & settings, which end the icon run, reach outward over free space so the icons between them sit 7px apart. _(e2e: 431, 723 and 859px, and 1280px with and without a Scope)_
+- The header, the Tag strip and the More sheet take `user-select: none` and `-webkit-touch-callout: none`, so a long press on a control selects nothing; the reader's text stays selectable. _(e2e: user-select)_
 
 ### Grid header below 860px
 
 - It carries the active Scope chip and a filter summary, with a 52px tag strip under it. The strip collapses on scroll; the header never does. _(e2e: the collapse)_
 - At 430px and below, the grid header is 44px.
+- At 430px and below, the open Scope picker fills the header row in place of the header tools; its field and every option row are at least 44px, and a Tag stays on one line, ending in an ellipsis if it must. _(e2e)_
 - The filter summary is the one raised control in the trailing group; Search and More are bare glyphs. _(e2e)_
+- The filter summary names only what differs from the launch defaults (Front Page, All, unread only), so at the defaults it is its icon and count, and with Unread off it says "With read". When the row runs short, its words yield before the Scope chip shrinks, so at 320, 360 and 390px at least 10 characters of a Tag or Feed Scope's name show beside the icon and a three-digit count. _(e2e: `filter-summary.e2e.ts`)_
+- In the Archive, a bone "Archive" control with a × takes the filter summary's slot below 860px (from 860px, the segments' slot) and gets no Scope cell; its × returns to the live grid and keeps the Scope. Its word yields before the Scope chip shrinks, down to the Archive icon and the ×, so the 10-character rule above holds beside it, and under a coarse pointer its × takes a 44px target at every width. _(e2e: `archive-control.e2e.ts`)_
+- From 431 to 859px the first control after the brand slot starts the 24px brand-to-next gap past it, so the wordmark is never covered; with Search open the filter summary leaves the row and the field takes the room left, so no control overlaps another. _(e2e: 431, 723, 724 and 859px, with a Scope set and with Search open)_
 
 ### Phone reader and Peek
 

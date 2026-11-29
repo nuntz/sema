@@ -1,7 +1,9 @@
 import { createEffect, For, on } from "solid-js";
 import { Icon } from "../components/Icon";
+import { formatCount } from "../count-label";
 import type { GridScope } from "../types";
 import type { TagFilterMode } from "./TagFilter";
+import { scopeToLabel } from "./tag-options";
 import type { TagStripChip } from "./tag-strip";
 
 /**
@@ -38,7 +40,7 @@ export function TagStrip(props: {
         <button
           type="button"
           class="tag-strip__chip tag-strip__chip--hash"
-          aria-label="Filter by tag or feed"
+          aria-label="Scope to a tag or feed"
           tabIndex={props.collapsed ? -1 : 0}
           onClick={() => props.onOpenPalette("all")}
         >
@@ -49,19 +51,19 @@ export function TagStrip(props: {
             <button
               type="button"
               class="tag-strip__chip"
-              aria-label={`Filter by tag ${chip.tag}, ${chip.count} items`}
+              aria-label={scopeToLabel(`#${chip.tag}`, chip.count)}
               tabIndex={props.collapsed ? -1 : 0}
               onClick={() => props.onTag(chip.tag)}
             >
               <span>{chip.tag}</span>
-              <small>{chip.count}</small>
+              <small>{formatCount(chip.count)}</small>
             </button>
           )}
         </For>
         <button
           type="button"
           class="tag-strip__chip tag-strip__chip--feeds"
-          aria-label="Filter by feed"
+          aria-label="Scope to a feed"
           tabIndex={props.collapsed ? -1 : 0}
           onClick={() => props.onOpenPalette("feeds")}
         >

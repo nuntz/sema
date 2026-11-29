@@ -5,6 +5,7 @@ import { render } from "solid-js/web";
 import { APIClient } from "../api/client";
 import { AppHeader } from "../components/AppHeader";
 import { Icon } from "../components/Icon";
+import { Tooltip } from "../components/Tooltip";
 import { createInputModality } from "../input-modality";
 import { ITEM_WINDOWS } from "../item-view";
 import { createMediaQuery } from "../media-query";
@@ -98,7 +99,7 @@ function GridHeaderFixture() {
               <span>Latest</span>
             </button>
           </div>
-          <div class="segmented" role="radiogroup" aria-label="Items shown">
+          <div class="segmented" role="radiogroup" aria-label="Window">
             <For each={ITEM_WINDOWS}>
               {(option) => (
                 <button
@@ -112,14 +113,17 @@ function GridHeaderFixture() {
               )}
             </For>
           </div>
-          <button
-            type="button"
-            class="chrome-btn chrome-btn--on"
-            role="switch"
-            aria-checked="true"
-          >
-            Unread
-          </button>
+          <Tooltip name="Unread" shortcut="g → u · a">
+            <button
+              type="button"
+              class="chrome-btn chrome-btn--on"
+              role="switch"
+              aria-checked="true"
+            >
+              <Icon name="check" />
+              Unread
+            </button>
+          </Tooltip>
         </div>
       </div>
       <span class="header-spacer" />
@@ -128,7 +132,7 @@ function GridHeaderFixture() {
           type="button"
           class="chrome-icon"
           classList={{ "is-hidden": compactDisplayControls() }}
-          aria-label="Filter by tag or feed"
+          aria-label="Scope to a tag or feed"
         >
           <Icon name="scope-filter" />
         </button>
@@ -137,10 +141,9 @@ function GridHeaderFixture() {
           class="chrome-btn filter-button header-filter-summary"
           classList={{ "is-hidden": !compactDisplayControls() }}
           aria-haspopup="dialog"
-          aria-label="Filter: Front Page, All dates, Unread only, 183 items"
+          aria-label="Filter: Front Page, Window: All, Unread only, 183 items"
         >
           <Icon name="filter" size={15} />
-          <span class="header-filter-summary__label">Unread</span>
           <span class="scope-count">183</span>
           <Icon name="chevron-down" size={13} />
         </button>

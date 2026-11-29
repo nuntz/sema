@@ -1,6 +1,7 @@
 import { createSignal, Show, useContext } from "solid-js";
 import { connectorKind } from "../reddit-item";
 import { ImageLoadingEnabledContext } from "./image-loading";
+import { badgeInitials } from "./source-badge";
 
 export type BadgeSize = 12 | 16 | 20 | 22 | 28 | 32 | 36;
 
@@ -16,17 +17,7 @@ export function SourceBadge(props: {
   const connector = () => connectorKind(props.connector);
   const channel = () => connector() === "youtube";
   const reddit = () => connector() === "reddit";
-  const initials = () => {
-    if (reddit()) {
-      const subreddit = (props.title || "Reddit").trim().replace(/^r\//i, "");
-      return `r/${(subreddit[0] || "r").toLowerCase()}`;
-    }
-    const words = (props.title || "Feed").trim().split(/\s+/).filter(Boolean);
-    return words
-      .slice(0, 2)
-      .map((word) => word[0]?.toUpperCase())
-      .join("");
-  };
+  const initials = () => badgeInitials(props.title, connector());
   const showImage = () =>
     Boolean(props.imageURL) &&
     !failed() &&

@@ -1,3 +1,4 @@
+import { countItems } from "../count-label";
 import { ITEM_WINDOWS, type ItemWindow } from "../item-view";
 import type { Order } from "../types";
 
@@ -7,7 +8,11 @@ function windowLabel(window: ItemWindow): string {
   );
 }
 
-/** Header summary: only the settings that differ from the launch defaults. */
+/**
+ * Header summary: only the choices that differ from the launch defaults
+ * (Front Page, All, unread only). Empty at the defaults, so the summary is
+ * just its icon and count.
+ */
 export function filterSummaryLabel(
   order: Order,
   window: ItemWindow,
@@ -16,8 +21,8 @@ export function filterSummaryLabel(
   const parts: string[] = [];
   if (order === "chrono") parts.push("Latest");
   if (window !== "all") parts.push(windowLabel(window));
-  if (unreadOnly) parts.push("Unread");
-  return parts.join(" · ") || "All";
+  if (!unreadOnly) parts.push("With read");
+  return parts.join(" · ");
 }
 
 /** Full-sentence accessible name for the header summary button. */
@@ -27,13 +32,10 @@ export function filterSummaryDescription(
   unreadOnly: boolean,
   count: number | undefined,
 ): string {
-  const items =
-    count === undefined
-      ? "counting"
-      : `${count.toLocaleString("en-US")} ${count === 1 ? "item" : "items"}`;
+  const items = count === undefined ? "counting" : countItems(count);
   return [
     `Filter: ${order === "chrono" ? "Latest" : "Front Page"}`,
-    window === "all" ? "All dates" : windowLabel(window),
+    `Window: ${windowLabel(window)}`,
     unreadOnly ? "Unread only" : "All items",
     items,
   ].join(", ");

@@ -20,13 +20,21 @@ import {
 } from "./behaviour-events";
 import { AppHeader } from "./components/AppHeader";
 import { Icon } from "./components/Icon";
-import { ThemeToggle } from "./components/ThemeToggle";
+import {
+  ThemeToggle,
+  themeToggleIcon,
+  themeToggleLabel,
+} from "./components/ThemeToggle";
 import { Tooltip } from "./components/Tooltip";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { storyCursorID } from "./cursor";
 import { feedbackPatch } from "./feedback";
 import { createGridModel } from "./grid-model";
-import { effectiveGridOrder, sameGridScope } from "./grid-scope";
+import {
+  effectiveGridOrder,
+  sameGridScope,
+  scopeMatchesFeeds,
+} from "./grid-scope";
 import { createInputModality } from "./input-modality";
 import { createItemSession } from "./item-session";
 import { ITEM_WINDOWS, type ItemWindow, scopeSummary } from "./item-view";
@@ -41,7 +49,7 @@ import { resolveReaderItem } from "./reader-item";
 import { normalizeSearchResponse, SEARCH_DEBOUNCE_MS } from "./search";
 import { sendFailureToast, sendToast } from "./send-action";
 import { nextSignalNotice, type SignalNotice } from "./signal-feedback";
-import { nextThemePreference, type ThemeController } from "./theme";
+import type { ThemeController } from "./theme";
 import type {
   Feed,
   GridScope,
@@ -60,6 +68,7 @@ import {
 } from "./ui/filter-summary";
 import { frontPageEntriesForState, frontPageSequence } from "./ui/front-page";
 import { Grid } from "./ui/Grid";
+import { HeaderSheet } from "./ui/HeaderSheet";
 import { KeyboardMap } from "./ui/KeyboardMap";
 import {
   allowsAppShortcut,
@@ -76,6 +85,7 @@ import { Reader } from "./ui/Reader";
 import { RelatedPanel } from "./ui/RelatedPanel";
 import { SearchResults } from "./ui/SearchResults";
 import { SignalHint } from "./ui/SignalHint";
+import { createSegmentGroup } from "./ui/segment-group";
 import {
   TagFilter,
   type TagFilterMode,
@@ -171,6 +181,7 @@ export function App(props: {
     initialToolbarCollapseState(),
   );
   const [headerMenu, setHeaderMenu] = createSignal<HeaderMenu>();
+  let moreButton: HTMLButtonElement | undefined;
   const phoneHeader = createMediaQuery(narrowerThan(smallPhoneMaxWidth));
   const compactDisplayControls = createMediaQuery(
     narrowerThan(compactHeaderMaxWidth),
@@ -294,20 +305,28 @@ export function App(props: {
   const searchOpen = createMemo(
     () => searchFocused() || searchQuery().length > 0,
   );
+  // Search is an occasional surface: it opens and closes by the input behind
+  // each change, so "/" and Escape leave it in place (#113).
+  const searchMoves = createMemo(
+    on(searchOpen, () => inputModality.movesOccasionalSurface()),
+  );
   const finishUndo = createMemo(() => undo()?.gridSnapshot);
   const headerTooltipDisabled = createMemo(
     () => searchOpen() || tagFilterOpen() || Boolean(headerMenu()),
   );
   const gridOrder = createMemo(() => effectiveGridOrder(order(), scope()));
   // What the grid's loading and load-error states call it: the Front Page is
-  // the grid in interest order only (GLOSSARY, #93).
+  // the grid in interest order only, and Chrono order is labelled Latest
+  // (GLOSSARY, #93, #101).
   const gridName = () =>
     mode() === "archive"
       ? "the Archive"
       : gridOrder() === "chrono"
-        ? "Chrono order"
+        ? "Latest"
         : "the Front Page";
   const feedScoped = createMemo(() => scope()?.kind === "feed");
+  const orderSegments = createSegmentGroup(gridOrder);
+  const windowSegments = createSegmentGroup(itemWindow);
   const activeFeedTitle = createMemo(() => {
     const current = scope();
     if (current?.kind !== "feed") return "";
@@ -417,14 +436,6 @@ export function App(props: {
       : unreadCounts.scopeCell(),
   );
 
-  const visibleScopeCell = createMemo(() =>
-    !scope() &&
-    unreadOnly() &&
-    itemWindow() === "all" &&
-    scopeCell()?.count === 0
-      ? undefined
-      : scopeCell(),
-  );
   const compactControls = createMemo(
     () => compactDisplayControls() && mode() === "live" && !searchActive(),
   );
@@ -460,6 +471,20 @@ export function App(props: {
     setFilterOpen(true);
   };
 
+  // A Scope whose Tag or Feed is gone lapses, and the profile forgets it, so
+  // it doesn't come back next session (GLOSSARY › Scope, #103). Returns
+  // whether it lapsed; callers reload.
+  const lapseStaleScope = (feeds: Feed[]) => {
+    const lapsed = scope();
+    if (!lapsed || scopeMatchesFeeds(lapsed, feeds)) return false;
+    const forget =
+      lapsed.kind === "feed" ? { feed_pref: "" } : { tag_pref: "" };
+    setScope(null);
+    setProfile((current) => (current ? { ...current, ...forget } : current));
+    api.patchMe(forget).catch(handleError);
+    return true;
+  };
+
   const bootstrap = async () => {
     setLoading(true);
     setError("");
@@ -471,22 +496,28 @@ export function App(props: {
       setHeartCount(me.heart_count ?? me.profile.heart_count ?? 0);
       setSendLabel(me.send_label ?? null);
       setOrder(me.profile.order_pref || "interest");
-      const profileScope: GridScope = me.profile.feed_pref
+      const rememberedScope: GridScope = me.profile.feed_pref
         ? { kind: "feed", value: me.profile.feed_pref }
         : me.profile.tag_pref
           ? { kind: "tag", value: me.profile.tag_pref }
           : null;
-      setScope(profileScope);
-      const [availableFeeds] = await Promise.all([
-        api.feeds(),
+      setScope(rememberedScope);
+      // The grid loads in the remembered Scope beside the Feed list; if the
+      // Scope has lapsed by the time the list arrives, the grid reloads
+      // unscoped, so a stale Scope paints at most briefly (#103).
+      await Promise.all([
+        api.feeds().then(async (availableFeeds) => {
+          setFeedFilters(availableFeeds);
+          if (lapseStaleScope(availableFeeds))
+            await reload(order(), unreadOnly(), mode(), scope());
+        }),
         reload(
           me.profile.order_pref || "interest",
           unreadOnly(),
           "live",
-          profileScope,
+          rememberedScope,
         ),
       ]);
-      setFeedFilters(availableFeeds);
     } catch (caught) {
       handleLoadError(caught, { retry: () => void bootstrap(), startup: true });
     } finally {
@@ -673,11 +704,6 @@ export function App(props: {
       ) {
         event.preventDefault();
         focusSearch();
-        return;
-      }
-      if (event.key === "Escape" && headerMenu()) {
-        event.preventDefault();
-        setHeaderMenu();
         return;
       }
       if (editing) {
@@ -1172,29 +1198,7 @@ export function App(props: {
     try {
       const [latest] = await Promise.all([api.feeds(), unreadCounts.refresh()]);
       setFeedFilters(latest);
-      const activeScope = scope();
-      if (
-        activeScope?.kind === "tag" &&
-        activeScope.value !== "untagged" &&
-        !latest.some((feed) => feed.tags?.includes(activeScope.value))
-      ) {
-        setScope(null);
-        setProfile((current) =>
-          current ? { ...current, tag_pref: "" } : current,
-        );
-        api.patchMe({ tag_pref: "" }).catch(handleError);
-      } else if (
-        activeScope?.kind === "feed" &&
-        !latest.some(
-          (feed) => feed.feed_id === activeScope.value && !feed.muted,
-        )
-      ) {
-        setScope(null);
-        setProfile((current) =>
-          current ? { ...current, feed_pref: "" } : current,
-        );
-        api.patchMe({ feed_pref: "" }).catch(handleError);
-      }
+      lapseStaleScope(latest);
     } catch (caught) {
       handleError(caught);
     }
@@ -1313,7 +1317,8 @@ export function App(props: {
 
   const gridModel = createMemo(() =>
     createGridModel({
-      scopeCell: !compactDisplayControls() ? visibleScopeCell() : undefined,
+      // Shown at a count of 0 too, so the "N new" pill keeps its row (#112).
+      scopeCell: !compactDisplayControls() ? scopeCell() : undefined,
       scope: scope(),
       scopeTitle: scopeCell()?.title,
       itemWindow: itemWindow(),
@@ -1329,19 +1334,57 @@ export function App(props: {
     }),
   );
 
-  const scopePicker = (chipOpensPalette: boolean) => (
+  // The Archive names itself in the live-only controls' slot, bone like the
+  // Scope chip; its × returns to the live grid and keeps the Scope (#104).
+  // In the filter summary's slot, below 860px, it leads with the Archive's
+  // icon, so its word can yield to the Scope's name the way the summary's
+  // words do, and its × carries no Tooltip; in the segments' slot it does.
+  const archiveControl = (slot: "segments" | "summary") => {
+    const close = (
+      <button
+        type="button"
+        class="archive-chip__close"
+        aria-label="Leave the Archive"
+        onClick={() => void toggleArchive()}
+      >
+        <Icon name="close" size={13} />
+      </button>
+    );
+    return (
+      <div class="archive-chip" role="group" aria-label="Archive">
+        {slot === "summary" && <Icon name="archive" size={15} />}
+        <span class="archive-chip__label">Archive</span>
+        {slot === "summary" ? (
+          close
+        ) : (
+          <Tooltip
+            name="Leave the Archive"
+            shortcut="Shift+a"
+            disabled={headerTooltipDisabled()}
+          >
+            {close}
+          </Tooltip>
+        )}
+      </div>
+    );
+  };
+
+  // The Scope picker leads the header row below 860px, beside the Tag strip,
+  // and trails it with the icons from 860px.
+  const scopePicker = (place: "leading" | "trailing") => (
     <TagFilter
       feeds={feedFilters()}
       itemCounts={unreadCounts.feedCounts()}
       unreadOnly={unreadOnly()}
       value={scope()}
+      scopeCount={scopeCell()?.count}
       active={
         !headerMenu() &&
         ["grid", "search", "transient"].includes(keyboard().owner)
       }
       openRequest={tagOpenRequest()}
-      chipOpensPalette={chipOpensPalette}
-      hideTrigger={chipOpensPalette && compactControls()}
+      chipTooltips={place === "trailing"}
+      hideTrigger={place === "leading" && compactControls()}
       tooltipDisabled={headerTooltipDisabled()}
       onOpenChange={(open) => {
         setTagFilterOpen(open);
@@ -1389,6 +1432,7 @@ export function App(props: {
             searching: searchActive(),
             "search-focused": searchFocused(),
             "search-open": searchOpen(),
+            "search-in-place": !searchMoves(),
             "tag-filter-open": tagFilterOpen(),
           }}
         >
@@ -1397,7 +1441,16 @@ export function App(props: {
             onHome={() => void backToTop()}
             tooltipDisabled={headerTooltipDisabled()}
           >
-            <Show when={mode() === "live"}>
+            <Show
+              when={mode() === "live"}
+              fallback={
+                <Show when={!compactDisplayControls()}>
+                  <div class="header-display-controls">
+                    {archiveControl("segments")}
+                  </div>
+                </Show>
+              }
+            >
               <span class="sr-only" aria-live="polite">
                 {scopeSummary(itemWindow(), unreadOnly())}
               </span>
@@ -1408,9 +1461,11 @@ export function App(props: {
                     role="radiogroup"
                     aria-label="Item order"
                     aria-disabled={feedScoped()}
+                    onFocusOut={orderSegments.onFocusOut}
+                    onKeyDown={orderSegments.onKeyDown}
                     title={
                       feedScoped()
-                        ? "Newest first while scoped to a Feed"
+                        ? "Latest only while scoped to a Feed"
                         : undefined
                     }
                   >
@@ -1420,7 +1475,9 @@ export function App(props: {
                       classList={{ active: gridOrder() === "interest" }}
                       role="radio"
                       aria-checked={gridOrder() === "interest"}
+                      tabIndex={orderSegments.tabIndex("interest")}
                       disabled={feedScoped()}
+                      onFocus={() => orderSegments.onFocus("interest")}
                       title="Toggle order (t)"
                       onClick={() => void selectOrder("interest")}
                     >
@@ -1432,7 +1489,9 @@ export function App(props: {
                       classList={{ active: gridOrder() === "chrono" }}
                       role="radio"
                       aria-checked={gridOrder() === "chrono"}
+                      tabIndex={orderSegments.tabIndex("chrono")}
                       disabled={feedScoped()}
+                      onFocus={() => orderSegments.onFocus("chrono")}
                       title="Toggle order (t)"
                       onClick={() => void selectOrder("chrono")}
                     >
@@ -1442,7 +1501,9 @@ export function App(props: {
                   <div
                     class="segmented segmented-control"
                     role="radiogroup"
-                    aria-label="Items shown"
+                    aria-label="Window"
+                    onFocusOut={windowSegments.onFocusOut}
+                    onKeyDown={windowSegments.onKeyDown}
                   >
                     <For each={ITEM_WINDOWS}>
                       {(option) => (
@@ -1452,6 +1513,8 @@ export function App(props: {
                           classList={{ active: itemWindow() === option.value }}
                           role="radio"
                           aria-checked={itemWindow() === option.value}
+                          tabIndex={windowSegments.tabIndex(option.value)}
+                          onFocus={() => windowSegments.onFocus(option.value)}
                           title={`${option.label} (${scopeShortcuts[option.value]})`}
                           onClick={() => void selectWindow(option.value)}
                         >
@@ -1460,24 +1523,40 @@ export function App(props: {
                       )}
                     </For>
                   </div>
-                  <button
-                    type="button"
-                    class="chrome-btn"
-                    classList={{ "chrome-btn--on": unreadOnly() }}
-                    role="switch"
-                    aria-checked={unreadOnly()}
-                    onClick={() => void toggleUnread()}
+                  <Tooltip
+                    name="Unread"
+                    shortcut={`${scopeShortcuts.unread} · a`}
+                    disabled={headerTooltipDisabled()}
                   >
-                    Unread
-                  </button>
+                    <button
+                      type="button"
+                      class="chrome-btn"
+                      classList={{ "chrome-btn--on": unreadOnly() }}
+                      role="switch"
+                      aria-checked={unreadOnly()}
+                      onClick={() => void toggleUnread()}
+                    >
+                      <Show when={unreadOnly()}>
+                        <Icon name="check" />
+                      </Show>
+                      Unread
+                    </button>
+                  </Tooltip>
                 </div>
               </div>
             </Show>
 
-            <Show when={compactDisplayControls()}>{scopePicker(true)}</Show>
+            <Show when={compactDisplayControls()}>
+              {scopePicker("leading")}
+            </Show>
             <div class="header-spacer" />
             <div class="chrome-group chrome-group--icons header-tools">
-              <Show when={!compactDisplayControls()}>{scopePicker(false)}</Show>
+              <Show when={!compactDisplayControls()}>
+                {scopePicker("trailing")}
+              </Show>
+              <Show when={compactDisplayControls() && mode() === "archive"}>
+                {archiveControl("summary")}
+              </Show>
               <Show when={compactControls()}>
                 <button
                   type="button"
@@ -1492,13 +1571,19 @@ export function App(props: {
                   onClick={openFilter}
                 >
                   <Icon name="filter" size={15} />
-                  <span class="header-filter-summary__label">
-                    {filterSummaryLabel(
+                  <Show
+                    when={filterSummaryLabel(
                       gridOrder(),
                       itemWindow(),
                       unreadOnly(),
                     )}
-                  </span>
+                  >
+                    {(label) => (
+                      <span class="header-filter-summary__label">
+                        {label()}
+                      </span>
+                    )}
+                  </Show>
                   <Show when={scopeCell()?.count !== undefined}>
                     <span class="scope-count">
                       {scopeCell()?.count?.toLocaleString("en-US")}
@@ -1614,6 +1699,7 @@ export function App(props: {
               </button>
             </Tooltip>
             <button
+              ref={moreButton}
               type="button"
               class="chrome-icon header-icon-button grid-overflow-trigger"
               classList={{ "is-hidden": !phoneHeader() }}
@@ -1677,60 +1763,48 @@ export function App(props: {
               onOrder={(next) => void selectOrder(next)}
               onWindow={(next) => void selectWindow(next)}
               onUnreadOnly={(next) => void setUnreadOnlyState(next)}
+              mayAnimate={inputModality.movesOccasionalSurface}
               onClose={() => setFilterOpen(false)}
             />
           </Show>
           <Show when={headerMenu() === "overflow"}>
-            <div class="overflow-sheet-layer">
+            <HeaderSheet
+              class="more-sheet"
+              label="More options"
+              title="More"
+              closeLabel="Close more options"
+              returnFocus={() => moreButton}
+              mayAnimate={inputModality.movesOccasionalSurface}
+              onClose={() => setHeaderMenu()}
+            >
               <button
                 type="button"
-                class="overflow-sheet-backdrop"
-                aria-label="Close more options"
-                onClick={() => setHeaderMenu()}
-              />
-              <section
-                class="overflow-sheet header-overflow-sheet"
-                role="dialog"
-                aria-modal="true"
-                aria-label="More options"
+                classList={{ selected: mode() === "archive" }}
+                aria-pressed={mode() === "archive"}
+                onClick={() => {
+                  setHeaderMenu();
+                  void toggleArchive();
+                }}
               >
-                <button
-                  type="button"
-                  classList={{ active: mode() === "archive" }}
-                  aria-pressed={mode() === "archive"}
-                  onClick={() => {
-                    setHeaderMenu();
-                    void toggleArchive();
-                  }}
-                >
-                  <Icon name="archive" size={18} />
-                  <span>Archive</span>
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Theme: ${props.theme.preference()} — switch to ${nextThemePreference(props.theme.preference())}`}
-                  onClick={props.theme.cyclePreference}
-                >
-                  <Icon
-                    name={
-                      props.theme.preference() === "system"
-                        ? "theme-system"
-                        : props.theme.preference() === "light"
-                          ? "theme-light"
-                          : "theme-dark"
-                    }
-                    size={18}
-                  />
-                  <span>Theme: {props.theme.preference()}</span>
-                  <kbd>next</kbd>
-                </button>
-                <button type="button" onClick={() => openFeedsAndSettings()}>
-                  <Icon name="settings" size={18} />
-                  <span>Feeds &amp; settings</span>
-                  <kbd>G S</kbd>
-                </button>
-              </section>
-            </div>
+                <Icon name="archive" size={18} />
+                <span>Archive</span>
+              </button>
+              <button
+                type="button"
+                aria-label={themeToggleLabel(props.theme.preference())}
+                onClick={props.theme.cyclePreference}
+              >
+                <Icon
+                  name={themeToggleIcon(props.theme.preference())}
+                  size={18}
+                />
+                <span>Theme: {props.theme.preference()}</span>
+              </button>
+              <button type="button" onClick={() => openFeedsAndSettings()}>
+                <Icon name="settings" size={18} />
+                <span>Feeds &amp; settings</span>
+              </button>
+            </HeaderSheet>
           </Show>
           <Show
             when={
@@ -1745,7 +1819,7 @@ export function App(props: {
               type="button"
               class="new-items-pill"
               classList={{
-                "new-items-pill--scope": Boolean(visibleScopeCell()),
+                "new-items-pill--scope": Boolean(gridModel().scopeCell),
               }}
               onClick={insertPendingNew}
             >

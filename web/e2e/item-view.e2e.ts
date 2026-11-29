@@ -109,8 +109,8 @@ for (const width of [
       width < compactHeaderMaxWidth
         ? page
             .getByRole("dialog", { name: "Filter" })
-            .getByRole("radiogroup", { name: "Items shown" })
-        : page.getByRole("radiogroup", { name: "Items shown" });
+            .getByRole("radiogroup", { name: "Window" })
+        : page.getByRole("radiogroup", { name: "Window" });
     await expect(group.getByRole("radio")).toHaveCount(3);
     await page
       .getByRole("switch", {
@@ -156,7 +156,7 @@ for (const width of [
     if (width < compactHeaderMaxWidth)
       await page.locator(".filter-button").click();
     const bounds = await group.boundingBox();
-    if (!bounds) throw new Error("Items shown control is missing");
+    if (!bounds) throw new Error("Window control is missing");
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
     await expect
@@ -412,7 +412,8 @@ test("archive preserves tag filtering and allows clearing and changing scopes", 
   expect(requests.at(-1)?.searchParams.get("tag")).toBe("tech");
   await expect(page.locator('[data-item-id="Kept other"]')).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Show all feeds, leaving #tech", exact: true })
+    .locator(".app-header")
+    .getByRole("button", { name: "Show all feeds", exact: true })
     .click();
   await expect(page.locator('[data-item-id="Kept other"]')).toBeVisible();
   expect(requests.at(-1)?.searchParams.has("tag")).toBe(false);
@@ -420,6 +421,7 @@ test("archive preserves tag filtering and allows clearing and changing scopes", 
   await page.getByRole("option", { name: /^empty/ }).click();
   await expect(page.getByText("No Kept Items in this Scope.")).toBeVisible();
   await page
+    .locator(".archive-empty")
     .getByRole("button", { name: "Show all feeds", exact: true })
     .click();
   await expect(page.locator('[data-item-id="Kept other"]')).toBeVisible();
@@ -481,7 +483,7 @@ test("tag strip collapses on scroll down and returns on scroll up", async ({
   await expect(strip).not.toHaveClass(/tag-strip--collapsed/);
   // The header never collapses: the summary stays reachable while scrolled.
   const summary = page.locator(".header-filter-summary");
-  await expect(summary).toContainText("Unread");
+  await expect(summary).toBeVisible();
   await summary.click();
   await expect(
     page.getByRole("dialog", { name: "Filter", exact: true }),

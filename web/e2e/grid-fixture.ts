@@ -136,7 +136,21 @@ export async function openGrid(
         },
       });
     else if (path === "/api/feeds")
-      await route.fulfill({ json: { feeds: [] } });
+      // A remembered Tag no Feed carries lapses (#103), so the Tag has its Feed.
+      await route.fulfill({
+        json: {
+          feeds: tag
+            ? [
+                {
+                  feed_id: "daily",
+                  title: "Daily",
+                  url: "https://example.com/feed",
+                  tags: ["design"],
+                },
+              ]
+            : [],
+        },
+      });
     else await route.fulfill({ json: item });
   });
   await page.route("**/archive/peek.html", (route) =>

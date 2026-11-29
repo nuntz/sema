@@ -1,3 +1,4 @@
+import { countItems } from "../count-label";
 import type { Feed, FeedItemCounts, GridScope } from "../types";
 
 /** Pseudo-tag for Items whose Feed carries no Tag. */
@@ -36,20 +37,21 @@ export function feedTagOptions(
   unreadOnly = false,
 ): TagOption[] {
   const tagCounts = new Map<string, number>();
-  let untagged = 0;
+  let untagged: number | undefined;
   for (const feed of feeds) {
     if (feed.muted) continue;
     const itemCount = visibleFeedCount(feed, counts, unreadOnly);
-    if (!feed.tags?.length) untagged += itemCount;
+    if (!feed.tags?.length) untagged = (untagged ?? 0) + itemCount;
     for (const tag of feed.tags ?? [])
       tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + itemCount);
   }
-  return [
-    ...[...tagCounts]
-      .sort(([first], [second]) => first.localeCompare(second))
-      .map(([tag, count]) => ({ tag, count })),
-    { tag: UNTAGGED_TAG, count: untagged },
-  ];
+  const options = [...tagCounts]
+    .sort(([first], [second]) => first.localeCompare(second))
+    .map(([tag, count]) => ({ tag, count }));
+  // "untagged" is offered only while some unmuted Feed carries no Tag.
+  if (untagged !== undefined)
+    options.push({ tag: UNTAGGED_TAG, count: untagged });
+  return options;
 }
 
 export function feedScopeOptions(
@@ -125,16 +127,31 @@ export function scopeForClosedEscape(scope: GridScope): null | undefined {
   return scope ? null : undefined;
 }
 
+/**
+ * The name of a control that scopes the grid to `name` (a "#tag" or a Feed
+ * title): "Scope to #tech, 64 items", without the count until it is known.
+ */
+export function scopeToLabel(name: string, count: number | undefined) {
+  if (count === undefined) return `Scope to ${name}`;
+  return `Scope to ${name}, ${countItems(count)}`;
+}
+
+/** The title on a picker option's count: what the count counts. */
+export function scopeOptionCountTitle(count: number, unreadOnly: boolean) {
+  return unreadOnly
+    ? countItems(count, "unread")
+    : `${countItems(count)} in the current Window`;
+}
+
 export function feedScopeChip(
   scope: GridScope,
   feeds: Feed[],
-): { title: string; ariaLabel: string; option?: FeedScopeOption } | undefined {
+): { title: string; option?: FeedScopeOption } | undefined {
   if (scope?.kind !== "feed") return undefined;
   const option = feedScopeOptions(feeds).find(
     (candidate) => candidate.feedID === scope.value,
   );
-  const title = option?.title ?? scope.value;
-  return { title, ariaLabel: `Show all feeds, leaving ${title}`, option };
+  return { title: option?.title ?? scope.value, option };
 }
 
 function domainName(rawURL: string): string {
