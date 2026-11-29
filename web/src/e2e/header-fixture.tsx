@@ -34,12 +34,14 @@ import {
  *   was published two hours ago, so it shows no time-left pill.
  * - `send=1` gives the user a Destination, so the reader shows Send with this label, as App does.
  * - `last=1` makes the Item the grid's last, so there is no Next.
- * - `body=none` gives the Item no stored body.
+ * - `body=none` gives the Item no stored body, as when extraction failed; `body=link` makes it a
+ *   Link Item without one; `body=titles` an Item of a titles-only Feed.
  * Every Item loads its body from `/e2e/reader-body.html`; route that URL to swap the body.
  *
  * Counters on `<body>` appear with their first event, so assert a missing one, not "0":
  * - `data-plays` counts `onOriginal`: each Play, and each Open original.
  * - `data-dwell` holds the last dwell report, in ms.
+ * - `data-retries` counts `onRetry`, the server re-extraction.
  *
  * The content is short: the video reader scrolls about 515px at 1280×500, so a spec that pages
  * past the player appends its own spacer. Reader chrome differs by width; the first "More actions"
@@ -91,6 +93,15 @@ const item: Item = {
     published_ts: new Date(Date.now() - 165 * HOUR).toISOString(),
   }),
   ...(parameters.get("body") === "none" && { has_body: false }),
+  ...(parameters.get("body") === "link" && {
+    has_body: false,
+    link_item: true,
+  }),
+  ...(parameters.get("body") === "titles" && {
+    has_body: false,
+    summary: "",
+    extract_quality: 0,
+  }),
 };
 
 function GridHeaderFixture() {
@@ -311,7 +322,11 @@ function ReaderFixture() {
         }}
         onRelated={() => undefined}
         onApplyFeed={() => undefined}
-        onRetry={() => undefined}
+        onRetry={() => {
+          document.body.dataset.retries = String(
+            Number(document.body.dataset.retries || 0) + 1,
+          );
+        }}
         onDwell={(_id, ms) => {
           document.body.dataset.dwell = String(ms);
         }}

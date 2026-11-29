@@ -42,6 +42,61 @@ test("the reading time hides when there is no body", async ({ page }) => {
   await expect(reader.locator(".article-kicker")).toHaveText("ARTICLE");
 });
 
+for (const width of [390, 1280]) {
+  test(`a Link Item without a body shows its summary and Open original, with no note, at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openFixtureReader(page, "body=link");
+    const article = openReader(page).locator(".article");
+    await expect(article.locator(".article-summary")).toBeVisible();
+    const original = article.getByRole("link", {
+      name: "Open original",
+      exact: true,
+    });
+    await expect(original).toBeVisible();
+    await expect(original).toHaveAttribute(
+      "href",
+      "https://example.com/original",
+    );
+    await expect(article.locator(".original-required")).toHaveCount(0);
+    await expect(
+      article.getByRole("button", { name: "Try again" }),
+    ).toHaveCount(0);
+  });
+}
+
+test("a failed extraction says so plainly, and Try again re-extracts", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openFixtureReader(page, "body=none");
+  const note = openReader(page).locator(".original-required");
+  await expect(note.locator("p")).toHaveText(
+    "Sema couldn't extract this page's text.",
+  );
+  await expect(
+    note.getByRole("link", { name: "Open original", exact: true }),
+  ).toBeVisible();
+  await note.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-retries", "1");
+});
+
+test("a titles-only Feed's Item keeps its note, with nothing to try again", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openFixtureReader(page, "body=titles");
+  const note = openReader(page).locator(".original-required");
+  await expect(note.locator("p")).toHaveText(
+    "This feed publishes titles only — there was never a body to fetch.",
+  );
+  await expect(
+    note.getByRole("link", { name: "Open original", exact: true }),
+  ).toBeVisible();
+  await expect(note.getByRole("button", { name: "Try again" })).toHaveCount(0);
+});
+
 test("the phone toolbar's Keep is named Keep and says whether it is pressed", async ({
   page,
 }) => {

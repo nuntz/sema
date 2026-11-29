@@ -225,6 +225,9 @@ export function Reader(props: ReaderProps) {
   const [redditImageAttempt, setRedditImageAttempt] =
     createSignal<RedditResolvedImageAttempt>();
   const [body, setBody] = createSignal<PreparedReaderBody>();
+  /** The stored body didn't load; Try again fetches it again. */
+  const [bodyFailed, setBodyFailed] = createSignal(false);
+  const [bodyAttempt, setBodyAttempt] = createSignal(0);
   const [loading, setLoading] = createSignal(
     !!props.item.body_url && props.item.has_body,
   );
@@ -288,10 +291,16 @@ export function Reader(props: ReaderProps) {
   const originalName = () =>
     isRedditItem(props.item) ? "Open discussion" : "Open original";
 
-  const originalReason = (): "extraction" | "titles-only" =>
-    !displaySummary() && props.item.extract_quality === 0
+  /** Why the reader shows no body, which decides the note and its remedy
+   * (#121, R4). Until the API sends `link_item`, a Link Item reads as a failed
+   * extraction. */
+  const missingBody = (): MissingBody => {
+    if (bodyFailed()) return "unloaded";
+    if (props.item.link_item === true) return "link";
+    return !displaySummary() && props.item.extract_quality === 0
       ? "titles-only"
       : "extraction";
+  };
 
   const canDwell = (focused = document.hasFocus()) => {
     const states = [playbackState, ...inlinePlayback.values()];
@@ -397,8 +406,10 @@ export function Reader(props: ReaderProps) {
 
   createEffect(() => {
     const source = bodySource();
+    bodyAttempt();
     const url = source.url;
     setBody(undefined);
+    setBodyFailed(false);
     setLoading(false);
     if (!url || !source.hasBody) return;
     const controller = new AbortController();
@@ -415,8 +426,10 @@ export function Reader(props: ReaderProps) {
         if (!controller.signal.aborted) setBody(prepared);
       })
       .catch((error) => {
-        if (!controller.signal.aborted && error.name !== "AbortError")
+        if (!controller.signal.aborted && error.name !== "AbortError") {
           setBody(undefined);
+          setBodyFailed(true);
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -1567,16 +1580,34 @@ export function Reader(props: ReaderProps) {
                     showsReaderOriginalFallback(props.item)
                   }
                 >
-                  <OriginalRequired
-                    reason={originalReason()}
-                    url={redditReaderOriginalURL(props.item)}
-                    retry={
-                      !props.archive && originalReason() === "extraction"
-                        ? props.onRetry
-                        : undefined
+                  <Show
+                    when={missingBody() !== "link"}
+                    fallback={
+                      // A Link Item has no body by nature: no note, and the
+                      // Archive already ends on its own Open original.
+                      <Show when={!props.archive}>
+                        <div class="link-original">
+                          <OriginalLink
+                            url={redditReaderOriginalURL(props.item)}
+                            onOriginal={props.onOriginal}
+                          />
+                        </div>
+                      </Show>
                     }
-                    onOriginal={props.onOriginal}
-                  />
+                  >
+                    <OriginalRequired
+                      reason={missingBody() as Exclude<MissingBody, "link">}
+                      url={redditReaderOriginalURL(props.item)}
+                      retry={
+                        missingBody() === "unloaded"
+                          ? () => setBodyAttempt((attempt) => attempt + 1)
+                          : !props.archive && missingBody() === "extraction"
+                            ? props.onRetry
+                            : undefined
+                      }
+                      onOriginal={props.onOriginal}
+                    />
+                  </Show>
                 </Show>
               </Show>
             }
@@ -2256,8 +2287,25 @@ function DescriptionTokenView(props: {
   );
 }
 
+type MissingBody = "link" | "titles-only" | "extraction" | "unloaded";
+
+function OriginalLink(props: { url: string; onOriginal(): void }) {
+  return (
+    <a
+      class="original-cta"
+      href={props.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={props.onOriginal}
+    >
+      Open original
+      <Icon name="open-original" />
+    </a>
+  );
+}
+
 function OriginalRequired(props: {
-  reason: "extraction" | "titles-only" | "paywall";
+  reason: Exclude<MissingBody, "link">;
   url: string;
   retry?: () => void;
   onOriginal(): void;
@@ -2265,24 +2313,14 @@ function OriginalRequired(props: {
   const sentence = () => {
     if (props.reason === "titles-only")
       return "This feed publishes titles only — there was never a body to fetch.";
-    if (props.reason === "paywall")
-      return "The publisher requires a subscription to read past the first paragraph.";
-    return "Sema couldn't extract a clean body from this page — the text is split across script-rendered sections.";
+    if (props.reason === "unloaded") return "The article didn't load.";
+    return "Sema couldn't extract this page's text.";
   };
   return (
     <div class="original-required">
       <p>{sentence()}</p>
       <div>
-        <a
-          class="original-cta"
-          href={props.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={props.onOriginal}
-        >
-          Read the original
-          <Icon name="open-original" />
-        </a>
+        <OriginalLink url={props.url} onOriginal={props.onOriginal} />
         <Show when={props.retry}>
           {(retry) => (
             <button type="button" onClick={retry()}>
