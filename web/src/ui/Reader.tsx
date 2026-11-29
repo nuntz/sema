@@ -1361,7 +1361,7 @@ export function Reader(props: ReaderProps) {
             class="chrome-btn chrome-btn--emphasis"
             onClick={props.onNext}
             disabled={!props.canNext}
-            aria-label="Next unread item"
+            aria-label="Next item"
           >
             <span class="chrome-btn__label">next</span>
             <Icon name="next-item" />
@@ -1613,7 +1613,8 @@ export function Reader(props: ReaderProps) {
             </div>
           </Show>
           <footer class="article-next">
-            <span>{props.archive ? "NEXT KEPT" : "NEXT UNREAD"}</span>
+            {/* Next walks the grid in view, Read Items included (#121). */}
+            <span>{props.archive ? "NEXT KEPT" : "NEXT"}</span>
             <button
               type="button"
               onClick={props.onNext}
@@ -1725,7 +1726,7 @@ export function Reader(props: ReaderProps) {
             class="reader-toolbar-action"
             onClick={props.onNext}
             disabled={!props.canNext}
-            aria-label="Next unread item"
+            aria-label="Next item"
           >
             <Icon name="next-item" />
           </button>

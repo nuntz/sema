@@ -1198,7 +1198,7 @@ test("phone reader exposes six native actions and clears the final line", async 
     "Keep in archive",
     "More actions",
     "Previous item",
-    "Next unread item",
+    "Next item",
   ]);
   const heights = await actions.evaluateAll((buttons) =>
     buttons.map((button) => button.getBoundingClientRect().height),
@@ -1810,7 +1810,7 @@ test.describe("header controls under a coarse pointer", () => {
             "Scope to top scoring links",
             "Keep",
             "Send to reading list",
-            "Next unread item",
+            "Next item",
           ]),
         );
         const expected = Object.fromEntries(
