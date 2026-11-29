@@ -2083,8 +2083,13 @@ function VideoPlay(props: { label: string; small: boolean; onPlay(): void }) {
         Number.parseFloat(
           getComputedStyle(cell).getPropertyValue("--cell-badge-clear"),
         ) || 0;
-      // The Play's own size, with 8px of air above and below it.
-      const room = (props.small ? 40 : 48) + 16;
+      // The Play's own size over the photo, from its CSS, with 8px of air
+      // above and below it.
+      const size =
+        Number.parseFloat(
+          getComputedStyle(button).getPropertyValue("--video-play-size"),
+        ) || 0;
+      const room = size + 16;
       setTop(titleTop - band >= room ? (band + titleTop) / 2 : undefined);
     };
     const observer = new ResizeObserver(measure);

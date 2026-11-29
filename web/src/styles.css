@@ -2148,8 +2148,9 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .feed-icon.source-badge, .feed-drawer > header .feed-icon.source-badge { width: var(--badge-size); height: var(--badge-size); border-radius: 0; }
 .candidate-card > .source-badge { flex: none; }
 
-.grid-cell button.video-play { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 4; width: 48px; height: 48px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; background: var(--photo-pill-bg); color: var(--photo-pill-fg, var(--fg-primary)); backdrop-filter: blur(12px); cursor: pointer; opacity: .65; transition: opacity 120ms ease-out, background 120ms ease-out; }
-.grid-cell.size-s button.video-play { width: 40px; height: 40px; }
+/* The Play's size over the photo, which VideoPlay reads to place it. */
+.grid-cell button.video-play { --video-play-size: 48px; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 4; width: var(--video-play-size); height: var(--video-play-size); padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; background: var(--photo-pill-bg); color: var(--photo-pill-fg, var(--fg-primary)); backdrop-filter: blur(12px); cursor: pointer; opacity: .65; transition: opacity 120ms ease-out, background 120ms ease-out; }
+.grid-cell.size-s button.video-play { --video-play-size: 40px; }
 /* Too little photo above the title, as on a phone: the Play takes the
    Peek's place and look, and the corner makes way as for the Peek (#95). */
 .grid-cell button.video-play[data-place="band"] { top: 7px; right: 7px; left: auto; width: 30px; height: 30px; transform: none; }
