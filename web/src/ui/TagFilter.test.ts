@@ -51,9 +51,21 @@ describe("grid tag filter", () => {
 
     expect(scopeFilterOptions(feeds).map(({ kind }) => kind)).toEqual([
       "tag",
-      "tag",
       "feed",
     ]);
+  });
+
+  it("offers untagged only when some unmuted Feed carries no Tag", () => {
+    const tagged = { feed_id: "tagged", tags: ["dev"], item_count: 3 };
+    const plain = { feed_id: "plain", tags: [], item_count: 0 };
+    const mutedPlain = { ...plain, feed_id: "muted", muted: true };
+    const tags = (feeds: object[]) =>
+      feedTagOptions(feeds as Feed[]).map(({ tag }) => tag);
+
+    expect(tags([])).toEqual([]);
+    expect(tags([tagged])).toEqual(["dev"]);
+    expect(tags([tagged, mutedPlain])).toEqual(["dev"]);
+    expect(tags([tagged, plain])).toEqual(["dev", "untagged"]);
   });
 
   it("matches feed titles case-insensitively", () => {
