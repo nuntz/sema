@@ -144,6 +144,7 @@ export async function openGrid(
                       ...item,
                       item_id: "headline",
                       feed_id: "other",
+                      feed_title: "Wire",
                       title: "Another headline",
                       media_url: "/media/e2e/lightbox-images/2.svg",
                       story_id: "peek-story",
@@ -183,8 +184,11 @@ export async function openGrid(
   await page.goto("/");
   if (options.read)
     await page.getByRole("switch", { name: "Unread", exact: true }).uncheck();
+  // Chrono order shows no Story, so its Lead is a plain cell there.
   const cell = page.locator(
-    options.story ? '[data-story-id="peek-story"]' : '[data-item-id="peek"]',
+    options.story && options.order !== "chrono"
+      ? '[data-story-id="peek-story"]'
+      : '[data-item-id="peek"]',
   );
   await expect(cell).toBeVisible();
   await cell.locator(".cell-main, .story-lead").first().focus();

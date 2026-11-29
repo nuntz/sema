@@ -10,9 +10,10 @@ import { HOUR } from "../expiry";
 import { createInputModality } from "../input-modality";
 import { ITEM_WINDOWS } from "../item-view";
 import { createMediaQuery } from "../media-query";
-import type { Item } from "../types";
+import type { Item, Story } from "../types";
 import { pushOverlay } from "../ui/overlay-history";
 import { Reader } from "../ui/Reader";
+import { otherSources } from "../ui/story-layout";
 import "../styles.css";
 import {
   compactHeaderMaxWidth,
@@ -37,9 +38,11 @@ import {
  * - `last=1` makes the Item the grid's last, so there is no Next.
  * - `body=none` gives the Item no stored body, as when extraction failed; `body=link` makes it a
  *   Link Item without one; `body=titles` an Item of a titles-only Feed.
+ * - `story=N` (1–5) makes the Item a Front Page Story's Lead with N other Sources.
  * Every Item loads its body from `/e2e/reader-body.html`; route that URL to swap the body.
  *
  * Counters on `<body>` appear with their first event, so assert a missing one, not "0":
+ * - `data-opened-member` holds the Item ID of the last Member opened from the byline's Sources.
  * - `data-plays` counts `onOriginal`: each Play, and each Open original.
  * - `data-dwell` holds the last dwell report, in ms.
  * - `data-retries` counts `onRetry`, the server re-extraction.
@@ -109,6 +112,35 @@ const item: Item = {
     summary: "",
     extract_quality: 0,
   }),
+};
+
+/** `story=N`: the Item leads a Front Page Story with N other Sources, named as
+ * App names them, through `otherSources`. */
+const storySourceNames = [
+  "The Wire Service",
+  "Morning Ledger",
+  "Coastal Gazette",
+  "Harbour Notes",
+  "Evening Post",
+];
+const story: Story = {
+  story_id: "fixture-story",
+  source_count: 1 + Number(parameters.get("story") ?? 0),
+  order_key: 1,
+  size: "L",
+  items: [
+    { ...item, story_id: "fixture-story" },
+    ...storySourceNames
+      .slice(0, Number(parameters.get("story") ?? 0))
+      .map((feedTitle, index) => ({
+        ...item,
+        item_id: `member-${index + 1}`,
+        story_id: "fixture-story",
+        feed_id: `member-feed-${index + 1}`,
+        feed_title: feedTitle,
+        title: `${feedTitle} covers the cable repairs`,
+      })),
+  ],
 };
 
 function GridHeaderFixture() {
@@ -333,6 +365,10 @@ function ReaderFixture() {
           document.body.dataset.retries = String(
             Number(document.body.dataset.retries || 0) + 1,
           );
+        }}
+        storySources={otherSources(story, readerItem().item_id)}
+        onOpenMember={(member) => {
+          document.body.dataset.openedMember = member.item_id;
         }}
         onDwell={(_id, ms) => {
           document.body.dataset.dwell = String(ms);
