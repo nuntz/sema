@@ -887,7 +887,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .app-mark > span { color: var(--fg-primary); font-family: "Instrument Sans", sans-serif; font-size: var(--type-md); font-weight: 600; letter-spacing: var(--wordmark-tracking); }
 .app-mark:focus-visible { outline: 0; border-radius: 7px; box-shadow: 0 0 0 2px var(--accent); }
 .app-header { position: relative; z-index: 30; height: calc(var(--header-h) + var(--safe-top)); min-height: calc(var(--header-h) + var(--safe-top)); padding: var(--safe-top) var(--header-pad-x) 0; display: flex; align-items: center; gap: 0; background: var(--surface-chrome); font-family: "IBM Plex Mono", monospace; }
-.app-header::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: var(--header-band); background: var(--chrome-rule); }
+/* The band is drawn over the header's bottom edge; taps pass through it to the controls. */
+.app-header::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: var(--header-band); background: var(--chrome-rule); pointer-events: none; }
 .app-header > .tooltip-wrap:first-child { width: var(--brand-w); flex: none; }
 .app-header__brand { width: var(--brand-w); height: 44px; flex: none; gap: var(--brand-gap); }
 .app-header__brand > .icon { width: var(--brand-mark); height: var(--brand-mark); }
@@ -1692,14 +1693,16 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 }
 
 /* The scoped phone header's air goes to the Scope's name, so 10 of its
-   characters show at 320px beside the summary's icon and count (#102). The ×
-   keeps a 32px hit through its ::after; the summary's padding is the air
-   between it and the chip. */
+   characters show at 320px beside the summary's icon and count (#102). The
+   26px × and the chip's body each take a 44px target through their ::after:
+   the body reaches the header's height, and the × reaches over the body, not
+   over the summary, whose padding is the air between it and the chip. */
 @media (max-width: 430px) {
   .app-header .active-tag-chip { gap: 0; }
-  .app-header .active-tag-chip .tag-chip-body { padding-left: 8px; gap: 5px; }
+  .app-header .active-tag-chip .tag-chip-body { position: relative; padding-left: 8px; gap: 5px; }
+  .app-header .active-tag-chip .tag-chip-body::after { content: ""; position: absolute; inset: calc((100% - var(--touch-min)) / 2) 0; }
   .app-header .active-tag-chip .tag-chip-close { width: 26px; }
-  .app-header .active-tag-chip .tag-chip-close::after { inset: -6px -3px; }
+  .app-header .active-tag-chip .tag-chip-close::after { inset: calc((100% - var(--touch-min)) / 2) 0 calc((100% - var(--touch-min)) / 2) calc(100% - var(--touch-min)); }
   .app-shell:not(.search-open) .grid-tag-filter:has(.active-tag-chip) + .header-spacer:has(+ .header-tools > .header-filter-summary) { min-width: 0; }
   /* The Archive control keeps the spacer's 6px from the bone chip before it,
      and gives up its own air instead. Its × reaches 44px over its own label
