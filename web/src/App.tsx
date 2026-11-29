@@ -1456,16 +1456,25 @@ export function App(props: {
                       )}
                     </For>
                   </div>
-                  <button
-                    type="button"
-                    class="chrome-btn"
-                    classList={{ "chrome-btn--on": unreadOnly() }}
-                    role="switch"
-                    aria-checked={unreadOnly()}
-                    onClick={() => void toggleUnread()}
+                  <Tooltip
+                    name="Unread"
+                    shortcut={`${scopeShortcuts.unread} · a`}
+                    disabled={headerTooltipDisabled()}
                   >
-                    Unread
-                  </button>
+                    <button
+                      type="button"
+                      class="chrome-btn"
+                      classList={{ "chrome-btn--on": unreadOnly() }}
+                      role="switch"
+                      aria-checked={unreadOnly()}
+                      onClick={() => void toggleUnread()}
+                    >
+                      <Show when={unreadOnly()}>
+                        <Icon name="check" />
+                      </Show>
+                      Unread
+                    </button>
+                  </Tooltip>
                 </div>
               </div>
             </Show>
