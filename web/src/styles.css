@@ -856,7 +856,8 @@ body { background: var(--bg); }
   :root:has(.lb-overlay:not([data-idle]) .lb-top, .lb-overlay[data-zoom] .lb-top), :root:has(.lb-overlay:not([data-idle]) .lb-top, .lb-overlay[data-zoom] .lb-top) body { background: var(--lb-tint-bar); }
 }
 button, input { font: inherit; }
-button, a { -webkit-tap-highlight-color: transparent; }
+/* Image wrappers open the lightbox on a tap, so they clear the flash too (#122). */
+button, a, .lb-inline { -webkit-tap-highlight-color: transparent; }
 button { border: 0; color: inherit; cursor: pointer; }
 button:disabled { cursor: default; opacity: var(--disabled-opacity); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -1415,7 +1416,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .lb-inline { position: relative; display: block; width: fit-content; max-width: 100%; min-height: 44px; align-content: center; margin-inline: auto; cursor: zoom-in; }
 .lb-openable { cursor: zoom-in; border-radius: 4px; }
 .lb-openable:focus-visible, .lb-overlay button:focus-visible { outline: 2px solid var(--accent-loud); outline-offset: 2px; }
-.lb-hover-pill { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 8px; background: var(--photo-pill-bg); color: var(--fg-primary); backdrop-filter: blur(12px); font: 500 12px/1 "IBM Plex Mono", monospace; pointer-events: none; opacity: 0; }
+.lb-hover-pill { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 8px; background: var(--media-pill-bg); color: var(--media-fg-primary); backdrop-filter: blur(12px); font: 500 12px/1 "IBM Plex Mono", monospace; pointer-events: none; opacity: 0; }
 @media (hover: hover) { .lb-inline:hover .lb-hover-pill { opacity: 1; } .lb-inline:hover::after { content: ""; position: absolute; inset: 0; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(244, 242, 238, 0.14); pointer-events: none; } }
 .lb-overlay { position: fixed; inset: 0; z-index: 100; overflow: hidden; touch-action: none; user-select: none; color: var(--media-fg-primary); }
 .lb-scrim { position: absolute; inset: 0; background: var(--lb-scrim); transition: opacity 220ms cubic-bezier(.2,.8,.25,1); }
@@ -1517,13 +1518,17 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .article-body h1, .article-body h2, .article-body h3, .article-body h4 { margin: 40px 0 16px; color: var(--fg-primary); font: 400 29px/1.25 "Newsreader", Georgia, serif; }
 .article-body blockquote { margin: 0 0 26px; padding: 2px 0 2px 22px; border-left: 2px solid var(--accent); color: var(--fg-primary); font: italic 300 22px/1.58 "Newsreader", Georgia, serif; }
 .article-body blockquote p { color: inherit; font: inherit; }
+/* The rule ends with the last line, so its spacing below is the quote's own (#122). */
+.article-body blockquote > :last-child { margin-bottom: 0; }
 .article-body a { color: var(--accent); text-decoration-color: var(--article-link-decoration); text-underline-offset: 3px; }
 .article-body img { max-width: 100%; height: auto; border-radius: 4px; }
 .article-body code { font: 400 var(--type-sm)/1.4 "IBM Plex Mono", monospace; }
 .article-body pre { overflow: auto; padding: 16px; border: 1px solid var(--hairline); border-radius: 6px; background: var(--surface-code); font: 400 var(--type-xs)/1.55 "IBM Plex Mono", monospace; }
 .article-body pre code { font: inherit; }
-.article-body table { width: 100%; display: block; overflow-x: auto; border-collapse: collapse; color: var(--article-body-fg); }
+.article-body table { width: 100%; display: block; margin: 0 0 26px; overflow-x: auto; border-collapse: collapse; color: var(--article-body-fg); }
 .article-body th, .article-body td { padding: 8px; border: 1px solid var(--line-strong); font-size: var(--type-md); text-align: left; }
+/* Emphasis is 200 over the Reading weight, inside the Three Faces Rule's 300–600 (#122). */
+.article-body :is(strong, b, th) { font-weight: calc(var(--article-body-weight) + 200); }
 .article-body figure { margin: 0 0 26px; }
 .article-body figcaption { margin-top: 8px; color: var(--fg-quaternary); font: 400 var(--type-xs)/1.5 "Instrument Sans", sans-serif; }
 .article-body .media-card { margin: 30px 0; display: block; overflow: hidden; border: 1px solid var(--line-medium); border-radius: var(--media-radius); background: var(--surface); box-shadow: var(--shadow-raised); color: inherit; text-decoration: none; }
@@ -1928,7 +1933,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .lb-lead-host { width: 100%; }
   .article-lead { width: 100%; height: auto; max-height: none; margin-bottom: 20px; }
   .article-body { font-size: 19px; line-height: 1.66; }
-  .article-body p, .article-fallback > p { margin-bottom: 18px; }
+  .article-body p, .article-body table, .article-fallback > p { margin-bottom: 18px; }
   .article-fallback > p { font-size: 19px; line-height: 1.66; }
   .article-body blockquote { font-size: 20px; }
   /* The article ends on its hairline, then Next or the end of the grid (#120). */
