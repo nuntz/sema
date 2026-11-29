@@ -1,3 +1,4 @@
+import { countItems } from "../count-label";
 import { ITEM_WINDOWS, type ItemWindow } from "../item-view";
 import type { Order } from "../types";
 
@@ -31,10 +32,7 @@ export function filterSummaryDescription(
   unreadOnly: boolean,
   count: number | undefined,
 ): string {
-  const items =
-    count === undefined
-      ? "counting"
-      : `${count.toLocaleString("en-US")} ${count === 1 ? "item" : "items"}`;
+  const items = count === undefined ? "counting" : countItems(count);
   return [
     `Filter: ${order === "chrono" ? "Latest" : "Front Page"}`,
     `Window: ${windowLabel(window)}`,

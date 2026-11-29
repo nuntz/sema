@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 import { Icon } from "../components/Icon";
 import { Tooltip } from "../components/Tooltip";
+import { formatCount } from "../count-label";
 import type { Feed, FeedItemCounts, GridScope } from "../types";
 import { SourceBadge } from "./SourceBadge";
 import {
@@ -18,6 +19,7 @@ import {
   scopeFilterOptions,
   scopeForClosedEscape,
   scopeForEnter,
+  scopeOptionCountTitle,
   scopeOptionID,
   scopeToLabel,
 } from "./tag-options";
@@ -326,13 +328,12 @@ export function TagFilter(props: {
                       >
                         <span>{option.tag}</span>
                         <small
-                          title={
-                            props.unreadOnly
-                              ? `${option.count.toLocaleString("en-US")} unread items`
-                              : `${option.count.toLocaleString("en-US")} items in the current Window`
-                          }
+                          title={scopeOptionCountTitle(
+                            option.count,
+                            props.unreadOnly,
+                          )}
                         >
-                          {option.count.toLocaleString("en-US")}
+                          {formatCount(option.count)}
                         </small>
                       </button>
                     );
@@ -364,13 +365,12 @@ export function TagFilter(props: {
                         />
                         <span dir="auto">{option.title}</span>
                         <small
-                          title={
-                            props.unreadOnly
-                              ? `${option.count.toLocaleString("en-US")} unread items`
-                              : `${option.count.toLocaleString("en-US")} items in the current Window`
-                          }
+                          title={scopeOptionCountTitle(
+                            option.count,
+                            props.unreadOnly,
+                          )}
                         >
-                          {option.count.toLocaleString("en-US")}
+                          {formatCount(option.count)}
                         </small>
                       </button>
                     );
