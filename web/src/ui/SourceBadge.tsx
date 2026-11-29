@@ -17,8 +17,7 @@ export function SourceBadge(props: {
   const connector = () => connectorKind(props.connector);
   const channel = () => connector() === "youtube";
   const reddit = () => connector() === "reddit";
-  const initials = () =>
-    badgeInitials(props.title, reddit() ? "reddit" : undefined);
+  const initials = () => badgeInitials(props.title, connector());
   const showImage = () =>
     Boolean(props.imageURL) &&
     !failed() &&

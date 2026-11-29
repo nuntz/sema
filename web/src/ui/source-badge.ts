@@ -1,3 +1,5 @@
+import type { Connector } from "../types";
+
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** The first whole user-perceived character, so an emoji is never split. */
@@ -13,7 +15,7 @@ function firstCharacter(text: string): string {
  */
 export function badgeInitials(
   title: string | undefined,
-  connector?: "reddit",
+  connector: Connector = "rss",
 ): string {
   if (connector === "reddit") {
     const subreddit = (title || "Reddit").trim().replace(/^r\//i, "");
