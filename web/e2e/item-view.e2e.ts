@@ -109,8 +109,8 @@ for (const width of [
       width < compactHeaderMaxWidth
         ? page
             .getByRole("dialog", { name: "Filter" })
-            .getByRole("radiogroup", { name: "Items shown" })
-        : page.getByRole("radiogroup", { name: "Items shown" });
+            .getByRole("radiogroup", { name: "Window" })
+        : page.getByRole("radiogroup", { name: "Window" });
     await expect(group.getByRole("radio")).toHaveCount(3);
     await page
       .getByRole("switch", {
@@ -156,7 +156,7 @@ for (const width of [
     if (width < compactHeaderMaxWidth)
       await page.locator(".filter-button").click();
     const bounds = await group.boundingBox();
-    if (!bounds) throw new Error("Items shown control is missing");
+    if (!bounds) throw new Error("Window control is missing");
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
     await expect

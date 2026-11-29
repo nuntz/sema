@@ -282,8 +282,8 @@ test("loading names the Front Page and the Archive", async ({ page }) => {
 });
 
 // The Front Page is the grid in interest order; Chrono order is a plain Item
-// list, so its states name it instead (GLOSSARY, #93).
-test("loading and a failed load in Chrono name Chrono order", async ({
+// list, so its states name it by its label, Latest (GLOSSARY, #93, #101).
+test("loading and a failed load in Chrono order name Latest", async ({
   page,
 }) => {
   let open!: () => void;
@@ -293,16 +293,14 @@ test("loading and a failed load in Chrono name Chrono order", async ({
       open = resolve;
     }),
   });
-  await expect(page.locator(".loading-screen")).toHaveText(
-    "Loading Chrono order…",
-  );
+  await expect(page.locator(".loading-screen")).toHaveText("Loading Latest…");
   open();
   await expect(page.locator('[data-item-id="first"]')).toBeVisible();
 
   stub.failItems = true;
   await page.reload();
   const state = page.getByRole("alert").filter({
-    has: page.getByRole("heading", { name: "Couldn't load Chrono order" }),
+    has: page.getByRole("heading", { name: "Couldn't load Latest" }),
   });
   await expect(state).toBeVisible();
 });

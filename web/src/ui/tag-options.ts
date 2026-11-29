@@ -125,6 +125,16 @@ export function scopeForClosedEscape(scope: GridScope): null | undefined {
   return scope ? null : undefined;
 }
 
+/**
+ * The name of a control that scopes the grid to `name` (a "#tag" or a Feed
+ * title): "Scope to #tech, 64 items", without the count until it is known.
+ */
+export function scopeToLabel(name: string, count: number | undefined) {
+  if (count === undefined) return `Scope to ${name}`;
+  const items = count === 1 ? "item" : "items";
+  return `Scope to ${name}, ${count.toLocaleString("en-US")} ${items}`;
+}
+
 export function feedScopeChip(
   scope: GridScope,
   feeds: Feed[],

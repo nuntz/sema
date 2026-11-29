@@ -300,12 +300,13 @@ export function App(props: {
   );
   const gridOrder = createMemo(() => effectiveGridOrder(order(), scope()));
   // What the grid's loading and load-error states call it: the Front Page is
-  // the grid in interest order only (GLOSSARY, #93).
+  // the grid in interest order only, and Chrono order is labelled Latest
+  // (GLOSSARY, #93, #101).
   const gridName = () =>
     mode() === "archive"
       ? "the Archive"
       : gridOrder() === "chrono"
-        ? "Chrono order"
+        ? "Latest"
         : "the Front Page";
   const feedScoped = createMemo(() => scope()?.kind === "feed");
   const activeFeedTitle = createMemo(() => {
@@ -1335,6 +1336,7 @@ export function App(props: {
       itemCounts={unreadCounts.feedCounts()}
       unreadOnly={unreadOnly()}
       value={scope()}
+      scopeCount={scopeCell()?.count}
       active={
         !headerMenu() &&
         ["grid", "search", "transient"].includes(keyboard().owner)
@@ -1410,7 +1412,7 @@ export function App(props: {
                     aria-disabled={feedScoped()}
                     title={
                       feedScoped()
-                        ? "Newest first while scoped to a Feed"
+                        ? "Latest only while scoped to a Feed"
                         : undefined
                     }
                   >
@@ -1442,7 +1444,7 @@ export function App(props: {
                   <div
                     class="segmented segmented-control"
                     role="radiogroup"
-                    aria-label="Items shown"
+                    aria-label="Window"
                   >
                     <For each={ITEM_WINDOWS}>
                       {(option) => (
