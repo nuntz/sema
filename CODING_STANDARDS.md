@@ -6,7 +6,7 @@ Rules a reviewer applies to a diff. Mechanical rules live in tooling (`make chec
 
 UI code must follow `DESIGN.md`: its tokens, type roles and named rules. The contracts below are the parts with fixed measurements.
 
-These hold for the grid and reader headers, the phone reader, the Peek, and grid cells. Rules marked _(e2e)_ are asserted by `web/e2e/header.e2e.ts` unless their section names another spec; check the rest by reading the diff, and extend that spec when a change touches a rule it doesn't cover.
+These hold for the grid and reader headers, the phone reader, the Peek, the reader's article, and grid cells. Rules marked _(e2e)_ are asserted by `web/e2e/header.e2e.ts` unless their section names another spec; check the rest by reading the diff, and extend that spec when a change touches a rule it doesn't cover.
 
 ### Desktop headers (724px and wider)
 
@@ -41,6 +41,10 @@ These hold for the grid and reader headers, the phone reader, the Peek, and grid
 - With a Destination set, every phone toolbar action is fully on screen at 320px. Back has its own glyph, never Previous's chevron. _(e2e)_
 - A phone article ends on a hairline, then Next or "You're at the end". _(e2e)_
 - The Peek is a media surface: its bars, controls and caption stay dark in both themes and at every width. _(e2e: `lightbox.e2e.ts`)_
+
+### Reader article
+
+- A Front Page Story Member's reader names the Story's other Sources in one mono line under the byline, "Also covered by {Source} · {Source}", on the phone and on desktop and never in Chrono order or the Archive. Each Source is named once, the Lead's first, then the Headlines' in Story order, and opens that Source's first Member as its grid cell would: the Lead opens the Story. Past three Sources the line names three and "+N more", which names the rest in place and moves focus to the first it revealed. A Member the grid doesn't list, such as an M Story's Headline, sits after its Story's last listed entry for Previous and Next, and closing its reader returns to the Story's cell (`readerPlace`, #123). _(e2e: `reader-story.e2e.ts`)_
 
 ### Grid cells
 

@@ -135,7 +135,7 @@ A Cluster with two or more Sources. Only Stories appear on the Front Page; a sin
 _Avoid_: Cluster (once it qualifies), topic, event, bundle
 
 **Member**:
-An Item that belongs to a Cluster. Marking a Story read marks every Member.
+An Item that belongs to a Cluster. Marking a Story read marks every Member. Opening a Story, from its cell or by its Lead's Source in a reader's "Also covered by" line, marks it read; opening a Headline, from either place, marks only that Member read (#123).
 _Avoid_: Child, entry, duplicate
 
 **Lead**:
