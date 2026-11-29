@@ -28,6 +28,8 @@ export async function openGrid(
     third?: boolean;
     /** The article body's markup, in place of a paragraph and two images. */
     body?: string;
+    /** The Feed's name, in place of "Daily". */
+    feedTitle?: string;
     read?: boolean;
     external?: boolean;
     order?: string;
@@ -37,7 +39,7 @@ export async function openGrid(
   const item = {
     item_id: "peek",
     feed_id: "daily",
-    feed_title: "Daily",
+    feed_title: options.feedTitle ?? "Daily",
     url:
       kind === "youtube"
         ? "https://youtu.be/dQw4w9WgXcQ"
