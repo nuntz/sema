@@ -1475,11 +1475,14 @@ test.describe("header controls under a coarse pointer", () => {
         expected[`segment ${index}`] = fingerSized(30);
       }
       if (tag) {
-        // The clearing ×: the end of a split chip, or the whole single-button chip.
-        controls.clearScope = header
-          .getByRole("button", { name: /^Show all feeds/ })
-          .last();
-        expected.clearScope = fingerSized(expect.any(Number));
+        // The Scope chip's two parts: its body and its clearing × (#107).
+        controls.chip = header.locator(".tag-chip-body");
+        expected.chip = fingerSized(30);
+        controls.clearScope = header.getByRole("button", {
+          name: "Show all feeds",
+          exact: true,
+        });
+        expected.clearScope = fingerSized(30, 32);
       } else {
         controls.scope = header.locator(".tag-trigger");
         expected.scope = fingerSized(30, 30);
