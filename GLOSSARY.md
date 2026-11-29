@@ -99,16 +99,24 @@ _Avoid_: Dismiss, hide, archive (as a verb), clear (for leaving a Scope)
 ### Grid
 
 **Front Page**:
-The live grid in interest order, where Stories and single Items interleave by rank. Chrono order, tag views, and the Archive are plain Item lists and never contain Stories.
+The live grid in interest order, where Stories and single Items interleave by rank; a Tag Scope keeps its Stories. Chrono order and the Archive are plain Item lists and never contain Stories.
 _Avoid_: Feed, timeline, home, grid (when Stories are meant)
 
+**Chrono order**:
+The live grid newest published first, labelled "Latest" in the UI. It never contains Stories.
+_Avoid_: Newest first, chronological, timeline
+
 **Scope**:
-The one Tag or Feed the grid is currently restricted to, if any. A user has at most one Scope at a time, it is remembered between sessions, and a Feed Scope always shows newest first.
+The one Tag or Feed the grid is currently restricted to, if any. A user has at most one Scope at a time, it is remembered between sessions until its Tag or Feed is gone, and a Feed Scope always shows Chrono order.
 _Avoid_: Filter, tag view, feed view, selection
 
 **Window**:
 The arrival range the grid shows: Items fetched Today, Yesterday, or at any time in the Live Window (All), whenever they were published. The Window is chosen per session and combines with Scope and with showing unread Items only.
 _Avoid_: Date filter, range, period, Live Window (which is retention, not display)
+
+**Filter**:
+The order, Window and unread-only choices taken together, as the phone shows them in one summary and one sheet. A Scope is not part of the Filter.
+_Avoid_: View, display settings, Filter (for a Scope)
 
 **Size**:
 The visual weight of a cell on the grid: small, medium, or large, cut at the 60th and 90th percentile of the user's scores. A Story is never small.
