@@ -2014,7 +2014,8 @@ export function App(props: {
                 initialPlayback={videoPlayback()}
                 active={
                   keyboard().owner === "reader" ||
-                  (keyboard().owner === "action-sheet" &&
+                  ((keyboard().owner === "action-sheet" ||
+                    keyboard().owner === "reader-menu") &&
                     keyboard().overlays.includes("reader"))
                 }
                 archive={readerArchive()}
