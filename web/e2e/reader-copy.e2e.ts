@@ -128,6 +128,14 @@ for (const [kind, params] of [
     const original = header.locator(".chrome-btn--original");
     await expect(original).toHaveAttribute("aria-label", "Open original");
     await expect(original.locator(".chrome-btn__label")).toHaveText("original");
+    // A link to the Original in the article says "Open original" too, as the
+    // Reddit intro's does.
+    const href = await original.getAttribute("href");
+    const links = openReader(page).locator(`.reddit-reader-actions a`);
+    if (params) {
+      await expect(links).toHaveAttribute("href", href ?? "");
+      await expect(links).toHaveText("Open original");
+    }
 
     // At 724px Send and the time-left pill move original into More.
     await page.setViewportSize({ width: phoneViewportMaxWidth, height: 800 });

@@ -1912,8 +1912,8 @@ function RedditReaderIntro(props: {
           rel="noopener noreferrer"
           onClick={props.onClickThrough}
         >
-          <Icon name="discussion" size={14} />
-          Discussion
+          <Icon name="open-original" size={14} />
+          Open original
         </a>
       </div>
       <Show when={!textPost()}>
