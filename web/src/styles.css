@@ -897,6 +897,9 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 }
 .tooltip-bubble kbd { padding: 0; border: 0; background: transparent; color: var(--tooltip-muted); font: 400 var(--type-chip)/1 "IBM Plex Mono", monospace; }
 .tooltip-wrap:hover > .tooltip-bubble, .tooltip-wrap:focus-within > .tooltip-bubble { opacity: 1; visibility: visible; transition-delay: 450ms, 450ms; }
+.has-tooltip { position: relative; }
+.has-tooltip:focus-visible > .tooltip-bubble { opacity: 1; visibility: visible; transition-delay: 450ms, 450ms; }
+@media (hover: hover) { .has-tooltip:hover > .tooltip-bubble { opacity: 1; visibility: visible; transition-delay: 450ms, 450ms; } }
 .tooltip-start > .tooltip-bubble { left: 0; transform: none; }
 .tooltip-end > .tooltip-bubble { right: 0; left: auto; transform: none; }
 .header-display-controls { min-width: 0; margin-left: var(--brand-to-next); flex: none; }
@@ -1366,7 +1369,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .reader-scroll { flex: 1; overflow: auto; overscroll-behavior-y: none; touch-action: pan-y; transition: transform 200ms cubic-bezier(.2, .75, .2, 1); }
 .reader-scroll:focus { outline: none; }
 .reader-scroll.swiping { transition: none; }
-.article { width: min(640px, calc(100% - 44px)); margin: 0 auto; padding: 56px 0 64px; }
+/* Long words and URLs wrap inside the measure (#117); `break-word` leaves min-content alone, so a wide table still scrolls. */
+.article { width: min(640px, calc(100% - 44px)); margin: 0 auto; padding: 56px 0 64px; overflow-wrap: break-word; }
 .article-kicker { margin-bottom: 14px; color: var(--fg-quaternary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; letter-spacing: 0.07em; }
 .article h1 { margin: 0 0 18px; color: var(--fg-primary); font: 500 44px/1.14 "Instrument Sans", sans-serif; letter-spacing: -0.02em; text-wrap: pretty; }
 .byline { margin: 0 0 34px; color: var(--muted); font-size: var(--type-sm); line-height: 1.5; }

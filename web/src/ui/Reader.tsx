@@ -16,6 +16,7 @@ import { isOlderThanThirtyDays } from "../archive";
 import { useClock } from "../clock";
 import { AppHeader } from "../components/AppHeader";
 import { Icon } from "../components/Icon";
+import { TooltipBubble } from "../components/Tooltip";
 import { hoursLeft } from "../expiry";
 import { feedbackEligibility } from "../feedback";
 import { decodeImageWithin } from "../image-decode";
@@ -124,6 +125,21 @@ interface ReaderProps {
   onDock?(item: Item, seconds: number, dwellMS: number, archive: boolean): void;
 }
 
+/** Whether `target` sits in an element, inside the reader's scroller, that can
+ * scroll sideways. */
+function startsOnSideScroller(target: EventTarget | null, root: Element) {
+  for (
+    let element = target instanceof Element ? target : null;
+    element && element !== root;
+    element = element.parentElement
+  ) {
+    if (element.scrollWidth <= element.clientWidth) continue;
+    const overflow = getComputedStyle(element).overflowX;
+    if (overflow === "auto" || overflow === "scroll") return true;
+  }
+  return false;
+}
+
 export function Reader(props: ReaderProps) {
   const now = useClock();
   const [playback, setPlayback] = createSignal<{
@@ -202,6 +218,8 @@ export function Reader(props: ReaderProps) {
   let readerHeader!: HTMLElement;
   let toolbar!: HTMLElement;
   let moreButton!: HTMLButtonElement;
+  let overflowButton: HTMLButtonElement | undefined;
+  let overflowMenu: HTMLDivElement | undefined;
   let sheetPanel!: HTMLElement;
   let sheetFirstAction!: HTMLButtonElement;
   const [lightbox, setLightbox] = createSignal<{
@@ -274,6 +292,9 @@ export function Reader(props: ReaderProps) {
   const headerScrolled = createMemo(() =>
     narrowHeader() ? !headlineVisible() : scrolled(),
   );
+
+  const originalName = () =>
+    isRedditItem(props.item) ? "Open discussion" : "Open original";
 
   const originalReason = (): "extraction" | "titles-only" =>
     !displaySummary() && props.item.extract_quality === 0
@@ -371,7 +392,7 @@ export function Reader(props: ReaderProps) {
     setProgress(0);
     setScrolled(false);
     setHeadlineVisible(true);
-    setOverflowOpen(false);
+    closeMenu();
     setToolbarState(initialToolbarCollapseState());
     if (sheetOpen()) {
       closeOverlay("action-sheet");
@@ -462,6 +483,83 @@ export function Reader(props: ReaderProps) {
     closeSheet();
     action();
   };
+
+  // The desktop header's More menu is an Overlay: Escape and Back close it
+  // rather than the reader, as does a pointerdown outside it, and the arrow
+  // keys move between its items (#117).
+  const menuItems = () =>
+    Array.from(
+      overflowMenu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+    );
+  let menuFocusFrame = 0;
+  const focusMenuItem = (index: number) => {
+    const items = menuItems();
+    items.at(index % items.length)?.focus({ preventScroll: true });
+  };
+  const hideMenu = (restoreFocus: boolean) => {
+    setOverflowOpen(false);
+    cancelAnimationFrame(menuFocusFrame);
+    if (restoreFocus) overflowButton?.focus({ preventScroll: true });
+  };
+  const openMenu = () => {
+    if (overflowOpen()) return;
+    pushOverlay("reader-menu", () => hideMenu(true));
+    setOverflowOpen(true);
+    cancelAnimationFrame(menuFocusFrame);
+    menuFocusFrame = requestAnimationFrame(() => focusMenuItem(0));
+  };
+  const closeMenu = (restoreFocus = false) => {
+    if (!overflowOpen()) return;
+    closeOverlay("reader-menu");
+    hideMenu(restoreFocus);
+  };
+  const runMenuAction = (action: () => void) => {
+    closeMenu();
+    action();
+  };
+  const onMenuKey = (event: KeyboardEvent) => {
+    const items = menuItems();
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    switch (event.key) {
+      case "Escape":
+        closeMenu(true);
+        break;
+      case "ArrowDown":
+        focusMenuItem(index + 1);
+        break;
+      case "ArrowUp":
+        focusMenuItem(index < 0 ? -1 : index - 1 + items.length);
+        break;
+      case "Home":
+        focusMenuItem(0);
+        break;
+      case "End":
+        focusMenuItem(-1);
+        break;
+      case "Tab":
+        closeMenu();
+        return;
+      default:
+        return;
+    }
+    event.preventDefault();
+  };
+  createEffect(() => {
+    if (!overflowOpen()) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (overflowMenu?.contains(target) || overflowButton?.contains(target))
+        return;
+      closeMenu();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    onCleanup(() =>
+      document.removeEventListener("pointerdown", onPointerDown, true),
+    );
+  });
+  createEffect(() => {
+    if (!narrowHeader() && !lifetimeOverflow()) closeMenu();
+  });
 
   const sheetDrag = useSheetDrag({
     panel: () => sheetPanel,
@@ -557,6 +655,12 @@ export function Reader(props: ReaderProps) {
 
   const onTouchStart = (event: TouchEvent) => {
     if (lightboxOpen() || event.touches.length !== 1) return;
+    // A touch on content that scrolls sideways, such as a wide table or a
+    // `pre`, is that content's for the whole gesture, even at its edge (#117).
+    if (startsOnSideScroller(event.target, article)) {
+      swipe = undefined;
+      return;
+    }
     const touch = event.touches[0];
     touchX = touch.clientX;
     swipe = beginSwipe(
@@ -778,6 +882,10 @@ export function Reader(props: ReaderProps) {
       event.preventDefault();
       return;
     }
+    if (overflowOpen()) {
+      onMenuKey(event);
+      return;
+    }
     if (sheetOpen() || event.metaKey || event.ctrlKey || event.altKey) return;
     const command = readerCommand(event.key);
     if (event.repeat && (command === "page-down" || command === "page-up")) {
@@ -900,6 +1008,9 @@ export function Reader(props: ReaderProps) {
       reclaimTimer = window.setTimeout(reclaimFocus);
     };
 
+    // The keys act on the article from the moment it opens, by click or by
+    // key, rather than on the grid cell behind it (#117).
+    article.focus({ preventScroll: true });
     seedDwell();
     startDwell();
     dwellTimer = window.setInterval(() => {
@@ -947,7 +1058,9 @@ export function Reader(props: ReaderProps) {
       window.clearTimeout(reclaimTimer);
       cancelAnimationFrame(carryFrame);
       cancelAnimationFrame(sheetFocusFrame);
+      cancelAnimationFrame(menuFocusFrame);
       if (sheetOpen()) closeOverlay("action-sheet");
+      if (overflowOpen()) closeOverlay("reader-menu");
     });
   });
 
@@ -1080,10 +1193,13 @@ export function Reader(props: ReaderProps) {
               </span>
             </button>
           </Show>
+          {/* Scrolled or narrow, the header hides these labels, so each
+              control names itself and shows its key (#117). */}
           <button
             type="button"
-            class="chrome-btn chrome-btn--hold"
+            class="chrome-btn chrome-btn--hold has-tooltip"
             classList={{ "chrome-btn--on": props.hearted }}
+            aria-label="Keep"
             aria-pressed={props.hearted}
             onClick={props.onHeart}
           >
@@ -1091,6 +1207,7 @@ export function Reader(props: ReaderProps) {
             <span class="chrome-btn__label">
               {props.hearted ? "kept" : "keep"}
             </span>
+            <TooltipBubble name="Keep" shortcut="f" />
           </button>
           <Show when={props.sendLabel}>
             {(label) => (
@@ -1112,8 +1229,9 @@ export function Reader(props: ReaderProps) {
         <div class="chrome-group chrome-group--secondary">
           <button
             type="button"
-            class="chrome-btn chrome-btn--quiet chrome-btn--collapse-1"
+            class="chrome-btn chrome-btn--quiet chrome-btn--collapse-1 has-tooltip"
             classList={{ "chrome-btn--on": props.linkActionActive }}
+            aria-label="Copy link"
             onClick={props.onCopy}
           >
             {props.linkActionActive ? (
@@ -1122,14 +1240,17 @@ export function Reader(props: ReaderProps) {
               <Icon name="copy-link" />
             )}
             <span class="chrome-btn__label">copy link</span>
+            <TooltipBubble name="Copy link" shortcut="c" />
           </button>
           <button
             type="button"
-            class="chrome-btn chrome-btn--quiet chrome-btn--collapse-1"
+            class="chrome-btn chrome-btn--quiet chrome-btn--collapse-1 has-tooltip"
+            aria-label="Similar"
             onClick={props.onRelated}
           >
             <Icon name="search" />
             <span class="chrome-btn__label">similar</span>
+            <TooltipBubble name="Similar" shortcut="r" />
           </button>
         </div>
         <span class="chrome-divider reader-leave-divider" aria-hidden="true" />
@@ -1137,22 +1258,25 @@ export function Reader(props: ReaderProps) {
           href={props.item.url}
           target="_blank"
           rel="noopener noreferrer"
-          class="chrome-btn chrome-btn--quiet chrome-btn--original chrome-btn--collapse-1"
+          class="chrome-btn chrome-btn--quiet chrome-btn--original chrome-btn--collapse-1 has-tooltip"
+          aria-label={originalName()}
           onClick={props.onOriginal}
         >
           <span class="chrome-btn__label">
             {isRedditItem(props.item) ? "discussion" : "original"}
           </span>
           <Icon name="open-original" />
+          <TooltipBubble name={originalName()} shortcut="v" />
         </a>
         <button
+          ref={overflowButton}
           type="button"
           class="chrome-btn chrome-btn--icon chrome-overflow"
           classList={{ "is-hidden": !narrowHeader() && !lifetimeOverflow() }}
           aria-label="More actions"
           aria-haspopup="menu"
           aria-expanded={overflowOpen()}
-          onClick={() => setOverflowOpen((open) => !open)}
+          onClick={() => (overflowOpen() ? closeMenu(true) : openMenu())}
         >
           <Icon name="more" />
         </button>
@@ -1179,15 +1303,17 @@ export function Reader(props: ReaderProps) {
           </button>
         </div>
         <Show when={overflowOpen() && (narrowHeader() || lifetimeOverflow())}>
-          <div class="reader-overflow-menu" role="menu">
+          <div
+            ref={overflowMenu}
+            class="reader-overflow-menu"
+            role="menu"
+            aria-label="More actions"
+          >
             <button
               type="button"
               class="chrome-btn"
               role="menuitem"
-              onClick={() => {
-                setOverflowOpen(false);
-                props.onCopy();
-              }}
+              onClick={() => runMenuAction(props.onCopy)}
             >
               {props.linkActionActive ? (
                 <Icon name="check" />
@@ -1200,10 +1326,7 @@ export function Reader(props: ReaderProps) {
               type="button"
               class="chrome-btn"
               role="menuitem"
-              onClick={() => {
-                setOverflowOpen(false);
-                props.onRelated();
-              }}
+              onClick={() => runMenuAction(props.onRelated)}
             >
               <Icon name="search" />
               <span>similar</span>
@@ -1214,10 +1337,7 @@ export function Reader(props: ReaderProps) {
               rel="noopener noreferrer"
               class="chrome-btn"
               role="menuitem"
-              onClick={() => {
-                setOverflowOpen(false);
-                props.onOriginal();
-              }}
+              onClick={() => runMenuAction(props.onOriginal)}
             >
               <span>
                 {isRedditItem(props.item) ? "discussion" : "original"}

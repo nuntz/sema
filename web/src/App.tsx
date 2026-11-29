@@ -154,6 +154,8 @@ export function App(props: {
   const [readerClosing, setReaderClosing] = createSignal(false);
   const [readerReveal, setReaderReveal] = createSignal(0);
   const [readerDragging, setReaderDragging] = createSignal(false);
+  // Bumped to hand focus to the Cursor's cell, as the reader closes.
+  const [cursorFocusVersion, setCursorFocusVersion] = createSignal(0);
   // How the reader came in and how it leaves, each settled once at its
   // moment (input-modality.ts holds the policy). Entering in place holds
   // for the reader's whole visit, or a swipe would restart its slide-in.
@@ -792,10 +794,11 @@ export function App(props: {
       cursor(),
     ),
   );
+  const frontPageFocusSequence = createMemo(() =>
+    frontPageSequence(frontPageEntries(), expandedStoryIDs()),
+  );
   const frontPageItems = createMemo(() =>
-    frontPageSequence(frontPageEntries(), expandedStoryIDs()).map(
-      ({ item }) => item,
-    ),
+    frontPageFocusSequence().map(({ item }) => item),
   );
   const searchItems = createMemo(() => {
     const result = searchResponse();
@@ -871,9 +874,23 @@ export function App(props: {
     setReaderDragging(false);
   };
 
+  // Closing the reader onto the grid puts the Cursor, and focus, on the cell
+  // of the last Item it showed, so j and k carry on from there (#117). An
+  // Overlay still open under it, such as Search or Related, keeps focus.
+  const returnCursorFromReader = () => {
+    if (keyOwnership().overlays.length > 0) return;
+    const entry = frontPageFocusSequence().find(
+      ({ item }) => item.item_id === readerID(),
+    );
+    if (!entry) return;
+    setFocusedID(entry.id);
+    setCursorFocusVersion((value) => value + 1);
+  };
+
   const beginReaderClose = (popHistory: boolean) => {
     if (!readerID() || readerClosing()) return;
     if (popHistory) closeOverlay("reader");
+    returnCursorFromReader();
     const inPlace = !inputModality.slidesCoreNavigation();
     setReaderLeavesInPlace(inPlace);
     setReaderClosing(true);
@@ -1888,6 +1905,7 @@ export function App(props: {
                     scrollTarget: scrollTarget(),
                     focusedID: focusedID(),
                     scrollToTopKey: scrollTopVersion(),
+                    cursorFocusKey: cursorFocusVersion(),
                     initialScrollTop: session.scrollTop,
                     layoutKey: layoutVersion(),
                   }}
@@ -1996,7 +2014,8 @@ export function App(props: {
                 initialPlayback={videoPlayback()}
                 active={
                   keyboard().owner === "reader" ||
-                  (keyboard().owner === "action-sheet" &&
+                  ((keyboard().owner === "action-sheet" ||
+                    keyboard().owner === "reader-menu") &&
                     keyboard().overlays.includes("reader"))
                 }
                 archive={readerArchive()}

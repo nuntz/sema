@@ -24,6 +24,10 @@ export async function openGrid(
     story?: boolean;
     /** A second Item: the same kind, or an article that is not a Video Item. */
     second?: boolean | "article";
+    /** A third article after the second, so a step can tell one Next from two. */
+    third?: boolean;
+    /** The article body's markup, in place of a paragraph and two images. */
+    body?: string;
     read?: boolean;
     external?: boolean;
     order?: string;
@@ -89,23 +93,36 @@ export async function openGrid(
     } else if (path === "/api/items" || path === "/api/archive")
       await route.fulfill({
         json: {
-          items: options.second
-            ? [
-                item,
-                {
-                  ...item,
-                  item_id: "other",
-                  title: "Other image",
-                  media_url: "/media/e2e/lightbox-images/2.svg",
-                  ...(options.second === "article"
-                    ? {
-                        url: "https://example.com/other",
-                        title: "Other article",
-                      }
-                    : {}),
-                },
-              ]
-            : [item],
+          items: [
+            item,
+            ...(options.second
+              ? [
+                  {
+                    ...item,
+                    item_id: "other",
+                    title: "Other image",
+                    media_url: "/media/e2e/lightbox-images/2.svg",
+                    ...(options.second === "article"
+                      ? {
+                          url: "https://example.com/other",
+                          title: "Other article",
+                        }
+                      : {}),
+                  },
+                ]
+              : []),
+            ...(options.third
+              ? [
+                  {
+                    ...item,
+                    item_id: "third",
+                    url: "https://example.com/third",
+                    title: "Third article",
+                    media_url: "/media/e2e/lightbox-images/3.svg",
+                  },
+                ]
+              : []),
+          ],
           next_cursor: null,
         },
       });
@@ -156,7 +173,9 @@ export async function openGrid(
   await page.route("**/archive/peek.html", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: '<p>Article body</p><img src="/media/e2e/lightbox-images/2.svg" width="1600" height="1000" alt="Second"><img src="/media/e2e/lightbox-images/3.svg" width="1600" height="1000" alt="Third">',
+      body:
+        options.body ??
+        '<p>Article body</p><img src="/media/e2e/lightbox-images/2.svg" width="1600" height="1000" alt="Second"><img src="/media/e2e/lightbox-images/3.svg" width="1600" height="1000" alt="Third">',
     }),
   );
   await page.goto("/");

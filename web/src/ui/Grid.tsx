@@ -105,6 +105,8 @@ interface GridProps {
   layout: {
     layoutKey: number;
     scrollToTopKey: number;
+    /** A change moves focus to the Cursor's cell (`focusedID`), scrolling it into view. */
+    cursorFocusKey: number;
     scrollTarget: number;
     initialScrollTop?: number;
     focusedID: string;
@@ -701,6 +703,17 @@ function GridContent(props: GridProps) {
     endRequested = false;
     const target = Math.max(0, props.layout.scrollTarget);
     reassertScrollTarget(target);
+  });
+
+  // `layout` is rebuilt whenever any of its fields changes, so compare the key
+  // itself, as for scrollToTopKey.
+  let currentCursorFocusKey = props.layout.cursorFocusKey;
+  createEffect(() => {
+    const nextKey = props.layout.cursorFocusKey;
+    if (nextKey === currentCursorFocusKey) return;
+    currentCursorFocusKey = nextKey;
+    const id = untrack(() => props.layout.focusedID);
+    if (id) focusElement(id);
   });
 
   createEffect(() => {
