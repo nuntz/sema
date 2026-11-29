@@ -1691,10 +1691,10 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
    keeps a 32px hit through its ::after; the summary's padding is the air
    between it and the chip. */
 @media (max-width: 430px) {
-  .app-header .active-tag-chip--split { gap: 0; }
-  .app-header .active-tag-chip--split .tag-chip-body { padding-left: 8px; gap: 5px; }
-  .app-header .active-tag-chip--split .tag-chip-close { width: 26px; }
-  .app-header .active-tag-chip--split .tag-chip-close::after { inset: -6px -3px; }
+  .app-header .active-tag-chip { gap: 0; }
+  .app-header .active-tag-chip .tag-chip-body { padding-left: 8px; gap: 5px; }
+  .app-header .active-tag-chip .tag-chip-close { width: 26px; }
+  .app-header .active-tag-chip .tag-chip-close::after { inset: -6px -3px; }
   .app-shell:not(.search-open) .grid-tag-filter:has(.active-tag-chip) + .header-spacer:has(+ .header-tools > .header-filter-summary) { min-width: 0; }
 }
 
