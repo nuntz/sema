@@ -390,7 +390,7 @@ func (h *Processor) process(ctx context.Context, body string) (*processedVectors
 		if mediaErr == nil {
 			mediaW, mediaH, mediaSourceURL = lead.Width, lead.Height, lead.SourceURL
 			freshImageJPEG = selectEncodedImage(lead.Variants)
-			if cleaned, removed := extract.RemoveLeadImage(article.HTML, lead.SourceURL); removed {
+			if cleaned, removed := extract.DeduplicateLeadImage(article.HTML, lead.SourceURL); removed {
 				article.HTML = cleaned
 			}
 		} else {
