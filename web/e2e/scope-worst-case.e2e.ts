@@ -1,3 +1,4 @@
+import { itemCounts, stubGridAPI } from "./grid-header";
 import { expect, type Locator, type Page, test } from "./test";
 
 // The header and its Scope controls against worst-case data (#114): counts in
@@ -51,61 +52,17 @@ const item = (id: string, feed: (typeof feeds)[number]) => ({
 });
 
 async function openGrid(page: Page, width: number, feedPref = "") {
-  await page.clock.install({ time: new Date("2026-09-08T02:00:00Z") });
-  await page.addInitScript(() => localStorage.setItem("sema.signed-in", "1"));
-  await page.route("**/api/**", async (route) => {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (!url.pathname.startsWith("/api/")) return route.continue();
-    if (request.method() !== "GET") return route.fulfill({ status: 204 });
-    if (url.pathname === "/api/me")
-      return route.fulfill({
-        json: {
-          profile: {
-            email: "reader@example.com",
-            created_at: "2026-09-01T00:00:00Z",
-            order_pref: "chrono",
-            tag_pref: "",
-            feed_pref: feedPref,
-            heart_count: 0,
-          },
-          heart_count: 0,
-          signal_count: 0,
-          model: {
-            explicit_count: 0,
-            liked_count: 0,
-            disliked_count: 0,
-            implicit_count: 0,
-          },
-        },
-      });
-    if (url.pathname === "/api/feeds")
-      return route.fulfill({ json: { feeds } });
-    if (url.pathname === "/api/feeds/counts")
-      return route.fulfill({
-        json: {
-          feeds: Object.fromEntries(
-            feeds.map((feed) => [
-              feed.feed_id,
-              { all: feed.item_count, unread: feed.item_count },
-            ]),
-          ),
-        },
-      });
-    if (url.pathname === "/api/items" || url.pathname === "/api/stories") {
+  await stubGridAPI(page, {
+    profile: { order_pref: "chrono", feed_pref: feedPref },
+    feeds: () => feeds,
+    counts: () => itemCounts(feeds),
+    items: (url) => {
       const scopedFeed = url.searchParams.get("feed");
-      const selected = [
+      return [
         item("Rust item", feeds[0]),
         item("Arabic item", feeds[1]),
       ].filter((candidate) => !scopedFeed || candidate.feed_id === scopedFeed);
-      return route.fulfill({
-        json:
-          url.pathname === "/api/stories"
-            ? { stories: [] }
-            : { items: selected, next_cursor: null },
-      });
-    }
-    return route.fulfill({ json: {} });
+    },
   });
   await page.setViewportSize({ width, height: 844 });
   await page.goto("/");

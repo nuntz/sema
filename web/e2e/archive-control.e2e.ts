@@ -1,4 +1,5 @@
 import { compactHeaderMaxWidth, smallPhoneMaxWidth } from "../src/viewport";
+import { box, scopeNameFit, stubGridAPI } from "./grid-header";
 import { expect, type Locator, type Page, test } from "./test";
 
 // In the Archive, the header names it: a bone "Archive" control with a × takes
@@ -55,63 +56,21 @@ async function openGrid(
   profile: { tag_pref?: string; feed_pref?: string } = {},
 ) {
   const requests: URL[] = [];
-  await page.clock.install({ time: new Date("2026-09-08T02:00:00Z") });
-  await page.addInitScript(() => localStorage.setItem("sema.signed-in", "1"));
-  await page.route("**/api/**", async (route) => {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (!url.pathname.startsWith("/api/")) return route.continue();
-    if (request.method() !== "GET") return route.fulfill({ status: 204 });
-    if (url.pathname === "/api/me")
-      return route.fulfill({
-        json: {
-          profile: {
-            email: "reader@example.com",
-            created_at: "2026-09-01T00:00:00Z",
-            order_pref: "interest",
-            tag_pref: profile.tag_pref ?? "",
-            feed_pref: profile.feed_pref ?? "",
-            heart_count: 1,
-          },
-          heart_count: 1,
-          signal_count: 0,
-          model: {
-            explicit_count: 0,
-            liked_count: 0,
-            disliked_count: 0,
-            implicit_count: 0,
-          },
-        },
-      });
-    if (url.pathname === "/api/feeds")
-      return route.fulfill({ json: { feeds } });
-    if (url.pathname === "/api/feeds/counts")
-      return route.fulfill({
-        json: {
-          feeds: {
-            review: { all: 1200, unread: 124 },
-            other: { all: 34, unread: 30 },
-          },
-        },
-      });
-    if (url.pathname === "/api/stories")
-      return route.fulfill({ json: { stories: [] } });
-    if (url.pathname === "/api/items") {
+  await stubGridAPI(page, {
+    profile: { ...profile, heart_count: 1 },
+    feeds: () => feeds,
+    counts: () => ({
+      review: { all: 1200, unread: 124 },
+      other: { all: 34, unread: 30 },
+    }),
+    items: (url) => {
       requests.push(url);
-      return route.fulfill({
-        json: {
-          items: [item("Live one", "review", false)],
-          next_cursor: null,
-        },
-      });
-    }
-    if (url.pathname === "/api/archive") {
+      return [item("Live one", "review", false)];
+    },
+    archive: (url) => {
       requests.push(url);
-      return route.fulfill({
-        json: { items: [item("Kept one", "review", true)], next_cursor: "" },
-      });
-    }
-    return route.fulfill({ json: {} });
+      return [item("Kept one", "review", true)];
+    },
   });
   await page.goto("/");
   await expect(page.locator('[data-item-id="Live one"]')).toBeVisible();
@@ -130,12 +89,6 @@ const leaveArchive = (page: Page) =>
   page
     .locator(".app-header")
     .getByRole("button", { name: "Leave the Archive", exact: true });
-
-const box = async (locator: Locator) => {
-  const found = await locator.boundingBox();
-  if (!found) throw new Error("not laid out");
-  return found;
-};
 
 test.use({ timezoneId: "America/Vancouver" });
 
@@ -367,55 +320,10 @@ function touchTarget(control: Locator) {
 
 // How many characters of the Scope's name show beside the Archive control,
 // whether the control's label shows whole, and what leaves the header row.
-function headerFit(page: Page, width: number) {
-  return page.evaluate(async (width) => {
-    await document.fonts.ready;
-    const name = document.querySelector<HTMLElement>(
-      ".app-header .active-tag-chip .tag-chip-name",
-    );
-    const group = document.querySelector<HTMLElement>(
-      '.app-header [role="group"][aria-label="Archive"]',
-    );
-    const label = [...(group?.querySelectorAll<HTMLElement>("*") ?? [])].find(
-      (element) => element.textContent === "Archive",
-    );
-    const text = name?.firstChild;
-    if (!name || !label || !(text instanceof Text))
-      throw new Error("missing the Scope's name or the Archive control");
-    const nameCut = name.scrollWidth > name.clientWidth;
-    const ellipsis = document.createElement("span");
-    ellipsis.textContent = "…";
-    ellipsis.style.cssText = `position:absolute;font:${getComputedStyle(name).font}`;
-    document.body.append(ellipsis);
-    const ellipsisWidth = ellipsis.getBoundingClientRect().width;
-    ellipsis.remove();
-    const limit =
-      name.getBoundingClientRect().right - (nameCut ? ellipsisWidth : 0) + 0.5;
-    const range = document.createRange();
-    let nameShown = 0;
-    while (nameShown < text.length) {
-      range.setStart(text, nameShown);
-      range.setEnd(text, nameShown + 1);
-      if (range.getBoundingClientRect().right > limit) break;
-      nameShown += 1;
-    }
-    const overflow = [
-      ...document.querySelectorAll<HTMLElement>(".app-header *"),
-    ]
-      .filter((element) => {
-        const box = element.getBoundingClientRect();
-        return (
-          box.width > 0 &&
-          getComputedStyle(element).visibility !== "hidden" &&
-          (box.left < -0.5 || box.right > width + 0.5)
-        );
-      })
-      .map((element) => String(element.className) || element.tagName);
-    if (document.documentElement.scrollWidth > width) overflow.push("page");
-    return {
-      nameShown,
-      labelWhole: label.scrollWidth <= label.clientWidth,
-      overflow,
-    };
-  }, width);
+async function headerFit(page: Page, width: number) {
+  const fit = await scopeNameFit(page, width);
+  const labelWhole = await archiveControl(page)
+    .getByText("Archive", { exact: true })
+    .evaluate((label) => label.scrollWidth <= label.clientWidth);
+  return { ...fit, labelWhole };
 }
