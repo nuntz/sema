@@ -579,7 +579,9 @@ test("phone tag strip hops scopes in one tap and the sheet owns order", async ({
   await page.locator(".filter-button").click();
   const sheet = page.getByRole("dialog", { name: "Filter", exact: true });
   await sheet.getByRole("radio", { name: "Front Page", exact: true }).click();
-  await expect(sheet).toBeVisible();
+  // An order choice closes the sheet, as a Window choice does (#110).
+  await expect(sheet).toHaveCount(0);
+  await page.locator(".filter-button").click();
   await expect(
     sheet.getByRole("radio", { name: "Front Page", exact: true }),
   ).toBeChecked();
@@ -1048,4 +1050,131 @@ test("a swipe on a reader opened in place follows the finger", async ({
     .poll(() => reader.evaluate((el) => el.getBoundingClientRect().x))
     .toBeLessThan(720);
   await expect(reader).toHaveCSS("animation-name", "none");
+});
+
+// The filter sheet drags by its grabber and header, which take every touch
+// gesture, while its rows keep vertical panning so they scroll (#110). Under
+// `pan-y` on the whole sheet, Chromium cancelled the drag after two moves.
+// Real touch input (CDP) honours `touch-action`, as synthetic events don't.
+test.describe("the filter sheet drag", () => {
+  test.use({ hasTouch: true });
+
+  async function openSheet(page: Page, height = 844) {
+    await page.setViewportSize({ width: 390, height });
+    await openGrid(page);
+    await page.locator(".filter-button").tap();
+    const sheet = page.getByRole("dialog", { name: "Filter", exact: true });
+    await expect(sheet).toBeVisible();
+    await animationsFinished(sheet);
+    // Hold the clock so the drag's pace is the test's, not the runner's.
+    await page.clock.pauseAt(new Date("2026-09-08T02:00:30Z"));
+    const session = await page.context().newCDPSession(page);
+    const touch = (
+      type: "touchStart" | "touchMove" | "touchEnd",
+      y = 0,
+      x = 0,
+    ) =>
+      session.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+      });
+    const top = () => sheet.evaluate((el) => el.getBoundingClientRect().top);
+    return { sheet, touch, top, start: await top() };
+  }
+
+  const handles = {
+    grabber: ".sheet-handle",
+    header: "header strong",
+  } as const;
+
+  for (const [name, selector] of Object.entries(handles))
+    test(`a drag from its ${name} follows the finger and dismisses past the threshold`, async ({
+      page,
+    }) => {
+      const { sheet, touch, top, start } = await openSheet(page);
+      const box = await sheet.locator(selector).boundingBox();
+      if (!box) throw new Error(`Missing ${name} bounds`);
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      const height = await sheet.evaluate((el) => el.clientHeight);
+      await touch("touchStart", y, x);
+      for (const step of [20, 60, 120, Math.ceil(height * 0.4)]) {
+        await touch("touchMove", y + step, x);
+        await expect.poll(top).toBeCloseTo(start + step, 0);
+      }
+      // Slow enough that only the distance can dismiss it.
+      await page.clock.runFor(2000);
+      await touch("touchEnd");
+      await page.clock.runFor(1000);
+      await expect(sheet).toHaveCount(0);
+    });
+
+  test("a short drag snaps the sheet back", async ({ page }) => {
+    const { sheet, touch, top, start } = await openSheet(page);
+    const box = await sheet.locator(handles.header).boundingBox();
+    if (!box) throw new Error("Missing header bounds");
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await touch("touchStart", y, x);
+    await touch("touchMove", y + 20, x);
+    await touch("touchMove", y + 50, x);
+    await expect.poll(top).toBeCloseTo(start + 50, 0);
+    // Slow enough that the release isn't a fling.
+    await page.clock.runFor(2000);
+    await touch("touchEnd");
+    await page.clock.runFor(1000);
+    await expect(sheet).toBeVisible();
+    await expect.poll(top).toBeCloseTo(start, 0);
+  });
+
+  test("a vertical swipe on the rows scrolls them and leaves the sheet", async ({
+    page,
+  }) => {
+    // Short enough that the rows overflow the sheet's 80vh.
+    const { sheet, touch, top, start } = await openSheet(page, 480);
+    await expect
+      .poll(() => sheet.evaluate((el) => el.scrollHeight - el.clientHeight))
+      .toBeGreaterThan(40);
+    const row = sheet.getByRole("radio", { name: "Latest", exact: true });
+    const box = await row.boundingBox();
+    if (!box) throw new Error("Missing row bounds");
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    // Down first: at the top of the rows, a drag on them still isn't the sheet's.
+    await touch("touchStart", y, x);
+    for (const step of [10, 30, 60, 90]) {
+      await touch("touchMove", y + step, x);
+      await expect.poll(top).toBeCloseTo(start, 0);
+    }
+    await page.clock.runFor(2000);
+    await touch("touchEnd");
+    await page.clock.runFor(1000);
+    await expect(sheet).toBeVisible();
+    await expect.poll(top).toBeCloseTo(start, 0);
+    await touch("touchStart", y, x);
+    for (const step of [10, 30, 60, 90]) await touch("touchMove", y - step, x);
+    await touch("touchEnd");
+    await expect
+      .poll(() => sheet.evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(0);
+    await expect(sheet).toBeVisible();
+    await expect.poll(top).toBeCloseTo(start, 0);
+  });
+
+  test("an order choice closes the sheet and Unread keeps it open", async ({
+    page,
+  }) => {
+    const { sheet } = await openSheet(page);
+    await sheet.getByRole("switch", { name: "Unread only" }).tap();
+    await expect(sheet).toBeVisible();
+    await expect(
+      sheet.getByRole("switch", { name: "Unread only" }),
+    ).not.toBeChecked();
+    await sheet.getByRole("radio", { name: "Front Page", exact: true }).tap();
+    await expect(sheet).toHaveCount(0);
+    await page.locator(".filter-button").tap();
+    await expect(
+      sheet.getByRole("radio", { name: "Front Page", exact: true }),
+    ).toBeChecked();
+  });
 });
