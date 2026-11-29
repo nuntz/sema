@@ -40,6 +40,45 @@ for (const theme of ["dark", "light"] as const) {
   });
 }
 
+// Body emphasis renders visibly heavier than the Reading weight (300 on dark,
+// 400 on paper), where `bolder` gave 400 on 300 and a table header's 700 left
+// the Three Faces Rule's 300–600 (#122, R17).
+for (const theme of ["dark", "light"] as const) {
+  test(`body emphasis and table headers are heavier than the body, inside 300–600, in ${theme}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.route("**/e2e/reader-body.html", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: "<p>Plain, <strong>strong</strong> and <b>bold</b>.</p><table><tr><th>Head</th><td>Cell</td></tr></table>",
+      }),
+    );
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openFixtureReader(page);
+    const body = openReader(page).locator(".article-body");
+    await expect(body.locator("th")).toHaveText("Head");
+    await expect
+      .poll(() =>
+        body.evaluate((root) => {
+          const weight = (selector: string) => {
+            const element = root.querySelector(selector);
+            if (!element) throw new Error(`no ${selector}`);
+            return Number(getComputedStyle(element).fontWeight);
+          };
+          const plain = weight("p");
+          return ["strong", "b", "th"].flatMap((selector) => {
+            const heavy = weight(selector);
+            return heavy - plain >= 200 && heavy <= 600
+              ? []
+              : [`${selector} ${heavy} on a ${plain} body`];
+          });
+        }),
+      )
+      .toEqual([]);
+  });
+}
+
 // A tap on an image that opens the lightbox flashes nothing: the global reset
 // covers only `button` and `a`, so the wrappers clear it themselves (#122, R23).
 test("image wrappers that open the lightbox have no tap highlight", async ({
