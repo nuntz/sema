@@ -2,6 +2,7 @@ import { INITIAL_POLL_INTERVAL } from "../src/item-session";
 import { compactHeaderMaxWidth, phoneViewportMaxWidth } from "../src/viewport";
 import { animationsFinished, animationTimeline } from "./animations";
 import { openReader, touchReader } from "./reader";
+import { activateStandalone, simulateStatusBar } from "./standalone";
 import { expect, type Page, test } from "./test";
 
 const makeItem = (id: string, fetched: string, read = false) => ({
@@ -1051,6 +1052,18 @@ test("a swipe on a reader opened in place follows the finger", async ({
   await expect(reader).toHaveCSS("animation-name", "none");
 });
 
+// Real touch input through CDP, with the clock held so a drag's pace is the
+// test's, not the runner's.
+async function realTouch(page: Page) {
+  await page.clock.pauseAt(new Date("2026-09-08T02:00:30Z"));
+  const session = await page.context().newCDPSession(page);
+  return (type: "touchStart" | "touchMove" | "touchEnd", y = 0, x = 0) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+    });
+}
+
 // The filter sheet drags by its grabber and header, which take every touch
 // gesture, while its rows keep vertical panning so they scroll (#110). Under
 // `pan-y` on the whole sheet, Chromium cancelled the drag after two moves.
@@ -1065,18 +1078,7 @@ test.describe("the filter sheet drag", () => {
     const sheet = page.getByRole("dialog", { name: "Filter", exact: true });
     await expect(sheet).toBeVisible();
     await animationsFinished(sheet);
-    // Hold the clock so the drag's pace is the test's, not the runner's.
-    await page.clock.pauseAt(new Date("2026-09-08T02:00:30Z"));
-    const session = await page.context().newCDPSession(page);
-    const touch = (
-      type: "touchStart" | "touchMove" | "touchEnd",
-      y = 0,
-      x = 0,
-    ) =>
-      session.send("Input.dispatchTouchEvent", {
-        type,
-        touchPoints: type === "touchEnd" ? [] : [{ x, y }],
-      });
+    const touch = await realTouch(page);
     const top = () => sheet.evaluate((el) => el.getBoundingClientRect().top);
     return { sheet, touch, top, start: await top() };
   }
@@ -1175,5 +1177,171 @@ test.describe("the filter sheet drag", () => {
     await expect(
       sheet.getByRole("radio", { name: "Front Page", exact: true }),
     ).toBeChecked();
+  });
+});
+
+// The phone More menu is an action sheet like the filter sheet: a grabber, a
+// drag down to dismiss, the home-indicator inset, focus moved in and kept
+// there, and no key hints on a touch-only surface (#111).
+test.describe("the More sheet", () => {
+  test.use({ hasTouch: true });
+
+  async function openMore(page: Page) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openGrid(page);
+    await page.getByRole("button", { name: "More", exact: true }).tap();
+    const sheet = page.getByRole("dialog", { name: "More options" });
+    await expect(sheet).toBeVisible();
+    await animationsFinished(sheet);
+    return sheet;
+  }
+
+  test("it is an action sheet with a grabber and no key hints", async ({
+    page,
+  }) => {
+    const sheet = await openMore(page);
+    await expect(sheet.locator(".sheet-handle")).toBeVisible();
+    await expect(sheet).toHaveCSS("border-top-left-radius", "14px");
+    await expect(sheet).toHaveCSS("border-top-right-radius", "14px");
+    await expect(sheet.locator("kbd")).toHaveCount(0);
+  });
+
+  test("it owns focus while open and gives it back to More", async ({
+    page,
+  }) => {
+    const more = page.getByRole("button", { name: "More", exact: true });
+    const focusInSheet = () =>
+      page.evaluate(
+        () =>
+          document
+            .querySelector('[role="dialog"][aria-label="More options"]')
+            ?.contains(document.activeElement) ?? false,
+      );
+    let sheet = await openMore(page);
+    await expect.poll(focusInSheet).toBe(true);
+    const stops = await sheet.locator("button").count();
+    for (let step = 0; step <= stops; step++) {
+      await page.keyboard.press("Tab");
+      await expect.poll(focusInSheet).toBe(true);
+    }
+    for (let step = 0; step <= stops; step++) {
+      await page.keyboard.press("Shift+Tab");
+      await expect.poll(focusInSheet).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(more).toBeFocused();
+
+    await more.tap();
+    sheet = page.getByRole("dialog", { name: "More options" });
+    await expect.poll(focusInSheet).toBe(true);
+    // A tap on the scrim above the sheet closes it.
+    await page.touchscreen.tap(195, 40);
+    await expect(sheet).toHaveCount(0);
+    await expect(more).toBeFocused();
+  });
+
+  test("its last row clears the home indicator when installed", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openGrid(page);
+    await simulateStatusBar(page, 47, 34);
+    await activateStandalone(page);
+    await page.getByRole("button", { name: "More", exact: true }).tap();
+    const sheet = page.getByRole("dialog", { name: "More options" });
+    await animationsFinished(sheet);
+    const last = sheet.locator(":scope > button").last();
+    await expect(last).toContainText("Feeds & settings");
+    await expect
+      .poll(() =>
+        last.evaluate(
+          (row) => window.innerHeight - row.getBoundingClientRect().bottom,
+        ),
+      )
+      .toBeGreaterThanOrEqual(34);
+  });
+
+  const handles = {
+    grabber: ".sheet-handle",
+    header: "header strong",
+  } as const;
+
+  for (const [name, selector] of Object.entries(handles))
+    test(`a drag from its ${name} follows the finger and dismisses past the threshold`, async ({
+      page,
+    }) => {
+      const sheet = await openMore(page);
+      const touch = await realTouch(page);
+      const top = () => sheet.evaluate((el) => el.getBoundingClientRect().top);
+      const start = await top();
+      const box = await sheet.locator(selector).boundingBox();
+      if (!box) throw new Error(`Missing ${name} bounds`);
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      const height = await sheet.evaluate((el) => el.clientHeight);
+      await touch("touchStart", y, x);
+      for (const step of [20, 40, Math.ceil(height * 0.4)]) {
+        await touch("touchMove", y + step, x);
+        await expect.poll(top).toBeCloseTo(start + step, 0);
+      }
+      // Slow enough that only the distance can dismiss it.
+      await page.clock.runFor(2000);
+      await touch("touchEnd");
+      await page.clock.runFor(1000);
+      await expect(sheet).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "More", exact: true }),
+      ).toBeFocused();
+    });
+
+  test("a short drag snaps it back", async ({ page }) => {
+    const sheet = await openMore(page);
+    const touch = await realTouch(page);
+    const top = () => sheet.evaluate((el) => el.getBoundingClientRect().top);
+    const start = await top();
+    const box = await sheet.locator(handles.header).boundingBox();
+    if (!box) throw new Error("Missing header bounds");
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await touch("touchStart", y, x);
+    await touch("touchMove", y + 10, x);
+    await touch("touchMove", y + 20, x);
+    await expect.poll(top).toBeCloseTo(start + 20, 0);
+    await page.clock.runFor(2000);
+    await touch("touchEnd");
+    await page.clock.runFor(1000);
+    await expect(sheet).toBeVisible();
+    await expect.poll(top).toBeCloseTo(start, 0);
+  });
+
+  test("its theme row reads and looks like the header theme toggle", async ({
+    page,
+  }) => {
+    const sheet = await openMore(page);
+    const row = sheet.getByRole("button", { name: /^Theme: / });
+    const toggle = page.locator(".app-header .theme-toggle");
+    // The glyph's drawing, apart from the size it is drawn at.
+    const glyph = (button: typeof row) =>
+      button.evaluate((el) =>
+        Array.from(el.querySelectorAll("svg > *"), (shape) =>
+          shape.outerHTML.replace(/\s+/g, " "),
+        ).join(""),
+      );
+    const seen = new Set<string>();
+    for (let step = 0; step < 3; step++) {
+      const label = await toggle.getAttribute("aria-label");
+      if (!label) throw new Error("Missing theme toggle label");
+      seen.add(label);
+      await expect(row).toHaveAttribute("aria-label", label);
+      await expect.poll(() => glyph(row)).toBe(await glyph(toggle));
+      await row.tap();
+      await expect(toggle).not.toHaveAttribute("aria-label", label);
+    }
+    expect([...seen]).toEqual([
+      "Theme: system — switch to light",
+      "Theme: light — switch to dark",
+      "Theme: dark — switch to system",
+    ]);
   });
 });
