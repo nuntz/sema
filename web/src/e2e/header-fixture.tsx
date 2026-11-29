@@ -31,6 +31,7 @@ import {
  * - `lightbox` opens the reader as an Overlay and adds a 2000px image variant.
  * - `font=loaded` stands a local font in for IBM Plex Mono.
  * - `long=1` gives the Item a one-word title, summary and author, each wider than a phone.
+ * - `feed=long` names the Item's Feed with 47 characters, too wide for the 724–859px crumb.
  * - `rtl=feed` gives the Item an Arabic title, summary and feed name; `rtl=author` an Arabic author too.
  * - `expiring=1` publishes the Item 165 hours ago, so it Expires in about 3 hours; otherwise it
  *   was published two hours ago, so it shows no time-left pill.
@@ -92,6 +93,9 @@ const item: Item = {
     title: "Pneumonoultramicroscopicsilicovolcanoconiosis",
     summary: "Antidisestablishmentarianism".repeat(3),
     author: "Hubert-Blaine-Wolfeschlegelsteinhausenbergerdorff",
+  }),
+  ...(parameters.get("feed") === "long" && {
+    feed_title: "Daily reports from a very long publication name",
   }),
   ...(parameters.has("rtl") && {
     title: "إصلاح الكابلات البحرية يستغرق ثلاثة أضعاف ما كان عليه قبل عقد",

@@ -387,63 +387,69 @@ for (const width of [wideReaderMinWidth, 1280]) {
 
 // At 724px, Send and an Item about to Expire move copy link, similar and
 // original into the header's More menu, an Overlay like any other (#117, R8;
-// #120, R3).
-test(`the reader's More menu behaves as an Overlay at ${phoneViewportMaxWidth}px`, async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: phoneViewportMaxWidth, height: 800 });
-  // `lightbox` opens the reader as an Overlay, so Escape and Back can close it.
-  await page.goto(
-    "/e2e/header-fixture.html?view=reader&send=1&expiring=1&lightbox=1",
-  );
-  const reader = openReader(page);
-  await expect(reader.locator(".reader-life")).toContainText("left");
-  const more = reader.locator(".chrome-overflow");
-  const menu = page.getByRole("menu");
-  const items = menu.getByRole("menuitem");
+// #120, R3). At 859px they fit beside a short Feed name, so a long one moves
+// them there.
+for (const { width, params } of [
+  { width: phoneViewportMaxWidth, params: "send=1&expiring=1" },
+  { width: compactHeaderMaxWidth - 1, params: "send=1&expiring=1&feed=long" },
+]) {
+  test(`the reader's More menu behaves as an Overlay at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    // `lightbox` opens the reader as an Overlay, so Escape and Back can close it.
+    await page.goto(
+      `/e2e/header-fixture.html?view=reader&${params}&lightbox=1`,
+    );
+    const reader = openReader(page);
+    await expect(reader.locator(".reader-life")).toContainText("left");
+    const more = reader.locator(".chrome-overflow");
+    const menu = page.getByRole("menu");
+    const items = menu.getByRole("menuitem");
 
-  await more.click();
-  await expect(items).toHaveText(["copy link", "similar", "original"]);
-  await expect(items.first()).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(items.nth(1)).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(items.nth(2)).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(items.first()).toBeFocused();
-  await page.keyboard.press("ArrowUp");
-  await expect(items.nth(2)).toBeFocused();
-  await page.keyboard.press("Home");
-  await expect(items.first()).toBeFocused();
-  await page.keyboard.press("End");
-  await expect(items.nth(2)).toBeFocused();
+    await more.click();
+    await expect(items).toHaveText(["copy link", "similar", "original"]);
+    await expect(items.first()).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(items.nth(1)).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(items.nth(2)).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(items.first()).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(items.nth(2)).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect(items.first()).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(items.nth(2)).toBeFocused();
 
-  // Escape closes the menu and hands focus back to More; a second Escape,
-  // with no menu left, closes the reader.
-  await page.keyboard.press("Escape");
-  await expect(menu).toHaveCount(0);
-  await expect(more).toBeFocused();
-  await expect(reader.locator(".article h1")).toBeVisible();
+    // Escape closes the menu and hands focus back to More; a second Escape,
+    // with no menu left, closes the reader.
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(more).toBeFocused();
+    await expect(reader.locator(".article h1")).toBeVisible();
 
-  // A pointerdown outside the menu closes it, and leaves the reader open.
-  await more.click();
-  await expect(items.first()).toBeFocused();
-  await reader.locator(".article h1").click();
-  await expect(menu).toHaveCount(0);
+    // A pointerdown outside the menu closes it, and leaves the reader open.
+    await more.click();
+    await expect(items.first()).toBeFocused();
+    await reader.locator(".article h1").click();
+    await expect(menu).toHaveCount(0);
 
-  // Back closes the menu, then the reader.
-  await more.click();
-  await expect(items.first()).toBeFocused();
-  await page.goBack();
-  await expect(menu).toHaveCount(0);
-  // The reader is still there to open it again.
-  await more.click();
-  await expect(items.first()).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(menu).toHaveCount(0);
-  await page.goBack();
-  await expect(page.locator(".reader")).toHaveCount(0);
-});
+    // Back closes the menu, then the reader.
+    await more.click();
+    await expect(items.first()).toBeFocused();
+    await page.goBack();
+    await expect(menu).toHaveCount(0);
+    // The reader is still there to open it again.
+    await more.click();
+    await expect(items.first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await page.goBack();
+    await expect(page.locator(".reader")).toHaveCount(0);
+  });
+}
 
 const fixtureFeed = "top scoring links";
 
