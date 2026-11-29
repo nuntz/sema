@@ -18,11 +18,37 @@ it.each<[string, GridScope, Feed[], boolean]>([
     "a Tag only a muted Feed carries",
     { kind: "tag", value: "archive" },
     feeds,
-    true,
+    false,
   ],
   ["a Tag no Feed carries", { kind: "tag", value: "retired" }, feeds, false],
   ["a Tag with no Feeds at all", { kind: "tag", value: "design" }, [], false],
-  ["the untagged pseudo-Tag", { kind: "tag", value: "untagged" }, feeds, true],
+  [
+    "untagged while an unmuted Feed has no Tag",
+    { kind: "tag", value: "untagged" },
+    feeds,
+    true,
+  ],
+  [
+    "untagged once every unmuted Feed has a Tag",
+    { kind: "tag", value: "untagged" },
+    feeds.filter((feed) => feed.feed_id !== "bare"),
+    false,
+  ],
+  [
+    "untagged when only a muted Feed has no Tag",
+    { kind: "tag", value: "untagged" },
+    [
+      { feed_id: "daily", tags: ["design"], muted: false },
+      { feed_id: "hushed", tags: [], muted: true },
+    ] as unknown as Feed[],
+    false,
+  ],
+  [
+    "untagged with no Feeds at all",
+    { kind: "tag", value: "untagged" },
+    [],
+    false,
+  ],
 ])("whether a Scope of %s still matches", (_name, scope, list, expected) => {
   expect(scopeMatchesFeeds(scope, list)).toBe(expected);
 });

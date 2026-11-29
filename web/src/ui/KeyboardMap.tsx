@@ -57,7 +57,7 @@ const groups = [
     bindings: [
       ["/", "Search"],
       ["#", "Scope to a tag or feed"],
-      ["Escape", "Close reader or dialog, or show all feeds"],
+      ["Escape", "Close reader or Overlay, or show all feeds"],
       ["Opening key", "Close overlay (Escape only when it holds a text input)"],
       ["?", "Open / close keyboard help"],
     ],

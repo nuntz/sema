@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 import { Icon } from "../components/Icon";
 import { Tooltip } from "../components/Tooltip";
+import { formatCount } from "../count-label";
 import type { Feed, FeedItemCounts, GridScope } from "../types";
 import { SourceBadge } from "./SourceBadge";
 import {
@@ -18,6 +19,7 @@ import {
   scopeFilterOptions,
   scopeForClosedEscape,
   scopeForEnter,
+  scopeOptionCountTitle,
   scopeOptionID,
   scopeToLabel,
 } from "./tag-options";
@@ -37,8 +39,8 @@ export function TagFilter(props: {
   scopeCount?: number;
   active: boolean;
   openRequest?: TagFilterOpenRequest;
-  /** Compact header: the chip's body and × carry no Tooltip. */
-  compact?: boolean;
+  /** Whether the chip's body and × carry Tooltips; below 860px they don't. */
+  chipTooltips: boolean;
   /** The tag strip is on screen and owns the way in; show no trigger. */
   hideTrigger?: boolean;
   tooltipDisabled?: boolean;
@@ -216,9 +218,16 @@ export function TagFilter(props: {
                       size={16}
                     />
                   </Show>
-                  <span class="tag-chip-name" dir="auto">
-                    {isFeed() ? title() : scope().value}
-                  </span>
+                  {/* Keyed so a changed name gets a new element: Chromium
+                      keeps the direction `dir="auto"` chose for the old text,
+                      such as the Feed ID shown until the Feed list arrives. */}
+                  <Show when={isFeed() ? title() : scope().value} keyed>
+                    {(name) => (
+                      <span class="tag-chip-name" dir="auto">
+                        {name}
+                      </span>
+                    )}
+                  </Show>
                 </button>
               );
               const close = () => (
@@ -234,7 +243,7 @@ export function TagFilter(props: {
               return (
                 <div class="active-tag-chip">
                   <Show
-                    when={!props.compact}
+                    when={props.chipTooltips}
                     fallback={
                       <>
                         {body()}
@@ -319,13 +328,12 @@ export function TagFilter(props: {
                       >
                         <span>{option.tag}</span>
                         <small
-                          title={
-                            props.unreadOnly
-                              ? `${option.count.toLocaleString("en-US")} unread items`
-                              : `${option.count.toLocaleString("en-US")} items in the current Window`
-                          }
+                          title={scopeOptionCountTitle(
+                            option.count,
+                            props.unreadOnly,
+                          )}
                         >
-                          {option.count.toLocaleString("en-US")}
+                          {formatCount(option.count)}
                         </small>
                       </button>
                     );
@@ -357,13 +365,12 @@ export function TagFilter(props: {
                         />
                         <span dir="auto">{option.title}</span>
                         <small
-                          title={
-                            props.unreadOnly
-                              ? `${option.count.toLocaleString("en-US")} unread items`
-                              : `${option.count.toLocaleString("en-US")} items in the current Window`
-                          }
+                          title={scopeOptionCountTitle(
+                            option.count,
+                            props.unreadOnly,
+                          )}
                         >
-                          {option.count.toLocaleString("en-US")}
+                          {formatCount(option.count)}
                         </small>
                       </button>
                     );

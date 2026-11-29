@@ -1,3 +1,4 @@
+import { itemCounts, stubGridAPI } from "./grid-header";
 import { expect, type Page, test } from "./test";
 
 // A remembered Scope lapses when its Tag or Feed is gone (GLOSSARY › Scope,
@@ -54,66 +55,19 @@ interface Stub {
 async function openGrid(
   page: Page,
   remembered: { feed_pref?: string; tag_pref?: string },
+  // Holds the Feed list until it settles, to show what loads without it.
+  feedList?: Promise<void>,
 ): Promise<Stub> {
-  await page.clock.install({ time: new Date("2026-09-08T02:00:00Z") });
-  await page.addInitScript(() => localStorage.setItem("sema.signed-in", "1"));
   const stub: Stub = { patches: [], itemRequests: [] };
   let current = feeds.map((feed) => ({ ...feed }));
-  await page.route("**/api/**", async (route) => {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (!url.pathname.startsWith("/api/")) return route.continue();
-    if (url.pathname === "/api/me" && request.method() === "PATCH") {
-      stub.patches.push(request.postDataJSON());
-      return route.fulfill({ status: 204 });
-    }
-    if (
-      request.method() === "DELETE" &&
-      url.pathname.startsWith("/api/feeds/")
-    ) {
-      const id = url.pathname.split("/")[3];
-      current = current.filter((feed) => feed.feed_id !== id);
-      return route.fulfill({ status: 204 });
-    }
-    if (request.method() !== "GET") return route.fulfill({ status: 204 });
-    if (url.pathname === "/api/me")
-      return route.fulfill({
-        json: {
-          profile: {
-            email: "reader@example.com",
-            created_at: "2026-09-01T00:00:00Z",
-            order_pref: "interest",
-            tag_pref: remembered.tag_pref ?? "",
-            feed_pref: remembered.feed_pref ?? "",
-            heart_count: 0,
-          },
-          heart_count: 0,
-          signal_count: 0,
-          model: {
-            explicit_count: 0,
-            liked_count: 0,
-            disliked_count: 0,
-            implicit_count: 0,
-          },
-        },
-      });
-    if (url.pathname === "/api/feeds")
-      return route.fulfill({ json: { feeds: current } });
-    if (url.pathname === "/api/feeds/counts")
-      return route.fulfill({
-        json: {
-          feeds: Object.fromEntries(
-            current.map((feed) => [
-              feed.feed_id,
-              { all: feed.item_count, unread: feed.item_count },
-            ]),
-          ),
-        },
-      });
-    if (url.pathname === "/api/items" || url.pathname === "/api/stories") {
+  await stubGridAPI(page, {
+    profile: remembered,
+    feeds: () => current,
+    counts: () => itemCounts(current),
+    items: (url) => {
       stub.itemRequests.push(url);
       const scopedFeed = url.searchParams.get("feed");
-      const selected = [
+      return [
         item("Daily one", "daily"),
         item("Daily two", "daily"),
         item("Other one", "other"),
@@ -122,18 +76,29 @@ async function openGrid(
           current.some((feed) => feed.feed_id === candidate.feed_id) &&
           (!scopedFeed || candidate.feed_id === scopedFeed),
       );
-      return route.fulfill({
-        json:
-          url.pathname === "/api/stories"
-            ? { stories: [] }
-            : { items: selected, next_cursor: null },
-      });
-    }
-    return route.fulfill({ json: {} });
+    },
+    answer: async (request, url, route) => {
+      if (url.pathname === "/api/me" && request.method() === "PATCH") {
+        stub.patches.push(request.postDataJSON());
+        await route.fulfill({ status: 204 });
+        return true;
+      }
+      if (
+        request.method() === "DELETE" &&
+        url.pathname.startsWith("/api/feeds/")
+      ) {
+        const id = url.pathname.split("/")[3];
+        current = current.filter((feed) => feed.feed_id !== id);
+        await route.fulfill({ status: 204 });
+        return true;
+      }
+      if (url.pathname === "/api/feeds") await feedList;
+      return false;
+    },
   });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
-  await expect(page.locator(".grid-scroll")).toBeVisible();
+  if (!feedList) await expect(page.locator(".grid-scroll")).toBeVisible();
   return stub;
 }
 
@@ -165,9 +130,27 @@ test.describe("a stale remembered Scope", () => {
     await expect(page.getByText("gone-feed")).toHaveCount(0);
     await expect(page.getByText(/^0 unread items/)).toHaveCount(0);
     await expect.poll(() => stub.patches).toContainEqual({ feed_pref: "" });
-    expect(
-      stub.itemRequests.filter((url) => url.searchParams.has("feed")),
-    ).toEqual([]);
+  });
+
+  // Startup asks for the grid and the Feed list together once the profile is
+  // in, so the remembered Scope may paint briefly before it lapses.
+  test("the grid loads while the Feed list is on its way, then a stale Scope lapses", async ({
+    page,
+  }) => {
+    let release = () => {};
+    const feedList = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const stub = await openGrid(page, { feed_pref: "gone-feed" }, feedList);
+    await expect
+      .poll(() => stub.itemRequests.map((url) => url.searchParams.get("feed")))
+      .toContain("gone-feed");
+    expect(stub.patches).toEqual([]);
+    release();
+    await expectUnscoped(page, stub);
+    await expect(page.getByText("gone-feed")).toHaveCount(0);
+    await expect(page.getByText(/^0 unread items/)).toHaveCount(0);
+    await expect.poll(() => stub.patches).toContainEqual({ feed_pref: "" });
   });
 
   test("a remembered Tag Scope that no Feed carries is dropped and forgotten", async ({
@@ -177,9 +160,6 @@ test.describe("a stale remembered Scope", () => {
     await expectUnscoped(page, stub);
     await expect(page.getByText("#retired")).toHaveCount(0);
     await expect.poll(() => stub.patches).toContainEqual({ tag_pref: "" });
-    expect(
-      stub.itemRequests.filter((url) => url.searchParams.has("tag")),
-    ).toEqual([]);
   });
 
   test("a remembered Scope that still matches is kept and not patched", async ({

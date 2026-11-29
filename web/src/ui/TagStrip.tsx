@@ -1,5 +1,6 @@
 import { createEffect, For, on } from "solid-js";
 import { Icon } from "../components/Icon";
+import { formatCount } from "../count-label";
 import type { GridScope } from "../types";
 import type { TagFilterMode } from "./TagFilter";
 import { scopeToLabel } from "./tag-options";
@@ -55,7 +56,7 @@ export function TagStrip(props: {
               onClick={() => props.onTag(chip.tag)}
             >
               <span>{chip.tag}</span>
-              <small>{chip.count.toLocaleString("en-US")}</small>
+              <small>{formatCount(chip.count)}</small>
             </button>
           )}
         </For>

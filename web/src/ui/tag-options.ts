@@ -1,3 +1,4 @@
+import { countItems } from "../count-label";
 import type { Feed, FeedItemCounts, GridScope } from "../types";
 
 /** Pseudo-tag for Items whose Feed carries no Tag. */
@@ -132,8 +133,14 @@ export function scopeForClosedEscape(scope: GridScope): null | undefined {
  */
 export function scopeToLabel(name: string, count: number | undefined) {
   if (count === undefined) return `Scope to ${name}`;
-  const items = count === 1 ? "item" : "items";
-  return `Scope to ${name}, ${count.toLocaleString("en-US")} ${items}`;
+  return `Scope to ${name}, ${countItems(count)}`;
+}
+
+/** The title on a picker option's count: what the count counts. */
+export function scopeOptionCountTitle(count: number, unreadOnly: boolean) {
+  return unreadOnly
+    ? countItems(count, "unread")
+    : `${countItems(count)} in the current Window`;
 }
 
 export function feedScopeChip(

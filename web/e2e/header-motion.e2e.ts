@@ -7,8 +7,9 @@ import {
 import { openGrid } from "./grid-fixture";
 import { expect, type Page, test } from "./test";
 
-// Search and the filter sheet are occasional surfaces (input-modality.ts): a
-// key opens and closes them in place, a pointer or a finger moves them (#113).
+// Search, the filter sheet and the More sheet are occasional surfaces
+// (input-modality.ts): a key opens and closes them in place, a pointer or a
+// finger moves them (#113).
 // Each step holds the animation timeline, so a poll reads the first frame of
 // whatever the step started, and a transition that ran would stay listed.
 test.describe("header surface motion", () => {
@@ -67,6 +68,24 @@ test.describe("header surface motion", () => {
       .poll(() => startedAnimations(page.locator(".action-sheet-layer")))
       .toEqual([]);
   });
+
+  test("the More sheet appears in place by key", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openGrid(page);
+    const hold = await animationTimeline(page);
+    const sheet = page.getByRole("dialog", { name: "More options" });
+
+    await hold(true);
+    await page.getByRole("button", { name: "More", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(sheet).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Close more options" }).last(),
+    ).toBeFocused();
+    await expect
+      .poll(() => startedAnimations(page.locator(".action-sheet-layer")))
+      .toEqual([]);
+  });
 });
 
 test.describe("header surface motion by touch", () => {
@@ -85,6 +104,23 @@ test.describe("header surface motion by touch", () => {
       .poll(() => startedAnimations(page.locator(".action-sheet-layer")))
       .toEqual([
         "sheet-in on .action-sheet.header-sheet.filter-sheet",
+        "sheet-scrim-in on .sheet-scrim-visual",
+      ]);
+  });
+
+  test("the More sheet slides in for a tap", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openGrid(page);
+    const hold = await animationTimeline(page);
+    const sheet = page.getByRole("dialog", { name: "More options" });
+
+    await hold(true);
+    await page.getByRole("button", { name: "More", exact: true }).tap();
+    await expect(sheet).toBeVisible();
+    await expect
+      .poll(() => startedAnimations(page.locator(".action-sheet-layer")))
+      .toEqual([
+        "sheet-in on .action-sheet.header-sheet.more-sheet",
         "sheet-scrim-in on .sheet-scrim-visual",
       ]);
   });

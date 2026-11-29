@@ -4,6 +4,7 @@ import { badgeInitials } from "./source-badge";
 describe("badge initials", () => {
   it("takes the first letter of the first two words", () => {
     expect(badgeInitials("Daily Example Weekly")).toBe("DE");
+    expect(badgeInitials("Daily Example Weekly", "youtube")).toBe("DE");
     expect(badgeInitials("  daily  ")).toBe("D");
     expect(badgeInitials(undefined)).toBe("F");
     expect(badgeInitials("   ")).toBe("F");

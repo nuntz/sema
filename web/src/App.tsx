@@ -472,15 +472,17 @@ export function App(props: {
   };
 
   // A Scope whose Tag or Feed is gone lapses, and the profile forgets it, so
-  // it doesn't come back next session (GLOSSARY › Scope, #103). Callers reload.
+  // it doesn't come back next session (GLOSSARY › Scope, #103). Returns
+  // whether it lapsed; callers reload.
   const lapseStaleScope = (feeds: Feed[]) => {
     const lapsed = scope();
-    if (!lapsed || scopeMatchesFeeds(lapsed, feeds)) return;
+    if (!lapsed || scopeMatchesFeeds(lapsed, feeds)) return false;
     const forget =
       lapsed.kind === "feed" ? { feed_pref: "" } : { tag_pref: "" };
     setScope(null);
     setProfile((current) => (current ? { ...current, ...forget } : current));
     api.patchMe(forget).catch(handleError);
+    return true;
   };
 
   const bootstrap = async () => {
@@ -488,9 +490,7 @@ export function App(props: {
     setError("");
     setLoadFailure();
     try {
-      // The Feed list arrives with the profile so a remembered Scope that has
-      // lapsed is dropped before the grid loads in it (#103).
-      const [me, availableFeeds] = await Promise.all([api.me(), api.feeds()]);
+      const me = await api.me();
       setProfile(me.profile);
       setSignalCount(me.signal_count);
       setHeartCount(me.heart_count ?? me.profile.heart_count ?? 0);
@@ -501,15 +501,23 @@ export function App(props: {
         : me.profile.tag_pref
           ? { kind: "tag", value: me.profile.tag_pref }
           : null;
-      setFeedFilters(availableFeeds);
       setScope(rememberedScope);
-      lapseStaleScope(availableFeeds);
-      await reload(
-        me.profile.order_pref || "interest",
-        unreadOnly(),
-        "live",
-        scope(),
-      );
+      // The grid loads in the remembered Scope beside the Feed list; if the
+      // Scope has lapsed by the time the list arrives, the grid reloads
+      // unscoped, so a stale Scope paints at most briefly (#103).
+      await Promise.all([
+        api.feeds().then(async (availableFeeds) => {
+          setFeedFilters(availableFeeds);
+          if (lapseStaleScope(availableFeeds))
+            await reload(order(), unreadOnly(), mode(), scope());
+        }),
+        reload(
+          me.profile.order_pref || "interest",
+          unreadOnly(),
+          "live",
+          rememberedScope,
+        ),
+      ]);
     } catch (caught) {
       handleLoadError(caught, { retry: () => void bootstrap(), startup: true });
     } finally {
@@ -1327,11 +1335,12 @@ export function App(props: {
   );
 
   // The Archive names itself in the live-only controls' slot, bone like the
-  // Scope chip; its × returns to the live grid and keeps the Scope (#104). On
-  // a phone it leads with the Archive's icon, so its word can yield to the
-  // Scope's name the way the filter summary's words do.
-  const archiveControl = (compact: boolean) => {
-    const close = () => (
+  // Scope chip; its × returns to the live grid and keeps the Scope (#104).
+  // In the filter summary's slot, below 860px, it leads with the Archive's
+  // icon, so its word can yield to the Scope's name the way the summary's
+  // words do, and its × carries no Tooltip; in the segments' slot it does.
+  const archiveControl = (slot: "segments" | "summary") => {
+    const close = (
       <button
         type="button"
         class="archive-chip__close"
@@ -1343,30 +1352,26 @@ export function App(props: {
     );
     return (
       <div class="archive-chip" role="group" aria-label="Archive">
-        <Show
-          when={!compact}
-          fallback={
-            <>
-              <Icon name="archive" size={15} />
-              <span class="archive-chip__label">Archive</span>
-              {close()}
-            </>
-          }
-        >
-          <span class="archive-chip__label">Archive</span>
+        {slot === "summary" && <Icon name="archive" size={15} />}
+        <span class="archive-chip__label">Archive</span>
+        {slot === "summary" ? (
+          close
+        ) : (
           <Tooltip
             name="Leave the Archive"
             shortcut="Shift+a"
             disabled={headerTooltipDisabled()}
           >
-            {close()}
+            {close}
           </Tooltip>
-        </Show>
+        )}
       </div>
     );
   };
 
-  const scopePicker = (compact: boolean) => (
+  // The Scope picker leads the header row below 860px, beside the Tag strip,
+  // and trails it with the icons from 860px.
+  const scopePicker = (place: "leading" | "trailing") => (
     <TagFilter
       feeds={feedFilters()}
       itemCounts={unreadCounts.feedCounts()}
@@ -1378,8 +1383,8 @@ export function App(props: {
         ["grid", "search", "transient"].includes(keyboard().owner)
       }
       openRequest={tagOpenRequest()}
-      compact={compact}
-      hideTrigger={compact && compactControls()}
+      chipTooltips={place === "trailing"}
+      hideTrigger={place === "leading" && compactControls()}
       tooltipDisabled={headerTooltipDisabled()}
       onOpenChange={(open) => {
         setTagFilterOpen(open);
@@ -1441,7 +1446,7 @@ export function App(props: {
               fallback={
                 <Show when={!compactDisplayControls()}>
                   <div class="header-display-controls">
-                    {archiveControl(false)}
+                    {archiveControl("segments")}
                   </div>
                 </Show>
               }
@@ -1541,12 +1546,16 @@ export function App(props: {
               </div>
             </Show>
 
-            <Show when={compactDisplayControls()}>{scopePicker(true)}</Show>
+            <Show when={compactDisplayControls()}>
+              {scopePicker("leading")}
+            </Show>
             <div class="header-spacer" />
             <div class="chrome-group chrome-group--icons header-tools">
-              <Show when={!compactDisplayControls()}>{scopePicker(false)}</Show>
+              <Show when={!compactDisplayControls()}>
+                {scopePicker("trailing")}
+              </Show>
               <Show when={compactDisplayControls() && mode() === "archive"}>
-                {archiveControl(true)}
+                {archiveControl("summary")}
               </Show>
               <Show when={compactControls()}>
                 <button
@@ -1765,6 +1774,7 @@ export function App(props: {
               title="More"
               closeLabel="Close more options"
               returnFocus={() => moreButton}
+              mayAnimate={inputModality.movesOccasionalSurface}
               onClose={() => setHeaderMenu()}
             >
               <button

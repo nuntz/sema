@@ -1447,6 +1447,34 @@ test.describe("header controls under a coarse pointer", () => {
     });
   }
 
+  // At 430px and below the icons are drawn 44px, but the split Scope chip
+  // stays 32px tall and its × 26px wide, so the × reaches 44px over its own
+  // chip's body, which stays finger-sized beside it.
+  for (const width of [320, smallPhoneMaxWidth - 1]) {
+    test(`take a 44px touch target with a Scope set at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 780 });
+      await openTaggedGrid(page, "design");
+      const header = page.locator(".app-header");
+      await expect
+        .poll(() =>
+          touchTargets({
+            search: header.getByRole("button", { name: "Search", exact: true }),
+            more: header.getByRole("button", { name: "More", exact: true }),
+            clearScope: header.getByRole("button", { name: "Show all feeds" }),
+            chip: header.locator(".tag-chip-body"),
+          }),
+        )
+        .toEqual({
+          search: fingerSized(44, 44),
+          more: fingerSized(44, 44),
+          clearScope: fingerSized(32, 26),
+          chip: fingerSized(32),
+        });
+    });
+  }
+
   for (const tag of ["design", ""]) {
     test(`take a 44px touch target at their own size on a desktop header${tag ? " with a Scope set" : ""}`, async ({
       page,

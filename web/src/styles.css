@@ -887,7 +887,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .app-mark > span { color: var(--fg-primary); font-family: "Instrument Sans", sans-serif; font-size: var(--type-md); font-weight: 600; letter-spacing: var(--wordmark-tracking); }
 .app-mark:focus-visible { outline: 0; border-radius: 7px; box-shadow: 0 0 0 2px var(--accent); }
 .app-header { position: relative; z-index: 30; height: calc(var(--header-h) + var(--safe-top)); min-height: calc(var(--header-h) + var(--safe-top)); padding: var(--safe-top) var(--header-pad-x) 0; display: flex; align-items: center; gap: 0; background: var(--surface-chrome); font-family: "IBM Plex Mono", monospace; }
-.app-header::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: var(--header-band); background: var(--chrome-rule); }
+/* The band is drawn over the header's bottom edge; taps pass through it to the controls. */
+.app-header::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: var(--header-band); background: var(--chrome-rule); pointer-events: none; }
 .app-header > .tooltip-wrap:first-child { width: var(--brand-w); flex: none; }
 .app-header__brand { width: var(--brand-w); height: 44px; flex: none; gap: var(--brand-gap); }
 .app-header__brand > .icon { width: var(--brand-mark); height: var(--brand-mark); }
@@ -988,26 +989,39 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .new-items-pill::after { content: ""; width: 7px; height: 7px; order: -1; flex: none; border-radius: 50%; background: var(--accent-loud); }
 .new-items-pill:hover::before { background: var(--surface-chrome-hover); }
 .new-items-pill:focus-visible { outline-color: var(--accent-loud); }
+/* The surfaces along the bottom edge: each one's offset from the layout viewport's
+   bottom and its height, set once here. The surfaces' own rules use them (Dock,
+   .link-toast, .finish-undo-toast, .signal-hint, .page-loader), and so does the
+   N new pill below, which clears them. The Dock's height follows from its width:
+   a 16:9 frame inside its 1px border, then its strip. */
+:root {
+  --dock-gap: 12px; --dock-w: min(46vw, 320px); --dock-strip-h: 44px;
+  --dock-h: calc((var(--dock-w) - 2px) * 9 / 16 + 2px + var(--dock-strip-h));
+  --toast-bottom: 70px; --toast-h: 38px;
+  --undo-bottom: 26px; --undo-h: 40px;
+  --hint-bottom: calc(20px + env(safe-area-inset-bottom)); --hint-h: 46px;
+  --loader-bottom: 12px; --loader-h: calc(12px + var(--type-xs));
+}
+@media (min-width: 724px) {
+  :root { --dock-gap: 20px; --dock-w: 320px; --dock-strip-h: 32px; --toast-bottom: 26px; --toast-h: 36px; }
+}
+@media (max-width: 520px) {
+  :root { --undo-bottom: 14px; --undo-h: 44px; }
+}
 /* Below 860px the grid has no Scope cell row to hold the pill, so it rises
    from the bottom edge, never over the first titles, and clears the Dock,
    toasts and notices there (#112). Each --pill-over-* is that surface's top
-   edge above the layout viewport's bottom, from its own rules (Dock,
-   .link-toast, .finish-undo-toast, .signal-hint, .page-loader); the 3px puts
-   the visible pill 12px above it. */
+   edge above the layout viewport's bottom; the 3px puts the visible pill 12px
+   above it. The signal hint floats only on a phone. */
 @media (max-width: 859px) {
   .new-items-pill { position: fixed; top: auto; bottom: calc(3px + max(env(safe-area-inset-bottom), var(--pill-over-dock, 0px), var(--pill-over-toast, 0px), var(--pill-over-undo, 0px), var(--pill-over-hint, 0px), var(--pill-over-loader, 0px)) - var(--viewport-gap)); }
-  body:has(.video-stage[data-mode="dock"]) { --pill-over-dock: calc(20px + env(safe-area-inset-bottom) + 318px * 9 / 16 + 34px); }
-  body:has(.link-toast) { --pill-over-toast: 62px; }
-  body:has(.finish-undo-toast) { --pill-over-undo: 66px; }
-  body:has(.page-loader) { --pill-over-loader: calc(24px + var(--type-xs)); }
+  body:has(.video-stage[data-mode="dock"]) { --pill-over-dock: calc(var(--dock-gap) + env(safe-area-inset-bottom) + var(--dock-h)); }
+  body:has(.link-toast) { --pill-over-toast: calc(var(--toast-bottom) + var(--toast-h)); }
+  body:has(.finish-undo-toast) { --pill-over-undo: calc(var(--undo-bottom) + var(--undo-h)); }
+  body:has(.page-loader) { --pill-over-loader: calc(var(--loader-bottom) + var(--loader-h)); }
 }
 @media (max-width: 723px) {
-  body:has(.video-stage[data-mode="dock"]) { --pill-over-dock: calc(12px + env(safe-area-inset-bottom) + (min(46vw, 320px) - 2px) * 9 / 16 + 46px); }
-  body:has(.link-toast) { --pill-over-toast: 108px; }
-  body:has(.signal-hint:not(.signal-hint--expired)) { --pill-over-hint: calc(66px + env(safe-area-inset-bottom)); }
-}
-@media (max-width: 520px) {
-  body:has(.finish-undo-toast) { --pill-over-undo: 58px; }
+  body:has(.signal-hint:not(.signal-hint--expired)) { --pill-over-hint: calc(var(--hint-bottom) + var(--hint-h)); }
 }
 .grid-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior-y: none; overflow-anchor: none; scrollbar-color: var(--scrollbar-thumb) transparent; contain: strict; }
 .grid-scroll.reader-underlay { transform: translate3d(calc((var(--reader-reveal, 0) - 1) * 20vw), 0, 0); filter: brightness(calc(.9 + var(--reader-reveal, 0) * .1)); transition: transform 220ms cubic-bezier(.2, .75, .2, 1), filter 220ms ease-out; }
@@ -1301,7 +1315,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .error-banner { min-height: 34px; padding: 7px 16px; display: flex; justify-content: center; gap: 16px; align-items: center; background: var(--error-wash); color: var(--error-banner-fg); font-size: var(--type-xs); z-index: 30; }
 .error-banner button { padding: 0 4px; background: transparent; color: inherit; font-size: var(--type-lg); }
 .error-banner .error-banner-retry { font-size: var(--type-xs); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.page-loader { position: fixed; bottom: calc(12px - var(--viewport-gap)); left: 50%; z-index: 10; transform: translateX(-50%); padding: 6px 10px; border-radius: 5px; background: var(--tooltip-bg); color: var(--tooltip-muted); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; }
+.page-loader { position: fixed; bottom: calc(var(--loader-bottom) - var(--viewport-gap)); left: 50%; z-index: 10; height: var(--loader-h); transform: translateX(-50%); padding: 6px 10px; border-radius: 5px; background: var(--tooltip-bg); color: var(--tooltip-muted); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 .loading-screen { flex: 1; display: grid; place-content: center; justify-items: center; gap: 16px; color: var(--fg-tertiary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 .loading-screen i { width: 28px; height: 28px; border: 2px solid var(--accent-wash-15); border-top-color: var(--accent); border-radius: 50%; animation: spin 700ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -1534,7 +1548,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .article-next button { display: inline-flex; align-items: center; gap: 6px; background: transparent; color: var(--muted); font-size: var(--type-md); }
 .reader-bottom-actions { display: none; }
 
-.link-toast { --toast-x: -50%; position: fixed; left: 50%; bottom: calc(26px - var(--viewport-gap)); z-index: 70; height: 36px; padding: 0 15px; display: flex; align-items: center; gap: 9px; border: 1px solid var(--control-wash-strong); border-radius: 8px; background: var(--surface-2); box-shadow: var(--shadow-toast); color: var(--fg-primary); font: 400 var(--type-sm)/1 "Instrument Sans", sans-serif; pointer-events: none; opacity: 0; transform: translate(var(--toast-x), 6px); animation: toast-in 140ms ease-out forwards, toast-out 180ms ease-in 2.14s forwards; }
+.link-toast { --toast-x: -50%; position: fixed; left: 50%; bottom: calc(var(--toast-bottom) - var(--viewport-gap)); z-index: 70; height: var(--toast-h); padding: 0 15px; display: flex; align-items: center; gap: 9px; border: 1px solid var(--control-wash-strong); border-radius: 8px; background: var(--surface-2); box-shadow: var(--shadow-toast); color: var(--fg-primary); font: 400 var(--type-sm)/1 "Instrument Sans", sans-serif; pointer-events: none; opacity: 0; transform: translate(var(--toast-x), 6px); animation: toast-in 140ms ease-out forwards, toast-out 180ms ease-in 2.14s forwards; }
 .link-toast .toast-icon { color: var(--fg-tertiary); }
 .link-toast.error { border-color: var(--error-line); }
 .link-toast.error .toast-icon { color: var(--error); }
@@ -1542,7 +1556,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 @keyframes toast-in { to { opacity: 1; transform: translate(var(--toast-x), 0); } }
 @keyframes toast-out { from { opacity: 1; transform: translate(var(--toast-x), 0); } to { opacity: 0; transform: translate(var(--toast-x), 0); } }
 
-.finish-undo-toast { position: fixed; left: 50%; bottom: calc(26px - var(--viewport-gap)); z-index: 75; height: 40px; padding: 0 8px 0 16px; display: flex; align-items: center; gap: 14px; overflow: hidden; border: 1px solid var(--finish-toast-border); border-radius: 10px; background: var(--finish-toast-bg); box-shadow: var(--shadow-finish-toast); color: var(--fg-tertiary); font: 400 var(--type-sm)/1 "Instrument Sans", sans-serif; transform: translateX(-50%); }
+.finish-undo-toast { position: fixed; left: 50%; bottom: calc(var(--undo-bottom) - var(--viewport-gap)); z-index: 75; height: var(--undo-h); padding: 0 8px 0 16px; display: flex; align-items: center; gap: 14px; overflow: hidden; border: 1px solid var(--finish-toast-border); border-radius: 10px; background: var(--finish-toast-bg); box-shadow: var(--shadow-finish-toast); color: var(--fg-tertiary); font: 400 var(--type-sm)/1 "Instrument Sans", sans-serif; transform: translateX(-50%); }
 .finish-undo-toast strong { color: var(--fg-primary); font-weight: 500; }
 .finish-undo-toast button { height: 28px; padding: 0 10px; border-radius: 6px; background: var(--finish-toast-action); color: var(--fg-primary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 .finish-undo-toast__progress { position: absolute; bottom: 0; left: 0; width: 100%; height: 2px; background: var(--finish-toast-progress); animation: finish-undo-drain 8s linear forwards; }
@@ -1692,14 +1706,16 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 }
 
 /* The scoped phone header's air goes to the Scope's name, so 10 of its
-   characters show at 320px beside the summary's icon and count (#102). The ×
-   keeps a 32px hit through its ::after; the summary's padding is the air
-   between it and the chip. */
+   characters show at 320px beside the summary's icon and count (#102). The
+   26px × and the chip's body each take a 44px target through their ::after:
+   the body reaches the header's height, and the × reaches over the body, not
+   over the summary, whose padding is the air between it and the chip. */
 @media (max-width: 430px) {
   .app-header .active-tag-chip { gap: 0; }
-  .app-header .active-tag-chip .tag-chip-body { padding-left: 8px; gap: 5px; }
+  .app-header .active-tag-chip .tag-chip-body { position: relative; padding-left: 8px; gap: 5px; }
+  .app-header .active-tag-chip .tag-chip-body::after { content: ""; position: absolute; inset: calc((100% - var(--touch-min)) / 2) 0; }
   .app-header .active-tag-chip .tag-chip-close { width: 26px; }
-  .app-header .active-tag-chip .tag-chip-close::after { inset: -6px -3px; }
+  .app-header .active-tag-chip .tag-chip-close::after { inset: calc((100% - var(--touch-min)) / 2) 0 calc((100% - var(--touch-min)) / 2) calc(100% - var(--touch-min)); }
   .app-shell:not(.search-open) .grid-tag-filter:has(.active-tag-chip) + .header-spacer:has(+ .header-tools > .header-filter-summary) { min-width: 0; }
   /* The Archive control keeps the spacer's 6px from the bone chip before it,
      and gives up its own air instead. Its × reaches 44px over its own label
@@ -1924,7 +1940,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .article-fallback > p { font-size: 19px; line-height: 1.66; }
   .article-body blockquote { font-size: 20px; }
   .article-next { display: none; }
-  .link-toast { --toast-x: 0; left: 14px; right: 14px; bottom: calc(70px - var(--viewport-gap)); height: 38px; justify-content: center; border-radius: 9px; font-size: var(--type-sm); }
+  .link-toast { --toast-x: 0; left: 14px; right: 14px; justify-content: center; border-radius: 9px; font-size: var(--type-sm); }
   .key-groups { grid-template-columns: 1fr; }
   .feeds-header { height: calc(var(--hdr-h-compact) + var(--safe-top)); min-height: calc(var(--hdr-h-compact) + var(--safe-top)); padding: var(--safe-top) var(--hdr-pad-x-mobile) 0; }
   .feeds-summary { display: none; }
@@ -1976,7 +1992,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .finish-card--all-read .finish-card__copy p { padding-left: 0; }
   .finish-card__mark { margin-bottom: 11px; }
   .finish-card__hint { display: none; }
-  .finish-undo-toast { right: 12px; bottom: calc(14px - var(--viewport-gap)); left: 12px; height: 44px; transform: none; }
+  .finish-undo-toast { right: 12px; left: 12px; transform: none; }
   .finish-undo-toast > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .finish-undo-toast button { height: 32px; }
 }
@@ -2164,25 +2180,21 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .app-header .header-filter-summary:hover { background: var(--surface-chrome-hover); color: var(--chrome-fg-primary); }
 .header-filter-summary .icon { color: var(--header-chip-bg); }
 .header-filter-summary .scope-count { margin-left: 0; color: var(--header-summary-muted); }
-/* The Scope chip: Bone, the one bone object in the header (DESIGN.md), split
-   into a body that opens the picker and a × that shows all feeds (#107). */
-.active-tag-chip { height: var(--control-h); max-width: 100%; display: inline-flex; align-items: center; border-radius: var(--control-radius); background: var(--header-chip-bg); color: var(--header-chip-fg); }
-@media (max-width: 859px) { .active-tag-chip { height: 32px; } }
-.active-tag-chip > .tooltip-wrap { height: 100%; }
-.active-tag-chip .tag-chip-body { min-width: 0; height: 100%; padding: 0 4px 0 10px; display: inline-flex; align-items: center; gap: 7px; background: transparent; color: inherit; font: inherit; }
-.active-tag-chip .tag-chip-close { position: relative; width: 32px; height: 100%; display: grid; place-items: center; flex: none; background: transparent; color: inherit; }
-.active-tag-chip .tag-chip-close::after { content: ""; position: absolute; inset: -6px 0; }
-.active-tag-chip :is(.tag-chip-body, .tag-chip-close):focus-visible { outline-color: var(--accent-loud); }
-.active-tag-chip .source-badge { flex: none; }
-/* The Archive control: drawn like the Scope chip, a mono name and a × that
+/* The header's bone chips: the Scope chip, the one bone object in the live grid's
+   header (DESIGN.md), split into a body that opens the picker and a × that shows all
+   feeds (#107); and the Archive control, drawn like it, a mono name and a × that
    returns to the live grid (#104). */
-.archive-chip { height: var(--control-h); display: inline-flex; align-items: center; flex: none; border-radius: var(--control-radius); background: var(--header-chip-bg); color: var(--header-chip-fg); }
-@media (max-width: 859px) { .archive-chip { height: 32px; } }
-.archive-chip > .tooltip-wrap { height: 100%; }
+:is(.active-tag-chip, .archive-chip) { height: var(--control-h); display: inline-flex; align-items: center; border-radius: var(--control-radius); background: var(--header-chip-bg); color: var(--header-chip-fg); }
+@media (max-width: 859px) { :is(.active-tag-chip, .archive-chip) { height: 32px; } }
+:is(.active-tag-chip, .archive-chip) > .tooltip-wrap { height: 100%; }
+:is(.tag-chip-close, .archive-chip__close) { position: relative; width: 32px; height: 100%; display: grid; place-items: center; flex: none; background: transparent; color: inherit; }
+:is(.tag-chip-close, .archive-chip__close)::after { content: ""; position: absolute; inset: -6px 0; }
+:is(.tag-chip-body, .tag-chip-close, .archive-chip__close):focus-visible { outline-color: var(--accent-loud); }
+.active-tag-chip { max-width: 100%; }
+.active-tag-chip .tag-chip-body { min-width: 0; height: 100%; padding: 0 4px 0 10px; display: inline-flex; align-items: center; gap: 7px; background: transparent; color: inherit; font: inherit; }
+.active-tag-chip .source-badge { flex: none; }
+.archive-chip { flex: none; }
 .archive-chip__label { padding-left: 10px; font: var(--chrome-font); letter-spacing: var(--chrome-tracking); white-space: nowrap; }
-.archive-chip__close { position: relative; width: 32px; height: 100%; display: grid; place-items: center; flex: none; background: transparent; color: inherit; }
-.archive-chip__close::after { content: ""; position: absolute; inset: -6px 0; }
-.archive-chip__close:focus-visible { outline-color: var(--accent-loud); }
 .archive-chip .icon { flex: none; color: currentColor; }
 .tag-combobox { position: relative; width: 284px; height: var(--control-h); padding: 0 10px; display: flex; align-items: center; gap: 7px; border: 1px solid var(--chrome-accent-line); border-radius: var(--control-radius); background: var(--chrome-field-bg); color: var(--chrome-field-muted); font: var(--chrome-font); box-shadow: 0 0 0 1px var(--chrome-accent-wash); }
 .tag-combobox input { min-width: 0; height: 100%; flex: 1; border: 0; outline: 0; background: transparent; color: var(--chrome-field-fg); font: var(--chrome-font-regular); caret-color: var(--accent-loud); }
@@ -2837,7 +2849,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .signal-hint button { padding: 0; color: var(--signal-label-ink); background: transparent; font: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .signal-hint button:focus-visible { outline: 2px solid var(--signal-focus); outline-offset: 3px; }
 @media (max-width: 723px) {
-  .signal-hint { position: fixed; z-index: 110; left: 14px; right: 14px; bottom: calc(20px + env(safe-area-inset-bottom) - var(--viewport-gap)); height: 46px; padding: 0 14px; gap: 8px; border-radius: 11px; background: var(--surface-raised-hover); border: 1px solid var(--line-rule); font-size: 13px; }
+  .signal-hint { position: fixed; z-index: 110; left: 14px; right: 14px; bottom: calc(var(--hint-bottom) - var(--viewport-gap)); height: var(--hint-h); padding: 0 14px; gap: 8px; border-radius: 11px; background: var(--surface-raised-hover); border: 1px solid var(--line-rule); font-size: 13px; }
   .signal-hint > i { display: none; }
   .signal-hint button { margin-left: auto; min-height: 44px; }
   .signal-hint--expired { display: none; }
@@ -2984,7 +2996,7 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 
 /* One stage hosts the Peeked or Docked video and is restyled, never moved,
    because moving a cross-origin iframe reloads it. */
-.video-stage { --dock-gap: 12px; --dock-w: min(46vw, 320px); position: fixed; z-index: 65; background: #000; }
+.video-stage { position: fixed; z-index: 65; background: #000; }
 .video-stage[data-mode="peek"] { z-index: 101; inset: 0; width: min(100vw, calc(100dvh * 16 / 9)); height: min(calc(100vw * 9 / 16), 100dvh); margin: auto; }
 .video-stage[data-mode="dock"] {
   right: max(var(--dock-gap), env(safe-area-inset-right));
@@ -3005,19 +3017,16 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 .video-peek > .video-scrim { z-index: auto; opacity: 1; pointer-events: auto; }
 @starting-style { .video-peek > .video-scrim { opacity: 0; } }
 .video-layer[data-instant] > .video-scrim { transition: none; }
-.video-dock-strip { height: 32px; padding-left: 10px; display: flex; align-items: center; gap: 2px; color: var(--chrome-fg-secondary); font: var(--chrome-font); }
+.video-dock-strip { height: var(--dock-strip-h); padding-left: 10px; display: flex; align-items: center; gap: 2px; color: var(--chrome-fg-secondary); font: var(--chrome-font); }
 .video-dock-strip[hidden] { display: none; }
 .video-dock-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .video-dock-action { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; flex: none; border: 0; border-radius: 0; background: transparent; color: var(--chrome-fg-primary); }
 .video-dock-action:hover { background: var(--control-wash-strong); }
 .video-dock-action:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .video-stage[data-mode="dock"] .video-failure { gap: 6px; font-size: 11px; text-align: center; }
-@media (min-width: 724px) {
-  .video-stage { --dock-gap: 20px; --dock-w: 320px; }
-}
 /* Phones take 44px touches; the frame clips, so the strip grows rather than the iframe losing taps. */
 @media (max-width: 723px) {
-  .video-dock-strip { height: 44px; gap: 0; }
+  .video-dock-strip { gap: 0; }
   .video-dock-action { width: 44px; height: 44px; }
 }
 /* The phone reader's toolbar owns the bottom edge; the Dock rides above it. */

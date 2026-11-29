@@ -7,6 +7,7 @@ import {
   scopeFilterOptions,
   scopeForClosedEscape,
   scopeForEnter,
+  scopeOptionCountTitle,
   scopeToLabel,
 } from "./tag-options";
 
@@ -173,5 +174,12 @@ describe("scope control names", () => {
   });
   it("leaves the count out until it is known", () => {
     expect(scopeToLabel("#tech", undefined)).toBe("Scope to #tech");
+  });
+  it("says what a picker option's count counts", () => {
+    expect(scopeOptionCountTitle(80729, true)).toBe("80,729 unread items");
+    expect(scopeOptionCountTitle(1, true)).toBe("1 unread item");
+    expect(scopeOptionCountTitle(3, false)).toBe(
+      "3 items in the current Window",
+    );
   });
 });

@@ -5,7 +5,8 @@ import {
 } from "../src/viewport";
 import { animationsFinished } from "./animations";
 import { openGrid } from "./grid-fixture";
-import { expect, type Locator, type Page, test } from "./test";
+import { box } from "./grid-header";
+import { expect, type Page, test } from "./test";
 import { stubYouTube } from "./youtube-stub";
 
 const pill = (page: Page) =>
@@ -42,12 +43,6 @@ async function arrive(page: Page) {
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(pill(page)).toBeVisible();
 }
-
-const box = async (locator: Locator) => {
-  const rect = await locator.boundingBox();
-  if (!rect) throw new Error("Missing bounds");
-  return rect;
-};
 
 // Below the desktop header the grid has no Scope cell row for the pill.
 const compactWidths = [
