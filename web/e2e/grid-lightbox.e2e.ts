@@ -921,10 +921,17 @@ test("a cell's Keep is named Keep and says whether it is pressed", async ({
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const { cell } = await openGrid(page, "image", false, "L");
+  // The fixture answers writes with an empty 204; Keep reads the new count.
+  await page.route("**/api/items/peek/heart", (route) =>
+    route.fulfill({ json: { heart_count: 1 } }),
+  );
   await cell.hover();
   const keep = cell.getByRole("button", { name: "Keep", exact: true });
   await expect(keep).toHaveAttribute("aria-pressed", "false");
+  const answered = page.waitForResponse("**/api/items/peek/heart");
   await keep.click();
+  // Pressed once the server has answered, not only optimistically.
+  await answered;
   await expect(keep).toHaveAttribute("aria-pressed", "true");
   await expect(cell.getByRole("button", { name: /archive/i })).toHaveCount(0);
 });
