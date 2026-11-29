@@ -1316,7 +1316,7 @@ export function Reader(props: ReaderProps) {
             <span class="chrome-btn__label">
               {props.hearted ? "kept" : "keep"}
             </span>
-            <TooltipBubble name="Keep" shortcut="f" />
+            <TooltipBubble name="Keep" shortcut="f" visualOnly />
           </button>
           <Show when={props.sendLabel}>
             {(label) => (
@@ -1350,7 +1350,7 @@ export function Reader(props: ReaderProps) {
               <Icon name="copy-link" />
             )}
             <span class="chrome-btn__label">copy link</span>
-            <TooltipBubble name="Copy link" shortcut="c" />
+            <TooltipBubble name="Copy link" shortcut="c" visualOnly />
           </button>
           <button
             type="button"
@@ -1360,7 +1360,7 @@ export function Reader(props: ReaderProps) {
           >
             <Icon name="search" />
             <span class="chrome-btn__label">similar</span>
-            <TooltipBubble name="Similar" shortcut="r" />
+            <TooltipBubble name="Similar" shortcut="r" visualOnly />
           </button>
         </div>
         <span class="chrome-divider reader-leave-divider" aria-hidden="true" />
@@ -1375,7 +1375,7 @@ export function Reader(props: ReaderProps) {
           {/* The Original has one name, a Reddit post's included (#121). */}
           <span class="chrome-btn__label">original</span>
           <Icon name="open-original" />
-          <TooltipBubble name="Open original" shortcut="v" />
+          <TooltipBubble name="Open original" shortcut="v" visualOnly />
         </a>
         <button
           ref={overflowButton}
