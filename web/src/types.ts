@@ -107,6 +107,9 @@ export interface Item {
   is_short?: boolean;
   body_url?: string;
   has_body: boolean;
+  // True for a Link Item, whose missing body is normal rather than a failed
+  // extraction; absent otherwise, and on Items stored before the flag.
+  link_item?: boolean;
   extract_quality: number;
   score: number;
   size: "S" | "M" | "L";
