@@ -187,6 +187,7 @@
   --chrome-icon-active-bg: #2a2c30;
   --chrome-emphasis-bg: #2a2c30;
   --chrome-disabled-bg: #101113;
+  --chrome-disabled-opacity: 0.38;
   --chrome-field-bg: #101113;
   --chrome-field-border: rgba(255, 255, 255, 0.09);
   --chrome-field-fg: #f4f2ee;
@@ -909,7 +910,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .header-display-controls { min-width: 0; margin-left: var(--brand-to-next); flex: none; }
 .header-segments { display: flex; align-items: center; }
 .segmented { height: var(--control-h); display: flex; align-items: center; gap: 0; flex: none; border-radius: var(--segmented-radius); background: var(--surface-chrome-raised); box-shadow: var(--shadow-raised); }
-.segmented + .segmented { margin-left: var(--group-gap-inner); }
+.segmented + .segmented, .segmented + .tooltip-wrap { margin-left: var(--group-gap-inner); }
 .segmented__item { position: relative; height: var(--control-h); padding: 0 var(--segmented-pad-x); display: flex; align-items: center; border: 0; background: transparent; color: var(--chrome-segment-inactive-fg); font: var(--chrome-font); letter-spacing: var(--chrome-tracking); cursor: pointer; }
 .segmented__item::before { content: ""; position: absolute; inset: var(--segmented-inset) 1px; border-radius: 6px; background: transparent; }
 .segmented__item:first-child::before { left: var(--segmented-inset); }
@@ -918,7 +919,10 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .segmented__item:hover { color: var(--chrome-fg-primary); }
 .segmented__item[aria-checked="true"] { color: var(--chrome-segment-active-fg); }
 .segmented__item[aria-checked="true"]::before { background: var(--chrome-segment-active-bg); }
-.segmented__item:focus-visible, .filter-button:focus-visible, .chrome-icon:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--accent-loud); }
+/* The header stays dark in both themes, so a locked segment dims with the
+   chrome's own opacity, not the page's (1 on Proof Paper). */
+.segmented__item:disabled, .segmented__item:disabled:hover { color: var(--chrome-segment-inactive-fg); opacity: var(--chrome-disabled-opacity); }
+.segmented__item:focus-visible, .filter-button:focus-visible, .chrome-icon:focus-visible, .header-segments .chrome-btn:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--accent-loud); }
 .filter-button { white-space: nowrap; }
 .header-spacer { min-width: 8px; flex: 1; }
 .header-tools { flex: none; }
@@ -2902,7 +2906,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .header-sheet > header button { width: var(--control-h-touch); height: var(--control-h-touch); padding: 0; display: grid; place-items: center; background: transparent; color: var(--fg-secondary); }
 .filter-section-label { margin: 16px 0 4px; color: var(--fg-quaternary); font: var(--chrome-font); font-size: calc(var(--type-xs) - 2px); text-transform: uppercase; }
 .filter-sheet .filter-date { width: 100%; height: 52px; padding: 0; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); background: transparent; color: var(--fg-primary); font: 400 var(--type-sm)/1.4 "Instrument Sans", sans-serif; text-align: left; }
-.filter-date > .icon { color: var(--accent-loud); visibility: hidden; }
+.filter-date > .icon { color: var(--accent); visibility: hidden; }
 .filter-date[aria-checked="true"] > .icon { visibility: visible; }
 .filter-date:disabled { color: var(--fg-disabled); }
 .filter-date .scope-count { width: 34px; flex: none; text-align: right; }
