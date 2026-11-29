@@ -149,3 +149,25 @@ it("aggregates independent window buckets across scoped, unmuted feeds", () => {
     scopeCellModel(null, "today", true, feeds, counts.today, false),
   ).toMatchObject({ title: "Today", count: 5, qualifier: "unread" });
 });
+
+// The cell stays at a count of 0, so the "N new" pill keeps its row (#112).
+it("models an unscoped unread All grid with nothing unread", () => {
+  const feeds = [{ feed_id: "a" }, { feed_id: "b", tags: ["x"] }] as Feed[];
+  expect(
+    scopeCellModel(
+      null,
+      "all",
+      true,
+      feeds,
+      { a: { all: 3, unread: 0 }, b: { all: 9, unread: 0 } },
+      false,
+    ),
+  ).toEqual({
+    title: "All",
+    faviconFeed: undefined,
+    count: 0,
+    feeds: undefined,
+    qualifier: "unread",
+    text: "0 unread items",
+  });
+});

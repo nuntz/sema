@@ -993,6 +993,27 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .new-items-pill::after { content: ""; width: 7px; height: 7px; order: -1; flex: none; border-radius: 50%; background: var(--accent-loud); }
 .new-items-pill:hover::before { background: var(--surface-chrome-hover); }
 .new-items-pill:focus-visible { outline-color: var(--accent-loud); }
+/* Below 860px the grid has no Scope cell row to hold the pill, so it rises
+   from the bottom edge, never over the first titles, and clears the Dock,
+   toasts and notices there (#112). Each --pill-over-* is that surface's top
+   edge above the layout viewport's bottom, from its own rules (Dock,
+   .link-toast, .finish-undo-toast, .signal-hint, .page-loader); the 3px puts
+   the visible pill 12px above it. */
+@media (max-width: 859px) {
+  .new-items-pill { position: fixed; top: auto; bottom: calc(3px + max(env(safe-area-inset-bottom), var(--pill-over-dock, 0px), var(--pill-over-toast, 0px), var(--pill-over-undo, 0px), var(--pill-over-hint, 0px), var(--pill-over-loader, 0px)) - var(--viewport-gap)); }
+  body:has(.video-stage[data-mode="dock"]) { --pill-over-dock: calc(20px + env(safe-area-inset-bottom) + 318px * 9 / 16 + 34px); }
+  body:has(.link-toast) { --pill-over-toast: 62px; }
+  body:has(.finish-undo-toast) { --pill-over-undo: 66px; }
+  body:has(.page-loader) { --pill-over-loader: calc(24px + var(--type-xs)); }
+}
+@media (max-width: 723px) {
+  body:has(.video-stage[data-mode="dock"]) { --pill-over-dock: calc(12px + env(safe-area-inset-bottom) + (min(46vw, 320px) - 2px) * 9 / 16 + 46px); }
+  body:has(.link-toast) { --pill-over-toast: 108px; }
+  body:has(.signal-hint:not(.signal-hint--expired)) { --pill-over-hint: calc(66px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 520px) {
+  body:has(.finish-undo-toast) { --pill-over-undo: 58px; }
+}
 .grid-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior-y: none; overflow-anchor: none; scrollbar-color: var(--scrollbar-thumb) transparent; contain: strict; }
 .grid-scroll.reader-underlay { transform: translate3d(calc((var(--reader-reveal, 0) - 1) * 20vw), 0, 0); filter: brightness(calc(.9 + var(--reader-reveal, 0) * .1)); transition: transform 220ms cubic-bezier(.2, .75, .2, 1), filter 220ms ease-out; }
 .grid-scroll.reader-underlay-dragging, .grid-scroll.reader-underlay-in-place { transition: none; }
@@ -2846,7 +2867,6 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .tag-strip__chip--hash { width: 40px; padding: 0; justify-content: center; border-style: dashed; background: transparent; color: var(--fg-secondary); }
 .tag-strip__chip--feeds { border-color: transparent; background: var(--surface-sunken); color: var(--fg-secondary); }
 .app-shell:has(> .tag-strip:not(.tag-strip--collapsed)) .pull-refresh { top: var(--tag-strip-h); }
-.app-shell:has(> .tag-strip:not(.tag-strip--collapsed)) .new-items-pill { top: calc(var(--header-h) + var(--safe-top) + var(--tag-strip-h)); }
 .scope-order-lock { margin: 8px 0 0; display: flex; align-items: flex-start; gap: 6px; color: var(--fg-quaternary); font: var(--chrome-font-regular); font-size: calc(var(--type-xs) - 1px); line-height: 1.5; }
 .scope-order-lock .icon { flex: none; margin-top: 2px; }
 .scope-count { margin-left: auto; color: var(--fg-quaternary); font: var(--chrome-font-regular); font-variant-numeric: tabular-nums; }

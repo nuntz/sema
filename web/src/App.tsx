@@ -417,14 +417,6 @@ export function App(props: {
       : unreadCounts.scopeCell(),
   );
 
-  const visibleScopeCell = createMemo(() =>
-    !scope() &&
-    unreadOnly() &&
-    itemWindow() === "all" &&
-    scopeCell()?.count === 0
-      ? undefined
-      : scopeCell(),
-  );
   const compactControls = createMemo(
     () => compactDisplayControls() && mode() === "live" && !searchActive(),
   );
@@ -1313,7 +1305,8 @@ export function App(props: {
 
   const gridModel = createMemo(() =>
     createGridModel({
-      scopeCell: !compactDisplayControls() ? visibleScopeCell() : undefined,
+      // Shown at a count of 0 too, so the "N new" pill keeps its row (#112).
+      scopeCell: !compactDisplayControls() ? scopeCell() : undefined,
       scope: scope(),
       scopeTitle: scopeCell()?.title,
       itemWindow: itemWindow(),
@@ -1745,7 +1738,7 @@ export function App(props: {
               type="button"
               class="new-items-pill"
               classList={{
-                "new-items-pill--scope": Boolean(visibleScopeCell()),
+                "new-items-pill--scope": Boolean(gridModel().scopeCell),
               }}
               onClick={insertPendingNew}
             >
