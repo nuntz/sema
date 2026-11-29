@@ -30,7 +30,10 @@ import {
  * - `lightbox` opens the reader as an Overlay and adds a 2000px image variant.
  * - `font=loaded` stands a local font in for IBM Plex Mono.
  * - `long=1` gives the Item a one-word title, summary and author, each wider than a phone.
- * - `expiring=1` publishes the Item 165 hours ago, so it Expires in about 3 hours.
+ * - `expiring=1` publishes the Item 165 hours ago, so it Expires in about 3 hours; otherwise it
+ *   was published two hours ago, so it shows no time-left pill.
+ * - `send=1` gives the user a Destination, so the reader shows Send with this label, as App does.
+ * - `last=1` makes the Item the grid's last, so there is no Next.
  * Every Item loads its body from `/e2e/reader-body.html`; route that URL to swap the body.
  *
  * Counters on `<body>` appear with their first event, so assert a missing one, not "0":
@@ -52,6 +55,11 @@ if (parameters.get("font") === "loaded") {
   document.head.append(font);
 }
 
+// The Item is fresh against the real clock, so only `expiring=1` shows the
+// time-left pill (#120).
+const twoHoursAgo = new Date(Date.now() - 2 * HOUR).toISOString();
+/** The label of the user's Destination, as `/api/me` names it. */
+const sendLabel = parameters.has("send") ? "Send to reading list" : undefined;
 const item: Item = {
   item_id: "header-fixture",
   feed_id: "fixture-feed",
@@ -62,9 +70,9 @@ const item: Item = {
     "Undersea cable repairs are taking three times longer than a decade ago",
   summary: "A compact summary used by the header acceptance fixture.",
   summary_source: "feed",
-  published_ts: "2026-08-25T18:00:00Z",
-  fetched_ts: "2026-08-25T18:00:00Z",
-  display_date: "2026-08-25T18:00:00Z",
+  published_ts: twoHoursAgo,
+  fetched_ts: twoHoursAgo,
+  display_date: twoHoursAgo,
   body_url: "/e2e/reader-body.html",
   has_body: true,
   extract_quality: 1,
@@ -261,7 +269,7 @@ function ReaderFixture() {
         hearted={readerItem().hearted}
         linkActionActive={false}
         canPrevious={true}
-        canNext={true}
+        canNext={!parameters.has("last")}
         closing={false}
         enteredInPlace={false}
         leavesInPlace={false}
@@ -291,6 +299,9 @@ function ReaderFixture() {
           }))
         }
         onCopy={() => undefined}
+        sendLabel={sendLabel}
+        sending={false}
+        onSend={() => undefined}
         onOriginal={() => {
           document.body.dataset.plays = String(
             Number(document.body.dataset.plays || 0) + 1,

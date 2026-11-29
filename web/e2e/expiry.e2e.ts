@@ -3,6 +3,7 @@ import {
   phoneViewportMaxWidth,
   wideReaderMinWidth,
 } from "../src/viewport";
+import { headerYieldErrors, readerHeaderFit } from "./reader";
 import { expect, type Page, test } from "./test";
 
 const now = new Date("2026-09-08T02:00:00Z");
@@ -167,7 +168,7 @@ for (const width of [
       .poll(() =>
         page.locator(".reader-slot").evaluate((slot) => {
           const pill = slot.querySelector(".expiry-pill");
-          const identity = slot.querySelector(".reader-crumb__identity");
+          const identity = slot.querySelector(".reader-crumb__source");
           if (!pill || !identity) return false;
           const pillRect = pill.getBoundingClientRect();
           const identityRect = identity.getBoundingClientRect();
@@ -187,6 +188,11 @@ for (const width of [
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
       .toBe(width);
+    // The feed's long name keeps 10 characters beside the pill (#120, R3).
+    if (width >= phoneViewportMaxWidth)
+      await expect
+        .poll(async () => headerYieldErrors(await readerHeaderFit(page), true))
+        .toEqual([]);
   });
 }
 
@@ -197,17 +203,17 @@ for (const width of [
   wideReaderMinWidth - 1,
   wideReaderMinWidth,
 ]) {
-  test(`fresh reader keeps full chrome at ${width}px`, async ({ page }) => {
+  test(`fresh reader shows no pill, and its header gives up space in order, at ${width}px`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height: 900 });
     await open(page, "dark");
     await page.locator('[data-item-id="fresh"] .cell-main').click();
     await expect(page.locator(".reader-life")).toHaveCount(0);
     await expect(page.locator(".reader-deadline")).toBeVisible();
-    if (width >= compactHeaderMaxWidth) {
-      await expect(page.locator(".chrome-group--secondary")).toBeVisible();
-      await expect(
-        page.locator(".chrome-group--judge .chrome-btn__label").first(),
-      ).toBeVisible();
-    }
+    if (width >= phoneViewportMaxWidth)
+      await expect
+        .poll(async () => headerYieldErrors(await readerHeaderFit(page), false))
+        .toEqual([]);
   });
 }

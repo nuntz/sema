@@ -36,12 +36,7 @@ import {
 import { signalActionLabel } from "../signal-feedback";
 import type { Item } from "../types";
 import { isVideoItem, videoItemID, videoItemURL } from "../video-item";
-import {
-  narrowerThan,
-  phoneViewportMaxWidth,
-  phoneViewportQuery,
-  wideReaderMinWidth,
-} from "../viewport";
+import { phoneViewportQuery } from "../viewport";
 import {
   type PlaybackState,
   type VideoPlayer as Player,
@@ -265,12 +260,9 @@ export function Reader(props: ReaderProps) {
     if (!props.active || props.closing) stopPageScroll();
   });
   const narrowHeader = createMediaQuery(phoneViewportQuery);
-  const mediumHeader = createMediaQuery(
-    `(min-width: ${phoneViewportMaxWidth}px) and ${narrowerThan(wideReaderMinWidth)}`,
-  );
   const showExpiryPill = () =>
     showLifetime() && hoursLeft(props.item.published_ts, now()) <= 48;
-  const lifetimeOverflow = () => showExpiryPill() && mediumHeader();
+  const [secondaryInMore, setSecondaryInMore] = createSignal(false);
   let trackedID = props.item.item_id;
   let dwellMS = 0;
   let activeSince = 0;
@@ -558,7 +550,57 @@ export function Reader(props: ReaderProps) {
     );
   });
   createEffect(() => {
-    if (!narrowHeader() && !lifetimeOverflow()) closeMenu();
+    if (!secondaryInMore()) closeMenu();
+  });
+
+  let crumb!: HTMLSpanElement;
+  /** The desktop header gives up space in a fixed order until the crumb fits
+   * (#120): Send's label, then the other labels, then copy link, similar and
+   * original move into More. Only then does the feed name shrink, to the
+   * floor `--feed-name-floor` sets, and the time-left pill is never clipped.
+   * Each step is a token of the header's `data-yield`, which styles.css keys
+   * on. Scrolled, the header hides its labels and crumb, so it keeps the steps
+   * it had until the crumb shows again. */
+  const yieldSteps = ["", "send", "send labels", "send labels secondary"];
+  const fitHeader = () => {
+    if (!readerHeader || !crumb || headerScrolled()) return;
+    if (narrowHeader()) {
+      delete readerHeader.dataset.yield;
+      setSecondaryInMore(false);
+      return;
+    }
+    let step = 0;
+    for (; step < yieldSteps.length - 1; step += 1) {
+      readerHeader.dataset.yield = yieldSteps[step];
+      if (crumb.scrollWidth <= crumb.clientWidth) break;
+    }
+    readerHeader.dataset.yield = yieldSteps[step];
+    setSecondaryInMore(step === yieldSteps.length - 1);
+  };
+  createEffect(() => {
+    // What the crumb and the controls show, and so how wide they are.
+    void [
+      props.item.feed_title,
+      props.item.signal,
+      props.archive,
+      props.hearted,
+      props.sendLabel,
+      showExpiryPill() && now(),
+      narrowHeader(),
+      headerScrolled(),
+    ];
+    fitHeader();
+  });
+  onMount(() => {
+    if (typeof ResizeObserver === "undefined") return;
+    // The header's own size; the steps change only what is inside it.
+    const resize = new ResizeObserver(() => fitHeader());
+    resize.observe(readerHeader);
+    document.fonts?.addEventListener("loadingdone", fitHeader);
+    onCleanup(() => {
+      resize.disconnect();
+      document.fonts?.removeEventListener("loadingdone", fitHeader);
+    });
   });
 
   const sheetDrag = useSheetDrag({
@@ -1104,8 +1146,18 @@ export function Reader(props: ReaderProps) {
             class="reader-favicon reader-badge"
           />
           <span class="reader-slot__text">
-            <span class="reader-crumb" aria-hidden={headerScrolled()}>
-              <span class="reader-crumb__identity">
+            <span
+              ref={crumb}
+              class="reader-crumb"
+              aria-hidden={headerScrolled()}
+            >
+              <span
+                class="reader-crumb__identity"
+                style={{
+                  // Ten characters and the ellipsis, or the whole name.
+                  "--feed-name-floor": `calc(${Math.min([...(props.item.feed_title || "Feed")].length, 11)}ch + 1px)`,
+                }}
+              >
                 <Show
                   when={!narrowHeader() && !props.archive}
                   fallback={
@@ -1157,7 +1209,7 @@ export function Reader(props: ReaderProps) {
           <Show when={!props.archive}>
             <button
               type="button"
-              class="chrome-btn chrome-btn--quiet chrome-btn--collapse-2"
+              class="chrome-btn chrome-btn--quiet"
               classList={{ "chrome-btn--on": props.item.signal === 1 }}
               aria-label={signalActionLabel(
                 props.item.signal,
@@ -1175,7 +1227,7 @@ export function Reader(props: ReaderProps) {
             </button>
             <button
               type="button"
-              class="chrome-btn chrome-btn--quiet chrome-btn--collapse-2"
+              class="chrome-btn chrome-btn--quiet"
               classList={{ "chrome-btn--on": props.item.signal === -1 }}
               aria-label={signalActionLabel(
                 props.item.signal,
@@ -1213,7 +1265,7 @@ export function Reader(props: ReaderProps) {
             {(label) => (
               <button
                 type="button"
-                class="chrome-btn chrome-btn--quiet chrome-btn--collapse-1"
+                class="chrome-btn chrome-btn--quiet"
                 data-action="send"
                 aria-label={label()}
                 aria-busy={props.sending}
@@ -1229,7 +1281,7 @@ export function Reader(props: ReaderProps) {
         <div class="chrome-group chrome-group--secondary">
           <button
             type="button"
-            class="chrome-btn chrome-btn--quiet chrome-btn--collapse-1 has-tooltip"
+            class="chrome-btn chrome-btn--quiet has-tooltip"
             classList={{ "chrome-btn--on": props.linkActionActive }}
             aria-label="Copy link"
             onClick={props.onCopy}
@@ -1244,7 +1296,7 @@ export function Reader(props: ReaderProps) {
           </button>
           <button
             type="button"
-            class="chrome-btn chrome-btn--quiet chrome-btn--collapse-1 has-tooltip"
+            class="chrome-btn chrome-btn--quiet has-tooltip"
             aria-label="Similar"
             onClick={props.onRelated}
           >
@@ -1258,7 +1310,7 @@ export function Reader(props: ReaderProps) {
           href={props.item.url}
           target="_blank"
           rel="noopener noreferrer"
-          class="chrome-btn chrome-btn--quiet chrome-btn--original chrome-btn--collapse-1 has-tooltip"
+          class="chrome-btn chrome-btn--quiet chrome-btn--original has-tooltip"
           aria-label={originalName()}
           onClick={props.onOriginal}
         >
@@ -1272,7 +1324,6 @@ export function Reader(props: ReaderProps) {
           ref={overflowButton}
           type="button"
           class="chrome-btn chrome-btn--icon chrome-overflow"
-          classList={{ "is-hidden": !narrowHeader() && !lifetimeOverflow() }}
           aria-label="More actions"
           aria-haspopup="menu"
           aria-expanded={overflowOpen()}
@@ -1298,11 +1349,11 @@ export function Reader(props: ReaderProps) {
             disabled={!props.canNext}
             aria-label="Next unread item"
           >
-            <span>next</span>
+            <span class="chrome-btn__label">next</span>
             <Icon name="next-item" />
           </button>
         </div>
-        <Show when={overflowOpen() && (narrowHeader() || lifetimeOverflow())}>
+        <Show when={overflowOpen() && secondaryInMore()}>
           <div
             ref={overflowMenu}
             class="reader-overflow-menu"

@@ -6,7 +6,12 @@ import {
   wideReaderMinWidth,
 } from "../src/viewport";
 import { animationsFinished } from "./animations";
-import { openReader } from "./reader";
+import {
+  everyLabel,
+  headerYieldErrors,
+  openReader,
+  readerHeaderFit,
+} from "./reader";
 import { settledScrollExtent } from "./scroll-extent";
 import { activateStandalone, simulateStatusBar } from "./standalone";
 import { expect, type Locator, type Page, test } from "./test";
@@ -349,9 +354,7 @@ test("scrolled reader actions adopt their desktop posture", async ({
 });
 
 // Scrolled, the desktop header drops its labels; each control keeps its name,
-// and a tooltip names it with its key (#117, R6). The fixture's Item shows a
-// time-left pill, which below 1200px moves copy link, similar and original
-// into More.
+// and a tooltip names it with its key (#117, R6).
 for (const width of [wideReaderMinWidth, 1280]) {
   test(`scrolled reader controls keep their names and name their keys at ${width}px`, async ({
     page,
@@ -381,14 +384,17 @@ for (const width of [wideReaderMinWidth, 1280]) {
   });
 }
 
-// From 724 to 1199px an Item about to Expire moves copy link, similar and
-// original into the header's More menu, an Overlay like any other (#117, R8).
-test(`the reader's More menu behaves as an Overlay at ${compactHeaderMaxWidth - 1}px`, async ({
+// At 724px, Send and an Item about to Expire move copy link, similar and
+// original into the header's More menu, an Overlay like any other (#117, R8;
+// #120, R3).
+test(`the reader's More menu behaves as an Overlay at ${phoneViewportMaxWidth}px`, async ({
   page,
 }) => {
-  await page.setViewportSize({ width: compactHeaderMaxWidth - 1, height: 800 });
+  await page.setViewportSize({ width: phoneViewportMaxWidth, height: 800 });
   // `lightbox` opens the reader as an Overlay, so Escape and Back can close it.
-  await page.goto("/e2e/header-fixture.html?view=reader&expiring=1&lightbox=1");
+  await page.goto(
+    "/e2e/header-fixture.html?view=reader&send=1&expiring=1&lightbox=1",
+  );
   const reader = openReader(page);
   await expect(reader.locator(".reader-life")).toContainText("left");
   const more = reader.locator(".chrome-overflow");
@@ -437,6 +443,56 @@ test(`the reader's More menu behaves as an Overlay at ${compactHeaderMaxWidth - 
   await page.goBack();
   await expect(page.locator(".reader")).toHaveCount(0);
 });
+
+const fixtureFeed = "top scoring links";
+
+for (const params of ["", "send=1", "expiring=1", "send=1&expiring=1"]) {
+  test(`the reader header gives up space in order${params ? ` with ${params}` : ""}`, async ({
+    page,
+  }) => {
+    for (const width of [
+      phoneViewportMaxWidth,
+      compactHeaderMaxWidth - 1,
+      compactHeaderMaxWidth,
+      wideReaderMinWidth - 1,
+      wideReaderMinWidth,
+      1280,
+    ]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(
+        `/e2e/header-fixture.html?view=reader&font=loaded&${params}`,
+      );
+      await expect(page.locator(".reader-crumb__source")).toHaveText(
+        fixtureFeed,
+      );
+      await expect
+        .poll(
+          async () => [
+            width,
+            ...headerYieldErrors(
+              await readerHeaderFit(page),
+              params.includes("expiring"),
+            ),
+          ],
+          { message: `at ${width}px` },
+        )
+        .toEqual([width]);
+    }
+    // With neither Send nor the pill, the widest checked header gives nothing
+    // up, and with both the narrowest moves copy link, similar and original
+    // into More.
+    if (!params)
+      await expect
+        .poll(() => readerHeaderFit(page))
+        .toMatchObject({ labels: everyLabel, nameShown: fixtureFeed.length });
+    if (params === "send=1&expiring=1") {
+      await page.setViewportSize({ width: phoneViewportMaxWidth, height: 800 });
+      await expect
+        .poll(() => readerHeaderFit(page))
+        .toMatchObject({ more: true, labels: [], sendLabel: false });
+    }
+  });
+}
 
 test("phone reader progress remains full width and scroll-gated", async ({
   page,
@@ -1003,16 +1059,6 @@ test("responsive chrome visibility, semantics, and overflow stay valid", async (
   await openFixture(page, "reader");
   await expect(page.locator(".chrome-overflow")).toBeHidden();
   await expect(page.locator(".reader-slot__text")).toBeVisible();
-
-  await page.setViewportSize({ width: 900, height: 780 });
-  await openFixture(page, "reader");
-  await expect(
-    page.locator(".chrome-group--secondary .chrome-btn__label").first(),
-  ).toBeHidden();
-  await expect(
-    page.locator(".chrome-group--judge .chrome-btn__label").first(),
-  ).toBeHidden();
-  await expect(page.locator(".chrome-overflow")).toBeVisible();
 
   await page.setViewportSize({ width: phoneViewportMaxWidth, height: 780 });
   await openFixture(page, "reader");
