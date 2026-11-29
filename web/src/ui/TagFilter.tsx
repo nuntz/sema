@@ -19,6 +19,7 @@ import {
   scopeForClosedEscape,
   scopeForEnter,
   scopeOptionID,
+  scopeToLabel,
 } from "./tag-options";
 
 export type TagFilterMode = "all" | "feeds";
@@ -32,6 +33,8 @@ export function TagFilter(props: {
   itemCounts: FeedItemCounts;
   unreadOnly: boolean;
   value: GridScope;
+  /** Items in the current Scope, once known; named on the chip that changes it. */
+  scopeCount?: number;
   active: boolean;
   openRequest?: TagFilterOpenRequest;
   /** Compact header: the chip body opens the palette and only × clears. */
@@ -171,14 +174,14 @@ export function TagFilter(props: {
             fallback={
               <Show when={!props.hideTrigger}>
                 <Tooltip
-                  name="Filter by tag or feed"
+                  name="Scope to a tag or feed"
                   shortcut="#"
                   disabled={props.tooltipDisabled}
                 >
                   <button
                     type="button"
                     class="chrome-icon header-icon-button tag-trigger"
-                    aria-label="Filter by tag or feed"
+                    aria-label="Scope to a tag or feed"
                     onClick={() => begin("all")}
                   >
                     <Icon name="scope-filter" size={18} />
@@ -217,7 +220,10 @@ export function TagFilter(props: {
                       <button
                         type="button"
                         class="tag-chip-body"
-                        aria-label={`Change scope: #${scope().value}`}
+                        aria-label={scopeToLabel(
+                          `#${scope().value}`,
+                          props.scopeCount,
+                        )}
                         onClick={() => begin("all")}
                       >
                         <span class="tag-chip-hash">#</span>
@@ -268,7 +274,10 @@ export function TagFilter(props: {
                     <button
                       type="button"
                       class="tag-chip-body"
-                      aria-label={`Change scope: ${activeFeed()?.title ?? scope().value}`}
+                      aria-label={scopeToLabel(
+                        activeFeed()?.title ?? scope().value,
+                        props.scopeCount,
+                      )}
                       onClick={() => begin("feeds")}
                     >
                       <SourceBadge
@@ -303,7 +312,7 @@ export function TagFilter(props: {
           <input
             ref={input}
             aria-label={
-              mode() === "feeds" ? "Filter by feed" : "Filter by tag or feed"
+              mode() === "feeds" ? "Scope to a feed" : "Scope to a tag or feed"
             }
             role="combobox"
             aria-expanded="true"
@@ -355,7 +364,7 @@ export function TagFilter(props: {
                           title={
                             props.unreadOnly
                               ? `${option.count} unread items`
-                              : `${option.count} items in the current window`
+                              : `${option.count} items in the current Window`
                           }
                         >
                           {option.count}
@@ -393,7 +402,7 @@ export function TagFilter(props: {
                           title={
                             props.unreadOnly
                               ? `${option.count} unread items`
-                              : `${option.count} items in the current window`
+                              : `${option.count} items in the current Window`
                           }
                         >
                           {option.count}

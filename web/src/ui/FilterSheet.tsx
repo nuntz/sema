@@ -59,13 +59,13 @@ export function FilterSheet(props: {
         <p class="scope-order-lock" id={lockID}>
           <Icon name="lock" size={14} />
           <span>
-            Newest first while scoped to a Feed. Show all feeds to use the Front
+            Latest only while scoped to a Feed. Show all feeds to use the Front
             Page.
           </span>
         </p>
       </Show>
-      <p class="filter-section-label">Dates</p>
-      <div role="radiogroup" aria-label="Items shown">
+      <p class="filter-section-label">Window</p>
+      <div role="radiogroup" aria-label="Window">
         <For each={ITEM_WINDOWS}>
           {(option) => (
             <button
@@ -98,7 +98,7 @@ export function FilterSheet(props: {
         onClick={() => props.onUnreadOnly(!props.unreadOnly)}
       >
         <span>
-          Unread only<small>Combines with any date</small>
+          Unread only<small>Combines with any Window</small>
         </span>
         <i class="filter-switch" aria-hidden="true" />
       </button>

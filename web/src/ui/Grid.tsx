@@ -2170,7 +2170,7 @@ export function CellCopy(props: {
           <button
             type="button"
             class="cell-feed cell-feed-filter"
-            aria-label={`Filter by feed: ${gridSourceName(props.item)}`}
+            aria-label={`Scope to ${gridSourceName(props.item)}`}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => {
               event.preventDefault();

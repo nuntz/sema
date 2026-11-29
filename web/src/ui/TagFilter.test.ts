@@ -7,6 +7,7 @@ import {
   scopeFilterOptions,
   scopeForClosedEscape,
   scopeForEnter,
+  scopeToLabel,
 } from "./tag-options";
 
 describe("grid tag filter", () => {
@@ -152,5 +153,16 @@ describe("feed scope options", () => {
       { feedID: "alpha", title: "Aardvark", count: 5 },
       { feedID: "zeta", title: "Zeta", count: 3 },
     ]);
+  });
+});
+
+describe("scope control names", () => {
+  it("names a Scope by its Tag or Feed and its count", () => {
+    expect(scopeToLabel("#tech", 64)).toBe("Scope to #tech, 64 items");
+    expect(scopeToLabel("My Daily", 1)).toBe("Scope to My Daily, 1 item");
+    expect(scopeToLabel("#tech", 80729)).toBe("Scope to #tech, 80,729 items");
+  });
+  it("leaves the count out until it is known", () => {
+    expect(scopeToLabel("#tech", undefined)).toBe("Scope to #tech");
   });
 });
