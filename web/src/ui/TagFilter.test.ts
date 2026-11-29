@@ -111,7 +111,7 @@ describe("grid tag filter", () => {
 
     expect(chip).toMatchObject({
       title: "My Daily",
-      ariaLabel: "Clear feed filter: My Daily",
+      ariaLabel: "Show all feeds, leaving My Daily",
     });
   });
 

@@ -30,7 +30,7 @@ const groups = [
       ["g → s", "Open / close Feeds & settings"],
       ["a", "Toggle unread only"],
       ["Shift+a", "Toggle Archive"],
-      ["t", "Toggle Front page / Latest"],
+      ["t", "Toggle Front Page / Latest"],
     ],
   },
   {
@@ -42,7 +42,7 @@ const groups = [
       ["Shift+k", "Keep / unkeep in reader"],
       ["m", "Toggle read for the item or story (grid)"],
       ["Shift+F10 / Menu", "More actions for the item or story (grid)"],
-      ["Shift+m", "Mark read from here on Front page; below here in Latest"],
+      ["Shift+m", "Mark read from here on Front Page; below here in Latest"],
       ["u", "Undo last read batch / grid clear"],
       ["c", "Copy or share original"],
       ["s", "Send (set up in Feeds & settings)"],

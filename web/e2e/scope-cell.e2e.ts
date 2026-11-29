@@ -117,7 +117,10 @@ async function openGrid(page: Page, empty = false, tag = false) {
     }
   });
   await page.goto("/");
-  await expect(page.locator(".grid-scroll")).toBeVisible();
+  // Feeds with nothing live, unscoped, show the Live Window state (#94).
+  await expect(
+    page.locator(empty && !tag ? ".grid-state" : ".grid-scroll"),
+  ).toBeVisible();
   return requests;
 }
 
@@ -212,10 +215,10 @@ for (const width of [1440, 393]) {
       await page.locator(".filter-button").click();
       const sheet = page.getByRole("dialog", { name: "Filter", exact: true });
       await expect(
-        sheet.getByRole("radio", { name: "Front page", exact: true }),
+        sheet.getByRole("radio", { name: "Front Page", exact: true }),
       ).toBeDisabled();
       await expect(sheet.locator(".scope-order-lock")).toHaveText(
-        "Newest first while filtering by feed. Clear the feed to use Front page.",
+        "Newest first while scoped to a Feed. Show all feeds to use the Front Page.",
       );
       await page.getByRole("button", { name: "Close filter" }).click();
       await expect(
@@ -237,7 +240,7 @@ for (const width of [1440, 393]) {
     await openGrid(page, true);
     await expect(page.locator(".scope-cell")).toHaveCount(0);
     await expect(
-      page.getByRole("heading", { name: "You're all caught up" }),
+      page.getByRole("heading", { name: "Nothing in the Live Window" }),
     ).toBeVisible();
     await page.keyboard.press("g");
     await page.keyboard.press("t");
@@ -266,7 +269,7 @@ for (const width of [1440, 393]) {
     if (width < phoneViewportMaxWidth)
       await page
         .locator(".end-of-feed")
-        .getByRole("button", { name: "Clear tag", exact: true })
+        .getByRole("button", { name: "Show all feeds", exact: true })
         .click();
     else await page.keyboard.press("Escape");
     if (width < compactHeaderMaxWidth)
@@ -417,7 +420,7 @@ for (const grouped of [false, true]) {
     await page.reload();
     if (grouped)
       await page
-        .getByRole("radio", { name: "Front page", exact: true })
+        .getByRole("radio", { name: "Front Page", exact: true })
         .click();
     const count = page.locator(".scope-cell__count");
     await expect(count).toHaveText("4");
@@ -448,7 +451,7 @@ for (const grouped of [false, true]) {
       page.getByRole("button", { name: "1 new", exact: true }),
     ).toBeVisible();
     await page
-      .getByRole("button", { name: "Mark 2 read & clear", exact: true })
+      .getByRole("button", { name: "Mark the rest read & clear", exact: true })
       .click();
     await expect(page.locator(".grid-cell, .story-card")).toHaveCount(0);
     await expect(page.locator(".scope-cell")).toHaveCount(0);
@@ -477,7 +480,7 @@ for (const [width, height, theme] of [
     const section = page.locator(".end-of-feed.empty-grid");
     await expect(section.getByRole("heading")).toHaveText("End of #design");
     await expect(section.getByRole("button").first()).toHaveText(
-      width < phoneViewportMaxWidth ? "Clear tagEsc" : "Show read itemsA",
+      width < phoneViewportMaxWidth ? "Show all feedsEsc" : "Show read itemsA",
     );
     if (width >= compactHeaderMaxWidth)
       await expect(page.locator(".scope-cell__count")).toHaveAttribute(
@@ -574,10 +577,10 @@ test("phone tag strip hops scopes in one tap and the sheet owns order", async ({
   await page.keyboard.press("Escape");
   await page.locator(".filter-button").click();
   const sheet = page.getByRole("dialog", { name: "Filter", exact: true });
-  await sheet.getByRole("radio", { name: "Front page", exact: true }).click();
+  await sheet.getByRole("radio", { name: "Front Page", exact: true }).click();
   await expect(sheet).toBeVisible();
   await expect(
-    sheet.getByRole("radio", { name: "Front page", exact: true }),
+    sheet.getByRole("radio", { name: "Front Page", exact: true }),
   ).toBeChecked();
   await page.getByRole("button", { name: "Close filter" }).click();
   await expect(page.locator(".header-filter-summary")).toHaveText("Unread30");
@@ -885,7 +888,7 @@ test("phone Tag chips drop as soon as their Items are read", async ({
   );
   await expect(chips).toHaveText(["apple1", "art1", "technology1"]);
   await page
-    .getByRole("button", { name: "Mark 2 read & clear", exact: true })
+    .getByRole("button", { name: "Mark the rest read & clear", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "You're all caught up" }),

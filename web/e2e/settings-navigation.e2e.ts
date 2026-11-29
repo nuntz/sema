@@ -141,7 +141,7 @@ async function openApp(
   await page.goto("/");
   await expect(page.locator(".grid-scroll")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Clear tag filter: #tech" }),
+    page.getByRole("button", { name: "Show all feeds, leaving #tech" }),
   ).toBeVisible();
   return state;
 }
@@ -317,10 +317,13 @@ test("desktop archive actions appear only while their cell is hovered", async ({
   await expect(actions).toHaveCSS("opacity", "0");
   await expect(actions).toHaveCSS("pointer-events", "none");
 
+  // The Archive's Kept marker leads the kept age in the corner, clear of
+  // the actions, so it stays while they show (#95).
+  await expect(cell.locator(".cell-corner .kept-marker")).toHaveCount(1);
   await cell.hover();
-  await expect(marker).toHaveCSS("opacity", "0");
   await expect(actions).toHaveCSS("opacity", "1");
   await expect(actions).toHaveCSS("pointer-events", "auto");
+  await expect(marker).toHaveCSS("opacity", "1");
 
   await page.locator(".app-header").hover();
   await expect(marker).toHaveCSS("opacity", "1");
@@ -605,7 +608,7 @@ for (const tab of ["Unread", "All"] as const) {
       }),
     ).toHaveAttribute("aria-checked", "true");
     await expect(
-      page.getByRole("button", { name: "Clear tag filter: #tech" }),
+      page.getByRole("button", { name: "Show all feeds, leaving #tech" }),
     ).toBeVisible();
     await expect
       .poll(() =>
@@ -942,12 +945,14 @@ test("finish and clear focuses the empty grid and u restores it", async ({
 }) => {
   await openApp(page);
   await page
-    .getByRole("button", { name: "Clear tag filter: #tech", exact: true })
+    .getByRole("button", { name: "Show all feeds, leaving #tech", exact: true })
     .click();
   await expect(page.locator(".loading-screen")).toHaveCount(0);
   await page.keyboard.press("Shift+G");
 
-  const action = page.getByRole("button", { name: /Mark \d+ read & clear/ });
+  const action = page.getByRole("button", {
+    name: "Mark the rest read & clear",
+  });
   const scroller = page.locator(".grid-scroll");
   // Shift+G lands at the end once the grid stops growing; snapshot it there.
   await expect

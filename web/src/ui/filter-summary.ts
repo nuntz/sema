@@ -32,7 +32,7 @@ export function filterSummaryDescription(
       ? "counting"
       : `${count.toLocaleString("en-US")} ${count === 1 ? "item" : "items"}`;
   return [
-    `Filter: ${order === "chrono" ? "Latest" : "Front page"}`,
+    `Filter: ${order === "chrono" ? "Latest" : "Front Page"}`,
     window === "all" ? "All dates" : windowLabel(window),
     unreadOnly ? "Unread only" : "All items",
     items,

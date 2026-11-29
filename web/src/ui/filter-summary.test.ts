@@ -16,7 +16,7 @@ describe("filterSummaryLabel", () => {
 describe("filterSummaryDescription", () => {
   it("spells out every setting and the count as a sentence", () => {
     expect(filterSummaryDescription("interest", "all", true, 183)).toBe(
-      "Filter: Front page, All dates, Unread only, 183 items",
+      "Filter: Front Page, All dates, Unread only, 183 items",
     );
     expect(filterSummaryDescription("chrono", "today", false, 1)).toBe(
       "Filter: Latest, Today, All items, 1 item",
@@ -24,7 +24,7 @@ describe("filterSummaryDescription", () => {
   });
   it("says counting while the count is unknown", () => {
     expect(filterSummaryDescription("interest", "all", true, undefined)).toBe(
-      "Filter: Front page, All dates, Unread only, counting",
+      "Filter: Front Page, All dates, Unread only, counting",
     );
   });
 });

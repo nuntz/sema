@@ -110,6 +110,8 @@ type Toast = {
   message: string;
 };
 type HeaderMenu = "overflow";
+/** A failed grid load and how to retry it (#94). */
+type LoadFailure = { retry(): void; startup?: boolean };
 const READER_EXIT_MS = 220;
 
 export function App(props: {
@@ -133,6 +135,11 @@ export function App(props: {
     new Set(),
   );
   const [error, setError] = createSignal("");
+  // A failed load or refresh of the grid (#94). With nothing loaded it is the
+  // grid's error state, never first run; over a loaded grid, a banner.
+  // `startup` marks a failed /api/me or /api/feeds, which only a bootstrap
+  // retries, so a later grid reload doesn't drop it.
+  const [loadFailure, setLoadFailure] = createSignal<LoadFailure>();
   const [readerID, setReaderID] = createSignal("");
   const [readerClosing, setReaderClosing] = createSignal(false);
   const [readerReveal, setReaderReveal] = createSignal(0);
@@ -192,11 +199,12 @@ export function App(props: {
   const pendingEvents = new Map<string, BehaviourEvent>();
   const heartsInFlight = new Set<string>();
   const session = createItemSession(api, {
-    onError: (error) => handleError(error),
+    onError: (error, retry) => handleLoadError(error, { retry }),
     changed: () => {
       void unreadCounts.refresh();
     },
     beforeReload: () => {
+      setLoadFailure((current) => (current?.startup ? current : undefined));
       discardFinishUndo();
       setExpandedStoryIDs(new Set<string>());
     },
@@ -280,6 +288,9 @@ export function App(props: {
   const markBelow = (item: Item) => readState.markBelow(item.item_id);
   const markStoryBelow = (id: string) => readState.markBelow(storyCursorID(id));
   const searchActive = createMemo(() => [...searchQuery().trim()].length >= 2);
+  const nothingLoaded = createMemo(
+    () => items().length === 0 && stories().length === 0,
+  );
   const searchOpen = createMemo(
     () => searchFocused() || searchQuery().length > 0,
   );
@@ -288,6 +299,14 @@ export function App(props: {
     () => searchOpen() || tagFilterOpen() || Boolean(headerMenu()),
   );
   const gridOrder = createMemo(() => effectiveGridOrder(order(), scope()));
+  // What the grid's loading and load-error states call it: the Front Page is
+  // the grid in interest order only (GLOSSARY, #93).
+  const gridName = () =>
+    mode() === "archive"
+      ? "the Archive"
+      : gridOrder() === "chrono"
+        ? "Chrono order"
+        : "the Front Page";
   const feedScoped = createMemo(() => scope()?.kind === "feed");
   const activeFeedTitle = createMemo(() => {
     const current = scope();
@@ -298,15 +317,52 @@ export function App(props: {
     return feed ? displayFeedTitle(feed) : current.value;
   });
 
-  const handleError = (caught: unknown) => {
+  // A lapsed session signs out whatever failed; anything else is shown, by
+  // default as the dismissable error message.
+  const handleError = (
+    caught: unknown,
+    show: () => void = () =>
+      setError(
+        caught instanceof Error ? caught.message : "Something went wrong.",
+      ),
+  ) => {
     if (caught instanceof UnauthorizedError) {
       props.signOut();
       return;
     }
-    setError(
-      caught instanceof Error ? caught.message : "Something went wrong.",
-    );
+    show();
   };
+
+  const handleLoadError = (caught: unknown, failure: LoadFailure) =>
+    handleError(caught, () =>
+      setLoadFailure((current) => (current?.startup ? current : failure)),
+    );
+
+  const retryLoad = () => {
+    const failure = loadFailure();
+    setLoadFailure();
+    failure?.retry();
+  };
+
+  // A refresh that failed over a loaded grid. While the Tag strip shows, the
+  // banner leads the grid's top slot, below the strip, not over it (#94).
+  const refreshFailedBanner = () => (
+    <Show when={loadFailure() && !nothingLoaded()}>
+      <div class="error-banner" role="alert">
+        <span>Couldn't refresh: server error. Showing what was loaded.</span>
+        <button type="button" class="error-banner-retry" onClick={retryLoad}>
+          Retry
+        </button>
+        <button
+          type="button"
+          aria-label="Dismiss error"
+          onClick={() => setLoadFailure()}
+        >
+          <Icon name="close" />
+        </button>
+      </div>
+    </Show>
+  );
 
   const showToast = (kind: Toast["kind"], message: string) => {
     window.clearTimeout(toastTimer);
@@ -407,6 +463,7 @@ export function App(props: {
   const bootstrap = async () => {
     setLoading(true);
     setError("");
+    setLoadFailure();
     try {
       const me = await api.me();
       setProfile(me.profile);
@@ -431,7 +488,7 @@ export function App(props: {
       ]);
       setFeedFilters(availableFeeds);
     } catch (caught) {
-      handleError(caught);
+      handleLoadError(caught, { retry: () => void bootstrap(), startup: true });
     } finally {
       setLoading(false);
     }
@@ -1353,7 +1410,7 @@ export function App(props: {
                     aria-disabled={feedScoped()}
                     title={
                       feedScoped()
-                        ? "Newest first while filtering by feed"
+                        ? "Newest first while scoped to a Feed"
                         : undefined
                     }
                   >
@@ -1367,7 +1424,7 @@ export function App(props: {
                       title="Toggle order (t)"
                       onClick={() => void selectOrder("interest")}
                     >
-                      <span>Front page</span>
+                      <span>Front Page</span>
                     </button>
                     <button
                       type="button"
@@ -1707,121 +1764,127 @@ export function App(props: {
               </button>
             </div>
           </Show>
+          <Show when={!compactControls()}>{refreshFailedBanner()}</Show>
           <Show
-            when={!loading() || items().length > 0 || stories().length > 0}
+            when={!loading() || !nothingLoaded()}
             fallback={
               <div class="loading-screen">
                 <i />
-                <span>
-                  {mode() === "archive"
-                    ? "Loading your archive…"
-                    : "Loading your feed…"}
-                </span>
+                <span>{`Loading ${gridName()}…`}</span>
               </div>
             }
           >
             <Show
-              when={
-                items().length > 0 ||
-                stories().length > 0 ||
-                hasRead() ||
-                (mode() === "live" &&
-                  (feedFilters().length > 0 ||
-                    Boolean(scope()) ||
-                    !unreadOnly() ||
-                    itemWindow() !== "all"))
-              }
-              fallback={
-                scope() ? (
-                  <FilteredEmpty
-                    scope={scope()}
-                    archive={mode() === "archive"}
-                    feedTitle={activeFeedTitle()}
-                    onClear={() => void applyScope(null)}
-                  />
-                ) : mode() === "archive" ? (
-                  <ArchiveEmpty />
-                ) : (
-                  <ColdStart onImport={openFeedsAndSettings} />
-                )
-              }
+              when={!(loadFailure() && nothingLoaded())}
+              fallback={<LoadError name={gridName()} onRetry={retryLoad} />}
             >
-              <Grid
-                model={gridModel()}
-                sendLabel={sendLabel() ?? undefined}
-                peekMayAnimate={inputModality.movesOccasionalSurface}
-                pendingNewCount={pendingNew().length}
-                layout={{
-                  scrollTarget: scrollTarget(),
-                  focusedID: focusedID(),
-                  scrollToTopKey: scrollTopVersion(),
-                  initialScrollTop: session.scrollTop,
-                  layoutKey: layoutVersion(),
-                }}
-                reader={{
-                  readerReveal: readerReveal(),
-                  readerOpen: Boolean(readerID()),
-                  readerDragging: readerDragging(),
-                  readerLeavesInPlace: readerLeavesInPlace(),
-                }}
-                actions={{
-                  onClearScope: () =>
-                    scope()?.kind === "feed"
-                      ? void applyFeed("")
-                      : void applyTag(""),
-                  onShowAll: () => void selectWindow("all"),
-                  onShowRead: () => void setUnreadOnlyState(false),
-                  onOpenArchive: () => void navigateByKey("archive"),
-                  onSelectView: (view) => void selectWindow(view),
-                  onFocus: setFocusedID,
-                  onOpen: markOpened,
-                  onFlip: flipToReader,
-                  onVideoPeek: peekVideo,
-                  onOpenStoryLead: markStoryOpened,
-                  onExternalOpen: openExternalItem,
-                  onDiscussion: recordClickThrough,
-                  onSignal: setSignal,
-                  onHeart: toggleHeart,
-                  onToggleRead: toggleRead,
-                  onToggleStoryRead: toggleStoryRead,
-                  onCopy: copyLink,
-                  onSend: (item) => void sendItem(item),
-                  onOriginal: openOriginal,
-                  onRelated: openRelated,
-                  onApplyFeed: (item) => void applyFeed(item.feed_id),
-                  onMarkBelow: markBelow,
-                  onMarkStoryBelow: markStoryBelow,
-                  onExpandStory: (storyID) =>
-                    setExpandedStoryIDs((current) => {
-                      const next = new Set(current);
-                      if (next.has(storyID)) next.delete(storyID);
-                      else next.add(storyID);
-                      return next;
-                    }),
-                  onToggleOrder: toggleOrder,
-                  onUndo: undoLast,
-                }}
-                onPassed={readState.onPassed}
-                onFinishAndClear={() => finishAndClear()}
-                onReachedEnd={loadMore}
-                active={keyboard().owner === "grid"}
-                onHomeReady={(action) => {
-                  gridHome = action;
-                }}
-                topSlot={
-                  compactControls() ? (
-                    <div class="tag-strip-spacer" />
-                  ) : undefined
+              <Show
+                when={
+                  !nothingLoaded() ||
+                  hasRead() ||
+                  (mode() === "live" &&
+                    (Boolean(scope()) || itemWindow() !== "all"))
                 }
-                onRefresh={() => pollNew(true)}
-                onPhone={setGridPhone}
-                onScrollPosition={(top) => {
-                  session.scrollTop = top;
-                  setScopeCollapse((current) =>
-                    updateToolbarCollapse(current, top, false),
-                  );
-                }}
-              />
+                fallback={
+                  scope() ? (
+                    <FilteredEmpty
+                      scope={scope()}
+                      archive={mode() === "archive"}
+                      feedTitle={activeFeedTitle()}
+                      onClear={() => void applyScope(null)}
+                    />
+                  ) : mode() === "archive" ? (
+                    <ArchiveEmpty />
+                  ) : feedFilters().length > 0 ? (
+                    <LiveWindowEmpty onFeeds={() => openFeedsAndSettings()} />
+                  ) : (
+                    <ColdStart
+                      signalCount={signalCount()}
+                      onImport={openFeedsAndSettings}
+                    />
+                  )
+                }
+              >
+                <Grid
+                  model={gridModel()}
+                  sendLabel={sendLabel() ?? undefined}
+                  peekMayAnimate={inputModality.movesOccasionalSurface}
+                  pendingNewCount={pendingNew().length}
+                  layout={{
+                    scrollTarget: scrollTarget(),
+                    focusedID: focusedID(),
+                    scrollToTopKey: scrollTopVersion(),
+                    initialScrollTop: session.scrollTop,
+                    layoutKey: layoutVersion(),
+                  }}
+                  reader={{
+                    readerReveal: readerReveal(),
+                    readerOpen: Boolean(readerID()),
+                    readerDragging: readerDragging(),
+                    readerLeavesInPlace: readerLeavesInPlace(),
+                  }}
+                  actions={{
+                    onClearScope: () =>
+                      scope()?.kind === "feed"
+                        ? void applyFeed("")
+                        : void applyTag(""),
+                    onShowAll: () => void selectWindow("all"),
+                    onShowRead: () => void setUnreadOnlyState(false),
+                    onOpenArchive: () => void navigateByKey("archive"),
+                    onSelectView: (view) => void selectWindow(view),
+                    onFocus: setFocusedID,
+                    onOpen: markOpened,
+                    onFlip: flipToReader,
+                    onVideoPeek: peekVideo,
+                    onOpenStoryLead: markStoryOpened,
+                    onExternalOpen: openExternalItem,
+                    onDiscussion: recordClickThrough,
+                    onSignal: setSignal,
+                    onHeart: toggleHeart,
+                    onToggleRead: toggleRead,
+                    onToggleStoryRead: toggleStoryRead,
+                    onCopy: copyLink,
+                    onSend: (item) => void sendItem(item),
+                    onOriginal: openOriginal,
+                    onRelated: openRelated,
+                    onApplyFeed: (item) => void applyFeed(item.feed_id),
+                    onMarkBelow: markBelow,
+                    onMarkStoryBelow: markStoryBelow,
+                    onExpandStory: (storyID) =>
+                      setExpandedStoryIDs((current) => {
+                        const next = new Set(current);
+                        if (next.has(storyID)) next.delete(storyID);
+                        else next.add(storyID);
+                        return next;
+                      }),
+                    onToggleOrder: toggleOrder,
+                    onUndo: undoLast,
+                  }}
+                  onPassed={readState.onPassed}
+                  onFinishAndClear={() => finishAndClear()}
+                  onReachedEnd={loadMore}
+                  active={keyboard().owner === "grid"}
+                  onHomeReady={(action) => {
+                    gridHome = action;
+                  }}
+                  topSlot={
+                    compactControls() ? (
+                      <>
+                        <div class="tag-strip-spacer" />
+                        {refreshFailedBanner()}
+                      </>
+                    ) : undefined
+                  }
+                  onRefresh={() => pollNew(true)}
+                  onPhone={setGridPhone}
+                  onScrollPosition={(top) => {
+                    session.scrollTop = top;
+                    setScopeCollapse((current) =>
+                      updateToolbarCollapse(current, top, false),
+                    );
+                  }}
+                />
+              </Show>
             </Show>
           </Show>
           <Show when={loadingMore()}>
@@ -2051,7 +2114,20 @@ function removeSearchItem(
   };
 }
 
-function ColdStart(props: { onImport(): void }) {
+function LoadError(props: { name: string; onRetry(): void }) {
+  return (
+    <section class="grid-state load-error" role="alert">
+      <h1>Couldn't load {props.name}</h1>
+      <p>The server returned an error. Your Feeds and Kept Items are safe.</p>
+      <button type="button" class="grid-state-primary" onClick={props.onRetry}>
+        Retry
+      </button>
+    </section>
+  );
+}
+
+// First run: only a user with no Feeds sees it (#94).
+function ColdStart(props: { signalCount: number; onImport(): void }) {
   return (
     <section class="cold-start">
       <div class="cold-mark">
@@ -2059,15 +2135,34 @@ function ColdStart(props: { onImport(): void }) {
       </div>
       <h1>Nothing scored yet.</h1>
       <p>
-        Sema starts newest-first and sizes items by media and recency. Boost or
-        bury a few dozen items and the grid begins shaping itself around what
-        you actually read.
+        Sema starts newest-first and sizes Items by their media and recency.
+        Boost or Bury ten Items and the grid starts ranking by what you read.
       </p>
       <button type="button" onClick={props.onImport}>
         <Icon name="import-opml" />
         Import OPML
       </button>
-      <small>ranking activates at ~10 signals · 0 so far</small>
+      <small>ranking starts at 10 Signals · {props.signalCount} so far</small>
+    </section>
+  );
+}
+
+// A user with Feeds and nothing live, read or unread: not first run (#94).
+function LiveWindowEmpty(props: { onFeeds(): void }) {
+  return (
+    <section class="grid-state">
+      <h1>Nothing in the Live Window</h1>
+      <p>
+        Your Feeds have nothing from the last seven days: their Items have
+        Expired, the Feeds are Muted, or Sema hasn't fetched them yet.
+      </p>
+      <button
+        type="button"
+        class="original-cta"
+        onClick={() => props.onFeeds()}
+      >
+        Feeds &amp; settings
+      </button>
     </section>
   );
 }
@@ -2095,11 +2190,11 @@ function FilteredEmpty(props: {
     props.scope?.kind === "tag" ? `#${props.scope.value}` : props.feedTitle;
   return (
     <section class="archive-empty">
-      <h1>No items in {label()}</h1>
+      <h1>No Items in {label()}</h1>
       <p>
         {props.archive
-          ? "No archived items match this filter."
-          : "This filter has no visible items in the current seven-day window."}
+          ? "No Kept Items in this Scope."
+          : "Nothing in this Scope is in the Live Window."}
       </p>
       <button type="button" class="original-cta" onClick={props.onClear}>
         Show all feeds

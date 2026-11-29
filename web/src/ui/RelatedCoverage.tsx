@@ -23,7 +23,7 @@ export function RelatedCoverage(props: {
               <span class="story-related-source">
                 {gridSourceName(props.item)} · {props.age}
               </span>
-              <span class="story-related-title">
+              <span class="story-related-title" dir="auto">
                 {headlineText(props.item.title)}
               </span>
             </>

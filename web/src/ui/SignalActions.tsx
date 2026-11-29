@@ -1,4 +1,11 @@
-import { For, Show } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+} from "solid-js";
 import { Icon } from "../components/Icon";
 import {
   buryDisabled,
@@ -18,16 +25,84 @@ export function SignalActions(props: {
   onHeart(item: Item): void;
   onMore(): void;
 }) {
+  // A compact row moves its feedback into More, except a pressed Boost or
+  // Bury, which stays as the cell's marker (#96), and a Kept cell's pressed
+  // Keep beside it, so the cell needs no Kept marker of its own (#93).
+  const pressedActions = () =>
+    props.archive
+      ? []
+      : [
+          ...(props.item.signal === 1
+            ? (["boost"] as const)
+            : props.item.signal === -1
+              ? (["bury"] as const)
+              : []),
+          ...(props.item.hearted ? (["keep"] as const) : []),
+        ];
   const actions = () =>
     props.compact
-      ? (["more"] as const)
+      ? [...pressedActions(), "more" as const]
       : props.archive
         ? (["keep", "more"] as const)
         : clusterActions(props.size);
+  // A compact row too long for the band beside the corner (or the Peek, or a
+  // video's Play) wraps, so More drops under the pressed markers rather than
+  // meeting the age or time-left marker, which stays (#93).
+  let row!: HTMLDivElement;
+  const bandNeighbours = ":scope > :is(.cell-corner, .peek-pill, .video-play)";
+  const [maxWidth, setMaxWidth] = createSignal<number>();
+  const measure = () => {
+    const cell = row.parentElement;
+    const button = row.firstElementChild?.getBoundingClientRect();
+    if (!props.compact || !cell || !button || button.width < 1)
+      return setMaxWidth(undefined);
+    const style = getComputedStyle(row);
+    const gap = Number.parseFloat(style.columnGap) || 0;
+    let end = Number.POSITIVE_INFINITY;
+    for (const other of cell.querySelectorAll(bandNeighbours)) {
+      const r = other.getBoundingClientRect();
+      if (r.width < 1 || r.top >= button.bottom || r.bottom <= button.top)
+        continue;
+      end = Math.min(end, r.left);
+    }
+    if (!Number.isFinite(end)) return setMaxWidth(undefined);
+    // Whole buttons, each with a gap after it, so the last keeps a gap from
+    // the corner; the row's own padding, a text cell's tray, goes around.
+    const fit = Math.max(
+      1,
+      Math.floor((end - button.left) / (button.width + gap)),
+    );
+    setMaxWidth(
+      fit * button.width +
+        (fit - 1) * gap +
+        Number.parseFloat(style.paddingLeft) +
+        Number.parseFloat(style.paddingRight),
+    );
+  };
+  onMount(() => {
+    const cell = row.parentElement;
+    if (!cell) return;
+    // The corner's width moves with its label and the fonts.
+    const observer = new ResizeObserver(measure);
+    observer.observe(cell);
+    for (const other of cell.querySelectorAll(bandNeighbours))
+      observer.observe(other);
+    onCleanup(() => observer.disconnect());
+  });
+  createEffect(() => {
+    actions();
+    measure();
+  });
   return (
     <div
+      ref={row}
       class="cell-actions signal-actions"
       classList={{ "story-actions": props.story }}
+      style={
+        maxWidth() === undefined
+          ? undefined
+          : { "flex-wrap": "wrap", "max-width": `${maxWidth()}px` }
+      }
     >
       <For each={actions()}>
         {(action) => {

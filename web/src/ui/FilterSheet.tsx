@@ -21,7 +21,7 @@ export function FilterSheet(props: {
   let closeButton: HTMLButtonElement | undefined;
   const lockID = createUniqueId();
   const orders: { value: Order; label: string }[] = [
-    { value: "interest", label: "Front page" },
+    { value: "interest", label: "Front Page" },
     { value: "chrono", label: "Latest" },
   ];
   const previousFocus = document.activeElement;
@@ -125,8 +125,8 @@ export function FilterSheet(props: {
             <p class="scope-order-lock" id={lockID}>
               <Icon name="lock" size={14} />
               <span>
-                Newest first while filtering by feed. Clear the feed to use
-                Front page.
+                Newest first while scoped to a Feed. Show all feeds to use the
+                Front Page.
               </span>
             </p>
           </Show>

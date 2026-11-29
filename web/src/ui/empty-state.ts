@@ -43,15 +43,16 @@ export function emptyState(input: EmptyStateInputs) {
   if (input.scope) {
     const tag = input.scope.kind === "tag";
     heading = `End of ${input.scopeTitle ?? `${tag ? "#" : ""}${input.scope.value}`}`;
-    const clear: EmptyStateAction = {
-      label: tag ? "Clear tag" : "Clear feed",
+    // Dropping a Scope is "Show all feeds", never a Clear (GLOSSARY.md, #94).
+    const showAllFeeds: EmptyStateAction = {
+      label: "Show all feeds",
       key: "Esc",
       run: () => input.onClearScope?.(),
     };
-    actions = input.phone ? [clear, showRead] : [showRead, clear];
+    actions = input.phone ? [showAllFeeds, showRead] : [showRead, showAllFeeds];
     if (tag)
       actions.push({
-        label: input.order === "chrono" ? "Go to Front page" : "Go to Latest",
+        label: input.order === "chrono" ? "Go to Front Page" : "Go to Latest",
         key: "T",
         run: () => input.onToggleOrder?.(),
       });
@@ -81,10 +82,14 @@ export function emptyState(input: EmptyStateInputs) {
     ];
   } else {
     centered = true;
-    actions = [
-      showRead,
-      { label: "Archive", key: "G R", run: () => input.onOpenArchive?.() },
-    ];
+    // On a phone, Archive leads: Show read items would send the user back into
+    // what they just finished (PRODUCT Principle 1, #98).
+    const archive: EmptyStateAction = {
+      label: "Archive",
+      key: "G R",
+      run: () => input.onOpenArchive?.(),
+    };
+    actions = input.phone ? [archive, showRead] : [showRead, archive];
   }
   return { heading, body, actions, centered };
 }

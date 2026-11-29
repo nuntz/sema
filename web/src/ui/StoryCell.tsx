@@ -22,23 +22,23 @@ import {
   storyCardBorderHeight,
 } from "../layout/justified";
 import { type ReadStateContext, readVisualState } from "../layout/read-state";
+import { openLabel } from "../open-label";
 import { whyText } from "../ranking-display";
 import { externalHost, redditPrimaryRoute } from "../reddit-item";
-import { type SignalValue, spokenSignal } from "../signal-feedback";
+import { fullActionRowWidth, type SignalValue } from "../signal-feedback";
 import type { Item, Story } from "../types";
 import { compactExpiry, ExpiryPill } from "./ExpiryPill";
-import {
-  CellCopy,
-  FittedSummary,
-  rankBand,
-  relativeTime,
-  UnreadDot,
-} from "./Grid";
+import { CellCopy, FittedSummary, relativeTime, UnreadDot } from "./Grid";
 import { PeekPill } from "./PeekPill";
 import { RelatedCoverage } from "./RelatedCoverage";
 import { ResponsiveImage } from "./ResponsiveImage";
 import { SignalActions } from "./SignalActions";
-import { createSignalFresh, SignalMarker, SignalWhy } from "./SignalState";
+import {
+  createSignalFresh,
+  KeptMarker,
+  SignalMarker,
+  SignalWhy,
+} from "./SignalState";
 import { SourceBadge } from "./SourceBadge";
 
 interface StoryCellProps {
@@ -89,8 +89,16 @@ export function StoryCell(props: StoryCellProps) {
       ? mobileStoryCardBorderHeight
       : storyCardBorderHeight);
   const editorial = () => props.story.size === "L";
+  // The Lead Image that failed to load, so a new Lead gets its own try (#96).
+  const [failedMedia, setFailedMedia] = createSignal<string>();
+  const mediaFailed = () =>
+    !!lead()?.media_url && failedMedia() === lead()?.media_url;
   const compactCorner = () =>
-    compactExpiry(props.cell.effectiveSize, props.phone ?? false);
+    compactExpiry(
+      props.cell.effectiveSize,
+      props.phone ?? false,
+      props.cell.width,
+    );
   const [copyMetrics, setCopyMetrics] = createSignal({
     height: 0,
     mediaFloor: 0,
@@ -184,6 +192,7 @@ export function StoryCell(props: StoryCellProps) {
         expanded: props.cell.headlineExpanded === true,
         "all-items-cell": props.readContext === "all-items",
         "no-media": !lead()?.media_url,
+        "media-failed": mediaFailed(),
         "text-cell": !editorial() && !lead()?.media_url,
         "video-cell": !editorial() && lead()?.media_type === "video",
         "span-2": !editorial() && props.cell.span === 2,
@@ -228,8 +237,8 @@ export function StoryCell(props: StoryCellProps) {
               unread={!item.read}
             />
           );
-          // The age, or the time-left marker near expiry. Hover swaps the age
-          // for the Story's rank band, as on a single Item.
+          // The age, or the time-left marker near expiry. Hover and the
+          // Cursor keep it: Size and position are the ranking (#95).
           const cornerMeta = () => (
             <div
               class="cell-corner-meta"
@@ -244,11 +253,6 @@ export function StoryCell(props: StoryCellProps) {
                 }
               >
                 {marker()}
-              </Show>
-              <Show when={!props.archive}>
-                <span class="cell-rank">
-                  {rankBand(props.cell.effectiveSize)}
-                </span>
               </Show>
             </div>
           );
@@ -267,6 +271,7 @@ export function StoryCell(props: StoryCellProps) {
                       maxDimension={768}
                       width={item.media_w}
                       height={item.media_h}
+                      onError={() => setFailedMedia(item.media_url)}
                     />
                   </Show>
                   <div class="cell-scrim" />
@@ -277,13 +282,12 @@ export function StoryCell(props: StoryCellProps) {
                     {cornerMeta()}
                   </div>
                   <Show when={item.hearted}>
-                    <span class="kept-marker" aria-hidden="true">
-                      <Icon name="keep" size={14} filled={true} />
-                    </span>
+                    <KeptMarker />
                   </Show>
                   <PrimaryAction
                     item={item}
                     signal={cellSignal(item)}
+                    read={item.read && !props.archive}
                     class="cell-main"
                     onFocus={() => props.onFocus(focusID())}
                     onOpen={() => props.onOpenLead(props.story)}
@@ -298,7 +302,9 @@ export function StoryCell(props: StoryCellProps) {
                     story={true}
                     onUndo={() => props.onSignal(item, 0)}
                     dimmed={leadReadVisuals().dimmed}
-                    onApplyFeed={() => props.onApplyFeed(item)}
+                    onApplyFeed={
+                      props.phone ? undefined : () => props.onApplyFeed(item)
+                    }
                     // An M Story's band has no room for its Source count
                     // beside the Signal markers, the corner and the Peek, on
                     // a phone or a narrow desktop cell, so its feed line
@@ -311,6 +317,13 @@ export function StoryCell(props: StoryCellProps) {
                     onPeek={() => props.onPeekLead(props.story)}
                   />
                   <SignalActions
+                    // As on an M Item: a narrow photo, or a narrow text-only
+                    // band holding the time-left marker, which stays, gets
+                    // the compact row (#93, #95).
+                    compact={
+                      (!!item.media_url || expiring()) &&
+                      props.cell.width < fullActionRowWidth
+                    }
                     item={item}
                     size={props.story.size}
                     story={editorial()}
@@ -342,15 +355,10 @@ export function StoryCell(props: StoryCellProps) {
                         loading="eager"
                         deferUntilVisible
                         maxDimension={768}
+                        onError={() => setFailedMedia(item.media_url)}
                       />
                     </div>
                   </PrimaryAction>
-                </Show>
-                <Show when={!cellSignal(item)}>
-                  <span class="ranking-hint">
-                    {props.story.source_count} sources
-                    <Show when={whyText(item)}> · {whyText(item)}</Show>
-                  </span>
                 </Show>
                 <div class="story-badges">
                   <span class="story-source-label">{sourceLabel()}</span>
@@ -362,7 +370,6 @@ export function StoryCell(props: StoryCellProps) {
                     <Icon name="stack" size={13} />
                     <b>{props.story.source_count}</b>
                   </strong>
-                  <em>top 10%</em>
                 </div>
                 <PeekPill
                   item={item}
@@ -386,6 +393,7 @@ export function StoryCell(props: StoryCellProps) {
                 <PrimaryAction
                   item={item}
                   signal={cellSignal(item)}
+                  read={item.read && !props.archive}
                   class="story-lead"
                   onFocus={() => props.onFocus(focusID())}
                   onOpen={() => props.onOpenLead(props.story)}
@@ -393,6 +401,7 @@ export function StoryCell(props: StoryCellProps) {
                 >
                   <h2
                     ref={measureTitle}
+                    dir="auto"
                     classList={{ read: leadReadVisuals().dimmed }}
                   >
                     {headlineText(item.title)}
@@ -426,7 +435,8 @@ export function StoryCell(props: StoryCellProps) {
                     <small>· {relativeTime(item.published_ts)}</small>
                     <Show when={item.read}>
                       <span class="refined-read-label">
-                        <Icon name="check" size={13} /> read
+                        <Icon name="check" size={13} />
+                        <span class="refined-read-word">read</span>
                       </span>
                     </Show>
                     <Show when={!cellSignal(item) && whyText(item)}>
@@ -464,9 +474,7 @@ export function StoryCell(props: StoryCellProps) {
         }}
       </Show>
       <Show when={editorial() && lead()?.hearted}>
-        <span class="kept-marker" aria-hidden="true">
-          <Icon name="keep" size={14} filled={true} />
-        </span>
+        <KeptMarker />
       </Show>
       <SignalMarker value={cellSignal()} kept={lead()?.hearted} />
       <Show when={editorial() && showHeadlines()}>
@@ -546,8 +554,21 @@ function PrimaryAction(props: {
   "data-focus-id"?: string;
   /** The Lead's Signal, spoken because its marker is aria-hidden. */
   signal?: SignalValue;
+  /** Spoken because a narrow feed line shows the read glyph alone (#98). */
+  read?: boolean;
 }) {
   const route = createMemo(() => redditPrimaryRoute(props.item));
+  const label = (host?: string) =>
+    openLabel({
+      title: headlineText(props.item.title),
+      host,
+      signal: props.signal ?? 0,
+      read: props.read ?? false,
+      expiry:
+        itemExpiryState(props.item, clockNow()) !== "none"
+          ? expirySentence(props.item.published_ts, clockNow())
+          : undefined,
+    });
   return (
     <Show
       when={route().kind === "external" && props.item.external_url}
@@ -561,7 +582,7 @@ function PrimaryAction(props: {
           onFocus={props.onFocus}
           onMouseEnter={props.onMouseEnter}
           onClick={props.onOpen}
-          aria-label={`Open ${headlineText(props.item.title)}${spokenSignal(props.signal ?? 0)}${itemExpiryState(props.item, clockNow()) !== "none" ? `, ${expirySentence(props.item.published_ts, clockNow())}` : ""}`}
+          aria-label={label()}
         >
           {props.children}
         </button>
@@ -575,7 +596,7 @@ function PrimaryAction(props: {
         href={props.item.external_url}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`Open ${headlineText(props.item.title)} on ${externalHost(props.item.external_url)}${spokenSignal(props.signal ?? 0)}${itemExpiryState(props.item, clockNow()) !== "none" ? `, ${expirySentence(props.item.published_ts, clockNow())}` : ""}`}
+        aria-label={label(externalHost(props.item.external_url))}
         onFocus={props.onFocus}
         onMouseEnter={props.onMouseEnter}
         onClick={() => props.onExternalOpen(props.item)}

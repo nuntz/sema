@@ -114,13 +114,29 @@
         "displayName": "Display",
         "purpose": "Reader article title only."
       },
-      "headline": {
-        "displayName": "Headline",
-        "purpose": "Story Lead title."
+      "cell-lead": {
+        "displayName": "Cell Lead",
+        "purpose": "An L Story's Lead title; 1.375rem at 1.18 on a phone."
       },
-      "title": {
-        "displayName": "Title",
-        "purpose": "Grid cell titles."
+      "cell-l": {
+        "displayName": "Cell L",
+        "purpose": "An L Item's title, photo or text; 1.12 over a photo; 1.1875rem at 1.2 on a phone."
+      },
+      "cell-m-photo": {
+        "displayName": "Cell M photo",
+        "purpose": "An M image cell's title, M Stories included; 500 at 0.9375rem, 1.25, on a phone."
+      },
+      "cell-m": {
+        "displayName": "Cell M",
+        "purpose": "An M text-only cell's title; 0.9375rem on a phone."
+      },
+      "cell-s": {
+        "displayName": "Cell S",
+        "purpose": "An S cell's title."
+      },
+      "cell-headline": {
+        "displayName": "Cell Headline",
+        "purpose": "A Story's Headline titles; 0.875rem on a phone."
       },
       "body": {
         "displayName": "Body",
@@ -284,7 +300,7 @@
       "refersTo": "grid-cell",
       "description": "A frame on the sheet: photo covers the cell, title and feed on a dark bottom scrim, age and unread dot top right.",
       "html": "<article class=\"ds-cell\"><div class=\"ds-cell__img\"></div><span class=\"ds-cell__corner\"><span class=\"ds-cell__age\">7h</span><span class=\"ds-dot\"></span></span><div class=\"ds-cell__copy\"><h2>A comet is falling apart, and astronomers are thrilled</h2><span class=\"ds-cell__feed\">Low Orbit</span></div></article>",
-      "css": ".ds-cell { position: relative; width: 320px; height: 168px; overflow: hidden; border: 1px solid var(--hairline, rgba(255,255,255,.07)); border-radius: 10px; background: var(--media-tint-m, #1c1f25); transition: border-color 120ms ease-out; } .ds-cell:hover { border-color: rgba(255,255,255,.18); } .ds-cell__img { position: absolute; inset: 0; background: linear-gradient(160deg, #1b2a4a, #0b0c0e 70%); } .ds-cell__corner { position: absolute; top: 7px; right: 7px; display: flex; align-items: center; gap: 6px; } .ds-cell__age { padding: 4px 7px; border-radius: 4px; background: rgba(6,7,9,.62); color: #c7ccd3; font: 400 0.8125rem/1 'IBM Plex Mono', monospace; } .ds-dot { width: 7px; height: 7px; border-radius: 50%; background: #d6f24b; } .ds-cell__copy { position: absolute; inset: auto 0 0; padding: 36px 14px 12px; background: linear-gradient(to top, rgba(6,7,9,.95), rgba(6,7,9,.8) 60%, rgba(6,7,9,0)); } .ds-cell__copy h2 { margin: 0 0 6px; color: #f4f2ee; font: 500 1.0625rem/1.32 'Instrument Sans', system-ui, sans-serif; } .ds-cell__feed { color: #c7ccd3; font: 400 0.8125rem/1 'IBM Plex Mono', monospace; }"
+      "css": ".ds-cell { position: relative; width: 320px; height: 168px; overflow: hidden; border: 1px solid var(--hairline, rgba(255,255,255,.07)); border-radius: 10px; background: var(--media-tint-m, #1c1f25); transition: border-color 120ms ease-out; } .ds-cell:hover { border-color: rgba(255,255,255,.18); } .ds-cell__img { position: absolute; inset: 0; background: linear-gradient(160deg, #1b2a4a, #0b0c0e 70%); } .ds-cell__corner { position: absolute; top: 7px; right: 7px; display: flex; align-items: center; gap: 6px; } .ds-cell__age { padding: 4px 7px; border-radius: 4px; background: rgba(6,7,9,.62); color: #c7ccd3; font: 400 0.8125rem/1 'IBM Plex Mono', monospace; } .ds-dot { width: 7px; height: 7px; border-radius: 50%; background: #d6f24b; } .ds-cell__copy { position: absolute; inset: auto 0 0; padding: 36px 14px 12px; background: linear-gradient(to top, rgba(6,7,9,.95), rgba(6,7,9,.8) 60%, rgba(6,7,9,0)); } .ds-cell__copy h2 { margin: 0 0 6px; color: #f4f2ee; font: 600 1.1875rem/1.2 'Instrument Sans', system-ui, sans-serif; letter-spacing: -0.012em; } .ds-cell__feed { color: #c7ccd3; font: 400 0.8125rem/1 'IBM Plex Mono', monospace; }"
     },
     {
       "name": "Text Grid Cell",
@@ -292,7 +308,7 @@
       "refersTo": "grid-cell",
       "description": "A cell with no Lead Image: title at top, fitted summary, one mono line of feed, age and unread dot.",
       "html": "<article class=\"ds-text-cell\"><h2>Writing a tiny compiler in a weekend, then living with it for a year</h2><p>The parser took a day. The error messages took the next eleven months.</p><span class=\"ds-text-cell__meta\">Small Engines · 4h <span class=\"ds-dot\"></span></span></article>",
-      "css": ".ds-text-cell { width: 240px; padding: 14px; display: flex; flex-direction: column; gap: 7px; border: 1px solid var(--hairline, rgba(255,255,255,.07)); border-radius: 10px; background: var(--surface, #14161a); } .ds-text-cell h2 { margin: 0; color: var(--fg-primary, #f4f2ee); font: 500 1.0625rem/1.32 'Instrument Sans', system-ui, sans-serif; } .ds-text-cell p { margin: 0; color: var(--fg-tertiary, #a8aeb6); font: 400 0.9375rem/1.45 'Instrument Sans', system-ui, sans-serif; } .ds-text-cell__meta { display: flex; align-items: center; gap: 6px; color: var(--fg-tertiary, #a8aeb6); font: 400 0.8125rem/1 'IBM Plex Mono', monospace; } .ds-dot { width: 7px; height: 7px; border-radius: 50%; background: #d6f24b; }"
+      "css": ".ds-text-cell { width: 240px; padding: 14px; display: flex; flex-direction: column; gap: 7px; border: 1px solid var(--hairline, rgba(255,255,255,.07)); border-radius: 10px; background: var(--surface, #14161a); } .ds-text-cell h2 { margin: 0; color: var(--fg-primary, #f4f2ee); font: 500 1.0625rem/1.25 'Instrument Sans', system-ui, sans-serif; } .ds-text-cell p { margin: 0; color: var(--fg-tertiary, #a8aeb6); font: 400 0.9375rem/1.45 'Instrument Sans', system-ui, sans-serif; } .ds-text-cell__meta { display: flex; align-items: center; gap: 6px; color: var(--fg-tertiary, #a8aeb6); font: 400 0.8125rem/1 'IBM Plex Mono', monospace; } .ds-dot { width: 7px; height: 7px; border-radius: 50%; background: #d6f24b; }"
     },
     {
       "name": "Action Sheet",
@@ -321,7 +337,7 @@
       },
       {
         "name": "The Dark Frame Rule",
-        "body": "The header, the Peek, media scrims, cell labels over images and the Dock stay dark in both themes. Only the page and the surfaces that sit on it follow the theme.",
+        "body": "The header, the Peek, media scrims, cell labels and controls over images, and the Dock stay dark in both themes. Only the page and the surfaces that sit on it follow the theme.",
         "section": "colors"
       },
       {
@@ -343,7 +359,7 @@
     "dos": [
       "**Do** spend Marker Lime (#d6f24b) only on state: unread, active, focus, or the single primary action (The Grease Pencil Rule).",
       "**Do** switch accent text and lines to Deep Marker (#5f7a0c) on Proof Paper; lime stays a fill there.",
-      "**Do** keep the header, the Peek, media scrims and cell labels over images dark in both themes (The Dark Frame Rule).",
+      "**Do** keep the header, the Peek, media scrims, and cell labels and controls over images dark in both themes (The Dark Frame Rule).",
       "**Do** set every bookkeeping string (feed name, age, count, Tag, control label) in IBM Plex Mono (The Edge Print Rule).",
       "**Do** take chrome heights, insets and the 724px phone edge from `CODING_STANDARDS.md`, and extend its e2e specs when a change touches a measured rule.",
       "**Do** gate motion on the input behind it: slide for pointer and touch, appear in place for keys."

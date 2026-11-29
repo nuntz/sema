@@ -5,12 +5,20 @@ import {
   expiryState,
   hoursLeft,
 } from "../expiry";
+import { fullActionRowWidth } from "../signal-feedback";
 
-/** Whether a cell's corner uses the compact time-left marker: an S cell, or a
+/** Whether a cell's corner uses the compact time-left marker: an S cell, a
  * phone two-up M cell, Item or Story, which is too narrow for the full marker
- * beside a Signal chip (#55, #84). */
-export function compactExpiry(size: "S" | "M" | "L", phone: boolean): boolean {
-  return size === "S" || (phone && size === "M");
+ * beside a Signal chip (#55, #84), or a desktop M cell too narrow for the
+ * full action row, whose More meets the full marker (#95). */
+export function compactExpiry(
+  size: "S" | "M" | "L",
+  phone: boolean,
+  width: number,
+): boolean {
+  return (
+    size === "S" || (size === "M" && (phone || width < fullActionRowWidth))
+  );
 }
 
 export function ExpiryPill(props: {

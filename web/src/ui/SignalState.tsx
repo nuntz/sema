@@ -20,6 +20,15 @@ export function createSignalFresh(value: () => SignalValue) {
   onCleanup(() => clearTimeout(timer));
   return fresh;
 }
+/** The Kept marker: a cell's own on the Front Page, or the first mark of an
+ * Archive cell's corner (#95). */
+export function KeptMarker() {
+  return (
+    <span class="kept-marker" aria-hidden="true">
+      <Icon name="keep" size={14} filled={true} />
+    </span>
+  );
+}
 /** A phone cell's Signal chip. A live Kept Item is always Boosted, so a Kept
  * cell's chip is the Kept one and no Kept marker stacks under it (#84). */
 export function SignalMarker(props: { value: SignalValue; kept?: boolean }) {
