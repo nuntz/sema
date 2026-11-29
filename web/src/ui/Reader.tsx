@@ -1677,9 +1677,7 @@ export function Reader(props: ReaderProps) {
           <button
             type="button"
             class="reader-toolbar-action"
-            aria-label={
-              props.hearted ? "Remove from archive" : "Keep in archive"
-            }
+            aria-label="Keep"
             aria-pressed={props.hearted}
             onClick={props.onHeart}
           >

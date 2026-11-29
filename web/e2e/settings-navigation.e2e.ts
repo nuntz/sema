@@ -366,7 +366,9 @@ for (const width of [390, 1280]) {
     ).toHaveCount(0);
     const keep =
       width < phoneViewportMaxWidth
-        ? page.getByRole("button", { name: "Remove from archive", exact: true })
+        ? page
+            .locator(".reader-bottom-actions")
+            .getByRole("button", { name: "Keep", pressed: true, exact: true })
         : page.locator(".chrome-group--judge button");
     await expect(keep).toBeVisible();
     await page.keyboard.press("+");

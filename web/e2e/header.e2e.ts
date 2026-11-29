@@ -1195,7 +1195,7 @@ test("phone reader exposes six native actions and clears the final line", async 
   ).toEqual([
     "Boost (+)",
     "Bury (−)",
-    "Keep in archive",
+    "Keep",
     "More actions",
     "Previous item",
     "Next item",
