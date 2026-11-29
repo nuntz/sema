@@ -37,8 +37,8 @@ export function TagFilter(props: {
   scopeCount?: number;
   active: boolean;
   openRequest?: TagFilterOpenRequest;
-  /** Compact header: the chip body opens the palette and only × clears. */
-  chipOpensPalette?: boolean;
+  /** Compact header: the chip's body and × carry no Tooltip. */
+  compact?: boolean;
   /** The tag strip is on screen and owns the way in; show no trigger. */
   hideTrigger?: boolean;
   tooltipDisabled?: boolean;
@@ -190,118 +190,76 @@ export function TagFilter(props: {
               </Show>
             }
           >
-            {(scope) => (
-              <Show
-                when={scope().kind === "feed"}
-                fallback={
+            {(scope) => {
+              const isFeed = () => scope().kind === "feed";
+              const title = () => activeFeed()?.title ?? scope().value;
+              const bodyName = () =>
+                scopeToLabel(
+                  isFeed() ? title() : `#${scope().value}`,
+                  props.scopeCount,
+                );
+              const body = () => (
+                <button
+                  type="button"
+                  class="tag-chip-body"
+                  aria-label={bodyName()}
+                  onClick={() => begin(isFeed() ? "feeds" : "all")}
+                >
                   <Show
-                    when={props.chipOpensPalette}
+                    when={isFeed()}
+                    fallback={<span class="tag-chip-hash">#</span>}
+                  >
+                    <SourceBadge
+                      connector={activeFeed()?.option?.connector}
+                      imageURL={activeFeed()?.option?.faviconURL}
+                      title={title()}
+                      size={16}
+                    />
+                  </Show>
+                  <span class="tag-chip-name" dir="auto">
+                    {isFeed() ? title() : scope().value}
+                  </span>
+                </button>
+              );
+              const close = () => (
+                <button
+                  type="button"
+                  class="tag-chip-close"
+                  aria-label="Show all feeds"
+                  onClick={clear}
+                >
+                  <Icon name="close" size={13} />
+                </button>
+              );
+              return (
+                <div class="active-tag-chip">
+                  <Show
+                    when={!props.compact}
                     fallback={
-                      <Tooltip
-                        name={`Show all feeds, leaving #${scope().value}`}
-                        disabled={props.tooltipDisabled}
-                      >
-                        <button
-                          type="button"
-                          class="active-tag-chip"
-                          aria-label={`Show all feeds, leaving #${scope().value}`}
-                          onClick={clear}
-                        >
-                          <span class="tag-chip-hash">#</span>
-                          <span class="tag-chip-name">{scope().value}</span>
-                          <span class="tag-chip-close" aria-hidden="true">
-                            <Icon name="close" size={13} />
-                          </span>
-                        </button>
-                      </Tooltip>
+                      <>
+                        {body()}
+                        {close()}
+                      </>
                     }
                   >
-                    <div class="active-tag-chip active-tag-chip--split">
-                      <button
-                        type="button"
-                        class="tag-chip-body"
-                        aria-label={scopeToLabel(
-                          `#${scope().value}`,
-                          props.scopeCount,
-                        )}
-                        onClick={() => begin("all")}
-                      >
-                        <span class="tag-chip-hash">#</span>
-                        <span class="tag-chip-name">{scope().value}</span>
-                      </button>
-                      <button
-                        type="button"
-                        class="tag-chip-close"
-                        aria-label="Show all feeds"
-                        onClick={clear}
-                      >
-                        <Icon name="close" size={13} />
-                      </button>
-                    </div>
-                  </Show>
-                }
-              >
-                <Show
-                  when={props.chipOpensPalette}
-                  fallback={
                     <Tooltip
-                      name={activeFeed()?.ariaLabel ?? "Show all feeds"}
+                      name={bodyName()}
+                      shortcut="#"
                       disabled={props.tooltipDisabled}
                     >
-                      <button
-                        type="button"
-                        class="active-tag-chip active-feed-chip"
-                        aria-label={activeFeed()?.ariaLabel ?? "Show all feeds"}
-                        onClick={clear}
-                      >
-                        <SourceBadge
-                          connector={activeFeed()?.option?.connector}
-                          imageURL={activeFeed()?.option?.faviconURL}
-                          title={activeFeed()?.title ?? scope().value}
-                          size={16}
-                        />
-                        <span class="tag-chip-name" dir="auto">
-                          {activeFeed()?.title ?? scope().value}
-                        </span>
-                        <span class="tag-chip-close" aria-hidden="true">
-                          <Icon name="close" size={13} />
-                        </span>
-                      </button>
+                      {body()}
                     </Tooltip>
-                  }
-                >
-                  <div class="active-tag-chip active-feed-chip active-tag-chip--split">
-                    <button
-                      type="button"
-                      class="tag-chip-body"
-                      aria-label={scopeToLabel(
-                        activeFeed()?.title ?? scope().value,
-                        props.scopeCount,
-                      )}
-                      onClick={() => begin("feeds")}
+                    <Tooltip
+                      name="Show all feeds"
+                      shortcut="Esc"
+                      disabled={props.tooltipDisabled}
                     >
-                      <SourceBadge
-                        connector={activeFeed()?.option?.connector}
-                        imageURL={activeFeed()?.option?.faviconURL}
-                        title={activeFeed()?.title ?? scope().value}
-                        size={16}
-                      />
-                      <span class="tag-chip-name" dir="auto">
-                        {activeFeed()?.title ?? scope().value}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      class="tag-chip-close"
-                      aria-label="Show all feeds"
-                      onClick={clear}
-                    >
-                      <Icon name="close" size={13} />
-                    </button>
-                  </div>
-                </Show>
-              </Show>
-            )}
+                      {close()}
+                    </Tooltip>
+                  </Show>
+                </div>
+              );
+            }}
           </Show>
         }
       >

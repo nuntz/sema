@@ -1323,7 +1323,7 @@ export function App(props: {
     }),
   );
 
-  const scopePicker = (chipOpensPalette: boolean) => (
+  const scopePicker = (compact: boolean) => (
     <TagFilter
       feeds={feedFilters()}
       itemCounts={unreadCounts.feedCounts()}
@@ -1335,8 +1335,8 @@ export function App(props: {
         ["grid", "search", "transient"].includes(keyboard().owner)
       }
       openRequest={tagOpenRequest()}
-      chipOpensPalette={chipOpensPalette}
-      hideTrigger={chipOpensPalette && compactControls()}
+      compact={compact}
+      hideTrigger={compact && compactControls()}
       tooltipDisabled={headerTooltipDisabled()}
       onOpenChange={(open) => {
         setTagFilterOpen(open);
