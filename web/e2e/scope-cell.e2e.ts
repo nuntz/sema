@@ -1788,3 +1788,171 @@ test.describe("the Unread switch and the header's state marks", () => {
     });
   }
 });
+
+test.describe("one Tab stop per segment group", () => {
+  // What the keyboard is on, as a screen reader would name it.
+  const focusedStop = (page: Page) =>
+    page.evaluate(() => {
+      const element = document.activeElement as HTMLElement | null;
+      if (!element?.closest(".app-header")) return null;
+      const role =
+        element.getAttribute("role") ?? element.tagName.toLowerCase();
+      const name =
+        element.getAttribute("aria-label") ??
+        element.textContent?.trim().replace(/\s+/g, " ");
+      return `${role} ${name}`;
+    });
+
+  // Every stop Tab makes from the header's first control until it leaves the
+  // header.
+  const headerStops = async (page: Page) => {
+    await page.getByRole("link", { name: "Sema — back to top" }).focus();
+    const stops: string[] = [];
+    for (let stop = await focusedStop(page); stop !== null; ) {
+      stops.push(stop);
+      if (stops.length > 30) throw new Error(`Tab never left: ${stops}`);
+      await page.keyboard.press("Tab");
+      stop = await focusedStop(page);
+    }
+    return stops;
+  };
+
+  const radio = (page: Page, name: string) =>
+    page.getByRole("radio", { name, exact: true });
+  const cursor = (page: Page) =>
+    page.evaluate(
+      () =>
+        document
+          .querySelector(".grid-cell.focused")
+          ?.getAttribute("data-item-id") ?? null,
+    );
+
+  // Before #109 the desktop header made 12 stops: one per segment.
+  test("at 1280px Tab crosses the header in fewer stops, one per segment group", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openGrid(page);
+    const stops = await headerStops(page);
+    expect(stops.slice(0, 4)).toEqual([
+      "a Sema — back to top",
+      "radio Latest",
+      "radio All",
+      "switch Unread",
+    ]);
+    expect(stops.slice(-4)).toEqual([
+      "button Search",
+      "button Archive",
+      expect.stringMatching(/^button Theme: /),
+      "button Feeds & settings",
+    ]);
+    // The Scope control sits between them, one stop or more.
+    const scope = stops.slice(4, -4);
+    expect(scope.length).toBeGreaterThan(0);
+    for (const stop of scope) expect(stop).toMatch(/^button .*(Scope|Feed)/);
+    expect(stops.length).toBeLessThan(12);
+  });
+
+  test("Tab enters a group on its selected segment and the next Tab leaves it", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openGrid(page);
+    await page.getByRole("link", { name: "Sema — back to top" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(radio(page, "Latest")).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(radio(page, "Front Page")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(radio(page, "All")).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(radio(page, "Yesterday")).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(radio(page, "Latest")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(radio(page, "All")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("switch", { name: "Unread", exact: true }),
+    ).toBeFocused();
+    await expect(radio(page, "Latest")).toBeChecked();
+    await expect(radio(page, "All")).toBeChecked();
+  });
+
+  test("arrow keys move focus within a group and change no selection", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const requests = await openGrid(page);
+    await expect(page.locator(".grid-cell").first()).toBeVisible();
+    const before = await cursor(page);
+    const sent = requests.length;
+    await radio(page, "All").focus();
+    for (const [key, name] of [
+      ["ArrowRight", "Today"],
+      ["ArrowDown", "Yesterday"],
+      ["ArrowUp", "Today"],
+      ["ArrowLeft", "All"],
+      ["Home", "Today"],
+      ["End", "All"],
+    ]) {
+      await page.keyboard.press(key);
+      await expect(radio(page, name)).toBeFocused();
+    }
+    await radio(page, "Latest").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(radio(page, "Front Page")).toBeFocused();
+    await expect(radio(page, "All")).toBeChecked();
+    await expect(radio(page, "Latest")).toBeChecked();
+    expect(await cursor(page)).toBe(before);
+    expect(requests.length).toBe(sent);
+  });
+
+  test("Enter or Space selects the focused segment and opens no reader", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openGrid(page);
+    const noReader = () => expect(page.locator(".reader")).toHaveCount(0);
+    await radio(page, "All").focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await expect(radio(page, "Today")).toBeChecked();
+    await expect(radio(page, "Today")).toBeFocused();
+    await noReader();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press(" ");
+    await expect(radio(page, "Yesterday")).toBeChecked();
+    await noReader();
+    await radio(page, "Latest").focus();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Enter");
+    await expect(radio(page, "Front Page")).toBeChecked();
+    await noReader();
+  });
+
+  test("a Feed Scope's locked order is skipped and can't be selected", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openGrid(page);
+    await page.keyboard.press("#");
+    await page.getByRole("option", { name: /^Daily/ }).click();
+    const locked = radio(page, "Front Page");
+    await expect(locked).toBeDisabled();
+    const stops = await headerStops(page);
+    expect(stops.slice(0, 3)).toEqual([
+      "a Sema — back to top",
+      "radio All",
+      "switch Unread",
+    ]);
+    await radio(page, "All").focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(
+      page.getByRole("link", { name: "Sema — back to top" }),
+    ).toBeFocused();
+    await locked.click({ force: true });
+    await expect(locked).not.toBeChecked();
+    await expect(radio(page, "Latest")).toBeChecked();
+  });
+});
