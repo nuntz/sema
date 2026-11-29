@@ -1344,7 +1344,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .reader-crumb { display: flex; align-items: center; color: var(--chrome-fg-quaternary); font: var(--chrome-font-regular); }
 .reader-crumb__identity { display: contents; }
 .reader-crumb__source { min-width: 0; flex: 0 1 auto; overflow: hidden; color: var(--chrome-fg-tertiary); white-space: nowrap; text-overflow: ellipsis; }
-.reader-crumb__meta { min-width: 0; flex: 0 1 auto; overflow: hidden; white-space: pre; text-overflow: ellipsis; }
+/* The age takes only the room the feed name leaves. */
+.reader-crumb__meta { min-width: 0; flex: 1 1 0; overflow: hidden; white-space: pre; text-overflow: ellipsis; }
 .reader-feed-filter { padding: 0; background: transparent; font: inherit; }
 .reader-feed-filter:hover { color: var(--chrome-fg-primary); text-decoration: underline; text-underline-offset: 2px; }
 .reader-title { color: var(--chrome-fg-primary); font: 500 15px/1.25 "Instrument Sans", sans-serif; letter-spacing: 0; opacity: 0; }
@@ -1372,8 +1373,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
    Reader.tsx sets, and the time-left pill never does. Reader.tsx `fitHeader`
    picks the steps (#120). */
 @media (min-width: 724px) {
-  .app-header--reader .reader-crumb__source { flex-shrink: 0; }
-  .app-header--reader[data-yield~="secondary"] .reader-crumb__source { min-width: var(--feed-name-floor); flex-shrink: 1; }
+  .app-header--reader .reader-crumb__source { min-width: var(--feed-name-floor); }
   .app-header--reader[data-yield~="send"] [data-action="send"], .app-header--reader[data-yield~="labels"] :is(.chrome-group--judge .chrome-btn, .chrome-group--secondary .chrome-btn, .chrome-btn--original, .chrome-btn--emphasis) { width: var(--control-icon-w); padding: 0; justify-content: center; }
   .app-header--reader[data-yield~="send"] [data-action="send"] .chrome-btn__label, .app-header--reader[data-yield~="labels"] .chrome-btn__label { display: none; }
   .app-header--reader:not([data-yield~="secondary"]) .chrome-overflow, .app-header--reader[data-yield~="secondary"] :is(.chrome-group--secondary, .chrome-btn--original, .reader-leave-divider) { display: none; }
@@ -2227,8 +2227,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .app-header--reader { --group-gap-inner: 8px; }
   .app-header--reader :is(.reader-back, .chrome-btn) { position: relative; }
   .app-header--reader :is(.reader-back, .chrome-btn)::after { content: ""; position: absolute; inset: calc((100% - var(--touch-min)) / 2) min(0px, calc((100% - var(--touch-min)) / 2)); }
-  .app-header--reader .reader-feed-filter { min-width: var(--touch-min); min-height: var(--touch-min); text-align: left; }
-  .app-header--reader[data-yield~="secondary"] .reader-feed-filter { min-width: max(var(--feed-name-floor), var(--touch-min)); }
+  .app-header--reader .reader-feed-filter { min-width: max(var(--feed-name-floor), var(--touch-min)); min-height: var(--touch-min); text-align: left; }
   .app-header--reader .reader-title { align-self: center; }
 }
 

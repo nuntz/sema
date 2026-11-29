@@ -556,12 +556,25 @@ export function Reader(props: ReaderProps) {
   let crumb!: HTMLSpanElement;
   /** The desktop header gives up space in a fixed order until the crumb fits
    * (#120): Send's label, then the other labels, then copy link, similar and
-   * original move into More. Only then does the feed name shrink, to the
-   * floor `--feed-name-floor` sets, and the time-left pill is never clipped.
+   * original move into More. Only then is the feed name left cut, at no less
+   * than the floor `--feed-name-floor` sets, and the time-left pill never is.
    * Each step is a token of the header's `data-yield`, which styles.css keys
    * on. Scrolled, the header hides its labels and crumb, so it keeps the steps
    * it had until the crumb shows again. */
   const yieldSteps = ["", "send", "send labels", "send labels secondary"];
+  /** Whether the pill shows whole and the feed name uncut. The name may
+   * shrink at every step, so its text is measured against its box. */
+  const crumbFits = () => {
+    if (crumb.scrollWidth > crumb.clientWidth) return false;
+    const name = crumb.querySelector(".reader-crumb__source");
+    if (!name) return true;
+    const text = document.createRange();
+    text.selectNodeContents(name);
+    return (
+      text.getBoundingClientRect().width <=
+      name.getBoundingClientRect().width + 0.01
+    );
+  };
   const fitHeader = () => {
     if (!readerHeader || !crumb || headerScrolled()) return;
     if (narrowHeader()) {
@@ -572,7 +585,7 @@ export function Reader(props: ReaderProps) {
     let step = 0;
     for (; step < yieldSteps.length - 1; step += 1) {
       readerHeader.dataset.yield = yieldSteps[step];
-      if (crumb.scrollWidth <= crumb.clientWidth) break;
+      if (crumbFits()) break;
     }
     readerHeader.dataset.yield = yieldSteps[step];
     setSecondaryInMore(step === yieldSteps.length - 1);
