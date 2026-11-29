@@ -705,16 +705,16 @@ function GridContent(props: GridProps) {
     reassertScrollTarget(target);
   });
 
-  createEffect(
-    on(
-      () => props.layout.cursorFocusKey,
-      () => {
-        const id = untrack(() => props.layout.focusedID);
-        if (id) focusElement(id);
-      },
-      { defer: true },
-    ),
-  );
+  // `layout` is rebuilt whenever any of its fields changes, so compare the key
+  // itself, as for scrollToTopKey.
+  let currentCursorFocusKey = props.layout.cursorFocusKey;
+  createEffect(() => {
+    const nextKey = props.layout.cursorFocusKey;
+    if (nextKey === currentCursorFocusKey) return;
+    currentCursorFocusKey = nextKey;
+    const id = untrack(() => props.layout.focusedID);
+    if (id) focusElement(id);
+  });
 
   createEffect(() => {
     const viewport = viewportHeight();
