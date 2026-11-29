@@ -1742,9 +1742,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .chrome-btn, .chrome-icon { height: var(--control-h-touch); }
   .chrome-btn--icon, .chrome-icon { width: var(--control-h-touch); }
   .segmented__item { height: var(--control-h-touch); }
-  .search-field, .tag-combobox { height: var(--control-h-touch); }
+  .search-field { height: var(--control-h-touch); }
   .search-field > button { width: var(--control-h-touch); height: var(--control-h-touch); }
-  .grid-tag-menu button, .grid-tag-menu .no-tag { height: var(--control-h-touch); }
   .archive-toggle, .theme-toggle, .settings-trigger, .header-tools-divider { display: none; }
   .tooltip-bubble { display: none !important; }
   .search-open .app-header > .tooltip-wrap, .search-open .header-display-controls, .search-open .header-spacer, .search-open .grid-tag-filter, .search-open .header-filter-summary, .search-open .archive-toggle, .search-open .settings-trigger, .search-open .header-tools-divider, .search-open .grid-overflow-trigger { display: none; }
@@ -1752,7 +1751,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .search-open .search-slot.open { width: 100%; flex: 1; }
   .search-open .search-field { width: 100%; }
   .tag-filter-open .app-header > .tooltip-wrap, .tag-filter-open .header-display-controls, .tag-filter-open .header-spacer, .tag-filter-open .search-slot, .tag-filter-open .header-filter-summary, .tag-filter-open .archive-toggle, .tag-filter-open .settings-trigger, .tag-filter-open .header-tools-divider, .tag-filter-open .grid-overflow-trigger { display: none; }
-  .tag-filter-open .header-tools, .tag-filter-open .grid-tag-filter { width: 100%; flex: 1; }
+  .tag-filter-open .header-tools { display: none; }
+  .tag-filter-open .grid-tag-filter { width: 100%; flex: 1; }
   .tag-filter-open .tag-combobox, .tag-filter-open .grid-tag-menu { width: 100%; }
 }
 
@@ -2117,8 +2117,15 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .grid-tag-menu .no-tag { height: 32px; padding: 0 8px; display: flex; align-items: center; color: var(--fg-quaternary); font: var(--chrome-font-regular); }
 .grid-scope-heading { height: 24px; padding: 0 8px; display: flex; align-items: center; color: var(--fg-quaternary); font: 500 var(--type-chip)/1 "IBM Plex Mono", monospace; letter-spacing: .07em; text-transform: uppercase; }
 .feed-scope-heading { margin-top: 4px; border-top: 1px solid var(--line); }
+.grid-tag-menu .tag-scope-option { gap: 8px; }
 .grid-tag-menu .feed-scope-option { justify-content: flex-start; gap: 8px; }
-.feed-scope-option > span:not(.source-badge) { min-width: 0; flex: 1; overflow: hidden; text-align: left; white-space: nowrap; text-overflow: ellipsis; }
+.tag-scope-option > span, .feed-scope-option > span:not(.source-badge) { min-width: 0; flex: 1; overflow: hidden; text-align: left; white-space: nowrap; text-overflow: ellipsis; }
+
+/* After the base picker rules, so the small phone's finger-sized field and rows win (#105). */
+@media (max-width: 430px) {
+  .tag-combobox { height: var(--control-h-touch); }
+  .grid-tag-menu button, .grid-tag-menu .no-tag { height: var(--control-h-touch); }
+}
 
 /* Drop 6 source renderer: shape follows connector kind, not item media. */
 .source-badge { width: var(--badge-size); height: var(--badge-size); display: inline-grid; place-items: center; flex: none; overflow: hidden; color: var(--fg-tertiary); font: 500 9px/1 "IBM Plex Mono", monospace; }
