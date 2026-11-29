@@ -5667,9 +5667,9 @@ test.describe("cell states", () => {
 
   // A photo too narrow for the full action row moves its feedback into More,
   // but the pressed Boost or Bury stays in the row as the cell's top-left
-  // marker; a Kept cell's is its pressed Keep, as a phone's is the Kept chip,
-  // since Keeping always Boosts (#96). At 1280px an L and three M share a
-  // row, leaving each M's photo under the full row's width.
+  // marker (#96); a Kept cell keeps its pressed Keep beside it, with no Kept
+  // marker of its own (#93). At 1280px an L and three M share a row, leaving
+  // each M's photo under the full row's width.
   test("keep a narrow desktop image cell's pressed Signal as its marker", async ({
     page,
   }) => {
@@ -5711,7 +5711,8 @@ test.describe("cell states", () => {
       .poll(() =>
         page.locator(".grid-scroll").evaluate(
           (grid, { markers, fullRow }) =>
-            Object.entries(markers).flatMap(([id, action]) => {
+            Object.entries(markers).flatMap(([id, pressed]) => {
+              const action = pressed[0];
               const cell = grid.querySelector<HTMLElement>(
                 `.grid-row > [data-item-id="${id}"]`,
               );
@@ -5724,16 +5725,23 @@ test.describe("cell states", () => {
               const row = [
                 ...cell.querySelectorAll<HTMLElement>(".signal-actions button"),
               ].map((b) => b.dataset.action);
-              // The pressed Signal first, then More; the rest are in More.
-              if (row.join(" ") !== `${action} more`)
+              // The pressed Signal first, then a pressed Keep, then More; the
+              // rest are in More.
+              if (row.join(" ") !== `${pressed.join(" ")} more`)
                 problems.push(`${id}: row is [${row.join(", ")}]`);
+              for (const each of pressed) {
+                const shown = cell.querySelector(
+                  `.signal-actions [data-action="${each}"][aria-pressed="true"]`,
+                );
+                if (!shown) problems.push(`${id}: no pressed ${each}`);
+                else if (getComputedStyle(shown).opacity !== "1")
+                  problems.push(`${id}: ${each} hidden at rest`);
+              }
               const marker = cell.querySelector(
                 `.signal-actions [data-action="${action}"][aria-pressed="true"]`,
               );
-              if (!marker) return [...problems, `${id}: no pressed ${action}`];
-              if (getComputedStyle(marker).opacity !== "1")
-                problems.push(`${id}: ${action} hidden at rest`);
-              // One marker: no Kept marker stacks beside the pressed Keep.
+              if (!marker) return problems;
+              // One Keep: no Kept marker stacks beside the pressed Keep.
               const kept = cell.querySelector(".kept-marker");
               if (kept && getComputedStyle(kept).display !== "none")
                 problems.push(`${id}: a second Kept marker shows`);
@@ -5751,7 +5759,7 @@ test.describe("cell states", () => {
             markers: Object.fromEntries(
               signalled.map(({ item_id, signal, hearted }) => [
                 item_id,
-                hearted ? "keep" : signal === 1 ? "boost" : "bury",
+                [signal === 1 ? "boost" : "bury", ...(hearted ? ["keep"] : [])],
               ]),
             ),
             fullRow: fullActionRowWidth,
@@ -6336,6 +6344,30 @@ function topBandProblems(
         ".cell-corner :is(.unread-dot, .cell-age, .cell-rank, .expiry-pill), .cell-actions button, .signal-mobile-chip, .kept-marker, .story-source-count, .peek-pill > span, .video-play",
       ),
     ].filter(shown);
+    // The corner keeps its time-left marker under hover and the Cursor, as it
+    // keeps the age: a band too narrow for the full row moves the actions
+    // into More instead (#93).
+    const pill = cell.querySelector(".cell-corner .expiry-pill");
+    if (pill && !shown(pill)) report("hides its time-left marker");
+    // A Boost or Bury, and a Keep, show in every state: a narrow desktop
+    // photo keeps both pressed beside More (#93, #96). On a phone the Kept
+    // chip speaks a Kept cell's Boost.
+    const signal = Number(cell.dataset.signal);
+    if (
+      signal &&
+      !band.some((b) =>
+        b.matches(
+          signal === 1
+            ? '.boost[aria-pressed="true"], .signal-mobile-chip:is([data-action="boost"], [data-action="keep"])'
+            : '.bury[aria-pressed="true"], .signal-mobile-chip[data-action="bury"]',
+        ),
+      )
+    )
+      report(`hides its ${signal === 1 ? "Boost" : "Bury"}`);
+    const keep =
+      '.heart[aria-pressed="true"], .kept-marker, .signal-mobile-chip[data-action="keep"]';
+    if (cell.querySelector(keep) && !band.some((b) => b.matches(keep)))
+      report("hides its Keep");
     const copy = [
       ...cell.querySelectorAll(
         ":is(.cell-copy, .story-lead) :is(h2, p), .cell-meta, .story-meta, .why-hint",

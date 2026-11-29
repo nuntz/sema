@@ -1265,8 +1265,9 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .kept-marker { position: absolute; top: 7px; left: 7px; z-index: 4; width: 14px; height: 14px; display: grid; place-items: center; background: transparent; color: var(--kept-marker-fg); pointer-events: none; transition: opacity 120ms ease-out; }
 .kept-marker .icon { color: currentColor; }
 /* Shown actions start where the top-left marker sits, under hover or focus,
-   the keyboard Cursor's included (#95); a phone grid shows no actions. */
-.grid-cell:hover > .kept-marker, .grid-cell:has(.cell-actions button:focus-visible) > .kept-marker, .grid-scroll:not(.mobile-refined-grid) .grid-cell:focus-within > .kept-marker { opacity: 0; }
+   the keyboard Cursor's included (#95); a phone grid shows no actions. An S
+   cell's row holds no Keep, so its marker sits under the row and stays. */
+.grid-cell:not(.size-s):hover > .kept-marker, .grid-cell:not(.size-s):has(.cell-actions button:focus-visible) > .kept-marker, .grid-scroll:not(.mobile-refined-grid) .grid-cell:not(.size-s):focus-within > .kept-marker { opacity: 0; }
 /* An Archive cell's Kept marker leads its kept age in the corner's flow, so
    the Peek's offset moves both, and no actions meet it (#95). */
 .cell-corner > .kept-marker { position: static; }
@@ -2705,7 +2706,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .grid-cell:is(:hover, :focus-within) .signal-actions button:disabled { opacity: .4; background: var(--signal-action-bg); color: var(--signal-action-fg); }
 .grid-cell.size-s .signal-actions button { width: var(--cell-action-size-s); height: var(--cell-action-size-s); }
 .grid-cell:has(.signal-actions button.heart) .kept-marker { display: none; }
-.grid-cell.size-s .kept-marker { top: 40px; opacity: 1; }
+.grid-cell.size-s .kept-marker { top: 40px; }
 /* Hovered actions cover the start of a text-only title, so they sit on a tray
    of the cell's own surface, Signal surfaces included, rather than over loose
    words (#55). It grows around the buttons by the cell inset wherever the
@@ -2789,9 +2790,6 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .grid-cell:has(.expiry-pill) .signal-actions { top: 36px; }
 /* A text-only cell's title sits just under its band, so its actions stay in it. */
 .refined-grid .grid-row > .grid-cell.text-cell:not(.story-card):has(.expiry-pill) .signal-actions { top: 7px; }
-/* A band too narrow for a pressed Signal, More and the time-left marker gives
-   the marker's place to the actions while they show (#95). */
-.grid-scroll:not(.mobile-refined-grid) .grid-cell[data-tight-band]:is(:hover, :focus-within) > .cell-corner .expiry-pill { opacity: 0; }
 .refined-grid .story-cell.no-media:has(.expiry-pill) .story-lead { padding-top: 66px; }
 .reader-crumb:has(.reader-life) { display: flex; align-items: center; gap: 8px; }
 .reader-crumb__identity { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

@@ -1301,9 +1301,8 @@ function GridContent(props: GridProps) {
                         cell().width,
                       );
                     // A narrow text-only band shared with the time-left
-                    // marker: its actions go compact, and the marker makes
-                    // way while they show, since a pressed Signal, More and
-                    // the marker don't fit in one row there (#95).
+                    // marker: its actions go compact, so the marker stays
+                    // beside them under hover and the Cursor (#93, #95).
                     const tightTextBand = () =>
                       !item().media_url &&
                       expiring() &&
@@ -1351,7 +1350,6 @@ function GridContent(props: GridProps) {
                           width: `${cell().width}px`,
                           height: `${cell().height ?? row().height}px`,
                         }}
-                        data-tight-band={tightTextBand() ? "" : undefined}
                         data-signal={cellSignal()}
                         data-signal-fresh={
                           !props.model.archive && signalFresh() ? "" : undefined
