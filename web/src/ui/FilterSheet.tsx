@@ -28,7 +28,10 @@ export function FilterSheet(props: {
   const drag = useSheetDrag({
     panel: () => panel,
     onDismiss: props.onClose,
-    scrollTop: () => panel?.scrollTop,
+    // The rows scroll; the sheet drags only by its grabber and header.
+    handle: (target) =>
+      target instanceof Element &&
+      target.closest(".sheet-handle, .filter-sheet > header") !== null,
   });
   onMount(() => {
     closeButton?.focus();
@@ -113,7 +116,10 @@ export function FilterSheet(props: {
                   aria-label={option.label}
                   aria-checked={props.order === option.value}
                   disabled={props.feedScoped && option.value === "interest"}
-                  onClick={() => props.onOrder(option.value)}
+                  onClick={() => {
+                    props.onOrder(option.value);
+                    props.onClose();
+                  }}
                 >
                   <Icon name="check" size={18} />
                   <span>{option.label}</span>
