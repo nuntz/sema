@@ -98,14 +98,21 @@ for (const { outcome, width } of [
         );
         await expect(lead).toHaveCount(0);
         if (outcome === "loaded") {
-          const finalBounds = await page
-            .locator(".article-body img")
-            .boundingBox();
-          expect(finalBounds?.width).toBeCloseTo(Math.min(640, width - 44), 0);
-          expect(finalBounds?.height).toBeCloseTo(
-            ((finalBounds?.width ?? 0) * 480) / 640,
-            0,
-          );
+          const fitted = Math.min(640, width - 44);
+          await expect
+            .poll(async () => {
+              const bounds = await page
+                .locator(".article-body img")
+                .boundingBox();
+              return bounds
+                ? {
+                    width: Math.round(bounds.width),
+                    // How far the height is off the image's 4:3.
+                    aspect: Math.round(bounds.height - (bounds.width * 3) / 4),
+                  }
+                : "missing";
+            })
+            .toEqual({ width: fitted, aspect: 0 });
           await expect
             .poll(() =>
               page.locator(".article-body img").evaluate((image) =>
@@ -272,9 +279,13 @@ for (const { media, width } of [
           image.evaluate((element: HTMLImageElement) => element.naturalWidth),
         )
         .toBe(0);
-      const bounds = await image.boundingBox();
-      expect(bounds?.width).toBeGreaterThan(0);
-      expect(bounds?.height).toBeGreaterThan(0);
+      // The pending image still holds its room.
+      await expect
+        .poll(async () => {
+          const bounds = await image.boundingBox();
+          return bounds ? Math.min(bounds.width, bounds.height) : 0;
+        })
+        .toBeGreaterThan(0);
       await page.screenshot({
         path: testInfo.outputPath("next-image-pending.png"),
         animations: "disabled",

@@ -567,10 +567,22 @@ test("reader title overlays the crumb and crossfades with hysteresis", async ({
   await openFixture(page, "reader");
   await page.locator("#reader-last-line").waitFor();
 
-  const before = await page.locator(".reader-crumb").boundingBox();
-  await page.locator(".reader-title").evaluate((title) => title.remove());
-  const withoutTitle = await page.locator(".reader-crumb").boundingBox();
-  expect(withoutTitle?.width).toBe(before?.width);
+  // Both widths come from one layout: the title is hidden and shown again
+  // inside the read, so a retry measures the same page.
+  await expect
+    .poll(() =>
+      page.locator(".reader-crumb").evaluate((crumb) => {
+        const title = document.querySelector<HTMLElement>(".reader-title");
+        if (!title) return "no title";
+        const withTitle = crumb.getBoundingClientRect().width;
+        const display = title.style.display;
+        title.style.display = "none";
+        const withoutTitle = crumb.getBoundingClientRect().width;
+        title.style.display = display;
+        return withoutTitle - withTitle;
+      }),
+    )
+    .toBe(0);
 
   await page.reload();
   await page.locator("#reader-last-line").waitFor();

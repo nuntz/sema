@@ -482,19 +482,23 @@ test.describe("touch Peek pill", () => {
       exact: true,
     });
     await expect(pill).toHaveCSS("opacity", "1");
-    const box = await pill.boundingBox();
-    expect(box?.width).toBeGreaterThanOrEqual(44);
-    expect(box?.height).toBeGreaterThanOrEqual(44);
+    await expect
+      .poll(async () => {
+        const box = await pill.boundingBox();
+        return box ? Math.min(box.width, box.height) : 0;
+      })
+      .toBeGreaterThanOrEqual(44);
     await page.screenshot({
       path: "/tmp/sema-peek-pill-phone.png",
       animations: "disabled",
     });
     // Hold beyond both the pressed-state delay and the long-press threshold.
     const session = await page.context().newCDPSession(page);
-    if (!box) throw new Error("Missing Peek pill bounds");
+    const at = await pill.boundingBox();
+    if (!at) throw new Error("Missing Peek pill bounds");
     await session.send("Input.dispatchTouchEvent", {
       type: "touchStart",
-      touchPoints: [{ x: box.x + 2, y: box.y + 2 }],
+      touchPoints: [{ x: at.x + 2, y: at.y + 2 }],
     });
     // biome-ignore lint/plugin: the hold length is the input, past the long-press threshold.
     await page.waitForTimeout(650);
@@ -740,18 +744,23 @@ for (const width of [1280, 390]) {
     });
     const inBand = width < phoneViewportMaxWidth;
     await expect(play).toHaveAttribute("data-place", inBand ? "band" : "photo");
-    const box = await play.boundingBox();
-    expect(box?.width).toBe(inBand ? 24 : 40);
-    expect(box?.height).toBe(inBand ? 24 : 40);
-    if (inBand && box)
+    const glyph = inBand ? 24 : 40;
+    await expect
+      .poll(async () => {
+        const box = await play.boundingBox();
+        return box && [box.width, box.height];
+      })
+      .toEqual([glyph, glyph]);
+    if (inBand)
       // The target's edge, 10px out from the glyph's box, is still the Play.
       await expect
         .poll(() =>
-          play.evaluate(
-            (button, { x, y }) =>
-              button.contains(document.elementFromPoint(x, y)),
-            { x: box.x - 9, y: box.y + box.height + 9 },
-          ),
+          play.evaluate((button) => {
+            const box = button.getBoundingClientRect();
+            return button.contains(
+              document.elementFromPoint(box.left - 9, box.bottom + 9),
+            );
+          }),
         )
         .toBe(true);
     await expect(cell.locator(".cell-main")).toHaveAccessibleName(
@@ -784,12 +793,19 @@ for (const width of [1280, 390]) {
     await expect(play).toHaveCSS("opacity", "1");
     await expect(cell.locator(".peek-pill")).toHaveCount(0);
     await expect(cell.getByRole("button", { name: /^Play/ })).toHaveCount(1);
-    if (width === 1280) {
-      const cellBox = await cell.boundingBox();
-      const actions = await cell.locator(".cell-actions").boundingBox();
-      if (!cellBox || !actions) throw new Error("Missing control bounds");
-      expect(actions.x - cellBox.x).toBeLessThan(12);
-    }
+    if (width === 1280)
+      await expect
+        .poll(async () => {
+          const [cellBox, actions] = await Promise.all([
+            cell.boundingBox(),
+            cell.locator(".cell-actions").boundingBox(),
+          ]);
+          // A zero-size box would pass the bound (#57).
+          return cellBox?.width && actions?.width
+            ? actions.x - cellBox.x
+            : "missing";
+        })
+        .toBeLessThan(12);
     await play.focus();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");

@@ -155,10 +155,18 @@ for (const width of [
     expect(requests.at(-1)?.searchParams.has("fetched_before")).toBe(false);
     if (width < compactHeaderMaxWidth)
       await page.locator(".filter-button").click();
-    const bounds = await group.boundingBox();
-    if (!bounds) throw new Error("Window control is missing");
-    expect(bounds.x).toBeGreaterThanOrEqual(0);
-    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    await expect
+      .poll(async () => {
+        const bounds = await group.boundingBox();
+        // A zero-size box would pass both bounds (#57).
+        return bounds?.width
+          ? {
+              left: bounds.x >= 0,
+              right: bounds.x + bounds.width <= width,
+            }
+          : "missing";
+      })
+      .toEqual({ left: true, right: true });
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
       .toBe(width);

@@ -67,6 +67,7 @@ for (const width of [390, 1280]) {
           : [];
       })
       .toEqual([gap, gap]);
+    // biome-ignore lint/plugin: animationsFinished above waits out the FLIP, and the gaps' poll then sees the final box.
     const box = await docked(page).boundingBox();
     expect(box?.width).toBeLessThanOrEqual(
       width >= phoneViewportMaxWidth ? 320 : width * 0.5,

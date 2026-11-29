@@ -634,51 +634,62 @@ test.describe("mobile front-page Size grammar", () => {
 
     await page.goto("/");
 
-    const box = async (selector: string) => {
-      const value = await page.locator(selector).boundingBox();
-      if (!value) throw new Error(`${selector} has no box`);
-      return value;
-    };
     await expect(page.locator(".grid-cell")).toHaveCount(9);
-    const grid = await box(".grid-row >> nth=0");
-    const full = grid.width;
-    const half = (full - 8) / 2;
-    const expectCell = async (
-      selector: string,
-      width: number,
-      height?: number,
-    ) => {
-      const cell = await box(selector);
-      expect(cell.width, selector).toBeCloseTo(width, 0);
-      if (height !== undefined)
-        expect(cell.height, selector).toBeCloseTo(height, 0);
-      return cell;
-    };
-
-    // Every L Item or Story takes the full width; M and S sit two-up.
     for (const [storyID, sources] of [
       ["mobile-lead-story", 4],
       ["mobile-image-story", 5],
       ["mobile-text-story", 8],
     ] as const) {
       const story = page.locator(`[data-story-id="${storyID}"]`);
-      await expectCell(`[data-story-id="${storyID}"]`, full);
       await expect(
         story.getByRole("img", { name: `${sources} sources` }),
       ).toBeVisible();
       await expect(story.locator(".story-headline").first()).toBeVisible();
     }
-    await expectCell('[data-item-id="mobile-large"]', full, 168);
-    const m0 = await expectCell('[data-item-id="mobile-m0"]', half, 150);
-    const s0 = await expectCell('[data-item-id="mobile-s0"]', half, 150);
-    expect(s0.y).toBeCloseTo(m0.y, 0);
-    expect(s0.x - m0.x).toBeCloseTo(half + 8, 0);
-    const s1 = await expectCell('[data-item-id="mobile-s1"]', half, 124);
-    const s2 = await expectCell('[data-item-id="mobile-s2"]', half, 124);
-    expect(s2.y).toBeCloseTo(s1.y, 0);
-    expect(s1.y - (m0.y + m0.height)).toBeCloseTo(8, 0);
-    const last = await expectCell('[data-item-id="mobile-m1"]', half, 150);
-    expect(last.x).toBeCloseTo(grid.x, 0);
+    // Every L Item or Story takes the full width; M and S sit two-up. Read
+    // in one layout and polled: each width is a share of the first row's,
+    // and the grid lays its rows out from a ResizeObserver.
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const rect = (selector: string) =>
+            document.querySelector(selector)?.getBoundingClientRect();
+          const grid = rect(".grid-row");
+          if (!grid) return ["no grid row"];
+          const full = grid.width;
+          const half = (full - 8) / 2;
+          const problems: string[] = [];
+          const near = (name: string, actual: number, expected: number) => {
+            if (Math.abs(actual - expected) >= 0.5)
+              problems.push(`${name}: ${actual}, not ${expected}`);
+          };
+          const cell = (id: string, width: number, height?: number) => {
+            const box = rect(`[data-item-id="${id}"], [data-story-id="${id}"]`);
+            if (!box) {
+              problems.push(`${id}: missing`);
+              return new DOMRect();
+            }
+            near(`${id} width`, box.width, width);
+            if (height !== undefined) near(`${id} height`, box.height, height);
+            return box;
+          };
+          cell("mobile-lead-story", full);
+          cell("mobile-image-story", full);
+          cell("mobile-text-story", full);
+          cell("mobile-large", full, 168);
+          const m0 = cell("mobile-m0", half, 150);
+          const s0 = cell("mobile-s0", half, 150);
+          near("s0 beside m0", s0.y, m0.y);
+          near("s0 after m0", s0.x - m0.x, half + 8);
+          const s1 = cell("mobile-s1", half, 124);
+          const s2 = cell("mobile-s2", half, 124);
+          near("s2 beside s1", s2.y, s1.y);
+          near("s1 under m0", s1.y - (m0.y + m0.height), 8);
+          near("m1 at the row start", cell("mobile-m1", half, 150).x, grid.x);
+          return problems;
+        }),
+      )
+      .toEqual([]);
 
     await page.screenshot({ path: "/tmp/sema-mobile-initial.png" });
     const leadCard = page.locator('[data-story-id="mobile-lead-story"]');
@@ -1260,22 +1271,38 @@ for (const width of [1024, 768]) {
       }
       await page.keyboard.press("ArrowDown");
       await expect(cell).toHaveClass(/focused/);
-      const before = await cell.boundingBox();
-      if (!before) throw new Error("missing origin cell");
+      // By its ID: the row's nth cell can change if the move remounts rows.
+      const origin = await cell.getAttribute("data-item-id");
       await page.keyboard.press(key);
       const destination = page.locator(".grid-cell.focused");
       await expect(destination.locator(".cell-main")).toBeFocused();
-      const after = await destination.boundingBox();
-      if (!after) throw new Error("missing destination cell");
-      if (key === "ArrowUp" || key === "k")
-        expect(after.y).toBeLessThan(before.y);
-      else if (key === "ArrowDown" || key === "j")
-        expect(after.y).toBeGreaterThan(before.y);
-      else {
-        expect(after.y).toBe(before.y);
-        if (key === "ArrowLeft") expect(after.x).toBeLessThan(before.x);
-        else expect(after.x).toBeGreaterThan(before.x);
-      }
+      // Both cells read in one layout, so a scroll the move starts shifts
+      // them alike.
+      await expect
+        .poll(() =>
+          page.evaluate((origin) => {
+            const before = document
+              .querySelector(`[data-item-id="${origin}"]`)
+              ?.getBoundingClientRect();
+            const after = document
+              .querySelector(".grid-cell.focused")
+              ?.getBoundingClientRect();
+            if (!before?.width || !after?.width) return "missing a cell";
+            if (after.y < before.y) return "up";
+            if (after.y > before.y) return "down";
+            if (after.x < before.x) return "left";
+            return after.x > before.x ? "right" : "in place";
+          }, origin),
+        )
+        .toBe(
+          key === "ArrowUp" || key === "k"
+            ? "up"
+            : key === "ArrowDown" || key === "j"
+              ? "down"
+              : key === "ArrowLeft"
+                ? "left"
+                : "right",
+        );
     }
   });
 }
@@ -1314,17 +1341,22 @@ test("stories earn their position in the interest grid", async ({ page }) => {
   await expect(storyCell).toBeVisible();
   await expect(largeCell).toBeVisible();
   await expect(trailingCell).toBeVisible();
-  const largeBox = await largeCell.boundingBox();
-  const storyBox = await storyCell.boundingBox();
-  const trailingBox = await trailingCell.boundingBox();
-  expect(largeBox).not.toBeNull();
-  expect(storyBox).not.toBeNull();
-  expect(
-    (largeBox?.y ?? 0) < (storyBox?.y ?? 0) ||
-      ((largeBox?.y ?? 0) === (storyBox?.y ?? 0) &&
-        (largeBox?.x ?? 0) < (storyBox?.x ?? 0)),
-  ).toBe(true);
-  expect(storyBox?.y).toBeLessThan(trailingBox?.y ?? 0);
+  await expect
+    .poll(async () => {
+      const [largeBox, storyBox, trailingBox] = await Promise.all([
+        largeCell.boundingBox(),
+        storyCell.boundingBox(),
+        trailingCell.boundingBox(),
+      ]);
+      if (!largeBox || !storyBox || !trailingBox) return "missing a cell";
+      return {
+        largeFirst:
+          largeBox.y < storyBox.y ||
+          (largeBox.y === storyBox.y && largeBox.x < storyBox.x),
+        storyAboveTrailing: storyBox.y < trailingBox.y,
+      };
+    })
+    .toEqual({ largeFirst: true, storyAboveTrailing: true });
 
   await expect(largeCell).toHaveClass(/focused/);
   await storyCell.locator(".story-lead").focus();
@@ -2268,15 +2300,22 @@ for (const theme of ["light", "dark"] as const) {
     await expect(first.locator(".cell-age")).toHaveCSS("opacity", "1");
     const peek = first.getByRole("button", { name: "View images" });
     await expect(peek).toBeVisible();
-    const [peekBox, cornerBox, actionsBox] = await Promise.all([
-      peek.boundingBox(),
-      first.locator(".cell-corner").boundingBox(),
-      first.locator(".cell-actions").boundingBox(),
-    ]);
-    if (!peekBox || !cornerBox || !actionsBox)
-      throw new Error("Missing corner bounds");
-    expect(cornerBox.x + cornerBox.width).toBeLessThanOrEqual(peekBox.x + 1);
-    expect(actionsBox.x + actionsBox.width).toBeLessThanOrEqual(cornerBox.x);
+    await expect
+      .poll(async () => {
+        const [peekBox, cornerBox, actionsBox] = await Promise.all([
+          peek.boundingBox(),
+          first.locator(".cell-corner").boundingBox(),
+          first.locator(".cell-actions").boundingBox(),
+        ]);
+        // A zero-size box would pass both bounds (#57).
+        if (!peekBox?.width || !cornerBox?.width || !actionsBox?.width)
+          return "missing";
+        return {
+          cornerBeforePeek: cornerBox.x + cornerBox.width <= peekBox.x + 1,
+          actionsBeforeCorner: actionsBox.x + actionsBox.width <= cornerBox.x,
+        };
+      })
+      .toEqual({ cornerBeforePeek: true, actionsBeforeCorner: true });
     await expiring.hover();
     await expect(expiring.locator(".expiry-pill")).toHaveCSS("opacity", "1");
 
@@ -3615,10 +3654,19 @@ test.describe("mobile shared grid design", () => {
         await expect
           .poll(() => grid.evaluate(phoneHeadlineStripProblems, []))
           .toEqual([]);
-        const cardBox = await card.boundingBox();
-        const firstStrip = await card.locator(".story-headline").boundingBox();
-        expect(cardBox?.height).toBeCloseTo(200 + 52 + 44, 0);
-        expect((firstStrip?.y ?? 0) - (cardBox?.y ?? 0)).toBeCloseTo(199, 0);
+        await expect
+          .poll(async () => {
+            const [cardBox, firstStrip] = await Promise.all([
+              card.boundingBox(),
+              card.locator(".story-headline").boundingBox(),
+            ]);
+            if (!cardBox || !firstStrip) return "missing";
+            return {
+              height: Math.round(cardBox.height),
+              stripTop: Math.round(firstStrip.y - cardBox.y),
+            };
+          })
+          .toEqual({ height: 200 + 52 + 44, stripTop: 199 });
         await card.getByRole("button", { name: "+1 more" }).tap();
         await expect(card.locator(".story-related-title")).toHaveText(
           "What the new repairability rules mean for consumers and the devices they own",

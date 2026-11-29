@@ -326,14 +326,18 @@ test("arrival pill aligns with the scope title", async ({ page }) => {
   await page.clock.fastForward(INITIAL_POLL_INTERVAL);
   const pill = page.getByRole("button", { name: "1 new", exact: true });
   await expect(pill).toBeVisible();
-  const pillRect = await pill.boundingBox();
-  const titleRect = await page.locator(".scope-cell__title").boundingBox();
-  if (!pillRect || !titleRect) throw new Error("Pill or scope title missing");
-  expect(
-    Math.abs(
-      pillRect.y + pillRect.height / 2 - titleRect.y - titleRect.height / 2,
-    ),
-  ).toBeLessThanOrEqual(2);
+  await expect
+    .poll(async () => {
+      const [pillRect, titleRect] = await Promise.all([
+        pill.boundingBox(),
+        page.locator(".scope-cell__title").boundingBox(),
+      ]);
+      if (!pillRect || !titleRect) return "missing the pill or the title";
+      return Math.abs(
+        pillRect.y + pillRect.height / 2 - titleRect.y - titleRect.height / 2,
+      );
+    })
+    .toBeLessThanOrEqual(2);
   await page.screenshot({ path: "/tmp/sema-scope-pill-1280-light.png" });
 });
 
@@ -491,18 +495,23 @@ for (const [width, height, theme] of [
       );
     else
       await expect(page.locator(".filter-button .scope-count")).toHaveText("0");
-    const cell = await page
-      .locator(
-        width < compactHeaderMaxWidth ? ".tag-strip-spacer" : ".scope-cell",
-      )
-      .boundingBox();
-    const rect = await section.boundingBox();
-    if (!cell || !rect) throw new Error("Missing section or scope cell");
-    expect(rect.y - cell.y - cell.height).toBe(
-      width < compactHeaderMaxWidth ? 16 : 26,
+    const heading = page.locator(
+      width < compactHeaderMaxWidth ? ".tag-strip-spacer" : ".scope-cell",
     );
-    const copy = await section.locator(":scope > div").boundingBox();
-    expect(copy?.x).toBe(width < phoneViewportMaxWidth ? 12 : 16);
+    await expect
+      .poll(async () => {
+        const [cell, rect, copy] = await Promise.all([
+          heading.boundingBox(),
+          section.boundingBox(),
+          section.locator(":scope > div").boundingBox(),
+        ]);
+        if (!cell || !rect || !copy) return "missing";
+        return { gap: rect.y - cell.y - cell.height, inset: copy.x };
+      })
+      .toEqual({
+        gap: width < compactHeaderMaxWidth ? 16 : 26,
+        inset: width < phoneViewportMaxWidth ? 12 : 16,
+      });
     await expect
       .poll(() =>
         section.evaluate((el) => getComputedStyle(el, "::before").content),
@@ -656,15 +665,23 @@ test("scoped header fits at 360 with the longest summary", async ({ page }) => {
   await page.getByRole("switch", { name: "Unread only" }).click();
   await page.getByRole("button", { name: "Close filter" }).click();
   await expect(summary).toContainText("Latest · Yesterday · With read");
-  const chip = await page.locator(".active-tag-chip").boundingBox();
-  const menu = await page.getByRole("button", { name: "More" }).boundingBox();
-  const search = await page
-    .getByRole("button", { name: "Search", exact: true })
-    .boundingBox();
-  if (!chip || !menu || !search) throw new Error("Header controls missing");
-  expect(chip.width).toBeGreaterThanOrEqual(84);
-  expect(menu.x + menu.width).toBeLessThanOrEqual(360);
-  expect(search.x).toBeGreaterThanOrEqual(chip.x + chip.width);
+  await expect
+    .poll(async () => {
+      const [chip, menu, search] = await Promise.all([
+        page.locator(".active-tag-chip").boundingBox(),
+        page.getByRole("button", { name: "More" }).boundingBox(),
+        page.getByRole("button", { name: "Search", exact: true }).boundingBox(),
+      ]);
+      // A zero-size box would pass the bounds (#57).
+      if (!chip?.width || !menu?.width || !search?.width)
+        return "missing a header control";
+      return {
+        chipFits: chip.width >= 84,
+        menuInside: menu.x + menu.width <= 360,
+        searchAfterChip: search.x >= chip.x + chip.width,
+      };
+    })
+    .toEqual({ chipFits: true, menuInside: true, searchAfterChip: true });
   await expect(page.locator(".active-tag-chip .tag-chip-close")).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))

@@ -1,0 +1,24 @@
+language js
+
+or {
+  `const $binding = await $read`,
+  `let $binding = await $read`
+} as $stored where {
+  $read <: contains or { `$_.boundingBox()`, `box($_)` },
+  not $stored <: within `expect.poll($...)`,
+  $stored <: within JsFunctionBody() as $scope,
+  $binding <: contains JsIdentifierBinding() as $name where {
+    $scope <: contains or {
+      `$expect($...).$_($...)`,
+      `$expect($...).not.$_($...)`,
+      `$expect($...)`
+    } as $check where {
+      $expect <: or { `expect`, `expect.soft`, `expect.poll` },
+      $check <: contains `$name`
+    }
+  },
+  register_diagnostic(
+    span = $stored,
+    message = "A one-shot read passes or fails on whatever the page shows at that instant. Poll it: expect.poll(() => locator.evaluate(…)), or expect.poll(() => locator.boundingBox())."
+  )
+}

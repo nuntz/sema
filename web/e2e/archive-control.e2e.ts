@@ -111,7 +111,14 @@ test.describe("the Archive control", () => {
         ? header.getByRole("button", { name: /^Filter: / })
         : header.getByRole("radiogroup", { name: "Item order" });
       await expect(slot).toBeVisible();
+      // The header lays out from CSS alone, with no observer, so once its
+      // fonts have swapped in, the live header's boxes are final.
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+      // biome-ignore lint/plugin: read after document.fonts.ready, which settles the CSS-only header.
       const live = await box(slot);
+      // biome-ignore lint/plugin: read after document.fonts.ready, as above.
       const liveSearch = await box(search);
       await expect(archiveControl(page)).toHaveCount(0);
 
@@ -127,25 +134,39 @@ test.describe("the Archive control", () => {
         )
         .toBe(true);
       await expect(slot).toHaveCount(0);
-      const archive = await box(control);
-      expect(archive.y + archive.height / 2).toBeCloseTo(
-        live.y + live.height / 2,
-        0,
-      );
-      if (compact) {
-        // Between the Scope trigger and Search, ending where Search's button
-        // starts, as the summary did.
-        const trigger = await box(header.locator(".tag-trigger"));
-        const archiveSearch = await box(search);
-        expect(archive.x).toBeGreaterThan(trigger.x + trigger.width);
-        expect(archive.x + archive.width).toBeLessThanOrEqual(
-          archiveSearch.x + 0.5,
+      await expect
+        .poll(async () => {
+          const archive = await box(control);
+          const centred =
+            Math.abs(
+              archive.y + archive.height / 2 - (live.y + live.height / 2),
+            ) < 0.5;
+          if (!compact)
+            return { centred, inSlot: Math.abs(archive.x - live.x) < 0.5 };
+          const [trigger, archiveSearch] = await Promise.all([
+            box(header.locator(".tag-trigger")),
+            box(search),
+          ]);
+          // Between the Scope trigger and Search, ending where Search's
+          // button starts, as the summary did.
+          const gap = archiveSearch.x - (archive.x + archive.width);
+          return {
+            centred,
+            afterTrigger: archive.x > trigger.x + trigger.width,
+            endsAtSearch: gap >= -0.5 && gap < 1,
+            searchStays: Math.abs(archiveSearch.x - liveSearch.x) < 0.5,
+          };
+        })
+        .toEqual(
+          compact
+            ? {
+                centred: true,
+                afterTrigger: true,
+                endsAtSearch: true,
+                searchStays: true,
+              }
+            : { centred: true, inSlot: true },
         );
-        expect(archiveSearch.x - (archive.x + archive.width)).toBeLessThan(1);
-        expect(archiveSearch.x).toBeCloseTo(liveSearch.x, 0);
-      } else {
-        expect(archive.x).toBeCloseTo(live.x, 0);
-      }
     });
 
     test(`is bone with mono type, like the Scope chip, at ${width}px`, async ({
