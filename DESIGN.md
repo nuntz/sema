@@ -213,10 +213,10 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 
 ### Hierarchy
 - **Display** (500, 44px, 1.14, −0.02em): the article title in the reader. Nowhere else.
-- **Cell titles** take one role each, from the `--type-cell-*` tokens in `web/src/styles.css`. Desktop sizes come first, with the phone's after, at the default root size; a phone grid takes the phone scale even in a wider viewport. Each title clamps to whole lines, from two to four by Size and cell type.
-  - **Cell Lead** (600, 1.6875rem / 1.375rem, 1.12): the Lead title of an L Story, 27px on desktop and 22px on a phone.
-  - **Cell L** (600, 1.6875rem / 1.1875rem, 1.15): an L Item's title, photo or text, 27px or 19px.
-  - **Cell M photo** (600, 1.1875rem, 1.2; 500 at 0.9375rem on a phone): the title of an M image cell, M Stories included, 19px or 15px.
+- **Cell titles** take one role each, from the `--type-cell-*` tokens in `web/src/styles.css`. Desktop sizes and line-heights come first, with the phone's after, at the default root size; a phone grid takes the phone scale even in a wider viewport. These are the values the grid renders (#93). Each title clamps to whole lines, from two to four by Size and cell type.
+  - **Cell Lead** (600, 1.6875rem / 1.375rem, 1.12 / 1.18): the Lead title of an L Story, photo or text, 27px on desktop and 22px on a phone.
+  - **Cell L** (600, 1.6875rem / 1.1875rem; 1.12 over a photo and 1.15 on a text cell, 1.2 on a phone): an L Item's title, photo or text, 27px or 19px.
+  - **Cell M photo** (600, 1.1875rem, 1.2; 500 at 0.9375rem, 1.25, on a phone): the title of an M image cell, M Stories included, 19px or 15px.
   - **Cell M** (500, 1.0625rem / 0.9375rem, 1.25): an M text-only cell's title, 17px or 15px.
   - **Cell S** (500, 0.9375rem, 1.25): an S cell's title, 15px on both.
   - **Cell Headline** (500, 0.84375rem / 0.875rem, 1.3): a Story's Headline titles, under its Lead.

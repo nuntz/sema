@@ -2525,8 +2525,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   padding-right: 0; color: var(--media-fg-primary); font: 500 var(--type-cell-s)/1.25 "Instrument Sans", sans-serif; letter-spacing: -.008em; -webkit-line-clamp: 2;
 }
 .refined-grid .grid-row > .grid-cell.size-m:not(.story-card):not(.text-cell) .cell-copy h2 { font: 600 var(--type-cell-m-photo)/1.2 "Instrument Sans", sans-serif; letter-spacing: -.012em; }
-.refined-grid .grid-row > .grid-cell.size-l:not(.story-card):not(.text-cell) .cell-copy h2,
-.refined-grid .grid-row > .grid-cell.story-card .story-lead h2 { font: 600 var(--type-cell-l)/1.12 "Instrument Sans", sans-serif; letter-spacing: -.018em; -webkit-line-clamp: 3; }
+.refined-grid .grid-row > .grid-cell.size-l:not(.story-card):not(.text-cell) .cell-copy h2 { font: 600 var(--type-cell-l)/1.12 "Instrument Sans", sans-serif; letter-spacing: -.018em; -webkit-line-clamp: 3; }
+.refined-grid .grid-row > .grid-cell.story-card .story-lead h2 { font: 600 var(--type-cell-lead)/1.12 "Instrument Sans", sans-serif; letter-spacing: -.018em; -webkit-line-clamp: 3; }
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) .cell-copy p { display: none; }
 .refined-grid:not(.mobile-refined-grid) .grid-row > .grid-cell.size-l:not(.story-card):not(.text-cell) .cell-copy p,
 .refined-grid .grid-row > .story-card:not(.no-media) .story-lead p:not(.story-summary-hidden) {
