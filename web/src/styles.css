@@ -176,8 +176,9 @@
   --chrome-fg-quaternary: #8b8f96;
   --chrome-fg-disabled: #47494d;
   --chrome-fg-on: var(--accent-loud);
-  /* Bone on the dark chrome: a pressed Keep, as in the grid (#121). */
-  --chrome-fg-kept: #e8e6e1;
+  /* Bone on the dark chrome: a pressed Keep, as in the grid (#121). It stays
+     bone in both themes, as over a photo. */
+  --chrome-fg-kept: var(--media-keep);
   --chrome-rule: #1c1d1f;
   --chrome-border-control: #323335;
   --chrome-segment-inactive-fg: #a8aeb6;
