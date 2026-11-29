@@ -215,10 +215,10 @@ for (const width of [1440, 393]) {
       await page.locator(".filter-button").click();
       const sheet = page.getByRole("dialog", { name: "Filter", exact: true });
       await expect(
-        sheet.getByRole("radio", { name: "Front page", exact: true }),
+        sheet.getByRole("radio", { name: "Front Page", exact: true }),
       ).toBeDisabled();
       await expect(sheet.locator(".scope-order-lock")).toHaveText(
-        "Newest first while scoped to a Feed. Show all feeds to use Front page.",
+        "Newest first while scoped to a Feed. Show all feeds to use the Front Page.",
       );
       await page.getByRole("button", { name: "Close filter" }).click();
       await expect(
@@ -420,7 +420,7 @@ for (const grouped of [false, true]) {
     await page.reload();
     if (grouped)
       await page
-        .getByRole("radio", { name: "Front page", exact: true })
+        .getByRole("radio", { name: "Front Page", exact: true })
         .click();
     const count = page.locator(".scope-cell__count");
     await expect(count).toHaveText("4");
@@ -577,10 +577,10 @@ test("phone tag strip hops scopes in one tap and the sheet owns order", async ({
   await page.keyboard.press("Escape");
   await page.locator(".filter-button").click();
   const sheet = page.getByRole("dialog", { name: "Filter", exact: true });
-  await sheet.getByRole("radio", { name: "Front page", exact: true }).click();
+  await sheet.getByRole("radio", { name: "Front Page", exact: true }).click();
   await expect(sheet).toBeVisible();
   await expect(
-    sheet.getByRole("radio", { name: "Front page", exact: true }),
+    sheet.getByRole("radio", { name: "Front Page", exact: true }),
   ).toBeChecked();
   await page.getByRole("button", { name: "Close filter" }).click();
   await expect(page.locator(".header-filter-summary")).toHaveText("Unread30");

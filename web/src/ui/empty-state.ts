@@ -52,7 +52,7 @@ export function emptyState(input: EmptyStateInputs) {
     actions = input.phone ? [showAllFeeds, showRead] : [showRead, showAllFeeds];
     if (tag)
       actions.push({
-        label: input.order === "chrono" ? "Go to Front page" : "Go to Latest",
+        label: input.order === "chrono" ? "Go to Front Page" : "Go to Latest",
         key: "T",
         run: () => input.onToggleOrder?.(),
       });

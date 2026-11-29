@@ -1425,7 +1425,7 @@ export function App(props: {
                       title="Toggle order (t)"
                       onClick={() => void selectOrder("interest")}
                     >
-                      <span>Front page</span>
+                      <span>Front Page</span>
                     </button>
                     <button
                       type="button"

@@ -1339,7 +1339,7 @@ test("stories earn their position in the interest grid", async ({ page }) => {
 
   await page.getByRole("radio", { name: "Latest", exact: true }).click();
   await expect(storyCell).toHaveCount(0);
-  await page.getByRole("radio", { name: "Front page", exact: true }).click();
+  await page.getByRole("radio", { name: "Front Page", exact: true }).click();
   await expect(storyCell).toBeVisible();
 
   for (const width of [1440, 1024, 768, 390]) {
