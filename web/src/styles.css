@@ -2174,8 +2174,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .app-header .header-tools > .grid-tag-filter + .search-slot { margin-left: calc(3 * var(--touch-reach) - var(--group-gap-icon)); }
   .app-header .tooltip-wrap:has(> .theme-toggle) + .tooltip-wrap { margin-left: var(--touch-reach); }
   .app-header .header-tools-divider { margin: 0 calc(var(--touch-reach) - 1px) 0 var(--touch-reach); }
-  .header-segments > .chrome-btn, button.active-tag-chip, .active-tag-chip--split .tag-chip-body { position: relative; }
-  .segmented__item::after, .header-segments > .chrome-btn::after, button.active-tag-chip::after { content: ""; position: absolute; inset: calc(0px - var(--touch-reach)) 0; }
+  .header-segments > .chrome-btn, .header-segments > .tooltip-wrap > .chrome-btn, button.active-tag-chip, .active-tag-chip--split .tag-chip-body { position: relative; }
+  .segmented__item::after, .header-segments > .chrome-btn::after, .header-segments > .tooltip-wrap > .chrome-btn::after, button.active-tag-chip::after { content: ""; position: absolute; inset: calc(0px - var(--touch-reach)) 0; }
   .active-tag-chip--split .tag-chip-body::after { content: ""; position: absolute; inset: calc((32px - var(--touch-min)) / 2) 0; }
   .active-tag-chip--split .tag-chip-close::after { inset: calc((32px - var(--touch-min)) / 2); }
 }
