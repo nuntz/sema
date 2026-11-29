@@ -264,6 +264,44 @@ for (const { position, body } of [
   }
 }
 
+for (const width of [1280, 390]) {
+  test(`reader keeps the Lead Image at the top when another image follows the body's copy of it, at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"/>';
+    await page.route(
+      /\/media\/e2e\/(reader-media\/.*|lead-copy|other-image)\.svg$/,
+      (route) => route.fulfill({ contentType: "image/svg+xml", body: svg }),
+    );
+    await page.route("**/e2e/reader-body.html", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `${leadCopy}<figure><img src="/media/e2e/other-image.svg" width="640" height="360"><figcaption>Other caption</figcaption></figure><p>Closing paragraph</p>`,
+      }),
+    );
+    await page.goto("/e2e/header-fixture.html?view=reader&media=article");
+    const articleBody = page.locator(".article-body");
+    await expect(articleBody).toContainText("Closing paragraph");
+    await expect(page.locator(".article-lead")).toBeVisible();
+    await expect(articleBody.locator("img")).toHaveCount(1);
+    await expect(articleBody.locator("img")).toHaveAttribute(
+      "src",
+      "/media/e2e/other-image.svg",
+    );
+    await expect(articleBody).toContainText("Other caption");
+    await expect(articleBody).not.toContainText("Copy caption");
+    await expect
+      .poll(async () => {
+        const lead = await page.locator(".article-lead").boundingBox();
+        const other = await articleBody.locator("img").boundingBox();
+        return lead && other ? other.y >= lead.y + lead.height : false;
+      })
+      .toBe(true);
+  });
+}
+
 for (const { media, width } of [
   { media: "article", width: 1280 },
   { media: "article", width: 390 },
