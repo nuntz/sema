@@ -1341,12 +1341,18 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .app-header .reader-favicon .source-badge-fallback { background: var(--chrome-badge-fallback); }
 .reader-slot__text { min-width: 0; display: grid; flex: 1 1 0; }
 .reader-slot__text > .reader-crumb, .reader-slot__text > .reader-title { min-width: 0; grid-area: 1 / 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; transition: opacity var(--transition); }
-.reader-crumb { color: var(--chrome-fg-quaternary); font: var(--chrome-font-regular); }
-.reader-crumb__source { color: var(--chrome-fg-tertiary); }
-.reader-feed-filter { max-width: 100%; padding: 0; overflow: hidden; background: transparent; font: inherit; white-space: nowrap; text-overflow: ellipsis; vertical-align: bottom; }
+.reader-crumb { display: flex; align-items: center; color: var(--chrome-fg-quaternary); font: var(--chrome-font-regular); }
+.reader-crumb__identity { display: contents; }
+.reader-crumb__source { min-width: 0; flex: 0 1 auto; overflow: hidden; color: var(--chrome-fg-tertiary); white-space: nowrap; text-overflow: ellipsis; }
+/* The age takes only the room the feed name leaves. */
+.reader-crumb__meta { min-width: 0; flex: 1 1 0; overflow: hidden; white-space: pre; text-overflow: ellipsis; }
+.reader-feed-filter { padding: 0; background: transparent; font: inherit; }
 .reader-feed-filter:hover { color: var(--chrome-fg-primary); text-decoration: underline; text-underline-offset: 2px; }
 .reader-title { color: var(--chrome-fg-primary); font: 500 15px/1.25 "Instrument Sans", sans-serif; letter-spacing: 0; opacity: 0; }
-.app-header[data-scrolled] .reader-crumb { opacity: 0; }
+/* Only the layer showing takes the pointer: the clear title lies over the
+   feed name's button (#120). */
+.reader-title { pointer-events: none; }
+.app-header[data-scrolled] .reader-crumb { opacity: 0; pointer-events: none; }
 .app-header[data-scrolled] .reader-title { opacity: 1; }
 @media (min-width: 724px) {
   .app-header--reader .chrome-btn--prev .chrome-btn__label { display: none; }
@@ -1360,6 +1366,17 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 @media (min-width: 1200px) {
   .app-header--reader[data-scrolled] .chrome-btn--prev { width: auto; padding: 0 12px 0 11px; }
   .app-header--reader[data-scrolled] .chrome-btn--prev .chrome-btn__label { display: inline; }
+}
+/* What the desktop header gives up, in order, until the crumb fits: Send's
+   label, the other labels, then copy link, similar and original, which move
+   into More. Only then does the feed name shrink, never below the floor
+   Reader.tsx sets, and the time-left pill never does. Reader.tsx `fitHeader`
+   picks the steps (#120). */
+@media (min-width: 724px) {
+  .app-header--reader .reader-crumb__source { min-width: var(--feed-name-floor); }
+  .app-header--reader[data-yield~="send"] [data-action="send"], .app-header--reader[data-yield~="labels"] :is(.chrome-group--judge .chrome-btn, .chrome-group--secondary .chrome-btn, .chrome-btn--original, .chrome-btn--emphasis) { width: var(--control-icon-w); padding: 0; justify-content: center; }
+  .app-header--reader[data-yield~="send"] [data-action="send"] .chrome-btn__label, .app-header--reader[data-yield~="labels"] .chrome-btn__label { display: none; }
+  .app-header--reader:not([data-yield~="secondary"]) .chrome-overflow, .app-header--reader[data-yield~="secondary"] :is(.chrome-group--secondary, .chrome-btn--original, .reader-leave-divider) { display: none; }
 }
 .reader-overflow-menu { position: absolute; top: calc(100% + 6px); right: var(--header-pad-x); z-index: 40; width: 156px; padding: 5px; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--border-control); border-radius: var(--control-radius); background: var(--surface-raised); box-shadow: var(--shadow-menu); }
 .reader-overflow-menu .chrome-btn { width: 100%; min-height: 44px; justify-content: flex-start; background: transparent; color: var(--fg-tertiary); }
@@ -1640,8 +1657,6 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 
 @media (max-width: 1199px) {
   .reader-slot { margin-left: var(--crumb-lead); }
-  .chrome-btn--collapse-1 { width: var(--control-icon-w); padding: 0; justify-content: center; }
-  .chrome-btn--collapse-1 .chrome-btn__label { display: none; }
 }
 
 @media (max-width: 859px) {
@@ -1670,8 +1685,6 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .search-open .header-filter-summary { display: none; }
   .search-open .search-slot.open { min-width: 0; flex: 0 1 auto; }
   .search-open .search-field { width: 100%; }
-  .chrome-btn--collapse-2 { width: var(--control-icon-w); padding: 0; justify-content: center; }
-  .chrome-btn--collapse-2 .chrome-btn__label, .reader-slot__text { display: none; }
 }
 
 /* The scoped phone header's air goes to the Scope's name, so 10 of its
@@ -1765,7 +1778,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .reader-toolbar-action:disabled, .reader-toolbar-action:disabled:hover { background: transparent; color: var(--fg-quaternary); opacity: .45; }
   .reader-toolbar-action:active { background: transparent; opacity: .4; transform: none; }
   .reader-toolbar-action:focus-visible { border-radius: var(--control-radius); outline: 2px solid var(--accent); outline-offset: 2px; }
-  .reader-bottom-actions__gap { width: 34px; flex: none; }
+  /* The gap gives way first, so seven 44px actions fit at 320px (#120). */
+  .reader-bottom-actions__gap { min-width: 0; flex: 0 1 34px; }
   .reader-bottom-actions.collapsed { height: calc(28px + var(--reader-bottom-pad)); }
   .reader-bottom-actions.collapsed .reader-bottom-actions__row { height: 28px; opacity: .35; }
   .reader-bottom-actions.collapsed .reader-toolbar-action .icon { width: 18px; height: 18px; }
@@ -1908,7 +1922,9 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .article-body p, .article-fallback > p { margin-bottom: 18px; }
   .article-fallback > p { font-size: 19px; line-height: 1.66; }
   .article-body blockquote { font-size: 20px; }
-  .article-next { display: none; }
+  /* The article ends on its hairline, then Next or the end of the grid (#120). */
+  .article-next { margin-top: 40px; flex-direction: column; align-items: flex-start; gap: 10px; }
+  .article-next button { min-height: var(--touch-min); padding: 0; }
   .link-toast { --toast-x: 0; left: 14px; right: 14px; justify-content: center; border-radius: 9px; font-size: var(--type-sm); }
   .key-groups { grid-template-columns: 1fr; }
   .feeds-header { height: calc(var(--hdr-h-compact) + var(--safe-top)); min-height: calc(var(--hdr-h-compact) + var(--safe-top)); padding: var(--safe-top) var(--hdr-pad-x-mobile) 0; }
@@ -2199,6 +2215,20 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
      Search after it keeps its 14px outward reach clear of it (#104). */
   .archive-chip__close::after { inset: calc((100% - var(--touch-min)) / 2) 0 calc((100% - var(--touch-min)) / 2) calc(100% - var(--touch-min)); }
   .app-header .header-tools > .archive-chip + .search-slot { margin-left: calc(2 * var(--touch-reach) - var(--group-gap-icon)); }
+}
+
+/* The desktop reader header under a finger (#120): each control keeps its drawn
+   size and reaches to 44px, up and down, and sideways where it is narrower, so
+   36px controls sit 8px apart. The feed name is bare text in a clipped crumb,
+   so its own box takes the 44px, and the crumb grows to hold it; the title
+   centres in the taller row. The header measures its fit with these, so its
+   steps account for them. */
+@media (pointer: coarse) and (min-width: 724px) {
+  .app-header--reader { --group-gap-inner: 8px; }
+  .app-header--reader :is(.reader-back, .chrome-btn) { position: relative; }
+  .app-header--reader :is(.reader-back, .chrome-btn)::after { content: ""; position: absolute; inset: calc((100% - var(--touch-min)) / 2) min(0px, calc((100% - var(--touch-min)) / 2)); }
+  .app-header--reader .reader-feed-filter { min-width: max(var(--feed-name-floor), var(--touch-min)); min-height: var(--touch-min); text-align: left; }
+  .app-header--reader .reader-title { align-self: center; }
 }
 
 /* Drop 6 source renderer: shape follows connector kind, not item media. */
@@ -2863,24 +2893,9 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 /* A text-only cell's title sits just under its band, so its actions stay in it. */
 .refined-grid .grid-row > .grid-cell.text-cell:not(.story-card):has(.expiry-pill) .signal-actions { top: 7px; }
 .refined-grid .story-cell.no-media:has(.expiry-pill) .story-lead { padding-top: 66px; }
-.reader-crumb:has(.reader-life) { display: flex; align-items: center; gap: 8px; }
-.reader-crumb__identity { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.reader-life { display: flex; align-items: center; flex: none; font: 400 11px/1 "IBM Plex Mono", monospace; }
+.reader-life { margin-left: 8px; display: flex; align-items: center; flex: none; font: 400 11px/1 "IBM Plex Mono", monospace; }
 .article .reader-deadline { margin: 10px 0 16px; color: var(--reader-deadline-ink); font: 400 12.5px/1.5 "IBM Plex Mono", monospace; }
 .article .reader-deadline--urgent { color: var(--reader-deadline-urgent); }
-.app-header--reader .reader-slot__text:has(.reader-life) { display: grid; }
-
-@media (min-width: 724px) and (max-width: 1199px) {
-  .app-header--reader:has(.reader-life) :is(.chrome-group--secondary, .chrome-btn--original, .reader-leave-divider) { display: none; }
-  .app-header--reader:has(.reader-life) .chrome-group--judge .chrome-btn { width: var(--control-icon-w); padding: 0; justify-content: center; }
-  .app-header--reader:has(.reader-life) .chrome-group--judge .chrome-btn__label { display: none; }
-}
-@media (min-width: 724px) and (max-width: 859px) {
-  .app-header--reader:has(.reader-life) .chrome-group--page .chrome-btn { width: var(--control-icon-w); padding: 0; justify-content: center; }
-  .app-header--reader:has(.reader-life) .chrome-group--page .chrome-btn span { display: none; }
-  .app-header--reader:has(.reader-life) .chrome-group { margin-left: 4px; }
-  .app-header--reader:has(.reader-life) .chrome-btn + .chrome-btn { margin-left: 3px; }
-}
 
 .feed-manager-title p button { padding: 0; background: transparent; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .feed-filters { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 7px; overflow-x: auto; scrollbar-width: none; padding: 3px 0 14px; }
