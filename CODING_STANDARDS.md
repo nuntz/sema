@@ -23,6 +23,7 @@ These hold for the grid and reader headers, the phone reader, the Peek, and grid
 
 - It carries the active Scope chip and a filter summary, with a 52px tag strip under it. The strip collapses on scroll; the header never does. _(e2e: the collapse)_
 - At 430px and below, the grid header is 44px.
+- At 430px and below, the open Scope picker fills the header row in place of the header tools; its field and every option row are at least 44px, and a Tag stays on one line, ending in an ellipsis if it must. _(e2e)_
 - The filter summary is the one raised control in the trailing group; Search and More are bare glyphs. _(e2e)_
 
 ### Phone reader and Peek
