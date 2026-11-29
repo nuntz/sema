@@ -39,8 +39,8 @@ export function TagFilter(props: {
   scopeCount?: number;
   active: boolean;
   openRequest?: TagFilterOpenRequest;
-  /** Compact header: the chip's body and × carry no Tooltip. */
-  compact?: boolean;
+  /** Whether the chip's body and × carry Tooltips; below 860px they don't. */
+  chipTooltips: boolean;
   /** The tag strip is on screen and owns the way in; show no trigger. */
   hideTrigger?: boolean;
   tooltipDisabled?: boolean;
@@ -243,7 +243,7 @@ export function TagFilter(props: {
               return (
                 <div class="active-tag-chip">
                   <Show
-                    when={!props.compact}
+                    when={props.chipTooltips}
                     fallback={
                       <>
                         {body()}
