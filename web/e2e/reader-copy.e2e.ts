@@ -127,9 +127,7 @@ for (const [kind, params] of [
     const header = openReader(page).locator(".app-header--reader");
     const original = header.locator(".chrome-btn--original");
     await expect(original).toHaveAttribute("aria-label", "Open original");
-    await expect(original.locator(".chrome-btn__label")).toHaveText(
-      "original",
-    );
+    await expect(original.locator(".chrome-btn__label")).toHaveText("original");
 
     // At 724px Send and the time-left pill move original into More.
     await page.setViewportSize({ width: phoneViewportMaxWidth, height: 800 });
@@ -237,3 +235,58 @@ for (const theme of ["dark", "light"] as const) {
     });
   }
 }
+
+/** A computed colour as 0–255 channels and an alpha, whether Chromium writes
+ * it as rgb() or, for a color-mix(), as color(srgb …). */
+function channels(colour: string) {
+  const srgb = colour.match(
+    /color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)/,
+  );
+  if (srgb)
+    return [
+      ...srgb.slice(1, 4).map((value) => Math.round(Number(value) * 255)),
+      Number(srgb[4] ?? 1),
+    ];
+  const rgb = colour.match(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/);
+  if (!rgb) throw new Error(`unparsed colour ${colour}`);
+  return [...rgb.slice(1, 4).map(Number), Number(rgb[4] ?? 1)];
+}
+
+// DESIGN.md: the phone reader's nav bar, toolbar and More sheet are page
+// material and follow the theme, the sheet with the bars' 7px corners and no
+// shadow; the desktop reader header stays dark (#121, R13, R24).
+test("the phone reader's bars and More sheet are Proof Paper in the light theme, and the desktop header stays dark", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 390, height: 780 });
+  await openFixtureReader(page);
+  const reader = openReader(page);
+  const background = (locator: Locator) =>
+    locator.evaluate((element) => getComputedStyle(element).backgroundColor);
+  // Proof Paper (#edebe6), translucent.
+  const paper = [237, 235, 230];
+  expect(
+    channels(await background(reader.locator(".app-header--reader"))),
+  ).toEqual([...paper, 0.8]);
+  expect(
+    channels(await background(reader.locator(".reader-bottom-actions"))),
+  ).toEqual([...paper, 0.8]);
+  await reader
+    .locator(".reader-bottom-actions")
+    .getByRole("button", { name: "More actions" })
+    .click();
+  const sheet = page.locator(".reader-action-sheet");
+  await expect(sheet).toBeVisible();
+  expect(channels(await background(sheet))).toEqual([...paper, 0.92]);
+  await expect(sheet).toHaveCSS("border-top-left-radius", "7px");
+  await expect(sheet).toHaveCSS("box-shadow", "none");
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openFixtureReader(page);
+  // Chrome on Paper (#14161a), as the grid header.
+  await expect(openReader(page).locator(".app-header--reader")).toHaveCSS(
+    "background-color",
+    "rgb(20, 22, 26)",
+  );
+});
