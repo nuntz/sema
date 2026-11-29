@@ -1326,6 +1326,46 @@ export function App(props: {
     }),
   );
 
+  // The Archive names itself in the live-only controls' slot, bone like the
+  // Scope chip; its × returns to the live grid and keeps the Scope (#104). On
+  // a phone it leads with the Archive's icon, so its word can yield to the
+  // Scope's name the way the filter summary's words do.
+  const archiveControl = (compact: boolean) => {
+    const close = () => (
+      <button
+        type="button"
+        class="archive-chip__close"
+        aria-label="Leave the Archive"
+        onClick={() => void toggleArchive()}
+      >
+        <Icon name="close" size={13} />
+      </button>
+    );
+    return (
+      <div class="archive-chip" role="group" aria-label="Archive">
+        <Show
+          when={!compact}
+          fallback={
+            <>
+              <Icon name="archive" size={15} />
+              <span class="archive-chip__label">Archive</span>
+              {close()}
+            </>
+          }
+        >
+          <span class="archive-chip__label">Archive</span>
+          <Tooltip
+            name="Leave the Archive"
+            shortcut="Shift+a"
+            disabled={headerTooltipDisabled()}
+          >
+            {close()}
+          </Tooltip>
+        </Show>
+      </div>
+    );
+  };
+
   const scopePicker = (compact: boolean) => (
     <TagFilter
       feeds={feedFilters()}
@@ -1396,7 +1436,16 @@ export function App(props: {
             onHome={() => void backToTop()}
             tooltipDisabled={headerTooltipDisabled()}
           >
-            <Show when={mode() === "live"}>
+            <Show
+              when={mode() === "live"}
+              fallback={
+                <Show when={!compactDisplayControls()}>
+                  <div class="header-display-controls">
+                    {archiveControl(false)}
+                  </div>
+                </Show>
+              }
+            >
               <span class="sr-only" aria-live="polite">
                 {scopeSummary(itemWindow(), unreadOnly())}
               </span>
@@ -1496,6 +1545,9 @@ export function App(props: {
             <div class="header-spacer" />
             <div class="chrome-group chrome-group--icons header-tools">
               <Show when={!compactDisplayControls()}>{scopePicker(false)}</Show>
+              <Show when={compactDisplayControls() && mode() === "archive"}>
+                {archiveControl(true)}
+              </Show>
               <Show when={compactControls()}>
                 <button
                   type="button"
