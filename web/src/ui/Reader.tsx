@@ -1421,16 +1421,14 @@ export function Reader(props: ReaderProps) {
       >
         <article class="article">
           <Show when={!isVideoItem(props.item) && !isRedditItem(props.item)}>
+            {/* The reading time counts the text shown, and only a body has one (#121). */}
             <div class="article-kicker">
-              ARTICLE ·{" "}
-              {Math.max(
-                1,
-                Math.round(
-                  (body()?.markup || displaySummary() || "").split(/\s+/)
-                    .length / 220,
-                ),
-              )}{" "}
-              MIN READ
+              ARTICLE
+              <Show when={body()}>
+                {(prepared) =>
+                  ` · ${Math.max(1, Math.round(prepared().words / 220))} MIN READ`
+                }
+              </Show>
             </div>
           </Show>
           <h1 ref={heading}>{props.item.title}</h1>

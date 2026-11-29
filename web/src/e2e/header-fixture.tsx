@@ -34,6 +34,7 @@ import {
  *   was published two hours ago, so it shows no time-left pill.
  * - `send=1` gives the user a Destination, so the reader shows Send with this label, as App does.
  * - `last=1` makes the Item the grid's last, so there is no Next.
+ * - `body=none` gives the Item no stored body.
  * Every Item loads its body from `/e2e/reader-body.html`; route that URL to swap the body.
  *
  * Counters on `<body>` appear with their first event, so assert a missing one, not "0":
@@ -89,6 +90,7 @@ const item: Item = {
   ...(parameters.has("expiring") && {
     published_ts: new Date(Date.now() - 165 * HOUR).toISOString(),
   }),
+  ...(parameters.get("body") === "none" && { has_body: false }),
 };
 
 function GridHeaderFixture() {
