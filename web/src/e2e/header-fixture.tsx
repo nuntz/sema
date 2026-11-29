@@ -144,7 +144,6 @@ function GridHeaderFixture() {
           aria-label="Filter: Front Page, Window: All, Unread only, 183 items"
         >
           <Icon name="filter" size={15} />
-          <span class="header-filter-summary__label">Unread</span>
           <span class="scope-count">183</span>
           <Icon name="chevron-down" size={13} />
         </button>

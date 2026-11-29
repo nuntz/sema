@@ -1667,15 +1667,35 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .app-header > .grid-tag-filter { min-width: 0; margin-left: var(--brand-to-next); flex: 0 4 auto; }
   .app-header > .grid-tag-filter:has(.active-tag-chip) { min-width: 84px; }
   .header-tools { min-width: 0; flex: 0 1 auto; }
-  .header-filter-summary { min-width: 0; flex: 0 1 auto; }
+  /* The summary's words yield before the Scope's name (#102). Their grid column
+     is minmax(0, max-content), so the tools' min-content leaves them out: the
+     tools start there and grow into what the chip leaves, up to max-content,
+     and the chip shrinks only once the words are gone. Each gap is the margin
+     of what follows it, so the words' gap goes with them. */
+  .app-shell:not(.search-open) .header-tools:has(> .header-filter-summary) { width: min-content; min-width: auto; max-width: max-content; flex: 1 0 auto; margin-left: auto; }
+  .app-shell:not(.search-open) .header-spacer:has(+ .header-tools > .header-filter-summary) { flex-grow: 0; }
+  .app-header .header-filter-summary { min-width: auto; display: grid; grid-auto-flow: column; grid-template-columns: auto; column-gap: 0; align-items: center; justify-content: start; flex: 0 1 auto; }
+  .app-header .header-filter-summary:has(> .header-filter-summary__label) { grid-template-columns: auto minmax(0, max-content); }
+  .app-header .header-filter-summary > :not(:first-child) { margin-left: 8px; }
   .header-filter-summary__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .header-filter-summary .scope-count, .header-filter-summary .icon { flex: none; }
   .app-header > .grid-tag-filter:not(.is-open) + .header-spacer { min-width: 6px; }
   .search-open .header-filter-summary { display: none; }
   .search-open .search-slot.open { min-width: 0; flex: 0 1 auto; }
   .search-open .search-field { width: 100%; }
   .chrome-btn--collapse-2 { width: var(--control-icon-w); padding: 0; justify-content: center; }
   .chrome-btn--collapse-2 .chrome-btn__label, .reader-slot__text { display: none; }
+}
+
+/* The scoped phone header's air goes to the Scope's name, so 10 of its
+   characters show at 320px beside the summary's icon and count (#102). The ×
+   keeps a 32px hit through its ::after; the summary's padding is the air
+   between it and the chip. */
+@media (max-width: 430px) {
+  .app-header .active-tag-chip--split { gap: 0; }
+  .app-header .active-tag-chip--split .tag-chip-body { padding-left: 8px; gap: 5px; }
+  .app-header .active-tag-chip--split .tag-chip-close { width: 26px; }
+  .app-header .active-tag-chip--split .tag-chip-close::after { inset: -6px -3px; }
+  .app-shell:not(.search-open) .grid-tag-filter:has(.active-tag-chip) + .header-spacer:has(+ .header-tools > .header-filter-summary) { min-width: 0; }
 }
 
 @media (max-width: 723px) {

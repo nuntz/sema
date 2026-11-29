@@ -7,7 +7,11 @@ function windowLabel(window: ItemWindow): string {
   );
 }
 
-/** Header summary: only the settings that differ from the launch defaults. */
+/**
+ * Header summary: only the choices that differ from the launch defaults
+ * (Front Page, All, unread only). Empty at the defaults, so the summary is
+ * just its icon and count.
+ */
 export function filterSummaryLabel(
   order: Order,
   window: ItemWindow,
@@ -16,8 +20,8 @@ export function filterSummaryLabel(
   const parts: string[] = [];
   if (order === "chrono") parts.push("Latest");
   if (window !== "all") parts.push(windowLabel(window));
-  if (unreadOnly) parts.push("Unread");
-  return parts.join(" · ") || "All";
+  if (!unreadOnly) parts.push("With read");
+  return parts.join(" · ");
 }
 
 /** Full-sentence accessible name for the header summary button. */

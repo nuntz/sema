@@ -481,7 +481,7 @@ test("tag strip collapses on scroll down and returns on scroll up", async ({
   await expect(strip).not.toHaveClass(/tag-strip--collapsed/);
   // The header never collapses: the summary stays reachable while scrolled.
   const summary = page.locator(".header-filter-summary");
-  await expect(summary).toContainText("Unread");
+  await expect(summary).toBeVisible();
   await summary.click();
   await expect(
     page.getByRole("dialog", { name: "Filter", exact: true }),
