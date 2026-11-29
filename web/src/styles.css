@@ -2167,25 +2167,21 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .app-header .header-filter-summary:hover { background: var(--surface-chrome-hover); color: var(--chrome-fg-primary); }
 .header-filter-summary .icon { color: var(--header-chip-bg); }
 .header-filter-summary .scope-count { margin-left: 0; color: var(--header-summary-muted); }
-/* The Scope chip: Bone, the one bone object in the live grid's header (DESIGN.md), split
-   into a body that opens the picker and a × that shows all feeds (#107). */
-.active-tag-chip { height: var(--control-h); max-width: 100%; display: inline-flex; align-items: center; border-radius: var(--control-radius); background: var(--header-chip-bg); color: var(--header-chip-fg); }
-@media (max-width: 859px) { .active-tag-chip { height: 32px; } }
-.active-tag-chip > .tooltip-wrap { height: 100%; }
-.active-tag-chip .tag-chip-body { min-width: 0; height: 100%; padding: 0 4px 0 10px; display: inline-flex; align-items: center; gap: 7px; background: transparent; color: inherit; font: inherit; }
-.active-tag-chip .tag-chip-close { position: relative; width: 32px; height: 100%; display: grid; place-items: center; flex: none; background: transparent; color: inherit; }
-.active-tag-chip .tag-chip-close::after { content: ""; position: absolute; inset: -6px 0; }
-.active-tag-chip :is(.tag-chip-body, .tag-chip-close):focus-visible { outline-color: var(--accent-loud); }
-.active-tag-chip .source-badge { flex: none; }
-/* The Archive control: drawn like the Scope chip, a mono name and a × that
+/* The header's bone chips: the Scope chip, the one bone object in the live grid's
+   header (DESIGN.md), split into a body that opens the picker and a × that shows all
+   feeds (#107); and the Archive control, drawn like it, a mono name and a × that
    returns to the live grid (#104). */
-.archive-chip { height: var(--control-h); display: inline-flex; align-items: center; flex: none; border-radius: var(--control-radius); background: var(--header-chip-bg); color: var(--header-chip-fg); }
-@media (max-width: 859px) { .archive-chip { height: 32px; } }
-.archive-chip > .tooltip-wrap { height: 100%; }
+:is(.active-tag-chip, .archive-chip) { height: var(--control-h); display: inline-flex; align-items: center; border-radius: var(--control-radius); background: var(--header-chip-bg); color: var(--header-chip-fg); }
+@media (max-width: 859px) { :is(.active-tag-chip, .archive-chip) { height: 32px; } }
+:is(.active-tag-chip, .archive-chip) > .tooltip-wrap { height: 100%; }
+:is(.tag-chip-close, .archive-chip__close) { position: relative; width: 32px; height: 100%; display: grid; place-items: center; flex: none; background: transparent; color: inherit; }
+:is(.tag-chip-close, .archive-chip__close)::after { content: ""; position: absolute; inset: -6px 0; }
+:is(.tag-chip-body, .tag-chip-close, .archive-chip__close):focus-visible { outline-color: var(--accent-loud); }
+.active-tag-chip { max-width: 100%; }
+.active-tag-chip .tag-chip-body { min-width: 0; height: 100%; padding: 0 4px 0 10px; display: inline-flex; align-items: center; gap: 7px; background: transparent; color: inherit; font: inherit; }
+.active-tag-chip .source-badge { flex: none; }
+.archive-chip { flex: none; }
 .archive-chip__label { padding-left: 10px; font: var(--chrome-font); letter-spacing: var(--chrome-tracking); white-space: nowrap; }
-.archive-chip__close { position: relative; width: 32px; height: 100%; display: grid; place-items: center; flex: none; background: transparent; color: inherit; }
-.archive-chip__close::after { content: ""; position: absolute; inset: -6px 0; }
-.archive-chip__close:focus-visible { outline-color: var(--accent-loud); }
 .archive-chip .icon { flex: none; color: currentColor; }
 .tag-combobox { position: relative; width: 284px; height: var(--control-h); padding: 0 10px; display: flex; align-items: center; gap: 7px; border: 1px solid var(--chrome-accent-line); border-radius: var(--control-radius); background: var(--chrome-field-bg); color: var(--chrome-field-muted); font: var(--chrome-font); box-shadow: 0 0 0 1px var(--chrome-accent-wash); }
 .tag-combobox input { min-width: 0; height: 100%; flex: 1; border: 0; outline: 0; background: transparent; color: var(--chrome-field-fg); font: var(--chrome-font-regular); caret-color: var(--accent-loud); }
