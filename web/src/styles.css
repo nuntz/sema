@@ -2167,7 +2167,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .app-header .header-filter-summary:hover { background: var(--surface-chrome-hover); color: var(--chrome-fg-primary); }
 .header-filter-summary .icon { color: var(--header-chip-bg); }
 .header-filter-summary .scope-count { margin-left: 0; color: var(--header-summary-muted); }
-/* The Scope chip: Bone, the one bone object in the header (DESIGN.md), split
+/* The Scope chip: Bone, the one bone object in the live grid's header (DESIGN.md), split
    into a body that opens the picker and a × that shows all feeds (#107). */
 .active-tag-chip { height: var(--control-h); max-width: 100%; display: inline-flex; align-items: center; border-radius: var(--control-radius); background: var(--header-chip-bg); color: var(--header-chip-fg); }
 @media (max-width: 859px) { .active-tag-chip { height: 32px; } }

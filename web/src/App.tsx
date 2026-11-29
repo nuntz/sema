@@ -1335,9 +1335,9 @@ export function App(props: {
   );
 
   // The Archive names itself in the live-only controls' slot, bone like the
-  // Scope chip; its × returns to the live grid and keeps the Scope (#104). On
-  // a phone it leads with the Archive's icon, so its word can yield to the
-  // Scope's name the way the filter summary's words do.
+  // Scope chip; its × returns to the live grid and keeps the Scope (#104).
+  // Below 860px it leads with the Archive's icon, so its word can yield to
+  // the Scope's name the way the filter summary's words do.
   const archiveControl = (compact: boolean) => {
     const close = () => (
       <button
