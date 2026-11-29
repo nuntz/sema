@@ -30,6 +30,7 @@ import {
  * - `lightbox` opens the reader as an Overlay and adds a 2000px image variant.
  * - `font=loaded` stands a local font in for IBM Plex Mono.
  * - `long=1` gives the Item a one-word title, summary and author, each wider than a phone.
+ * - `rtl=feed` gives the Item an Arabic title, summary and feed name; `rtl=author` an Arabic author too.
  * - `expiring=1` publishes the Item 165 hours ago, so it Expires in about 3 hours; otherwise it
  *   was published two hours ago, so it shows no time-left pill.
  * - `send=1` gives the user a Destination, so the reader shows Send with this label, as App does.
@@ -89,6 +90,12 @@ const item: Item = {
     summary: "Antidisestablishmentarianism".repeat(3),
     author: "Hubert-Blaine-Wolfeschlegelsteinhausenbergerdorff",
   }),
+  ...(parameters.has("rtl") && {
+    title: "إصلاح الكابلات البحرية يستغرق ثلاثة أضعاف ما كان عليه قبل عقد",
+    summary: "ملخص قصير يستخدمه اختبار القارئ.",
+    feed_title: "أخبار الشبكة",
+  }),
+  ...(parameters.get("rtl") === "author" && { author: "أحمد منصور" }),
   ...(parameters.has("expiring") && {
     published_ts: new Date(Date.now() - 165 * HOUR).toISOString(),
   }),

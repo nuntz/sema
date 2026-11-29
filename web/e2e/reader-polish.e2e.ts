@@ -169,3 +169,125 @@ test("image wrappers that open the lightbox have no tap highlight", async ({
       ]).flat(),
     ]);
 });
+
+// The title, byline and summary take their own direction, and an Arabic name
+// in the byline doesn't pull the date into its run: in en-GB the day after an
+// Arabic name would otherwise read as part of it, before the month (#122, R19).
+test.describe("right-to-left text", () => {
+  test.use({ locale: "en-GB" });
+
+  /** The direction each element takes, and whether its first character sits
+   * at the edge it starts from. */
+  const directions = (page: Page) =>
+    openReader(page)
+      .locator(".article")
+      .evaluate((article) =>
+        [".article h1", ".article-summary > p", ".byline"].map((selector) => {
+          const element = article.querySelector(selector);
+          if (!element) throw new Error(`no ${selector}`);
+          const walker = document.createTreeWalker(
+            element,
+            NodeFilter.SHOW_TEXT,
+            (node) =>
+              node.textContent?.trim()
+                ? NodeFilter.FILTER_ACCEPT
+                : NodeFilter.FILTER_SKIP,
+          );
+          const text = walker.nextNode();
+          if (!(text instanceof Text))
+            throw new Error(`no text in ${selector}`);
+          const range = document.createRange();
+          range.setStart(text, 0);
+          range.setEnd(text, 1);
+          const glyph = range.getBoundingClientRect();
+          const box = element.getBoundingClientRect();
+          const direction = getComputedStyle(element).direction;
+          const atStart =
+            direction === "rtl"
+              ? Math.abs(box.right - glyph.right) < 1
+              : Math.abs(glyph.left - box.left) < 1;
+          return `${selector}: ${direction}${atStart ? "" : ", off its start edge"}`;
+        }),
+      );
+
+  test("Arabic titles and summaries run right to left, English ones left to right", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openFixtureReader(page, "rtl=author");
+    await expect
+      .poll(() => directions(page))
+      .toEqual([
+        ".article h1: rtl",
+        ".article-summary > p: rtl",
+        // "By" and the date are in the reader's language.
+        ".byline: ltr",
+      ]);
+
+    await openFixtureReader(page);
+    await expect
+      .poll(() => directions(page))
+      .toEqual([
+        ".article h1: ltr",
+        ".article-summary > p: ltr",
+        ".byline: ltr",
+      ]);
+  });
+
+  for (const [who, params] of [
+    ["an Arabic author", "rtl=author"],
+    ["an Arabic feed name", "rtl=feed"],
+  ] as const) {
+    test(`the byline's date reads in order after ${who}`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 780 });
+      await openFixtureReader(page, params);
+      const byline = openReader(page).locator(".byline");
+      await expect(byline).toContainText(" · ");
+      await expect
+        .poll(() =>
+          byline.evaluate((element) => {
+            // Every character of the byline with its box, in reading order.
+            const characters: { character: string; left: number }[] = [];
+            const walker = document.createTreeWalker(
+              element,
+              NodeFilter.SHOW_TEXT,
+            );
+            for (let node = walker.nextNode(); node; node = walker.nextNode())
+              if (node instanceof Text)
+                for (let offset = 0; offset < node.length; offset++) {
+                  const range = document.createRange();
+                  range.setStart(node, offset);
+                  range.setEnd(node, offset + 1);
+                  characters.push({
+                    character: node.data[offset],
+                    left: range.getBoundingClientRect().left,
+                  });
+                }
+            const separator = characters.findIndex(
+              ({ character }) => character === "·",
+            );
+            if (separator < 0) return ["no separator"];
+            const name = characters
+              .slice(0, separator)
+              .filter(({ character }) => /[؀-ۿ]/.test(character));
+            const date = characters
+              .slice(separator + 1)
+              .filter(({ character }) => character.trim());
+            const errors: string[] = [];
+            if (name.length === 0 || date.length === 0)
+              errors.push("no name or no date");
+            const nameRight = Math.max(...name.map(({ left }) => left));
+            for (const [index, { character, left }] of date.entries()) {
+              if (left <= nameRight)
+                errors.push(`${character} sits left of the name`);
+              const previous = date[index - 1];
+              if (previous && left <= previous.left)
+                errors.push(`${character} sits left of ${previous.character}`);
+            }
+            return errors;
+          }),
+        )
+        .toEqual([]);
+    });
+  }
+});
