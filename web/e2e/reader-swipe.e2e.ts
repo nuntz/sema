@@ -59,7 +59,7 @@ test.describe("a sideways drag on wide content", () => {
   /** Real touch input through CDP, which honours `touch-action` and scrolls. */
   async function drag(page: Page, y: number, from: number, to: number) {
     const session = await page.context().newCDPSession(page);
-    const send = (type: string, x?: number) =>
+    const send = (type: "touchStart" | "touchMove" | "touchEnd", x?: number) =>
       session.send("Input.dispatchTouchEvent", {
         type,
         touchPoints: x === undefined ? [] : [{ x, y }],
