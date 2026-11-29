@@ -914,6 +914,21 @@ for (const kind of ["youtube", "image"]) {
   });
 }
 
+// GLOSSARY.md: Keep avoids "archive" as a verb, and Unkeep "remove from
+// archive"; one name and its pressed state say both (#121, R18).
+test("a cell's Keep is named Keep and says whether it is pressed", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { cell } = await openGrid(page, "image", false, "L");
+  await cell.hover();
+  const keep = cell.getByRole("button", { name: "Keep", exact: true });
+  await expect(keep).toHaveAttribute("aria-pressed", "false");
+  await keep.click();
+  await expect(keep).toHaveAttribute("aria-pressed", "true");
+  await expect(cell.getByRole("button", { name: /archive/i })).toHaveCount(0);
+});
+
 test("installed phone peeks tint the status bar from the grid", async ({
   page,
 }) => {

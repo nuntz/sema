@@ -119,9 +119,8 @@ export function SignalActions(props: {
             action === "boost" || action === "bury"
               ? signalActionLabel(props.item.signal, action, props.item.hearted)
               : action === "keep"
-                ? props.item.hearted
-                  ? "Remove from archive"
-                  : "Keep in archive"
+                ? // One name; `aria-pressed` says whether it is Kept.
+                  "Keep"
                 : "More actions";
           return (
             <button
