@@ -185,7 +185,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 - **Deep Marker** (`deep-marker`): Marker Lime's stand-in wherever the accent is text or a line on Proof Paper. Pure lime has no contrast on paper.
 
 ### Secondary
-- **Bone** (`bone`): the Keep colour. It's used for the Kept marker, the Keep wash, the header Scope chip and the Play glyph. On Proof Paper it darkens to `bone-deep`, except over a photo, where the Kept marker stays `bone`.
+- **Bone** (`bone`): the Keep colour. It's used for the Kept marker, the Keep wash, the header Scope chip, the header's Archive control and the Play glyph. On Proof Paper it darkens to `bone-deep`, except over a photo, where the Kept marker stays `bone`.
 
 ### Tertiary
 - **Alarm** (`alarm`): errors, and an Item about to Expire. On Proof Paper it deepens to `alarm-deep`. It's rare by design.
@@ -281,7 +281,8 @@ The header's main switches: Front Page or Chrono, and the Window (Today, Yesterd
 
 ### Chips
 - **Tag chip:** a 22px capsule (11px radius) with a strong hairline border and mono 0.8125rem text, `print-mid`.
-- **Header Scope chip:** a Bone fill with Marker Ink text. The active Scope is the one bone object in the header.
+- **Header Scope chip:** a Bone fill with Marker Ink text. The active Scope is the one bone object in the live grid's header.
+- **Archive control:** in the Archive, a chip drawn like the Scope chip, "Archive" with a × that returns to the live grid, takes the slot of the live-only controls: the segments on desktop, the filter summary on a phone, where it leads with the Archive icon. Bone is the Keep colour, and the Archive holds the Kept Items.
 - **Cell labels** (age, Source count): 4px radius on a dark 62% scrim, mono label type in `print-grey`. They stay dark in both themes.
 
 ### Grid cells

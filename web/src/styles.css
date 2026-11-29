@@ -1672,8 +1672,13 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
      tools start there and grow into what the chip leaves, up to max-content,
      and the chip shrinks only once the words are gone. Each gap is the margin
      of what follows it, so the words' gap goes with them. */
-  .app-shell:not(.search-open) .header-tools:has(> .header-filter-summary) { width: min-content; min-width: auto; max-width: max-content; flex: 1 0 auto; margin-left: auto; }
-  .app-shell:not(.search-open) .header-spacer:has(+ .header-tools > .header-filter-summary) { flex-grow: 0; }
+  .app-shell:not(.search-open) .header-tools:has(> :is(.header-filter-summary, .archive-chip)) { width: min-content; min-width: auto; max-width: max-content; flex: 1 0 auto; margin-left: auto; }
+  .app-shell:not(.search-open) .header-spacer:has(+ .header-tools > :is(.header-filter-summary, .archive-chip)) { flex-grow: 0; }
+  /* The Archive control in the summary's slot yields its word the same way,
+     keeping the Archive's icon and its × (#104). */
+  .app-header .archive-chip { min-width: auto; padding-left: 8px; flex: 0 1 auto; display: grid; grid-auto-flow: column; grid-template-columns: auto minmax(0, max-content) auto; align-items: center; }
+  .app-header .archive-chip__label { min-width: 0; padding-left: 6px; overflow: hidden; text-overflow: ellipsis; }
+  .search-open .archive-chip { display: none; }
   .app-header .header-filter-summary { min-width: auto; display: grid; grid-auto-flow: column; grid-template-columns: auto; column-gap: 0; align-items: center; justify-content: start; flex: 0 1 auto; }
   .app-header .header-filter-summary:has(> .header-filter-summary__label) { grid-template-columns: auto minmax(0, max-content); }
   .app-header .header-filter-summary > :not(:first-child) { margin-left: 8px; }
@@ -1696,6 +1701,14 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .app-header .active-tag-chip .tag-chip-close { width: 26px; }
   .app-header .active-tag-chip .tag-chip-close::after { inset: -6px -3px; }
   .app-shell:not(.search-open) .grid-tag-filter:has(.active-tag-chip) + .header-spacer:has(+ .header-tools > .header-filter-summary) { min-width: 0; }
+  /* The Archive control keeps the spacer's 6px from the bone chip before it,
+     and gives up its own air instead. Its × reaches 44px over its own label
+     and over the header's bottom band, and Search's 44px button, wider than
+     its slot, starts where the control ends (#104). */
+  .app-header .archive-chip { padding-left: 6px; }
+  .app-header .archive-chip__close { z-index: 1; width: 22px; }
+  .app-header .archive-chip__close::after { inset: -6px 0 -6px -22px; }
+  .app-header .header-tools > .archive-chip + .search-slot { margin-left: calc(var(--control-h-touch) - var(--control-h) - var(--group-gap-icon)); }
 }
 
 @media (max-width: 723px) {
@@ -2161,6 +2174,16 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .active-tag-chip .tag-chip-close::after { content: ""; position: absolute; inset: -6px 0; }
 .active-tag-chip :is(.tag-chip-body, .tag-chip-close):focus-visible { outline-color: var(--accent-loud); }
 .active-tag-chip .source-badge { flex: none; }
+/* The Archive control: drawn like the Scope chip, a mono name and a × that
+   returns to the live grid (#104). */
+.archive-chip { height: var(--control-h); display: inline-flex; align-items: center; flex: none; border-radius: var(--control-radius); background: var(--header-chip-bg); color: var(--header-chip-fg); }
+@media (max-width: 859px) { .archive-chip { height: 32px; } }
+.archive-chip > .tooltip-wrap { height: 100%; }
+.archive-chip__label { padding-left: 10px; font: var(--chrome-font); letter-spacing: var(--chrome-tracking); white-space: nowrap; }
+.archive-chip__close { position: relative; width: 32px; height: 100%; display: grid; place-items: center; flex: none; background: transparent; color: inherit; }
+.archive-chip__close::after { content: ""; position: absolute; inset: -6px 0; }
+.archive-chip__close:focus-visible { outline-color: var(--accent-loud); }
+.archive-chip .icon { flex: none; color: currentColor; }
 .tag-combobox { position: relative; width: 284px; height: var(--control-h); padding: 0 10px; display: flex; align-items: center; gap: 7px; border: 1px solid var(--chrome-accent-line); border-radius: var(--control-radius); background: var(--chrome-field-bg); color: var(--chrome-field-muted); font: var(--chrome-font); box-shadow: 0 0 0 1px var(--chrome-accent-wash); }
 .tag-combobox input { min-width: 0; height: 100%; flex: 1; border: 0; outline: 0; background: transparent; color: var(--chrome-field-fg); font: var(--chrome-font-regular); caret-color: var(--accent-loud); }
 .grid-tag-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; width: 284px; max-height: 320px; padding: 5px; overflow: auto; border: 1px solid var(--border-control); border-radius: var(--control-radius); background: var(--surface-raised); box-shadow: var(--shadow-popover); }
@@ -2199,6 +2222,10 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   /* The Scope chip is 30px on desktop and 32px below 860px: percentages reach 44px from either. */
   .active-tag-chip .tag-chip-body::after { content: ""; position: absolute; inset: calc((100% - var(--touch-min)) / 2) 0; }
   .active-tag-chip .tag-chip-close::after { inset: calc((100% - var(--touch-min)) / 2); }
+  /* The Archive control's × reaches over its own label, not past its end, and
+     Search after it keeps its 14px outward reach clear of it (#104). */
+  .archive-chip__close::after { inset: calc((100% - var(--touch-min)) / 2) 0 calc((100% - var(--touch-min)) / 2) calc(100% - var(--touch-min)); }
+  .app-header .header-tools > .archive-chip + .search-slot { margin-left: calc(2 * var(--touch-reach) - var(--group-gap-icon)); }
 }
 
 /* Drop 6 source renderer: shape follows connector kind, not item media. */
