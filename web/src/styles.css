@@ -1101,7 +1101,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   background: var(--surface); transition: transform 120ms ease-out, opacity 120ms ease-out, border-color 120ms ease-out, box-shadow 120ms ease-out;
 }
 .grid-cell.pressed { transform: scale(.97); }
-.grid-cell, .action-sheet-layer, .app-header, .tag-strip, .overflow-sheet-layer { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.grid-cell, .action-sheet-layer, .app-header, .tag-strip { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .app-header input { -webkit-user-select: text; user-select: text; }
 .grid-row > .grid-cell { position: absolute; }
 .grid-cell.size-l:not(.text-cell) { background: var(--media-tint-l); }
