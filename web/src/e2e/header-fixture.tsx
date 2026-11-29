@@ -5,6 +5,7 @@ import { render } from "solid-js/web";
 import { APIClient } from "../api/client";
 import { AppHeader } from "../components/AppHeader";
 import { Icon } from "../components/Icon";
+import { Tooltip } from "../components/Tooltip";
 import { createInputModality } from "../input-modality";
 import { ITEM_WINDOWS } from "../item-view";
 import { createMediaQuery } from "../media-query";
@@ -112,14 +113,17 @@ function GridHeaderFixture() {
               )}
             </For>
           </div>
-          <button
-            type="button"
-            class="chrome-btn chrome-btn--on"
-            role="switch"
-            aria-checked="true"
-          >
-            Unread
-          </button>
+          <Tooltip name="Unread" shortcut="g → u · a">
+            <button
+              type="button"
+              class="chrome-btn chrome-btn--on"
+              role="switch"
+              aria-checked="true"
+            >
+              <Icon name="check" />
+              Unread
+            </button>
+          </Tooltip>
         </div>
       </div>
       <span class="header-spacer" />

@@ -55,7 +55,7 @@ export function TagStrip(props: {
               onClick={() => props.onTag(chip.tag)}
             >
               <span>{chip.tag}</span>
-              <small>{chip.count}</small>
+              <small>{chip.count.toLocaleString("en-US")}</small>
             </button>
           )}
         </For>

@@ -1502,3 +1502,176 @@ test.describe("header vocabulary", () => {
     await expect.poll(() => retiredCopy(page)).toEqual([]);
   });
 });
+
+test.describe("the Unread switch and the header's state marks", () => {
+  const lime = "rgb(214, 242, 75)";
+  const deepMarker = "rgb(95, 122, 12)";
+  // How far an element's text stands off the nearest opaque surface behind
+  // it, as a WCAG contrast ratio, with every ancestor's opacity applied.
+  const textContrast = (locator: ReturnType<Page["locator"]>) =>
+    locator.evaluate((element) => {
+      const rgb = (value: string) => (value.match(/[\d.]+/g) ?? []).map(Number);
+      let alpha = 1;
+      for (let node: Element | null = element; node; node = node.parentElement)
+        alpha *= Number(getComputedStyle(node).opacity);
+      let surface: number[] = [];
+      for (
+        let node: Element | null = element;
+        node;
+        node = node.parentElement
+      ) {
+        const [r, g, b, a = 1] = rgb(getComputedStyle(node).backgroundColor);
+        if (a === 1) {
+          surface = [r, g, b];
+          break;
+        }
+      }
+      const [r, g, b] = rgb(getComputedStyle(element).color);
+      const text = [r, g, b].map(
+        (channel, index) => channel * alpha + surface[index] * (1 - alpha),
+      );
+      const luminance = (color: number[]) => {
+        const [lr, lg, lb] = color.map((channel) => {
+          const c = channel / 255;
+          return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+      };
+      const [light, dark] = [luminance(text), luminance(surface)].sort(
+        (a, b) => b - a,
+      );
+      return (light + 0.05) / (dark + 0.05);
+    });
+
+  test("at 1280px it sits 7px from the Window track and shows a check only when on", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openGrid(page);
+    const track = page.getByRole("radiogroup", { name: "Window" });
+    const unread = page.getByRole("switch", { name: "Unread", exact: true });
+    await expect
+      .poll(async () => {
+        const [left, right] = await Promise.all([
+          track.boundingBox(),
+          unread.boundingBox(),
+        ]);
+        return left && right && right.x - (left.x + left.width);
+      })
+      .toBe(7);
+    await expect(unread).toBeChecked();
+    const check = unread.locator("svg");
+    await expect(check).toBeVisible();
+    await expect(check).toHaveCSS("color", lime);
+    await unread.click();
+    await expect(unread).not.toBeChecked();
+    await expect(check).toHaveCount(0);
+    await unread.click();
+    await expect(check).toBeVisible();
+  });
+
+  test("hovering or focusing it shows a Tooltip with its shortcut, not a native title", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openGrid(page);
+    const unread = page.getByRole("switch", { name: "Unread", exact: true });
+    const tooltip = page.getByRole("tooltip").filter({ hasText: /^Unread/ });
+    await expect(unread).not.toHaveAttribute("title");
+    await expect(tooltip).toBeHidden();
+    await unread.hover();
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip.locator("kbd")).toHaveText("g → u · a");
+    await page.mouse.move(640, 600);
+    await expect(tooltip).toBeHidden();
+    await page.getByRole("radio", { name: "All", exact: true }).focus();
+    await page.keyboard.press("Tab");
+    await expect(unread).toBeFocused();
+    await expect(tooltip).toBeVisible();
+  });
+
+  for (const theme of ["dark", "light"] as const) {
+    test(`segments keep lime and the switch's focus ring is the header's in the ${theme} theme`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await openGrid(page);
+      for (const name of ["Latest", "All"])
+        await expect
+          .poll(() =>
+            page
+              .getByRole("radio", { name, exact: true })
+              .evaluate(
+                (element) =>
+                  getComputedStyle(element, "::before").backgroundColor,
+              ),
+          )
+          .toBe(lime);
+      const ring = () =>
+        page.evaluate(() => {
+          const style = getComputedStyle(document.activeElement as Element);
+          const outline =
+            style.outlineStyle === "none"
+              ? "none"
+              : `${style.outlineStyle} ${style.outlineColor}`;
+          return `${outline} | ${style.boxShadow}`;
+        });
+      const all = page.getByRole("radio", { name: "All", exact: true });
+      await all.focus();
+      await page.keyboard.press("Tab");
+      await expect(
+        page.getByRole("switch", { name: "Unread", exact: true }),
+      ).toBeFocused();
+      const switchRing = await ring();
+      await page.keyboard.press("Shift+Tab");
+      await expect(all).toBeFocused();
+      const segmentRing = await ring();
+      expect(switchRing).toContain(lime);
+      expect(switchRing).toBe(segmentRing);
+    });
+
+    test(`a Feed Scope dims the locked Front Page in the ${theme} theme`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await openGrid(page);
+      await page.keyboard.press("#");
+      await page.getByRole("option", { name: /^Daily/ }).click();
+      const locked = page.getByRole("radio", {
+        name: "Front Page",
+        exact: true,
+      });
+      await expect(locked).toBeDisabled();
+      const open = page.getByRole("radio", { name: "Today", exact: true });
+      await expect
+        .poll(async () => {
+          const [lockedContrast, openContrast] = await Promise.all([
+            textContrast(locked.locator("span")),
+            textContrast(open.locator("span")),
+          ]);
+          return lockedContrast / openContrast;
+        })
+        .toBeLessThan(0.5);
+    });
+
+    test(`the filter sheet's check reads on its surface in the ${theme} theme`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openGrid(page);
+      await page.locator(".filter-button").click();
+      const sheet = page.getByRole("dialog", { name: "Filter", exact: true });
+      const check = sheet
+        .getByRole("radio", { name: "Latest", exact: true })
+        .locator("svg");
+      await expect(check).toBeVisible();
+      await expect(check).toHaveCSS(
+        "color",
+        theme === "light" ? deepMarker : lime,
+      );
+    });
+  }
+});

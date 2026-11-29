@@ -187,6 +187,7 @@
   --chrome-icon-active-bg: #2a2c30;
   --chrome-emphasis-bg: #2a2c30;
   --chrome-disabled-bg: #101113;
+  --chrome-disabled-opacity: 0.38;
   --chrome-field-bg: #101113;
   --chrome-field-border: rgba(255, 255, 255, 0.09);
   --chrome-field-fg: #f4f2ee;
@@ -909,7 +910,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .header-display-controls { min-width: 0; margin-left: var(--brand-to-next); flex: none; }
 .header-segments { display: flex; align-items: center; }
 .segmented { height: var(--control-h); display: flex; align-items: center; gap: 0; flex: none; border-radius: var(--segmented-radius); background: var(--surface-chrome-raised); box-shadow: var(--shadow-raised); }
-.segmented + .segmented { margin-left: var(--group-gap-inner); }
+.segmented + .segmented, .segmented + .tooltip-wrap { margin-left: var(--group-gap-inner); }
 .segmented__item { position: relative; height: var(--control-h); padding: 0 var(--segmented-pad-x); display: flex; align-items: center; border: 0; background: transparent; color: var(--chrome-segment-inactive-fg); font: var(--chrome-font); letter-spacing: var(--chrome-tracking); cursor: pointer; }
 .segmented__item::before { content: ""; position: absolute; inset: var(--segmented-inset) 1px; border-radius: 6px; background: transparent; }
 .segmented__item:first-child::before { left: var(--segmented-inset); }
@@ -918,7 +919,10 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .segmented__item:hover { color: var(--chrome-fg-primary); }
 .segmented__item[aria-checked="true"] { color: var(--chrome-segment-active-fg); }
 .segmented__item[aria-checked="true"]::before { background: var(--chrome-segment-active-bg); }
-.segmented__item:focus-visible, .filter-button:focus-visible, .chrome-icon:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--accent-loud); }
+/* The header stays dark in both themes, so a locked segment dims with the
+   chrome's own opacity, not the page's (1 on Proof Paper). */
+.segmented__item:disabled, .segmented__item:disabled:hover { color: var(--chrome-segment-inactive-fg); opacity: var(--chrome-disabled-opacity); }
+.segmented__item:focus-visible, .filter-button:focus-visible, .chrome-icon:focus-visible, .header-segments .chrome-btn:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--accent-loud); }
 .filter-button { white-space: nowrap; }
 .header-spacer { min-width: 8px; flex: 1; }
 .header-tools { flex: none; }
@@ -961,6 +965,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .read-progress > i { height: 100%; display: block; background: var(--chrome-fg-quaternary); transition: width 80ms linear; }
 .search-slot { width: var(--control-h); height: var(--control-h); display: flex; justify-content: flex-end; flex: none; transition: width 160ms ease-out; }
 .search-slot.open { width: var(--search-slot); }
+/* Wide enough from 860px up for the whole placeholder beside the esc hint (#113). */
+@media (min-width: 860px) { :root { --search-slot: 280px; } }
 .search-field { width: var(--search-slot); height: var(--control-h); padding: 0 7px 0 10px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--line-medium); border-radius: 7px; background: var(--surface-sunken); transition: border-color 120ms ease-out, box-shadow 120ms ease-out; }
 .search-field.focused { border-color: var(--accent-wash-55); box-shadow: 0 0 0 1px var(--accent-wash-28); }
 .search-field input { min-width: 0; height: 100%; flex: 1; border: 0; outline: 0; background: transparent; color: var(--fg-primary); font: var(--chrome-font-regular); appearance: none; }
@@ -974,6 +980,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .search-ring { width: 14px; height: 14px; flex: none; border: 1.5px solid var(--accent-wash-30); border-top-color: var(--accent); border-radius: 50%; animation: search-spin 700ms linear infinite; }
 @keyframes search-spin { to { transform: rotate(360deg); } }
 .search-open .header-display-controls, .search-open .grid-tag-filter { opacity: .45; transition: opacity 120ms ease-out; }
+.search-in-place :is(.search-slot, .header-display-controls, .grid-tag-filter) { transition: none; }
 .keys-chip { min-width: 22px; height: 22px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--line); color: var(--fg-secondary); font: 500 var(--type-chip)/1 "IBM Plex Mono", monospace; }
 .new-items-pill { position: absolute; top: calc(var(--header-h) + var(--safe-top)); left: 50%; z-index: 20; min-width: 54px; height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 7px; transform: translateX(-50%); background: transparent; color: var(--chrome-fg-primary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; isolation: isolate; }
 .new-items-pill--scope { top: calc(var(--header-h) + var(--safe-top) + 10px); }
@@ -1122,7 +1129,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   background: var(--surface); transition: transform 120ms ease-out, opacity 120ms ease-out, border-color 120ms ease-out, box-shadow 120ms ease-out;
 }
 .grid-cell.pressed { transform: scale(.97); }
-.grid-cell, .action-sheet-layer { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.grid-cell, .action-sheet-layer, .app-header, .tag-strip { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.app-header input { -webkit-user-select: text; user-select: text; }
 .grid-row > .grid-cell { position: absolute; }
 .grid-cell.size-l:not(.text-cell) { background: var(--media-tint-l); }
 .grid-cell.size-m:not(.text-cell) { background: var(--media-tint-m); }
@@ -1268,6 +1276,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .action-sheet > button .icon { color: var(--fg-tertiary); }
 .action-sheet > button.selected { color: var(--accent); }
 .action-sheet > button.selected .icon { color: currentColor; }
+.action-sheet-layer[data-instant] > :is(.sheet-scrim-visual, .action-sheet) { animation: none; }
 @keyframes sheet-scrim-in { from { opacity: 0; } }
 @keyframes sheet-in { from { transform: translateY(18px); opacity: .82; } }
 .text-cell .cell-scrim { display: none; }
@@ -1655,7 +1664,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 @media (max-width: 859px) {
   .header-display-controls { display: none; }
   .header-segments { position: absolute; width: 0; height: var(--control-h); overflow: hidden; visibility: hidden; pointer-events: none; }
-  .app-header > .grid-tag-filter { min-width: 0; flex: 0 4 auto; }
+  .app-header > .grid-tag-filter { min-width: 0; margin-left: var(--brand-to-next); flex: 0 4 auto; }
   .app-header > .grid-tag-filter:has(.active-tag-chip) { min-width: 84px; }
   .header-tools { min-width: 0; flex: 0 1 auto; }
   /* The summary's words yield before the Scope's name (#102). Their grid column
@@ -1670,6 +1679,9 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .app-header .header-filter-summary > :not(:first-child) { margin-left: 8px; }
   .header-filter-summary__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .app-header > .grid-tag-filter:not(.is-open) + .header-spacer { min-width: 6px; }
+  .search-open .header-filter-summary { display: none; }
+  .search-open .search-slot.open { min-width: 0; flex: 0 1 auto; }
+  .search-open .search-field { width: 100%; }
   .chrome-btn--collapse-2 { width: var(--control-icon-w); padding: 0; justify-content: center; }
   .chrome-btn--collapse-2 .chrome-btn__label, .reader-slot__text { display: none; }
 }
@@ -1777,7 +1789,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .app-shell, .app-header:not(.app-header--reader) { --header-h: 44px; --hdr-h: 44px; }
   .app-header:not(.app-header--reader) { padding: var(--safe-top) 4px 0 12px; }
   .app-header:not(.app-header--reader) > .tooltip-wrap:first-child { display: none; }
-  .header-display-controls { margin-left: 0; }
+  .header-display-controls, .app-header > .grid-tag-filter { margin-left: 0; }
   .header-segments { position: absolute; width: 0; height: var(--control-h-touch); overflow: hidden; visibility: hidden; pointer-events: none; }
   .header-spacer { min-width: 6px; }
   .chrome-btn, .chrome-icon { height: var(--control-h-touch); }
@@ -2166,6 +2178,26 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 @media (max-width: 430px) {
   .tag-combobox { height: var(--control-h-touch); }
   .grid-tag-menu button, .grid-tag-menu .no-tag { height: var(--control-h-touch); }
+}
+
+/* After the base chip rules, so a finger's 44px target wins over theirs wherever the header
+   keeps 30px controls (#106). Each control keeps its drawn size, and its target reaches 7px
+   past it on each side. Search and Feeds & settings, at the ends of the icon run, reach 14px
+   outward instead, over the filter summary's end or the spacer and into the edge padding, so
+   the icons between them sit only 7px apart and the 431px header still fits a Scope chip. */
+@media (pointer: coarse) and (min-width: 431px) {
+  .app-header { --touch-reach: calc((var(--touch-min) - var(--control-h)) / 2); }
+  .app-header .header-icon-button::after { inset: calc(0px - var(--touch-reach)); }
+  .app-header .search-trigger::after { right: 0; left: calc(-2 * var(--touch-reach)); }
+  .app-header .settings-trigger::after { right: calc(-2 * var(--touch-reach)); left: 0; }
+  .app-header .header-tools > .search-slot + .tooltip-wrap { margin-left: calc(var(--touch-reach) - var(--group-gap-icon)); }
+  .app-header .header-tools > .grid-tag-filter + .search-slot { margin-left: calc(3 * var(--touch-reach) - var(--group-gap-icon)); }
+  .app-header .tooltip-wrap:has(> .theme-toggle) + .tooltip-wrap { margin-left: var(--touch-reach); }
+  .app-header .header-tools-divider { margin: 0 calc(var(--touch-reach) - 1px) 0 var(--touch-reach); }
+  .header-segments > .chrome-btn, .header-segments > .tooltip-wrap > .chrome-btn, button.active-tag-chip, .active-tag-chip--split .tag-chip-body { position: relative; }
+  .segmented__item::after, .header-segments > .chrome-btn::after, .header-segments > .tooltip-wrap > .chrome-btn::after, button.active-tag-chip::after { content: ""; position: absolute; inset: calc(0px - var(--touch-reach)) 0; }
+  .active-tag-chip--split .tag-chip-body::after { content: ""; position: absolute; inset: calc((32px - var(--touch-min)) / 2) 0; }
+  .active-tag-chip--split .tag-chip-close::after { inset: calc((32px - var(--touch-min)) / 2); }
 }
 
 /* Drop 6 source renderer: shape follows connector kind, not item media. */
@@ -2893,7 +2925,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .header-sheet > header button { width: var(--control-h-touch); height: var(--control-h-touch); padding: 0; display: grid; place-items: center; background: transparent; color: var(--fg-secondary); }
 .filter-section-label { margin: 16px 0 4px; color: var(--fg-quaternary); font: var(--chrome-font); font-size: calc(var(--type-xs) - 2px); text-transform: uppercase; }
 .filter-sheet .filter-date { width: 100%; height: 52px; padding: 0; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); background: transparent; color: var(--fg-primary); font: 400 var(--type-sm)/1.4 "Instrument Sans", sans-serif; text-align: left; }
-.filter-date > .icon { color: var(--accent-loud); visibility: hidden; }
+.filter-date > .icon { color: var(--accent); visibility: hidden; }
 .filter-date[aria-checked="true"] > .icon { visibility: visible; }
 .filter-date:disabled { color: var(--fg-disabled); }
 .filter-date .scope-count { width: 34px; flex: none; text-align: right; }
