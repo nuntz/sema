@@ -53,11 +53,12 @@ import {
   shouldLoadToFillViewport,
   shouldShowEndCard,
 } from "../layout/read-state";
+import { openLabel } from "../open-label";
 import { whyText } from "../ranking-display";
 import type { ReadGeometry } from "../read-state";
 import { externalHost, isRedditItem, redditPrimaryRoute } from "../reddit-item";
 import { relativeAge, relativeAgo } from "../relative-time";
-import { fullActionRowWidth, spokenSignal } from "../signal-feedback";
+import { fullActionRowWidth } from "../signal-feedback";
 import type { Item, Story } from "../types";
 import { isVideoItem } from "../video-item";
 import { compactExpiry, ExpiryPill } from "./ExpiryPill";
@@ -79,7 +80,12 @@ import { PULL_THRESHOLD, RefreshGate, resistedPull } from "./pull-refresh";
 import { RelatedCoverage } from "./RelatedCoverage";
 import { ResponsiveImage } from "./ResponsiveImage";
 import { SignalActions } from "./SignalActions";
-import { createSignalFresh, SignalMarker, SignalWhy } from "./SignalState";
+import {
+  createSignalFresh,
+  KeptMarker,
+  SignalMarker,
+  SignalWhy,
+} from "./SignalState";
 import { SourceBadge } from "./SourceBadge";
 import { StoryCell } from "./StoryCell";
 import { sheetHeadlineSlice } from "./story-layout";
@@ -1288,10 +1294,17 @@ function GridContent(props: GridProps) {
                     const expiring = () =>
                       props.model.cell(item()).lifetime &&
                       itemExpiryState(item(), clockNow()) !== "none";
-                    const expiryName = () =>
-                      expiring()
-                        ? `, ${expirySentence(item().published_ts, clockNow())}`
-                        : "";
+                    const label = (host?: string) =>
+                      openLabel({
+                        title: headlineText(item().title),
+                        host,
+                        signal: cellSignal(),
+                        unread: readVisuals().unreadDot,
+                        read: item().read && !props.model.archive,
+                        expiry: expiring()
+                          ? expirySentence(item().published_ts, clockNow())
+                          : undefined,
+                      });
                     const cellSignal = () =>
                       props.model.cell(item()).signal ? item().signal : 0;
                     const compactCorner = () =>
@@ -1315,9 +1328,7 @@ function GridContent(props: GridProps) {
                     const primaryRoute = createMemo(() =>
                       redditPrimaryRoute(item()),
                     );
-                    const [mediaSize, setMediaSize] = createSignal({
-                      width: 0,
-                    });
+                    const [mediaWidth, setMediaWidth] = createSignal(0);
                     return (
                       <article
                         class="grid-cell"
@@ -1372,9 +1383,7 @@ function GridContent(props: GridProps) {
                             ref={(image) => {
                               const observer = new ResizeObserver(([entry]) => {
                                 if (entry)
-                                  setMediaSize({
-                                    width: entry.contentRect.width,
-                                  });
+                                  setMediaWidth(entry.contentRect.width);
                               });
                               observer.observe(image);
                               onCleanup(() => observer.disconnect());
@@ -1433,9 +1442,7 @@ function GridContent(props: GridProps) {
                               with the compact time-left marker drops the
                               word "kept", which the marker says (#95). */}
                           <Show when={props.model.archive && item().hearted}>
-                            <span class="kept-marker" aria-hidden="true">
-                              <Icon name="keep" size={14} filled={true} />
-                            </span>
+                            <KeptMarker />
                           </Show>
                           <div
                             class="cell-corner-meta"
@@ -1478,9 +1485,7 @@ function GridContent(props: GridProps) {
                           </div>
                         </div>
                         <Show when={!props.model.archive && item().hearted}>
-                          <span class="kept-marker" aria-hidden="true">
-                            <Icon name="keep" size={14} filled={true} />
-                          </span>
+                          <KeptMarker />
                         </Show>
                         <Show
                           when={
@@ -1499,7 +1504,7 @@ function GridContent(props: GridProps) {
                                   }
                                   openPrimary(item());
                                 }}
-                                aria-label={`Open ${headlineText(item().title)}${spokenSignal(cellSignal())}${readVisuals().unreadDot ? ", unread" : ""}${item().read && !props.model.archive ? ", read" : ""}${expiryName()}`}
+                                aria-label={label()}
                               />
                               <CellCopy
                                 item={item()}
@@ -1527,7 +1532,9 @@ function GridContent(props: GridProps) {
                               onClick={() =>
                                 props.actions.onExternalOpen(item())
                               }
-                              aria-label={`Open ${headlineText(item().title)} on ${externalHost(item().external_url)}${spokenSignal(cellSignal())}${readVisuals().unreadDot ? ", unread" : ""}${item().read && !props.model.archive ? ", read" : ""}${expiryName()}`}
+                              aria-label={label(
+                                externalHost(item().external_url),
+                              )}
                             >
                               <span class="sr-only">
                                 Open {headlineText(item().title)}
@@ -1578,7 +1585,7 @@ function GridContent(props: GridProps) {
                         <SignalActions
                           compact={
                             item().media_url
-                              ? mediaSize().width < fullActionRowWidth
+                              ? mediaWidth() < fullActionRowWidth
                               : tightTextBand()
                           }
                           item={item()}

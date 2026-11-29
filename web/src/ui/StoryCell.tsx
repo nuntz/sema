@@ -22,13 +22,10 @@ import {
   storyCardBorderHeight,
 } from "../layout/justified";
 import { type ReadStateContext, readVisualState } from "../layout/read-state";
+import { openLabel } from "../open-label";
 import { whyText } from "../ranking-display";
 import { externalHost, redditPrimaryRoute } from "../reddit-item";
-import {
-  fullActionRowWidth,
-  type SignalValue,
-  spokenSignal,
-} from "../signal-feedback";
+import { fullActionRowWidth, type SignalValue } from "../signal-feedback";
 import type { Item, Story } from "../types";
 import { compactExpiry, ExpiryPill } from "./ExpiryPill";
 import { CellCopy, FittedSummary, relativeTime, UnreadDot } from "./Grid";
@@ -36,7 +33,12 @@ import { PeekPill } from "./PeekPill";
 import { RelatedCoverage } from "./RelatedCoverage";
 import { ResponsiveImage } from "./ResponsiveImage";
 import { SignalActions } from "./SignalActions";
-import { createSignalFresh, SignalMarker, SignalWhy } from "./SignalState";
+import {
+  createSignalFresh,
+  KeptMarker,
+  SignalMarker,
+  SignalWhy,
+} from "./SignalState";
 import { SourceBadge } from "./SourceBadge";
 
 interface StoryCellProps {
@@ -280,9 +282,7 @@ export function StoryCell(props: StoryCellProps) {
                     {cornerMeta()}
                   </div>
                   <Show when={item.hearted}>
-                    <span class="kept-marker" aria-hidden="true">
-                      <Icon name="keep" size={14} filled={true} />
-                    </span>
+                    <KeptMarker />
                   </Show>
                   <PrimaryAction
                     item={item}
@@ -474,9 +474,7 @@ export function StoryCell(props: StoryCellProps) {
         }}
       </Show>
       <Show when={editorial() && lead()?.hearted}>
-        <span class="kept-marker" aria-hidden="true">
-          <Icon name="keep" size={14} filled={true} />
-        </span>
+        <KeptMarker />
       </Show>
       <SignalMarker value={cellSignal()} kept={lead()?.hearted} />
       <Show when={editorial() && showHeadlines()}>
@@ -560,6 +558,17 @@ function PrimaryAction(props: {
   read?: boolean;
 }) {
   const route = createMemo(() => redditPrimaryRoute(props.item));
+  const label = (host?: string) =>
+    openLabel({
+      title: headlineText(props.item.title),
+      host,
+      signal: props.signal ?? 0,
+      read: props.read ?? false,
+      expiry:
+        itemExpiryState(props.item, clockNow()) !== "none"
+          ? expirySentence(props.item.published_ts, clockNow())
+          : undefined,
+    });
   return (
     <Show
       when={route().kind === "external" && props.item.external_url}
@@ -573,7 +582,7 @@ function PrimaryAction(props: {
           onFocus={props.onFocus}
           onMouseEnter={props.onMouseEnter}
           onClick={props.onOpen}
-          aria-label={`Open ${headlineText(props.item.title)}${spokenSignal(props.signal ?? 0)}${props.read ? ", read" : ""}${itemExpiryState(props.item, clockNow()) !== "none" ? `, ${expirySentence(props.item.published_ts, clockNow())}` : ""}`}
+          aria-label={label()}
         >
           {props.children}
         </button>
@@ -587,7 +596,7 @@ function PrimaryAction(props: {
         href={props.item.external_url}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`Open ${headlineText(props.item.title)} on ${externalHost(props.item.external_url)}${spokenSignal(props.signal ?? 0)}${props.read ? ", read" : ""}${itemExpiryState(props.item, clockNow()) !== "none" ? `, ${expirySentence(props.item.published_ts, clockNow())}` : ""}`}
+        aria-label={label(externalHost(props.item.external_url))}
         onFocus={props.onFocus}
         onMouseEnter={props.onMouseEnter}
         onClick={() => props.onExternalOpen(props.item)}

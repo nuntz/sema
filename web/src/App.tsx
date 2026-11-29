@@ -110,6 +110,8 @@ type Toast = {
   message: string;
 };
 type HeaderMenu = "overflow";
+/** A failed grid load and how to retry it (#94). */
+type LoadFailure = { retry(): void; startup?: boolean };
 const READER_EXIT_MS = 220;
 
 export function App(props: {
@@ -137,10 +139,7 @@ export function App(props: {
   // grid's error state, never first run; over a loaded grid, a banner.
   // `startup` marks a failed /api/me or /api/feeds, which only a bootstrap
   // retries, so a later grid reload doesn't drop it.
-  const [loadFailure, setLoadFailure] = createSignal<{
-    retry(): void;
-    startup?: boolean;
-  }>();
+  const [loadFailure, setLoadFailure] = createSignal<LoadFailure>();
   const [readerID, setReaderID] = createSignal("");
   const [readerClosing, setReaderClosing] = createSignal(false);
   const [readerReveal, setReaderReveal] = createSignal(0);
@@ -318,26 +317,26 @@ export function App(props: {
     return feed ? displayFeedTitle(feed) : current.value;
   });
 
-  const handleError = (caught: unknown) => {
-    if (caught instanceof UnauthorizedError) {
-      props.signOut();
-      return;
-    }
-    setError(
-      caught instanceof Error ? caught.message : "Something went wrong.",
-    );
-  };
-
-  const handleLoadError = (
+  // A lapsed session signs out whatever failed; anything else is shown, by
+  // default as the dismissable error message.
+  const handleError = (
     caught: unknown,
-    failure: { retry(): void; startup?: boolean },
+    show: () => void = () =>
+      setError(
+        caught instanceof Error ? caught.message : "Something went wrong.",
+      ),
   ) => {
     if (caught instanceof UnauthorizedError) {
       props.signOut();
       return;
     }
-    setLoadFailure((current) => (current?.startup ? current : failure));
+    show();
   };
+
+  const handleLoadError = (caught: unknown, failure: LoadFailure) =>
+    handleError(caught, () =>
+      setLoadFailure((current) => (current?.startup ? current : failure)),
+    );
 
   const retryLoad = () => {
     const failure = loadFailure();
