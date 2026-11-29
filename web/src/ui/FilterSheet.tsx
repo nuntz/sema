@@ -14,6 +14,7 @@ export function FilterSheet(props: {
   onOrder(order: Order): void;
   onWindow(window: ItemWindow): void;
   onUnreadOnly(next: boolean): void;
+  mayAnimate(): boolean;
   onClose(): void;
 }) {
   const lockID = createUniqueId();
@@ -27,6 +28,7 @@ export function FilterSheet(props: {
       label="Filter"
       title="Filter"
       closeLabel="Close filter"
+      mayAnimate={props.mayAnimate}
       onClose={props.onClose}
     >
       <p class="filter-section-label">Order</p>

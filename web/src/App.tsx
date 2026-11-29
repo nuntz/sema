@@ -300,6 +300,11 @@ export function App(props: {
   const searchOpen = createMemo(
     () => searchFocused() || searchQuery().length > 0,
   );
+  // Search is an occasional surface: it opens and closes by the input behind
+  // each change, so "/" and Escape leave it in place (#113).
+  const searchMoves = createMemo(
+    on(searchOpen, () => inputModality.movesOccasionalSurface()),
+  );
   const finishUndo = createMemo(() => undo()?.gridSnapshot);
   const headerTooltipDisabled = createMemo(
     () => searchOpen() || tagFilterOpen() || Boolean(headerMenu()),
@@ -1390,6 +1395,7 @@ export function App(props: {
             searching: searchActive(),
             "search-focused": searchFocused(),
             "search-open": searchOpen(),
+            "search-in-place": !searchMoves(),
             "tag-filter-open": tagFilterOpen(),
           }}
         >
@@ -1679,6 +1685,7 @@ export function App(props: {
               onOrder={(next) => void selectOrder(next)}
               onWindow={(next) => void selectWindow(next)}
               onUnreadOnly={(next) => void setUnreadOnlyState(next)}
+              mayAnimate={inputModality.movesOccasionalSurface}
               onClose={() => setFilterOpen(false)}
             />
           </Show>
