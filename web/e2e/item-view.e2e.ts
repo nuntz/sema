@@ -412,7 +412,8 @@ test("archive preserves tag filtering and allows clearing and changing scopes", 
   expect(requests.at(-1)?.searchParams.get("tag")).toBe("tech");
   await expect(page.locator('[data-item-id="Kept other"]')).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Show all feeds, leaving #tech", exact: true })
+    .locator(".app-header")
+    .getByRole("button", { name: "Show all feeds", exact: true })
     .click();
   await expect(page.locator('[data-item-id="Kept other"]')).toBeVisible();
   expect(requests.at(-1)?.searchParams.has("tag")).toBe(false);
@@ -420,6 +421,7 @@ test("archive preserves tag filtering and allows clearing and changing scopes", 
   await page.getByRole("option", { name: /^empty/ }).click();
   await expect(page.getByText("No Kept Items in this Scope.")).toBeVisible();
   await page
+    .locator(".archive-empty")
     .getByRole("button", { name: "Show all feeds", exact: true })
     .click();
   await expect(page.locator('[data-item-id="Kept other"]')).toBeVisible();

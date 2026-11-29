@@ -1499,3 +1499,116 @@ test.describe("header vocabulary", () => {
     await expect.poll(() => retiredCopy(page)).toEqual([]);
   });
 });
+
+test.describe("the desktop Scope chip", () => {
+  // Bone (#e8e6e1) stays bone on the dark header in both themes (DESIGN.md).
+  const bone = "rgb(232, 230, 225)";
+  // The visible text of every header element painted bone: the Scope chip
+  // should be the only one.
+  const boneObjects = (page: Page) =>
+    page.locator(".app-header").evaluate((header, fill) => {
+      const found: string[] = [];
+      for (const element of header.querySelectorAll<HTMLElement>("*"))
+        if (getComputedStyle(element).backgroundColor === fill)
+          found.push(element.innerText.replace(/\s+/g, ""));
+      return found;
+    }, bone);
+  const scopeTitle = (page: Page) => page.locator(".scope-cell__title");
+  const showAllFeeds = (page: Page) =>
+    page
+      .locator(".app-header")
+      .getByRole("button", { name: "Show all feeds", exact: true });
+
+  for (const theme of ["dark", "light"] as const)
+    test(`a Tag or Feed Scope is the one bone object in the ${theme} header`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.emulateMedia({ colorScheme: theme });
+      await openGrid(page, false, true);
+      await expect(
+        page.getByRole("button", {
+          name: "Scope to #design, 30 items",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect.poll(() => boneObjects(page)).toEqual(["#design"]);
+
+      await page.keyboard.press("#");
+      await page.getByRole("option", { name: /^Daily/ }).click();
+      await expect(
+        page.getByRole("button", {
+          name: "Scope to Daily, 24 items",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect
+        .poll(() => boneObjects(page))
+        .toEqual([expect.stringContaining("Daily")]);
+    });
+
+  test("the chip's body opens the picker and keeps the Scope", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openGrid(page, false, true);
+    await page
+      .getByRole("button", { name: "Scope to #design, 30 items", exact: true })
+      .click();
+    await expect(
+      page.getByRole("combobox", { name: "Scope to a tag or feed" }),
+    ).toBeFocused();
+    await expect(scopeTitle(page)).toHaveText("#design");
+    await page.keyboard.press("Escape");
+    await expect(
+      page.getByRole("button", {
+        name: "Scope to #design, 30 items",
+        exact: true,
+      }),
+    ).toBeVisible();
+
+    await page.keyboard.press("#");
+    await page.getByRole("option", { name: /^Daily/ }).click();
+    await page
+      .getByRole("button", { name: "Scope to Daily, 24 items", exact: true })
+      .click();
+    await expect(
+      page.getByRole("combobox", { name: "Scope to a feed", exact: true }),
+    ).toBeFocused();
+    await expect(scopeTitle(page)).toHaveText("Daily");
+  });
+
+  test("the chip's × shows all feeds", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openGrid(page, false, true);
+    await expect(scopeTitle(page)).toHaveText("#design");
+    await showAllFeeds(page).click();
+    await expect(scopeTitle(page)).toHaveText("All");
+    await expect(
+      page.getByRole("button", { name: "Scope to a tag or feed", exact: true }),
+    ).toBeVisible();
+  });
+
+  test("both parts of the chip work by keyboard", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openGrid(page, false, true);
+    const body = page.getByRole("button", {
+      name: "Scope to #design, 30 items",
+      exact: true,
+    });
+    await body.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("combobox", { name: "Scope to a tag or feed" }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(scopeTitle(page)).toHaveText("#design");
+
+    await body.focus();
+    await page.keyboard.press("Tab");
+    await expect(showAllFeeds(page)).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(scopeTitle(page)).toHaveText("All");
+    await expect(openReader(page)).toHaveCount(0);
+  });
+});

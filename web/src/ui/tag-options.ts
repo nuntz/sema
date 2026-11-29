@@ -138,13 +138,12 @@ export function scopeToLabel(name: string, count: number | undefined) {
 export function feedScopeChip(
   scope: GridScope,
   feeds: Feed[],
-): { title: string; ariaLabel: string; option?: FeedScopeOption } | undefined {
+): { title: string; option?: FeedScopeOption } | undefined {
   if (scope?.kind !== "feed") return undefined;
   const option = feedScopeOptions(feeds).find(
     (candidate) => candidate.feedID === scope.value,
   );
-  const title = option?.title ?? scope.value;
-  return { title, ariaLabel: `Show all feeds, leaving ${title}`, option };
+  return { title: option?.title ?? scope.value, option };
 }
 
 function domainName(rawURL: string): string {

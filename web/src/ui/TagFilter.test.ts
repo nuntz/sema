@@ -110,10 +110,7 @@ describe("grid tag filter", () => {
     ];
     const chip = feedScopeChip({ kind: "feed", value: "daily" }, feeds);
 
-    expect(chip).toMatchObject({
-      title: "My Daily",
-      ariaLabel: "Show all feeds, leaving My Daily",
-    });
+    expect(chip).toMatchObject({ title: "My Daily" });
   });
 
   it("clears an active feed scope on Escape", () => {

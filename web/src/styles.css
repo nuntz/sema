@@ -2110,12 +2110,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .add-feed-dialog footer button:disabled { opacity: var(--disabled-opacity-muted); }
 
 .grid-tag-filter { position: relative; flex: none; }
-.active-tag-chip { height: var(--control-h); max-width: calc(14ch + 51px); padding: 0 5px 0 10px; display: inline-flex; align-items: center; gap: 7px; border-radius: var(--control-radius); background: var(--accent-loud); color: var(--accent-ink); }
-.active-feed-chip { max-width: 246px; }
-.active-tag-chip:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--accent-loud); }
 .tag-chip-hash { color: var(--fg-tertiary); font: var(--chrome-font); }
 .tag-chip-name { max-width: 14ch; overflow: hidden; color: var(--fg-primary); font: var(--chrome-font); white-space: nowrap; text-overflow: ellipsis; }
-.tag-chip-close { width: 22px; height: 22px; display: grid; place-items: center; flex: none; border-radius: 5px; }
 .tag-chip-close .icon { color: currentColor; }
 .active-tag-chip :is(.tag-chip-hash, .tag-chip-name), .active-tag-chip:hover .icon { color: currentColor; }
 .header-filter-summary { position: relative; padding: 0 8px; gap: 8px; background: transparent; box-shadow: none; color: var(--chrome-fg-primary); }
@@ -2123,12 +2119,16 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .app-header .header-filter-summary:hover { background: var(--surface-chrome-hover); color: var(--chrome-fg-primary); }
 .header-filter-summary .icon { color: var(--header-chip-bg); }
 .header-filter-summary .scope-count { margin-left: 0; color: var(--header-summary-muted); }
-.active-tag-chip--split { height: 32px; max-width: 100%; padding: 0; background: var(--header-chip-bg); color: var(--header-chip-fg); }
-.active-tag-chip--split .tag-chip-body { min-width: 0; height: 100%; padding: 0 4px 0 10px; display: inline-flex; align-items: center; gap: 7px; background: transparent; color: inherit; font: inherit; }
-.active-tag-chip--split .tag-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.active-tag-chip--split .tag-chip-close { position: relative; width: 32px; height: 100%; display: grid; place-items: center; flex: none; background: transparent; color: inherit; }
-.active-tag-chip--split .tag-chip-close::after { content: ""; position: absolute; inset: -6px 0; }
-.active-tag-chip--split .source-badge { flex: none; }
+/* The Scope chip: Bone, the one bone object in the header (DESIGN.md), split
+   into a body that opens the picker and a × that shows all feeds (#107). */
+.active-tag-chip { height: var(--control-h); max-width: 100%; display: inline-flex; align-items: center; border-radius: var(--control-radius); background: var(--header-chip-bg); color: var(--header-chip-fg); }
+@media (max-width: 859px) { .active-tag-chip { height: 32px; } }
+.active-tag-chip > .tooltip-wrap { height: 100%; }
+.active-tag-chip .tag-chip-body { min-width: 0; height: 100%; padding: 0 4px 0 10px; display: inline-flex; align-items: center; gap: 7px; background: transparent; color: inherit; font: inherit; }
+.active-tag-chip .tag-chip-close { position: relative; width: 32px; height: 100%; display: grid; place-items: center; flex: none; background: transparent; color: inherit; }
+.active-tag-chip .tag-chip-close::after { content: ""; position: absolute; inset: -6px 0; }
+.active-tag-chip :is(.tag-chip-body, .tag-chip-close):focus-visible { outline-color: var(--accent-loud); }
+.active-tag-chip .source-badge { flex: none; }
 .tag-combobox { position: relative; width: 284px; height: var(--control-h); padding: 0 10px; display: flex; align-items: center; gap: 7px; border: 1px solid var(--chrome-accent-line); border-radius: var(--control-radius); background: var(--chrome-field-bg); color: var(--chrome-field-muted); font: var(--chrome-font); box-shadow: 0 0 0 1px var(--chrome-accent-wash); }
 .tag-combobox input { min-width: 0; height: 100%; flex: 1; border: 0; outline: 0; background: transparent; color: var(--chrome-field-fg); font: var(--chrome-font-regular); caret-color: var(--accent-loud); }
 .grid-tag-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; width: 284px; max-height: 320px; padding: 5px; overflow: auto; border: 1px solid var(--border-control); border-radius: var(--control-radius); background: var(--surface-raised); box-shadow: var(--shadow-popover); }
