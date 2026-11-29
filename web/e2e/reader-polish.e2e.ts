@@ -79,6 +79,68 @@ for (const theme of ["dark", "light"] as const) {
   });
 }
 
+// A quote's rule spans its text, ending as far below the last line as it
+// starts above the first, and a table leaves the body's paragraph spacing
+// below it (#122, R21).
+for (const width of [390, 1280]) {
+  test(`a quote's rule ends with its last line, and a table keeps the paragraph spacing, at ${width}px`, async ({
+    page,
+  }) => {
+    await page.route("**/e2e/reader-body.html", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: [
+          "<p>First paragraph.</p>",
+          "<p>Second paragraph.</p>",
+          "<blockquote><p>The quote opens here.</p><p>The quote ends here.</p></blockquote>",
+          "<table><tr><th>Head</th><td>Cell</td></tr></table>",
+          "<p>After the table.</p>",
+        ].join(""),
+      }),
+    );
+    await page.setViewportSize({ width, height: 800 });
+    await openFixtureReader(page);
+    const body = openReader(page).locator(".article-body");
+    await expect(body.locator("p").last()).toHaveText("After the table.");
+    await expect
+      .poll(() =>
+        body.evaluate((root) => {
+          const box = (element: Element | null) => {
+            if (!element) throw new Error("missing an element");
+            const rect = element.getBoundingClientRect();
+            if (rect.height === 0) throw new Error("an element has no height");
+            return rect;
+          };
+          // Line boxes, not glyph boxes: a glyph box sits off-centre in its
+          // line by the font's ascent and descent.
+          const quote = root.querySelector("blockquote");
+          const above =
+            box(quote?.querySelector("p:first-child") ?? null).top -
+            box(quote).top;
+          const below =
+            box(quote).bottom -
+            box(quote?.querySelector("p:last-child") ?? null).bottom;
+          const paragraphs = root.querySelectorAll(":scope > p");
+          const spacing = box(paragraphs[1]).top - box(paragraphs[0]).bottom;
+          const belowTable =
+            box(paragraphs[2]).top - box(root.querySelector("table")).bottom;
+          const errors: string[] = [];
+          if (spacing <= 0) errors.push(`paragraph spacing ${spacing}`);
+          if (Math.abs(below - above) > 1)
+            errors.push(
+              `rule ${above}px above the first line, ${below}px below the last`,
+            );
+          if (Math.abs(belowTable - spacing) > 0.5)
+            errors.push(
+              `${belowTable}px below the table, ${spacing}px between paragraphs`,
+            );
+          return errors;
+        }),
+      )
+      .toEqual([]);
+  });
+}
+
 // A tap on an image that opens the lightbox flashes nothing: the global reset
 // covers only `button` and `a`, so the wrappers clear it themselves (#122, R23).
 test("image wrappers that open the lightbox have no tap highlight", async ({

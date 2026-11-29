@@ -1518,12 +1518,14 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .article-body h1, .article-body h2, .article-body h3, .article-body h4 { margin: 40px 0 16px; color: var(--fg-primary); font: 400 29px/1.25 "Newsreader", Georgia, serif; }
 .article-body blockquote { margin: 0 0 26px; padding: 2px 0 2px 22px; border-left: 2px solid var(--accent); color: var(--fg-primary); font: italic 300 22px/1.58 "Newsreader", Georgia, serif; }
 .article-body blockquote p { color: inherit; font: inherit; }
+/* The rule ends with the last line, so its spacing below is the quote's own (#122). */
+.article-body blockquote > :last-child { margin-bottom: 0; }
 .article-body a { color: var(--accent); text-decoration-color: var(--article-link-decoration); text-underline-offset: 3px; }
 .article-body img { max-width: 100%; height: auto; border-radius: 4px; }
 .article-body code { font: 400 var(--type-sm)/1.4 "IBM Plex Mono", monospace; }
 .article-body pre { overflow: auto; padding: 16px; border: 1px solid var(--hairline); border-radius: 6px; background: var(--surface-code); font: 400 var(--type-xs)/1.55 "IBM Plex Mono", monospace; }
 .article-body pre code { font: inherit; }
-.article-body table { width: 100%; display: block; overflow-x: auto; border-collapse: collapse; color: var(--article-body-fg); }
+.article-body table { width: 100%; display: block; margin: 0 0 26px; overflow-x: auto; border-collapse: collapse; color: var(--article-body-fg); }
 .article-body th, .article-body td { padding: 8px; border: 1px solid var(--line-strong); font-size: var(--type-md); text-align: left; }
 /* Emphasis is 200 over the Reading weight, inside the Three Faces Rule's 300–600 (#122). */
 .article-body :is(strong, b, th) { font-weight: calc(var(--article-body-weight) + 200); }
@@ -1931,7 +1933,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .lb-lead-host { width: 100%; }
   .article-lead { width: 100%; height: auto; max-height: none; margin-bottom: 20px; }
   .article-body { font-size: 19px; line-height: 1.66; }
-  .article-body p, .article-fallback > p { margin-bottom: 18px; }
+  .article-body p, .article-body table, .article-fallback > p { margin-bottom: 18px; }
   .article-fallback > p { font-size: 19px; line-height: 1.66; }
   .article-body blockquote { font-size: 20px; }
   /* The article ends on its hairline, then Next or the end of the grid (#120). */
