@@ -39,3 +39,32 @@ for (const theme of ["dark", "light"] as const) {
     }
   });
 }
+
+// A tap on an image that opens the lightbox flashes nothing: the global reset
+// covers only `button` and `a`, so the wrappers clear it themselves (#122, R23).
+test("image wrappers that open the lightbox have no tap highlight", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await openFixtureReader(page, "media=image");
+  const article = openReader(page).locator(".article");
+  await expect(article.locator(".article-body .lb-inline")).toHaveCount(3);
+  const clear = "rgba(0, 0, 0, 0)";
+  await expect
+    .poll(() =>
+      article.evaluate((root) =>
+        [...root.querySelectorAll(".lb-inline, .lb-openable")].map(
+          (element) =>
+            `${element.className}: ${getComputedStyle(element).getPropertyValue("-webkit-tap-highlight-color")}`,
+        ),
+      ),
+    )
+    .toEqual([
+      `lb-lead-host lb-inline: ${clear}`,
+      `article-lead lb-openable: ${clear}`,
+      ...Array.from({ length: 3 }, () => [
+        `lb-inline: ${clear}`,
+        `lb-openable: ${clear}`,
+      ]).flat(),
+    ]);
+});

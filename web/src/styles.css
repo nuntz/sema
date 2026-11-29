@@ -856,7 +856,8 @@ body { background: var(--bg); }
   :root:has(.lb-overlay:not([data-idle]) .lb-top, .lb-overlay[data-zoom] .lb-top), :root:has(.lb-overlay:not([data-idle]) .lb-top, .lb-overlay[data-zoom] .lb-top) body { background: var(--lb-tint-bar); }
 }
 button, input { font: inherit; }
-button, a { -webkit-tap-highlight-color: transparent; }
+/* Image wrappers open the lightbox on a tap, so they clear the flash too (#122). */
+button, a, .lb-inline { -webkit-tap-highlight-color: transparent; }
 button { border: 0; color: inherit; cursor: pointer; }
 button:disabled { cursor: default; opacity: var(--disabled-opacity); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
