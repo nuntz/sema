@@ -30,7 +30,11 @@ import { UpdateNotice } from "./components/UpdateNotice";
 import { storyCursorID } from "./cursor";
 import { feedbackPatch } from "./feedback";
 import { createGridModel } from "./grid-model";
-import { effectiveGridOrder, sameGridScope } from "./grid-scope";
+import {
+  effectiveGridOrder,
+  sameGridScope,
+  scopeMatchesFeeds,
+} from "./grid-scope";
 import { createInputModality } from "./input-modality";
 import { createItemSession } from "./item-session";
 import { ITEM_WINDOWS, type ItemWindow, scopeSummary } from "./item-view";
@@ -467,33 +471,45 @@ export function App(props: {
     setFilterOpen(true);
   };
 
+  // A Scope whose Tag or Feed is gone lapses, and the profile forgets it, so
+  // it doesn't come back next session (GLOSSARY › Scope, #103). Callers reload.
+  const lapseStaleScope = (feeds: Feed[]) => {
+    const lapsed = scope();
+    if (!lapsed || scopeMatchesFeeds(lapsed, feeds)) return;
+    const forget =
+      lapsed.kind === "feed" ? { feed_pref: "" } : { tag_pref: "" };
+    setScope(null);
+    setProfile((current) => (current ? { ...current, ...forget } : current));
+    api.patchMe(forget).catch(handleError);
+  };
+
   const bootstrap = async () => {
     setLoading(true);
     setError("");
     setLoadFailure();
     try {
-      const me = await api.me();
+      // The Feed list arrives with the profile so a remembered Scope that has
+      // lapsed is dropped before the grid loads in it (#103).
+      const [me, availableFeeds] = await Promise.all([api.me(), api.feeds()]);
       setProfile(me.profile);
       setSignalCount(me.signal_count);
       setHeartCount(me.heart_count ?? me.profile.heart_count ?? 0);
       setSendLabel(me.send_label ?? null);
       setOrder(me.profile.order_pref || "interest");
-      const profileScope: GridScope = me.profile.feed_pref
+      const rememberedScope: GridScope = me.profile.feed_pref
         ? { kind: "feed", value: me.profile.feed_pref }
         : me.profile.tag_pref
           ? { kind: "tag", value: me.profile.tag_pref }
           : null;
-      setScope(profileScope);
-      const [availableFeeds] = await Promise.all([
-        api.feeds(),
-        reload(
-          me.profile.order_pref || "interest",
-          unreadOnly(),
-          "live",
-          profileScope,
-        ),
-      ]);
       setFeedFilters(availableFeeds);
+      setScope(rememberedScope);
+      lapseStaleScope(availableFeeds);
+      await reload(
+        me.profile.order_pref || "interest",
+        unreadOnly(),
+        "live",
+        scope(),
+      );
     } catch (caught) {
       handleLoadError(caught, { retry: () => void bootstrap(), startup: true });
     } finally {
@@ -1174,29 +1190,7 @@ export function App(props: {
     try {
       const [latest] = await Promise.all([api.feeds(), unreadCounts.refresh()]);
       setFeedFilters(latest);
-      const activeScope = scope();
-      if (
-        activeScope?.kind === "tag" &&
-        activeScope.value !== "untagged" &&
-        !latest.some((feed) => feed.tags?.includes(activeScope.value))
-      ) {
-        setScope(null);
-        setProfile((current) =>
-          current ? { ...current, tag_pref: "" } : current,
-        );
-        api.patchMe({ tag_pref: "" }).catch(handleError);
-      } else if (
-        activeScope?.kind === "feed" &&
-        !latest.some(
-          (feed) => feed.feed_id === activeScope.value && !feed.muted,
-        )
-      ) {
-        setScope(null);
-        setProfile((current) =>
-          current ? { ...current, feed_pref: "" } : current,
-        );
-        api.patchMe({ feed_pref: "" }).catch(handleError);
-      }
+      lapseStaleScope(latest);
     } catch (caught) {
       handleError(caught);
     }
