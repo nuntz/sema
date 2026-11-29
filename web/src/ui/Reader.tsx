@@ -124,6 +124,21 @@ interface ReaderProps {
   onDock?(item: Item, seconds: number, dwellMS: number, archive: boolean): void;
 }
 
+/** Whether `target` sits in an element, inside the reader's scroller, that can
+ * scroll sideways. */
+function startsOnSideScroller(target: EventTarget | null, root: Element) {
+  for (
+    let element = target instanceof Element ? target : null;
+    element && element !== root;
+    element = element.parentElement
+  ) {
+    if (element.scrollWidth <= element.clientWidth) continue;
+    const overflow = getComputedStyle(element).overflowX;
+    if (overflow === "auto" || overflow === "scroll") return true;
+  }
+  return false;
+}
+
 export function Reader(props: ReaderProps) {
   const now = useClock();
   const [playback, setPlayback] = createSignal<{
@@ -557,6 +572,12 @@ export function Reader(props: ReaderProps) {
 
   const onTouchStart = (event: TouchEvent) => {
     if (lightboxOpen() || event.touches.length !== 1) return;
+    // A touch on content that scrolls sideways, such as a wide table or a
+    // `pre`, is that content's for the whole gesture, even at its edge (#117).
+    if (startsOnSideScroller(event.target, article)) {
+      swipe = undefined;
+      return;
+    }
     const touch = event.touches[0];
     touchX = touch.clientX;
     swipe = beginSwipe(
