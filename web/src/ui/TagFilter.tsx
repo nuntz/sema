@@ -216,9 +216,16 @@ export function TagFilter(props: {
                       size={16}
                     />
                   </Show>
-                  <span class="tag-chip-name" dir="auto">
-                    {isFeed() ? title() : scope().value}
-                  </span>
+                  {/* Keyed so a changed name gets a new element: Chromium
+                      keeps the direction `dir="auto"` chose for the old text,
+                      such as the Feed ID shown until the Feed list arrives. */}
+                  <Show when={isFeed() ? title() : scope().value} keyed>
+                    {(name) => (
+                      <span class="tag-chip-name" dir="auto">
+                        {name}
+                      </span>
+                    )}
+                  </Show>
                 </button>
               );
               const close = () => (
