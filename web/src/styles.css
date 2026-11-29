@@ -1919,7 +1919,9 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .article-body p, .article-fallback > p { margin-bottom: 18px; }
   .article-fallback > p { font-size: 19px; line-height: 1.66; }
   .article-body blockquote { font-size: 20px; }
-  .article-next { display: none; }
+  /* The article ends on its hairline, then Next or the end of the grid (#120). */
+  .article-next { margin-top: 40px; flex-direction: column; align-items: flex-start; gap: 10px; }
+  .article-next button { min-height: var(--touch-min); padding: 0; }
   .link-toast { --toast-x: 0; left: 14px; right: 14px; justify-content: center; border-radius: 9px; font-size: var(--type-sm); }
   .key-groups { grid-template-columns: 1fr; }
   .feeds-header { height: calc(var(--hdr-h-compact) + var(--safe-top)); min-height: calc(var(--hdr-h-compact) + var(--safe-top)); padding: var(--safe-top) var(--hdr-pad-x-mobile) 0; }

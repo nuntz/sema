@@ -1076,6 +1076,62 @@ test("responsive chrome visibility, semantics, and overflow stay valid", async (
   await expect(page.locator(".header-segments")).toBeHidden();
 });
 
+// A phone article ends on a hairline and Next, or the end of the grid, inside
+// the article's measure and clear of the toolbar (#120, R15).
+for (const width of [320, phoneViewportMaxWidth - 1]) {
+  for (const last of [false, true]) {
+    test(`phone article ends on a hairline and ${last ? "the end" : "Next"} at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await page.goto(
+        `/e2e/header-fixture.html?view=reader${last ? "&last=1" : ""}`,
+      );
+      await page.locator("#reader-last-line").waitFor();
+      const end = page.locator(".article-next");
+      const button = end.getByRole("button");
+      await expect(button).toHaveText(
+        last ? "You’re at the end" : "Continue to the next item",
+      );
+      await expect(button).toBeEnabled({ enabled: !last });
+      await page.locator(".reader-scroll").evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      await expect
+        .poll(() =>
+          end.evaluate((footer) => {
+            const box = footer.getBoundingClientRect();
+            const article = footer.closest(".article");
+            const toolbar = document.querySelector(".reader-bottom-actions");
+            if (!article || !toolbar) return "missing article or toolbar";
+            const style = getComputedStyle(article);
+            const left =
+              article.getBoundingClientRect().left +
+              Number.parseFloat(style.paddingLeft);
+            const right =
+              article.getBoundingClientRect().right -
+              Number.parseFloat(style.paddingRight);
+            const parts = [...footer.querySelectorAll("*")].map((part) =>
+              part.getBoundingClientRect(),
+            );
+            return {
+              hairline:
+                getComputedStyle(footer).borderTopStyle === "solid" &&
+                Number.parseFloat(getComputedStyle(footer).borderTopWidth) > 0,
+              inMeasure: [box, ...parts].every(
+                (part) => part.left >= left - 0.5 && part.right <= right + 0.5,
+              ),
+              clearsToolbar:
+                box.height > 0 &&
+                box.bottom <= toolbar.getBoundingClientRect().top,
+            };
+          }),
+        )
+        .toEqual({ hairline: true, inMeasure: true, clearsToolbar: true });
+    });
+  }
+}
+
 // With a Destination the phone toolbar holds seven actions, all on screen at
 // 320px, and Back is drawn apart from Previous (#120, R7).
 test("phone reader toolbar fits Send at 320px, and Back is not Previous", async ({
