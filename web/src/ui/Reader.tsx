@@ -1434,7 +1434,8 @@ export function Reader(props: ReaderProps) {
             </div>
           </Show>
           <h1 ref={heading}>{props.item.title}</h1>
-          <Show when={showLifetime()}>
+          {/* Only near the end, as the pill, so a fresh Item doesn't read as debt (#121). */}
+          <Show when={showExpiryPill()}>
             <p
               class="reader-deadline"
               classList={{
