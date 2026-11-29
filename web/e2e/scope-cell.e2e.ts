@@ -219,7 +219,7 @@ for (const width of [1440, 393]) {
         sheet.getByRole("radio", { name: "Front Page", exact: true }),
       ).toBeDisabled();
       await expect(sheet.locator(".scope-order-lock")).toHaveText(
-        "Newest first while scoped to a Feed. Show all feeds to use the Front Page.",
+        "Latest only while scoped to a Feed. Show all feeds to use the Front Page.",
       );
       await page.getByRole("button", { name: "Close filter" }).click();
       await expect(
@@ -259,7 +259,7 @@ for (const width of [1440, 393]) {
     if (width < phoneViewportMaxWidth) {
       await page.getByRole("button", { name: "Show all", exact: true }).click();
       await expect(page.locator(".filter-button")).toHaveAccessibleName(
-        /All dates, Unread only/,
+        /Window: All, Unread only/,
       );
     }
     await page.keyboard.press("#");
@@ -455,7 +455,8 @@ for (const grouped of [false, true]) {
       .getByRole("button", { name: "Mark the rest read & clear", exact: true })
       .click();
     await expect(page.locator(".grid-cell, .story-card")).toHaveCount(0);
-    await expect(page.locator(".scope-cell")).toHaveCount(0);
+    // The Scope cell stays at 0, holding the pill's row (#112).
+    await expect(count).toHaveText("0");
     await expect(
       page.getByRole("heading", { name: "You're all caught up" }),
     ).toBeVisible();
@@ -563,7 +564,7 @@ test("phone tag strip hops scopes in one tap and the sheet owns order", async ({
   await expect(page.locator(".active-tag-chip")).toHaveCount(0);
   await expect(chips).toHaveText(["design24", "news6"]);
   await page
-    .getByRole("button", { name: "Filter by feed", exact: true })
+    .getByRole("button", { name: "Scope to a feed", exact: true })
     .click();
   await expect(page.getByRole("option")).toHaveText([
     /Daily/,
@@ -572,7 +573,7 @@ test("phone tag strip hops scopes in one tap and the sheet owns order", async ({
   ]);
   await page.keyboard.press("Escape");
   await page
-    .getByRole("button", { name: "Filter by tag or feed", exact: true })
+    .getByRole("button", { name: "Scope to a tag or feed", exact: true })
     .click();
   await expect(page.getByRole("option", { name: /^quiet/ })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -614,7 +615,7 @@ for (const width of [compactHeaderMaxWidth, compactHeaderMaxWidth - 1]) {
       await noReader();
       await press(
         page.getByRole("button", {
-          name: "Filter by tag or feed",
+          name: "Scope to a tag or feed",
           exact: true,
         }),
       );
@@ -671,7 +672,7 @@ test("the Archive keeps a scope trigger on phones", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openGrid(page);
   const trigger = page.getByRole("button", {
-    name: "Filter by tag or feed",
+    name: "Scope to a tag or feed",
     exact: true,
   });
   // Live grid: the strip's hash chip is the one trigger.
@@ -1343,5 +1344,158 @@ test.describe("the More sheet", () => {
       "Theme: light — switch to dark",
       "Theme: dark — switch to system",
     ]);
+  });
+});
+
+// The header speaks the glossary (#101): Chrono order is labelled Latest, the
+// Window is called Window, and a Scope control never says Filter; only the
+// phone's Filter summary and sheet keep that name.
+test.describe("header vocabulary", () => {
+  // Copy the glossary retired, anywhere in the page's text or labels.
+  const retiredCopy = (page: Page) =>
+    page.evaluate(() => {
+      const retired = /Chrono order|Newest first|Items shown|All dates|Dates/;
+      const found: string[] = [];
+      for (const element of document.body.querySelectorAll("*")) {
+        const own = [...element.childNodes]
+          .filter((node) => node.nodeType === Node.TEXT_NODE)
+          .map((node) => node.textContent ?? "")
+          .join("");
+        for (const text of [
+          own,
+          element.getAttribute("aria-label") ?? "",
+          element.getAttribute("title") ?? "",
+        ])
+          if (retired.test(text)) found.push(text.trim());
+      }
+      return found;
+    });
+  // Every control name or label that says Filter.
+  const filterNames = (page: Page) =>
+    page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          "button, input, [role=option], [role=radiogroup], [title]",
+        ),
+      ]
+        .map(
+          (element) =>
+            element.getAttribute("aria-label") ??
+            element.getAttribute("title") ??
+            element.textContent ??
+            "",
+        )
+        .filter((name) => /filter/i.test(name))
+        .map((name) => name.trim()),
+    );
+
+  test("desktop Scope controls and segments use the glossary's words", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openGrid(page);
+    const trigger = page.getByRole("button", {
+      name: "Scope to a tag or feed",
+      exact: true,
+    });
+    await expect(trigger).toBeVisible();
+    await expect(
+      page.getByRole("radiogroup", { name: "Window" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("radio", { name: "Latest", exact: true }),
+    ).toBeChecked();
+    await expect(
+      page.getByRole("button", { name: "Scope to Daily" }).first(),
+    ).toBeVisible();
+    await expect.poll(() => filterNames(page)).toEqual([]);
+    await expect.poll(() => retiredCopy(page)).toEqual([]);
+
+    await trigger.click();
+    await expect(
+      page.getByRole("combobox", { name: "Scope to a tag or feed" }),
+    ).toBeFocused();
+    await expect.poll(() => filterNames(page)).toEqual([]);
+    await page.getByRole("option", { name: /^Daily/ }).click();
+    await expect(
+      page.getByRole("radiogroup", { name: "Item order" }),
+    ).toHaveAccessibleDescription("Latest only while scoped to a Feed");
+    await expect.poll(() => retiredCopy(page)).toEqual([]);
+
+    await page.locator('[data-item-id="Today unread"] .cell-main').click();
+    await expect(
+      openReader(page).getByRole("button", { name: "Scope to Daily" }),
+    ).toBeVisible();
+    await expect.poll(() => filterNames(page)).toEqual([]);
+  });
+
+  test("phone Scope controls, summary and sheet use the glossary's words", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openGrid(page);
+    const summaryName = "Filter: Latest, Window: All, Unread only, 30 items";
+    await expect(
+      page.getByRole("button", { name: "Scope to a tag or feed", exact: true }),
+    ).toBeVisible();
+    const feeds = page.getByRole("button", {
+      name: "Scope to a feed",
+      exact: true,
+    });
+    await expect(feeds).toBeVisible();
+    const summary = page.locator(".header-filter-summary");
+    await expect(summary).toHaveAccessibleName(summaryName);
+    await expect.poll(() => filterNames(page)).toEqual([summaryName]);
+    await expect.poll(() => retiredCopy(page)).toEqual([]);
+
+    await feeds.click();
+    await expect(
+      page.getByRole("combobox", { name: "Scope to a feed", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+
+    // The Tag strip chip and the scoped trigger it leaves name the same Scope.
+    const designScope = page.getByRole("button", {
+      name: "Scope to #design, 30 items",
+      exact: true,
+    });
+    await designScope.click();
+    await expect(
+      page.locator(".active-tag-chip .tag-chip-body"),
+    ).toHaveAccessibleName("Scope to #design, 30 items");
+    await expect(
+      page.getByRole("button", { name: "Show all feeds", exact: true }),
+    ).toBeVisible();
+    await expect.poll(() => filterNames(page)).toEqual([summaryName]);
+
+    await summary.click();
+    const sheet = page.getByRole("dialog", { name: "Filter", exact: true });
+    await expect(
+      sheet.getByRole("radiogroup", { name: "Window" }),
+    ).toBeVisible();
+    await expect(sheet.locator(".filter-section-label")).toHaveText([
+      "Order",
+      "Window",
+      "Reading status",
+    ]);
+    await expect(
+      sheet.getByRole("radio", { name: "Latest", exact: true }),
+    ).toBeChecked();
+    await expect.poll(() => retiredCopy(page)).toEqual([]);
+    await page.getByRole("button", { name: "Close filter" }).click();
+
+    await page.keyboard.press("#");
+    await page.getByRole("option", { name: /^Daily/ }).click();
+    await expect(
+      page.getByRole("button", {
+        name: "Scope to Daily, 24 items",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await summary.click();
+    await expect(sheet.locator(".scope-order-lock")).toContainText(
+      "Latest only while scoped to a Feed",
+    );
+    await expect.poll(() => retiredCopy(page)).toEqual([]);
   });
 });

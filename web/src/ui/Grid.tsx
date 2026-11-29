@@ -1697,7 +1697,7 @@ function GridContent(props: GridProps) {
                                 grid.
                                 <span class="finish-card__hint">
                                   {" "}
-                                  New arrivals come back as a pill at the top.
+                                  New arrivals come back as a pill.
                                 </span>
                               </p>
                             </div>
@@ -1711,7 +1711,7 @@ function GridContent(props: GridProps) {
                               Clearing marks the rest read and empties the grid
                               <span class="finish-card__hint">
                                 {" "}
-                                — new arrivals come back as a pill at the top.
+                                — new arrivals come back as a pill.
                               </span>
                             </p>
                           </div>
@@ -2170,7 +2170,7 @@ export function CellCopy(props: {
           <button
             type="button"
             class="cell-feed cell-feed-filter"
-            aria-label={`Filter by feed: ${gridSourceName(props.item)}`}
+            aria-label={`Scope to ${gridSourceName(props.item)}`}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => {
               event.preventDefault();

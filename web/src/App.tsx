@@ -30,7 +30,11 @@ import { UpdateNotice } from "./components/UpdateNotice";
 import { storyCursorID } from "./cursor";
 import { feedbackPatch } from "./feedback";
 import { createGridModel } from "./grid-model";
-import { effectiveGridOrder, sameGridScope } from "./grid-scope";
+import {
+  effectiveGridOrder,
+  sameGridScope,
+  scopeMatchesFeeds,
+} from "./grid-scope";
 import { createInputModality } from "./input-modality";
 import { createItemSession } from "./item-session";
 import { ITEM_WINDOWS, type ItemWindow, scopeSummary } from "./item-view";
@@ -300,18 +304,24 @@ export function App(props: {
   const searchOpen = createMemo(
     () => searchFocused() || searchQuery().length > 0,
   );
+  // Search is an occasional surface: it opens and closes by the input behind
+  // each change, so "/" and Escape leave it in place (#113).
+  const searchMoves = createMemo(
+    on(searchOpen, () => inputModality.movesOccasionalSurface()),
+  );
   const finishUndo = createMemo(() => undo()?.gridSnapshot);
   const headerTooltipDisabled = createMemo(
     () => searchOpen() || tagFilterOpen() || Boolean(headerMenu()),
   );
   const gridOrder = createMemo(() => effectiveGridOrder(order(), scope()));
   // What the grid's loading and load-error states call it: the Front Page is
-  // the grid in interest order only (GLOSSARY, #93).
+  // the grid in interest order only, and Chrono order is labelled Latest
+  // (GLOSSARY, #93, #101).
   const gridName = () =>
     mode() === "archive"
       ? "the Archive"
       : gridOrder() === "chrono"
-        ? "Chrono order"
+        ? "Latest"
         : "the Front Page";
   const feedScoped = createMemo(() => scope()?.kind === "feed");
   const activeFeedTitle = createMemo(() => {
@@ -423,14 +433,6 @@ export function App(props: {
       : unreadCounts.scopeCell(),
   );
 
-  const visibleScopeCell = createMemo(() =>
-    !scope() &&
-    unreadOnly() &&
-    itemWindow() === "all" &&
-    scopeCell()?.count === 0
-      ? undefined
-      : scopeCell(),
-  );
   const compactControls = createMemo(
     () => compactDisplayControls() && mode() === "live" && !searchActive(),
   );
@@ -466,33 +468,45 @@ export function App(props: {
     setFilterOpen(true);
   };
 
+  // A Scope whose Tag or Feed is gone lapses, and the profile forgets it, so
+  // it doesn't come back next session (GLOSSARY › Scope, #103). Callers reload.
+  const lapseStaleScope = (feeds: Feed[]) => {
+    const lapsed = scope();
+    if (!lapsed || scopeMatchesFeeds(lapsed, feeds)) return;
+    const forget =
+      lapsed.kind === "feed" ? { feed_pref: "" } : { tag_pref: "" };
+    setScope(null);
+    setProfile((current) => (current ? { ...current, ...forget } : current));
+    api.patchMe(forget).catch(handleError);
+  };
+
   const bootstrap = async () => {
     setLoading(true);
     setError("");
     setLoadFailure();
     try {
-      const me = await api.me();
+      // The Feed list arrives with the profile so a remembered Scope that has
+      // lapsed is dropped before the grid loads in it (#103).
+      const [me, availableFeeds] = await Promise.all([api.me(), api.feeds()]);
       setProfile(me.profile);
       setSignalCount(me.signal_count);
       setHeartCount(me.heart_count ?? me.profile.heart_count ?? 0);
       setSendLabel(me.send_label ?? null);
       setOrder(me.profile.order_pref || "interest");
-      const profileScope: GridScope = me.profile.feed_pref
+      const rememberedScope: GridScope = me.profile.feed_pref
         ? { kind: "feed", value: me.profile.feed_pref }
         : me.profile.tag_pref
           ? { kind: "tag", value: me.profile.tag_pref }
           : null;
-      setScope(profileScope);
-      const [availableFeeds] = await Promise.all([
-        api.feeds(),
-        reload(
-          me.profile.order_pref || "interest",
-          unreadOnly(),
-          "live",
-          profileScope,
-        ),
-      ]);
       setFeedFilters(availableFeeds);
+      setScope(rememberedScope);
+      lapseStaleScope(availableFeeds);
+      await reload(
+        me.profile.order_pref || "interest",
+        unreadOnly(),
+        "live",
+        scope(),
+      );
     } catch (caught) {
       handleLoadError(caught, { retry: () => void bootstrap(), startup: true });
     } finally {
@@ -1173,29 +1187,7 @@ export function App(props: {
     try {
       const [latest] = await Promise.all([api.feeds(), unreadCounts.refresh()]);
       setFeedFilters(latest);
-      const activeScope = scope();
-      if (
-        activeScope?.kind === "tag" &&
-        activeScope.value !== "untagged" &&
-        !latest.some((feed) => feed.tags?.includes(activeScope.value))
-      ) {
-        setScope(null);
-        setProfile((current) =>
-          current ? { ...current, tag_pref: "" } : current,
-        );
-        api.patchMe({ tag_pref: "" }).catch(handleError);
-      } else if (
-        activeScope?.kind === "feed" &&
-        !latest.some(
-          (feed) => feed.feed_id === activeScope.value && !feed.muted,
-        )
-      ) {
-        setScope(null);
-        setProfile((current) =>
-          current ? { ...current, feed_pref: "" } : current,
-        );
-        api.patchMe({ feed_pref: "" }).catch(handleError);
-      }
+      lapseStaleScope(latest);
     } catch (caught) {
       handleError(caught);
     }
@@ -1314,7 +1306,8 @@ export function App(props: {
 
   const gridModel = createMemo(() =>
     createGridModel({
-      scopeCell: !compactDisplayControls() ? visibleScopeCell() : undefined,
+      // Shown at a count of 0 too, so the "N new" pill keeps its row (#112).
+      scopeCell: !compactDisplayControls() ? scopeCell() : undefined,
       scope: scope(),
       scopeTitle: scopeCell()?.title,
       itemWindow: itemWindow(),
@@ -1336,6 +1329,7 @@ export function App(props: {
       itemCounts={unreadCounts.feedCounts()}
       unreadOnly={unreadOnly()}
       value={scope()}
+      scopeCount={scopeCell()?.count}
       active={
         !headerMenu() &&
         ["grid", "search", "transient"].includes(keyboard().owner)
@@ -1390,6 +1384,7 @@ export function App(props: {
             searching: searchActive(),
             "search-focused": searchFocused(),
             "search-open": searchOpen(),
+            "search-in-place": !searchMoves(),
             "tag-filter-open": tagFilterOpen(),
           }}
         >
@@ -1411,7 +1406,7 @@ export function App(props: {
                     aria-disabled={feedScoped()}
                     title={
                       feedScoped()
-                        ? "Newest first while scoped to a Feed"
+                        ? "Latest only while scoped to a Feed"
                         : undefined
                     }
                   >
@@ -1443,7 +1438,7 @@ export function App(props: {
                   <div
                     class="segmented segmented-control"
                     role="radiogroup"
-                    aria-label="Items shown"
+                    aria-label="Window"
                   >
                     <For each={ITEM_WINDOWS}>
                       {(option) => (
@@ -1679,6 +1674,7 @@ export function App(props: {
               onOrder={(next) => void selectOrder(next)}
               onWindow={(next) => void selectWindow(next)}
               onUnreadOnly={(next) => void setUnreadOnlyState(next)}
+              mayAnimate={inputModality.movesOccasionalSurface}
               onClose={() => setFilterOpen(false)}
             />
           </Show>
@@ -1733,7 +1729,7 @@ export function App(props: {
               type="button"
               class="new-items-pill"
               classList={{
-                "new-items-pill--scope": Boolean(visibleScopeCell()),
+                "new-items-pill--scope": Boolean(gridModel().scopeCell),
               }}
               onClick={insertPendingNew}
             >

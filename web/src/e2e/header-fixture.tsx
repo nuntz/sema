@@ -98,7 +98,7 @@ function GridHeaderFixture() {
               <span>Latest</span>
             </button>
           </div>
-          <div class="segmented" role="radiogroup" aria-label="Items shown">
+          <div class="segmented" role="radiogroup" aria-label="Window">
             <For each={ITEM_WINDOWS}>
               {(option) => (
                 <button
@@ -128,7 +128,7 @@ function GridHeaderFixture() {
           type="button"
           class="chrome-icon"
           classList={{ "is-hidden": compactDisplayControls() }}
-          aria-label="Filter by tag or feed"
+          aria-label="Scope to a tag or feed"
         >
           <Icon name="scope-filter" />
         </button>
@@ -137,7 +137,7 @@ function GridHeaderFixture() {
           class="chrome-btn filter-button header-filter-summary"
           classList={{ "is-hidden": !compactDisplayControls() }}
           aria-haspopup="dialog"
-          aria-label="Filter: Front Page, All dates, Unread only, 183 items"
+          aria-label="Filter: Front Page, Window: All, Unread only, 183 items"
         >
           <Icon name="filter" size={15} />
           <span class="header-filter-summary__label">Unread</span>
