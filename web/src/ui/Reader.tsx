@@ -296,8 +296,8 @@ export function Reader(props: ReaderProps) {
   );
 
   /** Why the reader shows no body, which decides the note and its remedy
-   * (#121, R4). Until the API sends `link_item`, a Link Item reads as a failed
-   * extraction. */
+   * (#121, R4). An Item stored before ingest flagged Link Items omits
+   * `link_item`, so it reads as a failed extraction. */
   const missingBody = (): MissingBody => {
     if (bodyFailed()) return "unloaded";
     if (props.item.link_item === true) return "link";
@@ -305,6 +305,32 @@ export function Reader(props: ReaderProps) {
       ? "titles-only"
       : "extraction";
   };
+  /** The note a missing body shows and the retry it offers; a Link Item has
+   * none, since it never had a body. */
+  const missingBodyNote = createMemo(
+    (): { sentence: string; retry?: () => void } | undefined => {
+      switch (missingBody()) {
+        case "link":
+          return undefined;
+        case "titles-only":
+          return {
+            sentence:
+              "This feed publishes titles only — there was never a body to fetch.",
+          };
+        case "unloaded":
+          return {
+            sentence: "The article didn't load.",
+            retry: () => setBodyAttempt((attempt) => attempt + 1),
+          };
+        case "extraction":
+          // Only the live grid can ask the server to extract it again.
+          return {
+            sentence: "Sema couldn't extract this page's text.",
+            retry: props.archive ? undefined : props.onRetry,
+          };
+      }
+    },
+  );
 
   const canDwell = (focused = document.hasFocus()) => {
     const states = [playbackState, ...inlinePlayback.values()];
@@ -1601,7 +1627,7 @@ export function Reader(props: ReaderProps) {
                   }
                 >
                   <Show
-                    when={missingBody() !== "link"}
+                    when={missingBodyNote()}
                     fallback={
                       // A Link Item has no body by nature: no note, and the
                       // Archive already ends on its own Open original.
@@ -1615,18 +1641,14 @@ export function Reader(props: ReaderProps) {
                       </Show>
                     }
                   >
-                    <OriginalRequired
-                      reason={missingBody() as Exclude<MissingBody, "link">}
-                      url={redditReaderOriginalURL(props.item)}
-                      retry={
-                        missingBody() === "unloaded"
-                          ? () => setBodyAttempt((attempt) => attempt + 1)
-                          : !props.archive && missingBody() === "extraction"
-                            ? props.onRetry
-                            : undefined
-                      }
-                      onOriginal={props.onOriginal}
-                    />
+                    {(note) => (
+                      <OriginalRequired
+                        sentence={note().sentence}
+                        url={redditReaderOriginalURL(props.item)}
+                        retry={note().retry}
+                        onOriginal={props.onOriginal}
+                      />
+                    )}
                   </Show>
                 </Show>
               </Show>
@@ -2326,20 +2348,14 @@ function OriginalLink(props: { url: string; onOriginal(): void }) {
 }
 
 function OriginalRequired(props: {
-  reason: Exclude<MissingBody, "link">;
+  sentence: string;
   url: string;
   retry?: () => void;
   onOriginal(): void;
 }) {
-  const sentence = () => {
-    if (props.reason === "titles-only")
-      return "This feed publishes titles only — there was never a body to fetch.";
-    if (props.reason === "unloaded") return "The article didn't load.";
-    return "Sema couldn't extract this page's text.";
-  };
   return (
     <div class="original-required">
-      <p>{sentence()}</p>
+      <p>{props.sentence}</p>
       <div>
         <OriginalLink url={props.url} onOriginal={props.onOriginal} />
         <Show when={props.retry}>
