@@ -3,7 +3,7 @@ import { fullActionRowWidth } from "../src/signal-feedback";
 import { compactHeaderMaxWidth, phoneViewportMaxWidth } from "../src/viewport";
 import { animationsFinished } from "./animations";
 import { nextPageTop } from "./grid-paging";
-import { resizeGrid } from "./grid-resize";
+import { gridScrollbar, resizeGrid } from "./grid-resize";
 import { openReader } from "./reader";
 import { expect, type Locator, type Page, test } from "./test";
 
@@ -4267,8 +4267,7 @@ test.describe("cell copy fit", () => {
           page.locator(".grid-row > .grid-cell").first(),
         ).toBeVisible();
         // The grid is the viewport less any scrollbar.
-        const scrollbar =
-          width - (await grid.evaluate((element) => element.clientWidth));
+        const scrollbar = await gridScrollbar(page);
         await resizeGrid(page, width + scrollbar, 2400);
         await expect(grid).toHaveAttribute("data-layout-width", String(width));
         if (!unread) {
@@ -5639,8 +5638,7 @@ test.describe("cell states", () => {
       await page.setViewportSize({ width: 900, height: 900 });
       await page.goto("/");
       const grid = page.locator(".grid-scroll");
-      const scrollbar =
-        900 - (await grid.evaluate((element) => element.clientWidth));
+      const scrollbar = await gridScrollbar(page);
       await resizeGrid(page, gridWidth + scrollbar, 900);
       await expect(grid).toHaveAttribute(
         "data-layout-width",
@@ -5649,19 +5647,22 @@ test.describe("cell states", () => {
       await expect(grid).toHaveClass(
         phone ? /mobile-refined-grid/ : /^(?!.*mobile-refined-grid)/,
       );
-      const insets = await page
-        .locator(".grid-row")
-        .first()
-        .evaluate((row) => {
-          const scroller = row.closest(".grid-scroll") as HTMLElement;
-          const box = row.getBoundingClientRect();
-          const edge = scroller.getBoundingClientRect();
-          return [
-            box.left - edge.left,
-            edge.left + scroller.clientWidth - box.right,
-          ];
-        });
-      expect(insets).toEqual([gutter, gutter]);
+      await expect
+        .poll(() =>
+          page
+            .locator(".grid-row")
+            .first()
+            .evaluate((row) => {
+              const scroller = row.closest(".grid-scroll") as HTMLElement;
+              const box = row.getBoundingClientRect();
+              const edge = scroller.getBoundingClientRect();
+              return [
+                box.left - edge.left,
+                edge.left + scroller.clientWidth - box.right,
+              ];
+            }),
+        )
+        .toEqual([gutter, gutter]);
     });
   }
 
@@ -6068,9 +6069,7 @@ test.describe("cell states", () => {
             }
             if ("grid" in width) {
               // The grid is the viewport less any scrollbar.
-              const scrollbar =
-                viewport -
-                (await grid.evaluate((element) => element.clientWidth));
+              const scrollbar = await gridScrollbar(page);
               await resizeGrid(page, width.grid + scrollbar, 9000);
               await expect(grid).toHaveAttribute(
                 "data-layout-width",
