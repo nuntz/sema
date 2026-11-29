@@ -28,11 +28,16 @@ export async function prepareReaderBody(
   )) {
     if (!firstPartyThumbnail(image)) image.remove();
   }
+  // A body led by its own image shows it in place of the Lead Image. A body
+  // led by the marked copy of the Lead Image is not image-led: the Lead Image
+  // shows at the top, even when another image follows the copy.
+  const leadingImage =
+    hasLeadingImage(template.innerHTML) &&
+    !template.content.querySelector("img")?.hasAttribute("data-lead-image");
   // Ingest marks the body's copy of the Lead Image; the Lead Image already
   // shows at the top, so the copy goes, caption and all.
   for (const copy of template.content.querySelectorAll("img[data-lead-image]"))
     (copy.closest("figure") ?? copy).remove();
-  const leadingImage = hasLeadingImage(template.innerHTML);
   element.append(template.content);
   const image = leadingImage ? element.querySelector("img") : null;
   if (image) {

@@ -279,7 +279,9 @@ test("desktop-width touch profiles do not force grid actions visible", async ({
     await page.getByRole("button", { name: "Archive", exact: true }).click();
     const archiveCell = page.locator(".grid-cell").first();
     const heart = archiveCell.getByRole("button", {
-      name: "Remove from archive",
+      name: "Keep",
+      pressed: true,
+      exact: true,
     });
     const more = archiveCell.getByRole("button", { name: "More actions" });
     await expect(heart).toHaveCSS("width", "26px");

@@ -176,8 +176,9 @@
   --chrome-fg-quaternary: #8b8f96;
   --chrome-fg-disabled: #47494d;
   --chrome-fg-on: var(--accent-loud);
-  /* Bone on the dark chrome: a pressed Keep, as in the grid (#121). */
-  --chrome-fg-kept: #e8e6e1;
+  /* Bone on the dark chrome: a pressed Keep, as in the grid (#121). It stays
+     bone in both themes, as over a photo. */
+  --chrome-fg-kept: var(--media-keep);
   --chrome-rule: #1c1d1f;
   --chrome-border-control: #323335;
   --chrome-segment-inactive-fg: #a8aeb6;
@@ -899,9 +900,10 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   transform: translateX(-50%); transition: opacity 90ms linear, visibility 0s linear 90ms;
 }
 .tooltip-bubble kbd { padding: 0; border: 0; background: transparent; color: var(--tooltip-muted); font: 400 var(--type-chip)/1 "IBM Plex Mono", monospace; }
-.tooltip-wrap:hover > .tooltip-bubble, .tooltip-wrap:focus-within > .tooltip-bubble { opacity: 1; visibility: visible; transition-delay: 450ms, 450ms; }
 .has-tooltip { position: relative; }
-.has-tooltip:focus-visible > .tooltip-bubble { opacity: 1; visibility: visible; transition-delay: 450ms, 450ms; }
+/* Shown. A touch leaves `:hover` stuck on a `has-tooltip` control, so only a
+   hovering pointer shows its bubble; the media query can't join the list. */
+.tooltip-wrap:is(:hover, :focus-within) > .tooltip-bubble, .has-tooltip:focus-visible > .tooltip-bubble { opacity: 1; visibility: visible; transition-delay: 450ms, 450ms; }
 @media (hover: hover) { .has-tooltip:hover > .tooltip-bubble { opacity: 1; visibility: visible; transition-delay: 450ms, 450ms; } }
 .tooltip-start > .tooltip-bubble { left: 0; transform: none; }
 .tooltip-end > .tooltip-bubble { right: 0; left: auto; transform: none; }
@@ -2915,7 +2917,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 /* A Story Member's other Sources sit tight under its byline, and take the
    byline's air below them (#123). Feed names are bookkeeping, so mono. */
 .article :is(.byline, .video-channel-line):has(+ .reader-sources) { margin-bottom: 8px; }
-.article .reader-sources { margin: 0 0 34px; color: var(--fg-tertiary); font: 400 12.5px/1.6 "IBM Plex Mono", monospace; overflow-wrap: anywhere; }
+/* Label type, with the taller leading DESIGN.md gives label text that wraps. */
+.article .reader-sources { margin: 0 0 34px; color: var(--fg-tertiary); font: 400 var(--type-xs)/1.5 "IBM Plex Mono", monospace; letter-spacing: 0.01em; overflow-wrap: anywhere; }
 .article .reader-sources button { padding: 0; background: transparent; color: var(--fg-secondary); font: inherit; text-align: start; text-decoration: underline; text-decoration-color: var(--line-prominent); text-underline-offset: 3px; }
 .article .reader-sources button:hover { color: var(--fg-primary); text-decoration-color: currentColor; }
 @media (max-width: 723px) { .article .reader-sources { margin-bottom: 18px; } }

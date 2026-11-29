@@ -19,6 +19,7 @@ import { Icon } from "../components/Icon";
 import { TooltipBubble } from "../components/Tooltip";
 import { hoursLeft } from "../expiry";
 import { feedbackEligibility } from "../feedback";
+import { feedName } from "../grid-display";
 import { decodeImageWithin } from "../image-decode";
 import { createMediaQuery } from "../media-query";
 import { readerDeadlineLine } from "../reader-expiry";
@@ -296,8 +297,8 @@ export function Reader(props: ReaderProps) {
   );
 
   /** Why the reader shows no body, which decides the note and its remedy
-   * (#121, R4). Until the API sends `link_item`, a Link Item reads as a failed
-   * extraction. */
+   * (#121, R4). An Item stored before ingest flagged Link Items omits
+   * `link_item`, so it reads as a failed extraction. */
   const missingBody = (): MissingBody => {
     if (bodyFailed()) return "unloaded";
     if (props.item.link_item === true) return "link";
@@ -305,6 +306,32 @@ export function Reader(props: ReaderProps) {
       ? "titles-only"
       : "extraction";
   };
+  /** The note a missing body shows and the retry it offers; a Link Item has
+   * none, since it never had a body. */
+  const missingBodyNote = createMemo(
+    (): { sentence: string; retry?: () => void } | undefined => {
+      switch (missingBody()) {
+        case "link":
+          return undefined;
+        case "titles-only":
+          return {
+            sentence:
+              "This feed publishes titles only — there was never a body to fetch.",
+          };
+        case "unloaded":
+          return {
+            sentence: "The article didn't load.",
+            retry: () => setBodyAttempt((attempt) => attempt + 1),
+          };
+        case "extraction":
+          // Only the live grid can ask the server to extract it again.
+          return {
+            sentence: "Sema couldn't extract this page's text.",
+            retry: props.archive ? undefined : props.onRetry,
+          };
+      }
+    },
+  );
 
   const canDwell = (focused = document.hasFocus()) => {
     const states = [playbackState, ...inlinePlayback.values()];
@@ -1186,21 +1213,21 @@ export function Reader(props: ReaderProps) {
                 class="reader-crumb__identity"
                 style={{
                   // Ten characters and the ellipsis, or the whole name.
-                  "--feed-name-floor": `calc(${Math.min([...(props.item.feed_title || "Feed")].length, 11)}ch + 1px)`,
+                  "--feed-name-floor": `calc(${Math.min([...feedName(props.item)].length, 11)}ch + 1px)`,
                 }}
               >
                 <Show
                   when={!narrowHeader() && !props.archive}
                   fallback={
                     <span class="reader-crumb__source">
-                      {props.item.feed_title || "Feed"}
+                      {feedName(props.item)}
                     </span>
                   }
                 >
                   <button
                     type="button"
                     class="reader-crumb__source reader-feed-filter"
-                    aria-label={`Scope to ${props.item.feed_title || "Feed"}`}
+                    aria-label={`Scope to ${feedName(props.item)}`}
                     tabIndex={headerScrolled() ? -1 : 0}
                     onClick={(event) => {
                       event.preventDefault();
@@ -1208,7 +1235,7 @@ export function Reader(props: ReaderProps) {
                       props.onApplyFeed();
                     }}
                   >
-                    {props.item.feed_title || "Feed"}
+                    {feedName(props.item)}
                   </button>
                 </Show>
                 <Show when={!showExpiryPill()}>
@@ -1290,7 +1317,7 @@ export function Reader(props: ReaderProps) {
             <span class="chrome-btn__label">
               {props.hearted ? "kept" : "keep"}
             </span>
-            <TooltipBubble name="Keep" shortcut="f" />
+            <TooltipBubble name="Keep" shortcut="f" visualOnly />
           </button>
           <Show when={props.sendLabel}>
             {(label) => (
@@ -1324,7 +1351,7 @@ export function Reader(props: ReaderProps) {
               <Icon name="copy-link" />
             )}
             <span class="chrome-btn__label">copy link</span>
-            <TooltipBubble name="Copy link" shortcut="c" />
+            <TooltipBubble name="Copy link" shortcut="c" visualOnly />
           </button>
           <button
             type="button"
@@ -1334,7 +1361,7 @@ export function Reader(props: ReaderProps) {
           >
             <Icon name="search" />
             <span class="chrome-btn__label">similar</span>
-            <TooltipBubble name="Similar" shortcut="r" />
+            <TooltipBubble name="Similar" shortcut="r" visualOnly />
           </button>
         </div>
         <span class="chrome-divider reader-leave-divider" aria-hidden="true" />
@@ -1349,7 +1376,7 @@ export function Reader(props: ReaderProps) {
           {/* The Original has one name, a Reddit post's included (#121). */}
           <span class="chrome-btn__label">original</span>
           <Icon name="open-original" />
-          <TooltipBubble name="Open original" shortcut="v" />
+          <TooltipBubble name="Open original" shortcut="v" visualOnly />
         </a>
         <button
           ref={overflowButton}
@@ -1601,7 +1628,7 @@ export function Reader(props: ReaderProps) {
                   }
                 >
                   <Show
-                    when={missingBody() !== "link"}
+                    when={missingBodyNote()}
                     fallback={
                       // A Link Item has no body by nature: no note, and the
                       // Archive already ends on its own Open original.
@@ -1615,18 +1642,14 @@ export function Reader(props: ReaderProps) {
                       </Show>
                     }
                   >
-                    <OriginalRequired
-                      reason={missingBody() as Exclude<MissingBody, "link">}
-                      url={redditReaderOriginalURL(props.item)}
-                      retry={
-                        missingBody() === "unloaded"
-                          ? () => setBodyAttempt((attempt) => attempt + 1)
-                          : !props.archive && missingBody() === "extraction"
-                            ? props.onRetry
-                            : undefined
-                      }
-                      onOriginal={props.onOriginal}
-                    />
+                    {(note) => (
+                      <OriginalRequired
+                        sentence={note().sentence}
+                        url={redditReaderOriginalURL(props.item)}
+                        retry={note().retry}
+                        onOriginal={props.onOriginal}
+                      />
+                    )}
                   </Show>
                 </Show>
               </Show>
@@ -1821,7 +1844,7 @@ export function Reader(props: ReaderProps) {
               <i class="sheet-handle" aria-hidden="true" />
               <header>
                 <strong>{props.item.title}</strong>
-                <span>{props.item.feed_title || "Feed"}</span>
+                <span>{feedName(props.item)}</span>
               </header>
               <button
                 ref={sheetFirstAction}
@@ -1912,8 +1935,8 @@ function RedditReaderIntro(props: {
           rel="noopener noreferrer"
           onClick={props.onClickThrough}
         >
-          <Icon name="discussion" size={14} />
-          Discussion
+          <Icon name="open-original" size={14} />
+          Open original
         </a>
       </div>
       <Show when={!textPost()}>
@@ -2326,20 +2349,14 @@ function OriginalLink(props: { url: string; onOriginal(): void }) {
 }
 
 function OriginalRequired(props: {
-  reason: Exclude<MissingBody, "link">;
+  sentence: string;
   url: string;
   retry?: () => void;
   onOriginal(): void;
 }) {
-  const sentence = () => {
-    if (props.reason === "titles-only")
-      return "This feed publishes titles only — there was never a body to fetch.";
-    if (props.reason === "unloaded") return "The article didn't load.";
-    return "Sema couldn't extract this page's text.";
-  };
   return (
     <div class="original-required">
-      <p>{sentence()}</p>
+      <p>{props.sentence}</p>
       <div>
         <OriginalLink url={props.url} onOriginal={props.onOriginal} />
         <Show when={props.retry}>

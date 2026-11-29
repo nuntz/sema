@@ -1,4 +1,5 @@
 import { createSignal, For, Show } from "solid-js";
+import { feedName } from "../grid-display";
 import type { Item } from "../types";
 
 /** How many Sources the line names before "+N more" (#123). */
@@ -39,7 +40,7 @@ export function StorySources(props: {
               class="reader-source"
               onClick={() => props.onOpen(member)}
             >
-              {member.feed_title || "Feed"}
+              {feedName(member)}
             </button>
           </>
         )}

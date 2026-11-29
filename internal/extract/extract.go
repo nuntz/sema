@@ -717,7 +717,7 @@ const LeadImageAttr = "data-lead-image"
 
 // DeduplicateLeadImage keeps the image selected for lead media from showing
 // twice: it removes the body's copy, or marks it with LeadImageAttr when it
-// sits in a captioned figure.
+// sits in a captioned figure. It reports whether it changed raw.
 func DeduplicateLeadImage(raw, sourceURL string) (string, bool) {
 	sourceURL = strings.TrimSpace(sourceURL)
 	if strings.TrimSpace(raw) == "" || sourceURL == "" {

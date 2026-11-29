@@ -185,7 +185,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 - **Deep Marker** (`deep-marker`): Marker Lime's stand-in wherever the accent is text or a line on Proof Paper. Pure lime has no contrast on paper.
 
 ### Secondary
-- **Bone** (`bone`): the Keep colour. It's used for the Kept marker, the Keep wash, a pressed Keep in the grid and the reader, the header Scope chip, the header's Archive control and the Play glyph. On Proof Paper it darkens to `bone-deep`, except over a photo and on the dark chrome, where it stays `bone`. Nothing else borrows it: a control that isn't about Keep, such as Open original beside a missing body, takes a neutral raised fill.
+- **Bone** (`bone`): the Keep colour. It's used for the Kept marker, the Keep wash, a pressed Keep in the grid and the reader, the header Scope chip, the header's Archive control and the Play glyph. On Proof Paper it darkens to `bone-deep`, except over a photo and on the dark chrome, where it stays `bone`. The reader lends it to nothing else: a reader control that isn't about Keep, such as Open original beside a missing body, takes a neutral raised fill.
 
 ### Tertiary
 - **Alarm** (`alarm`): errors, and an Item about to Expire. On Proof Paper it deepens to `alarm-deep`. It's rare by design.
@@ -223,7 +223,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 - **Body** (400, 0.9375rem, 1.45): cell summaries, settings copy and sheet rows.
 - **Reading** (300 on dark / 400 on paper, 21px, 1.66): article bodies at a 640px measure. Bold and table headers sit 200 above it, 500 on dark / 600 on paper. Quotes are set italic 300 at 22px with a 2px accent rule that ends with the last line. Tables leave the paragraph spacing below them.
 - **Reading Heading** (Newsreader 400, 29px, 1.25): headings inside article bodies. The same serif at 1.1875–2rem titles empty states and the end of the feed.
-- **Label** (IBM Plex Mono 500/400, 0.8125rem, line-height 1, 0.01em): feed names, ages, counts, chips, the header's segmented controls and crumbs. All chrome text is label type.
+- **Label** (IBM Plex Mono 500/400, 0.8125rem, line-height 1, 0.01em): feed names, ages, counts, chips, the header's segmented controls and crumbs. All chrome text is label type. Label text that can wrap, such as a Story's other Sources under the reader's byline, takes line-height 1.5.
 
 ### Named Rules
 **The Edge Print Rule.** Anything that is bookkeeping is mono: a feed name, an age, a count, a Tag, a control label. Anything that is content is sans or serif. In the header, the scrolled reader title is the only sans text.

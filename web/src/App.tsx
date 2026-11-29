@@ -827,11 +827,9 @@ export function App(props: {
       readerItem(),
     );
   });
-  // The Front Page Story the reader's Item belongs to, if any: none in Chrono
+  // The Front Page Story an Item sits in on the grid, if any: none in Chrono
   // order or the Archive, whose grids show no Story (#123).
-  const readerStory = createMemo(() => {
-    if (readerArchive()) return undefined;
-    const id = readerID();
+  const gridStoryOf = (id: string) => {
     for (const entry of frontPageEntries())
       if (
         entry.kind === "story" &&
@@ -839,7 +837,10 @@ export function App(props: {
       )
         return entry.story;
     return undefined;
-  });
+  };
+  const readerStory = createMemo(() =>
+    readerArchive() ? undefined : gridStoryOf(readerID()),
+  );
   const readerStorySources = createMemo(() => {
     const story = readerStory();
     return story ? otherSources(story, readerID()) : [];
@@ -1344,10 +1345,8 @@ export function App(props: {
   // marking every Member Read; any other Item, a Headline included, marks
   // only itself (GLOSSARY: Lead).
   const openAsOnGrid = (item: Item) => {
-    const story = stories().find(
-      (candidate) => candidate.items[0]?.item_id === item.item_id,
-    );
-    if (story) markStoryOpened(story);
+    const story = gridStoryOf(item.item_id);
+    if (story?.items[0]?.item_id === item.item_id) markStoryOpened(story);
     else markOpened(item);
   };
 
