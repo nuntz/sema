@@ -1773,6 +1773,7 @@ export function App(props: {
               title="More"
               closeLabel="Close more options"
               returnFocus={() => moreButton}
+              mayAnimate={inputModality.movesOccasionalSurface}
               onClose={() => setHeaderMenu()}
             >
               <button

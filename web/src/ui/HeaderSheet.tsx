@@ -8,16 +8,16 @@ import { useSheetDrag } from "./use-sheet-drag";
  * dismiss, while its rows keep vertical panning (#110). It owns focus while
  * open: focus moves to its close button, Tab stays inside it, and Escape or a
  * scrim tap closes it and returns focus to `returnFocus`, or to what had
- * focus before it opened. With `mayAnimate`, it is an occasional surface: it
- * slides in only if that allows motion when it opens, and otherwise appears in
- * place, decided once at mount so the skipped entrance never restarts. */
+ * focus before it opened. It is an occasional surface: it slides in only if
+ * `mayAnimate` allows motion when it opens, and otherwise appears in place,
+ * decided once at mount so the skipped entrance never restarts. */
 export function HeaderSheet(props: {
   class: string;
   label: string;
   title: string;
   closeLabel: string;
   returnFocus?(): HTMLElement | undefined;
-  mayAnimate?(): boolean;
+  mayAnimate(): boolean;
   onClose(): void;
   children: JSX.Element;
 }) {
@@ -25,7 +25,7 @@ export function HeaderSheet(props: {
   let closeButton: HTMLButtonElement | undefined;
   let scrimPressed = false;
   const previousFocus = document.activeElement;
-  const instant = props.mayAnimate ? !props.mayAnimate() : false;
+  const instant = !props.mayAnimate();
   const drag = useSheetDrag({
     panel: () => panel,
     onDismiss: () => props.onClose(),
