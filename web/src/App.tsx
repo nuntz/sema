@@ -300,6 +300,14 @@ export function App(props: {
     () => searchOpen() || tagFilterOpen() || Boolean(headerMenu()),
   );
   const gridOrder = createMemo(() => effectiveGridOrder(order(), scope()));
+  // What the grid's loading and load-error states call it: the Front Page is
+  // the grid in interest order only (GLOSSARY, #93).
+  const gridName = () =>
+    mode() === "archive"
+      ? "the Archive"
+      : gridOrder() === "chrono"
+        ? "Chrono order"
+        : "the Front Page";
   const feedScoped = createMemo(() => scope()?.kind === "feed");
   const activeFeedTitle = createMemo(() => {
     const current = scope();
@@ -1763,19 +1771,13 @@ export function App(props: {
             fallback={
               <div class="loading-screen">
                 <i />
-                <span>
-                  {mode() === "archive"
-                    ? "Loading the Archive…"
-                    : "Loading the Front Page…"}
-                </span>
+                <span>{`Loading ${gridName()}…`}</span>
               </div>
             }
           >
             <Show
               when={!(loadFailure() && nothingLoaded())}
-              fallback={
-                <LoadError archive={mode() === "archive"} onRetry={retryLoad} />
-              }
+              fallback={<LoadError name={gridName()} onRetry={retryLoad} />}
             >
               <Show
                 when={
@@ -2113,10 +2115,10 @@ function removeSearchItem(
   };
 }
 
-function LoadError(props: { archive: boolean; onRetry(): void }) {
+function LoadError(props: { name: string; onRetry(): void }) {
   return (
     <section class="grid-state load-error" role="alert">
-      <h1>Couldn't load the {props.archive ? "Archive" : "Front Page"}</h1>
+      <h1>Couldn't load {props.name}</h1>
       <p>The server returned an error. Your Feeds and Kept Items are safe.</p>
       <button type="button" class="grid-state-primary" onClick={props.onRetry}>
         Retry

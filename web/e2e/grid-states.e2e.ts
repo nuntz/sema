@@ -52,6 +52,8 @@ interface Stub {
   feeds: Feed[];
   signalCount: number;
   tagPref: string;
+  /** The order the profile last chose. */
+  orderPref: "interest" | "chrono";
   /** Held Item loads answer once it resolves. */
   gate?: Promise<void>;
 }
@@ -65,6 +67,7 @@ async function openApp(page: Page, initial: Partial<Stub> = {}) {
     feeds: [feed],
     signalCount: 0,
     tagPref: "",
+    orderPref: "interest",
     ...initial,
   };
   await page.addInitScript(() => localStorage.setItem("sema.signed-in", "1"));
@@ -78,7 +81,7 @@ async function openApp(page: Page, initial: Partial<Stub> = {}) {
         json: {
           profile: {
             email: "reader@example.com",
-            order_pref: "interest",
+            order_pref: stub.orderPref,
             tag_pref: stub.tagPref,
             heart_count: 0,
           },
@@ -276,6 +279,32 @@ test("loading names the Front Page and the Archive", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Nothing kept yet" }),
   ).toBeVisible();
+});
+
+// The Front Page is the grid in interest order; Chrono order is a plain Item
+// list, so its states name it instead (GLOSSARY, #93).
+test("loading and a failed load in Chrono name Chrono order", async ({
+  page,
+}) => {
+  let open!: () => void;
+  const stub = await openApp(page, {
+    orderPref: "chrono",
+    gate: new Promise<void>((resolve) => {
+      open = resolve;
+    }),
+  });
+  await expect(page.locator(".loading-screen")).toHaveText(
+    "Loading Chrono order…",
+  );
+  open();
+  await expect(page.locator('[data-item-id="first"]')).toBeVisible();
+
+  stub.failItems = true;
+  await page.reload();
+  const state = page.getByRole("alert").filter({
+    has: page.getByRole("heading", { name: "Couldn't load Chrono order" }),
+  });
+  await expect(state).toBeVisible();
 });
 
 test("a failed Archive load names the Archive", async ({ page }) => {
