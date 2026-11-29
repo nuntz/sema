@@ -586,6 +586,62 @@ test("phone tag strip hops scopes in one tap and the sheet owns order", async ({
   await expect(page.locator(".header-filter-summary")).toHaveText("Unread30");
 });
 
+// Enter on a focused header control is the control's, not the grid's: the grid
+// opens the Cursor's reader on Enter, and once took it from every header
+// control, Tag strip chip and Scope chip, which then never acted.
+for (const width of [compactHeaderMaxWidth, compactHeaderMaxWidth - 1]) {
+  test(`Enter on a focused header control acts on it, not on the Cursor, at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openGrid(page);
+    const noReader = () => expect(page.locator(".reader")).toHaveCount(0);
+    const press = async (control: ReturnType<Page["locator"]>) => {
+      await control.focus();
+      await page.keyboard.press("Enter");
+    };
+    if (width >= compactHeaderMaxWidth) {
+      const today = page.getByRole("radio", { name: "Today", exact: true });
+      await press(today);
+      await expect(today).toBeChecked();
+      await noReader();
+      const unread = page.getByRole("switch", { name: "Unread", exact: true });
+      await press(unread);
+      await expect(unread).not.toBeChecked();
+      await noReader();
+      await press(
+        page.getByRole("button", {
+          name: "Filter by tag or feed",
+          exact: true,
+        }),
+      );
+      await expect(page.getByRole("combobox")).toBeFocused();
+      await noReader();
+      await page.keyboard.press("Escape");
+    } else {
+      await press(page.locator(".header-filter-summary"));
+      const sheet = page.getByRole("dialog", { name: "Filter", exact: true });
+      await expect(sheet).toBeVisible();
+      await noReader();
+      await page.keyboard.press("Escape");
+      await expect(sheet).toHaveCount(0);
+      await press(page.locator(".tag-strip__chip", { hasText: "design" }));
+      await expect(page.locator(".active-tag-chip .tag-chip-name")).toHaveText(
+        "design",
+      );
+      await noReader();
+      await press(page.locator(".active-tag-chip .tag-chip-body"));
+      await expect(page.getByRole("combobox")).toBeFocused();
+      await noReader();
+      await page.keyboard.press("Escape");
+    }
+    const archive = page.getByRole("button", { name: "Archive", exact: true });
+    await press(archive);
+    await expect(archive).toHaveAttribute("aria-pressed", "true");
+    await noReader();
+  });
+}
+
 test("scoped header fits at 360 with the longest summary", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await openGrid(page, false, true);

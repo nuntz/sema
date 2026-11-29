@@ -940,22 +940,15 @@ function GridContent(props: GridProps) {
     }
     if (sheetItem()) return;
     if (!props.active || event.metaKey || event.ctrlKey || event.altKey) return;
-    const target = event.target as HTMLElement;
-    const control = target.closest("button, a, summary");
+    // A focused control keeps Space and Enter for itself, wherever it sits:
+    // the header's, the Tag strip's and a cell's own buttons alike. Only a
+    // cell's open target hands them to the grid.
+    const control = (event.target as HTMLElement).closest("button, a, summary");
     if (
-      event.key === " " &&
+      (event.key === " " || event.key === "Enter") &&
       control &&
       !control.matches(".cell-main, .story-lead, .story-headline")
     )
-      return;
-    if (
-      target.closest(
-        ".story-heart, .story-more, .story-more-action, .cell-actions, .peek-pill, .video-play, .signal-why, .signal-hint",
-      ) &&
-      (event.key === "Enter" || event.key === " ")
-    )
-      return;
-    if (target === endButton && (event.key === "Enter" || event.key === " "))
       return;
     const item = focused();
     if (
