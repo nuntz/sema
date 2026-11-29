@@ -260,7 +260,7 @@ export function TagFilter(props: {
                           title={activeFeed()?.title ?? scope().value}
                           size={16}
                         />
-                        <span class="tag-chip-name">
+                        <span class="tag-chip-name" dir="auto">
                           {activeFeed()?.title ?? scope().value}
                         </span>
                         <span class="tag-chip-close" aria-hidden="true">
@@ -286,7 +286,7 @@ export function TagFilter(props: {
                         title={activeFeed()?.title ?? scope().value}
                         size={16}
                       />
-                      <span class="tag-chip-name">
+                      <span class="tag-chip-name" dir="auto">
                         {activeFeed()?.title ?? scope().value}
                       </span>
                     </button>
@@ -363,11 +363,11 @@ export function TagFilter(props: {
                         <small
                           title={
                             props.unreadOnly
-                              ? `${option.count} unread items`
-                              : `${option.count} items in the current Window`
+                              ? `${option.count.toLocaleString("en-US")} unread items`
+                              : `${option.count.toLocaleString("en-US")} items in the current Window`
                           }
                         >
-                          {option.count}
+                          {option.count.toLocaleString("en-US")}
                         </small>
                       </button>
                     );
@@ -397,15 +397,15 @@ export function TagFilter(props: {
                           title={option.title}
                           size={16}
                         />
-                        <span>{option.title}</span>
+                        <span dir="auto">{option.title}</span>
                         <small
                           title={
                             props.unreadOnly
-                              ? `${option.count} unread items`
-                              : `${option.count} items in the current Window`
+                              ? `${option.count.toLocaleString("en-US")} unread items`
+                              : `${option.count.toLocaleString("en-US")} items in the current Window`
                           }
                         >
-                          {option.count}
+                          {option.count.toLocaleString("en-US")}
                         </small>
                       </button>
                     );

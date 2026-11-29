@@ -36,20 +36,21 @@ export function feedTagOptions(
   unreadOnly = false,
 ): TagOption[] {
   const tagCounts = new Map<string, number>();
-  let untagged = 0;
+  let untagged: number | undefined;
   for (const feed of feeds) {
     if (feed.muted) continue;
     const itemCount = visibleFeedCount(feed, counts, unreadOnly);
-    if (!feed.tags?.length) untagged += itemCount;
+    if (!feed.tags?.length) untagged = (untagged ?? 0) + itemCount;
     for (const tag of feed.tags ?? [])
       tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + itemCount);
   }
-  return [
-    ...[...tagCounts]
-      .sort(([first], [second]) => first.localeCompare(second))
-      .map(([tag, count]) => ({ tag, count })),
-    { tag: UNTAGGED_TAG, count: untagged },
-  ];
+  const options = [...tagCounts]
+    .sort(([first], [second]) => first.localeCompare(second))
+    .map(([tag, count]) => ({ tag, count }));
+  // "untagged" is offered only while some unmuted Feed carries no Tag.
+  if (untagged !== undefined)
+    options.push({ tag: UNTAGGED_TAG, count: untagged });
+  return options;
 }
 
 export function feedScopeOptions(
