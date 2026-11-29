@@ -1707,6 +1707,7 @@ export function Reader(props: ReaderProps) {
           <button
             type="button"
             class="reader-toolbar-action"
+            data-action="keep"
             aria-label="Keep"
             aria-pressed={props.hearted}
             onClick={props.onHeart}

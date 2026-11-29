@@ -1,6 +1,6 @@
 import { animationsFinished } from "./animations";
 import { openReader } from "./reader";
-import { expect, type Page, test } from "./test";
+import { expect, type Locator, type Page, test } from "./test";
 
 // What the reader says and how it colours it, through the reader fixture
 // (`web/src/e2e/header-fixture.tsx`), which passes the props App passes.
@@ -112,3 +112,78 @@ test("the phone toolbar's Keep is named Keep and says whether it is pressed", as
     0,
   );
 });
+
+// Bone is the Keep colour everywhere (DESIGN.md): the header stays dark in both
+// themes, so its Kept is `bone`; the phone toolbar follows the page, so it
+// darkens to `bone-deep` on Proof Paper (#121, R12).
+const bone = "rgb(232, 230, 225)";
+const boneDeep = "rgb(74, 67, 57)";
+const glyphColour = (control: Locator) =>
+  control.evaluate((element) => {
+    const icon = element.querySelector(".icon");
+    return [
+      getComputedStyle(element).color,
+      icon ? getComputedStyle(icon).color : "no icon",
+    ];
+  });
+
+for (const theme of ["dark", "light"] as const) {
+  test(`a pressed Keep is Bone in the reader header, scrolled or not, in ${theme}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openFixtureReader(page);
+    const header = openReader(page).locator(".app-header--reader");
+    const keep = header.locator(".chrome-btn--hold");
+    await keep.click();
+    await expect(keep).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => glyphColour(keep)).toEqual([bone, bone]);
+
+    await page.locator("#reader-last-line").waitFor();
+    await page.locator(".reader-scroll").evaluate((element) => {
+      element.scrollTop = 181;
+    });
+    await expect(header).toHaveAttribute("data-scrolled");
+    await expect.poll(() => glyphColour(keep)).toEqual([bone, bone]);
+  });
+
+  test(`a pressed Keep is Bone on the phone toolbar in ${theme}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.setViewportSize({ width: 390, height: 780 });
+    await openFixtureReader(page);
+    const keep = openReader(page)
+      .locator(".reader-bottom-actions")
+      .getByRole("button", { name: "Keep", exact: true });
+    await keep.click();
+    await expect(keep).toHaveAttribute("aria-pressed", "true");
+    const kept = theme === "dark" ? bone : boneDeep;
+    await expect.poll(() => glyphColour(keep)).toEqual([kept, kept]);
+  });
+
+  for (const body of ["none", "link"]) {
+    test(`Open original takes a neutral raised fill, not the Keep wash, with body=${body} in ${theme}`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await openFixtureReader(page, `body=${body}`);
+      const original = openReader(page)
+        .locator(".article")
+        .getByRole("link", { name: "Open original", exact: true });
+      await expect(original).toBeVisible();
+      // `surface-raised` with a control border: Darkroom Raised, or white on
+      // Proof Paper.
+      await expect(original).toHaveCSS(
+        "background-color",
+        theme === "dark" ? "rgb(23, 24, 26)" : "rgb(255, 255, 255)",
+      );
+      await expect(original).toHaveCSS(
+        "border-top-color",
+        theme === "dark" ? "rgb(50, 51, 53)" : "rgb(201, 197, 188)",
+      );
+    });
+  }
+}
