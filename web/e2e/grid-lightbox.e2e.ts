@@ -4,6 +4,7 @@ import {
   animationTimeline,
   startedAnimations,
 } from "./animations";
+import { tabTo } from "./focus";
 import { clickCellTitle, openGrid } from "./grid-fixture";
 import { openReader } from "./reader";
 import {
@@ -94,17 +95,6 @@ test("grid peek grows, navigates, and restores focus without marking read", asyn
   await expect(cell).not.toHaveClass(/is-read/);
   expect(mutations).toEqual([]);
 });
-
-// Tab, as the user does, until the control has focus; the Peek keeps Tab
-// within its own visible controls.
-async function tabTo(page: Page, control: Locator) {
-  for (let step = 0; step < 12; step++) {
-    if (await control.evaluate((element) => element === document.activeElement))
-      return;
-    await page.keyboard.press("Tab");
-  }
-  await expect(control).toBeFocused();
-}
 
 test("Enter and Space press the focused Peek control, and v opens the original", async ({
   page,
@@ -765,12 +755,7 @@ test("desktop Peek pill reveals on hover and keyboard focus", async ({
   await page.mouse.move(0, 0);
   await cell.locator(".cell-main").focus();
   // The Feed shortcut in the cell copy precedes the per-cell actions.
-  for (let step = 0; step < 6; step++) {
-    await page.keyboard.press("Tab");
-    if (await pill.evaluate((button) => button === document.activeElement))
-      break;
-  }
-  await expect(pill).toBeFocused();
+  await tabTo(page, pill, 6);
   await expect(pill).toHaveCSS("opacity", "1");
   await page.keyboard.press("Enter");
   await expect(page.locator(".lb-overlay")).toBeVisible();

@@ -1,0 +1,17 @@
+import { expect, type Locator, type Page } from "./test";
+
+/** Presses Tab, as the user does, until `control` has focus, and fails if it
+ * hasn't after `steps` presses. A Peek keeps Tab within its own visible
+ * controls, so a few presses reach any of them. */
+export async function tabTo(
+  page: Page,
+  control: Locator,
+  steps = 12,
+): Promise<void> {
+  for (let step = 0; step < steps; step++) {
+    if (await control.evaluate((element) => element === document.activeElement))
+      return;
+    await page.keyboard.press("Tab");
+  }
+  await expect(control).toBeFocused();
+}

@@ -4,6 +4,7 @@ import {
   animationTimeline,
   startedAnimations,
 } from "./animations";
+import { tabTo } from "./focus";
 import { openReader } from "./reader";
 import { activateStandalone, rootTint, simulateStatusBar } from "./standalone";
 import { expect, type Page, test } from "./test";
@@ -278,12 +279,7 @@ test("Enter presses the focused control in the reader's Peek", async ({
   const overlay = page.locator(".lb-overlay");
   const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });
   await expect(zoomIn).toBeVisible();
-  for (let step = 0; step < 12; step++) {
-    if (await zoomIn.evaluate((element) => element === document.activeElement))
-      break;
-    await page.keyboard.press("Tab");
-  }
-  await expect(zoomIn).toBeFocused();
+  await tabTo(page, zoomIn);
   await page.keyboard.press("Enter");
   await expect(overlay).toHaveAttribute("data-zoom", "");
   // A page v opens arrives after any Enter opened, so none came before it.

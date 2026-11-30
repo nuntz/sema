@@ -12,15 +12,13 @@ import type { Item } from "../types";
 import type { StageState, VideoDock } from "../video-dock";
 import { videoItemID } from "../video-item";
 import type { VideoPlayer as VideoPlayerHandle } from "../youtube-player";
+import { PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
 import { VideoPeek } from "./VideoPeek";
 import { VideoPlayer } from "./VideoPlayer";
 
 const FLIP_MS = 220;
 const FLIP_EASING = "cubic-bezier(.32, .72, 0, 1)";
 const CLOSE_MS = 140;
-// The image Peek's grow (Lightbox.tsx).
-const GROW_MS = 180;
-const GROW_EASING = "cubic-bezier(.2,.8,.25,1)";
 
 /**
  * The single host for a Peeked or Docked video. It never moves in the DOM;
@@ -128,7 +126,7 @@ function Stage(props: {
     const key = props.videoKey;
     fade = stage.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: CLOSE_MS,
-      easing: "cubic-bezier(.2,.8,.25,1)",
+      easing: PEEK_EASING,
       fill: "forwards",
     });
     fade.finished.then(
@@ -182,7 +180,7 @@ function Stage(props: {
           { transformOrigin: "top left", transform: "none" },
         ],
         opening
-          ? { duration: GROW_MS, easing: GROW_EASING }
+          ? { duration: PEEK_GROW_MS, easing: PEEK_EASING }
           : { duration: FLIP_MS, easing: FLIP_EASING },
       );
     }),

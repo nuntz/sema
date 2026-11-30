@@ -24,6 +24,7 @@ import {
   type PeekBars,
 } from "./lightbox-set";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
+import { PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
 import {
   beginSheetDrag,
   lightboxDragOffset,
@@ -84,6 +85,9 @@ export function Lightbox(props: {
   // transition (#135).
   const [zoomInPlace, setZoomInPlace] = createSignal(false);
   const [native, setNative] = createSignal(1);
+  // The zoom at which the shown image reaches its decoded size, at least 1.
+  const setNativeFrom = (image: HTMLImageElement) =>
+    setNative(Math.max(1, image.naturalWidth / rect().width));
   const [pan, setPan] = createSignal({ x: 0, y: 0 });
   const [travel, setTravel] = createSignal(0);
   const [down, setDown] = createSignal(0);
@@ -311,7 +315,7 @@ export function Lightbox(props: {
                 opacity: destination.width && visible.width ? 1 : 0,
               },
             ],
-        { duration, easing: "cubic-bezier(.2,.8,.25,1)", fill: "forwards" },
+        { duration, easing: PEEK_EASING, fill: "forwards" },
       );
       scrim.animate(
         [{ opacity: getComputedStyle(scrim).opacity }, { opacity: 0 }],
@@ -339,7 +343,7 @@ export function Lightbox(props: {
             { translate: `${next < index() ? 16 : -16}px` },
             { translate: "0px" },
           ],
-          { duration: 160, easing: "cubic-bezier(.2,.8,.25,1)" },
+          { duration: 160, easing: PEEK_EASING },
         );
       return;
     }
@@ -411,7 +415,7 @@ export function Lightbox(props: {
       return;
     }
     const naturalWidth = member.element.naturalWidth;
-    setNative(Math.max(1, naturalWidth / rect().width));
+    setNativeFrom(member.element);
     const prefetch = () => {
       for (const neighbour of [
         props.images[index() - 1],
@@ -433,7 +437,7 @@ export function Lightbox(props: {
         setLoading(false);
         if (ok) {
           setSharp(image.src);
-          setNative(Math.max(1, image.naturalWidth / rect().width));
+          setNativeFrom(image);
         }
         setSharpFailed(!ok);
         prefetch();
@@ -468,9 +472,7 @@ export function Lightbox(props: {
                 !(member.width && member.height)
               )
                 setRect(fitImage(member));
-              setNative(
-                Math.max(1, member.element.naturalWidth / rect().width),
-              );
+              setNativeFrom(member.element);
               prefetch();
             }
           },
@@ -634,10 +636,10 @@ export function Lightbox(props: {
                 borderRadius: "0px",
               },
             ],
-        { duration: reduced() ? 90 : 180, easing: "cubic-bezier(.2,.8,.25,1)" },
+        { duration: reduced() ? 90 : PEEK_GROW_MS, easing: PEEK_EASING },
       );
       scrim.animate([{ opacity: 0 }, { opacity: 1 }], {
-        duration: reduced() ? 90 : 180,
+        duration: reduced() ? 90 : PEEK_GROW_MS,
       });
     }
     onCleanup(() => {
@@ -894,13 +896,7 @@ export function Lightbox(props: {
                   alt={member().alt}
                   draggable={false}
                   onLoad={(event) => {
-                    if (!sharp())
-                      setNative(
-                        Math.max(
-                          1,
-                          event.currentTarget.naturalWidth / rect().width,
-                        ),
-                      );
+                    if (!sharp()) setNativeFrom(event.currentTarget);
                   }}
                   onError={() => setShownBroken(true)}
                 />
