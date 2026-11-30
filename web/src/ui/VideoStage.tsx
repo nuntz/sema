@@ -74,8 +74,8 @@ function Stage(props: {
 }) {
   let layer!: HTMLDivElement;
   let stage!: HTMLDivElement;
-  // The Peek on top, if any, lends its close (or Flip) to the scrim and strip.
-  let closePeek: ((flip?: boolean) => void) | undefined;
+  // The Peek on top, if any, lends its close or Flip to the scrim and strip.
+  let leavePeek: ((how: { flip: boolean }) => void) | undefined;
   let player: VideoPlayerHandle | undefined;
   // A pointer's Close fades the Dock out before it ends.
   let fade: Animation | undefined;
@@ -232,14 +232,14 @@ function Stage(props: {
         <div
           class="video-scrim"
           aria-hidden="true"
-          onClick={() => closePeek?.()}
+          onClick={() => leavePeek?.({ flip: false })}
         />
         <Show when={!docked()}>
           <VideoPeek
             item={props.item}
             layer={() => layer}
-            provideClose={(close) => {
-              closePeek = close;
+            provideLeave={(leave) => {
+              leavePeek = leave;
             }}
             stage={() => stage}
             state={state}
@@ -279,7 +279,7 @@ function Stage(props: {
                   type="button"
                   class="video-dock-action"
                   aria-label="Flip to reader"
-                  onClick={() => closePeek?.(true)}
+                  onClick={() => leavePeek?.({ flip: true })}
                 >
                   <Icon name="newspaper" size={15} />
                 </button>
@@ -298,7 +298,9 @@ function Stage(props: {
               type="button"
               class="video-dock-action"
               aria-label={docked() ? "Close video" : "Close Peek"}
-              onClick={() => (docked() ? closeDock() : closePeek?.())}
+              onClick={() =>
+                docked() ? closeDock() : leavePeek?.({ flip: false })
+              }
             >
               <Icon name="close" size={15} />
             </button>

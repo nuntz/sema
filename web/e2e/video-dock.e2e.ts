@@ -247,7 +247,7 @@ test("the Cursor draws no ring under a Peek, and does beside the Dock", async ({
 });
 
 test("a paused Peek closes without a Dock", async ({ page }) => {
-  await stubYouTube(page, false, true);
+  await stubYouTube(page, { controls: true });
   await openGrid(page, "youtube");
   await page.keyboard.press("i");
   await page
@@ -683,7 +683,7 @@ test("leaving the Dock after using YouTube's controls returns the keyboard", asy
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 844 });
-  await stubYouTube(page, false, true);
+  await stubYouTube(page, { controls: true });
   await openGrid(page, "youtube");
   await dockFromPeek(page);
   await player(page)
@@ -955,7 +955,7 @@ for (const playing of [true, false]) {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 844 });
-    await stubYouTube(page, false, true);
+    await stubYouTube(page, { controls: true });
     await openGrid(page, "youtube");
     await page.keyboard.press("i");
     await expect(player(page)).toHaveAttribute("data-state", "1");

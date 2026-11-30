@@ -222,11 +222,15 @@ export function Lightbox(props: {
     });
     showMap();
   };
+  // Zooms about (x, y), the view's centre by default. A key zooms in place,
+  // without the frame's transition (#135).
   const setScale = (
     scale: number,
-    x = viewWidth() / 2,
-    y = viewHeight() / 2,
-    inPlace = false,
+    {
+      x = viewWidth() / 2,
+      y = viewHeight() / 2,
+      inPlace = false,
+    }: { x?: number; y?: number; inPlace?: boolean } = {},
   ) => {
     if (native() <= 1) return;
     setZoomInPlace(inPlace);
@@ -250,12 +254,9 @@ export function Lightbox(props: {
     Math.max(viewWidth() / rect().width, viewHeight() / rect().height);
   const toggleZoom = () => {
     if (native() > 1)
-      setScale(
-        zoom() > 1 ? 1 : gestures() ? 2 : native(),
-        undefined,
-        undefined,
-        !props.mayAnimate(),
-      );
+      setScale(zoom() > 1 ? 1 : gestures() ? 2 : native(), {
+        inPlace: !props.mayAnimate(),
+      });
   };
   const openOriginal = () => {
     const member = current();
@@ -698,8 +699,7 @@ export function Lightbox(props: {
       setScale(
         (pinchZoom * Math.hypot(a.x - b.x, a.y - b.y)) /
           Math.max(1, pinchDistance),
-        (a.x + b.x) / 2,
-        (a.y + b.y) / 2,
+        { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
       );
       return;
     }
@@ -777,11 +777,10 @@ export function Lightbox(props: {
     } else if (tap && gestures()) {
       const now = performance.now();
       if (now - lastTap < 300)
-        setScale(
-          zoom() > 1 ? 1 : Math.max(2, fillZoom()),
-          event.clientX,
-          event.clientY,
-        );
+        setScale(zoom() > 1 ? 1 : Math.max(2, fillZoom()), {
+          x: event.clientX,
+          y: event.clientY,
+        });
       lastTap = now;
       wake();
     }
@@ -825,11 +824,10 @@ export function Lightbox(props: {
             return;
           event.preventDefault();
           if (!phone() && native() > 1)
-            setScale(
-              zoom() * Math.exp(-event.deltaY * 0.002),
-              event.clientX,
-              event.clientY,
-            );
+            setScale(zoom() * Math.exp(-event.deltaY * 0.002), {
+              x: event.clientX,
+              y: event.clientY,
+            });
         }}
       >
         <div

@@ -914,7 +914,7 @@ for (const entry of ["glyph", "key", "sheet", "story"]) {
 test("Video Item main button opens the Poster; Play failure stays in the frame", async ({
   page,
 }) => {
-  await stubYouTube(page, true);
+  await stubYouTube(page, { failure: "refused" });
   const { cell } = await openGrid(page, "youtube");
   await clickCellTitle(cell);
   await expect(page.locator(".video-media-card")).toBeVisible();
@@ -967,7 +967,7 @@ for (const control of ["Seek", "Pause"]) {
     test(`${key} works in Video Peek after seeking or pausing with ${control}`, async ({
       page,
     }) => {
-      await stubYouTube(page, false, true);
+      await stubYouTube(page, { controls: true });
       const { cell } = await openGrid(page, "youtube");
       await page.keyboard.press("i");
       await page
@@ -998,7 +998,7 @@ test("Escape closes Video Peek after leaving other YouTube controls", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await stubYouTube(page, false, true);
+  await stubYouTube(page, { controls: true });
   await openGrid(page, "youtube");
   await page.keyboard.press("i");
   await page

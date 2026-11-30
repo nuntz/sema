@@ -11,9 +11,9 @@ import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
 export function VideoPeek(props: {
   item: Item;
   layer(): HTMLElement;
-  /** Lends this Peek's close, or Flip, to the Stage's scrim and strip while
-   * the Peek is up. */
-  provideClose(close: ((flip?: boolean) => void) | undefined): void;
+  /** Lends this Peek's way out, a close or a Flip, to the Stage's scrim and
+   * strip while the Peek is up. */
+  provideLeave(leave: ((how: { flip: boolean }) => void) | undefined): void;
   stage(): HTMLElement;
   state(): string;
   onDismiss(): void;
@@ -37,7 +37,8 @@ export function VideoPeek(props: {
     )
       dialog.focus({ preventScroll: true });
   };
-  const close = (flip = false) => {
+  // Closes the Peek, which Docks or stops its video, or Flips it to the reader.
+  const leave = ({ flip }: { flip: boolean }) => {
     if (closing) return;
     closing = true;
     closeOverlay("lightbox");
@@ -78,7 +79,7 @@ export function VideoPeek(props: {
     });
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    pushOverlay("lightbox", () => close());
+    pushOverlay("lightbox", () => leave({ flip: false }));
     dialog.focus();
     // Cross-origin controls own their keys; Shift+Tab can return to this dialog.
     const key = (event: KeyboardEvent) => {
@@ -94,7 +95,7 @@ export function VideoPeek(props: {
       if (["Escape", "i", "o"].includes(event.key)) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        close(event.key === "o");
+        leave({ flip: event.key === "o" });
       }
       if (isVideoToggleKey(event)) {
         event.preventDefault();
@@ -116,13 +117,13 @@ export function VideoPeek(props: {
         ]?.focus();
       }
     };
-    props.provideClose((flip) => close(flip));
+    props.provideLeave(leave);
     window.addEventListener("keydown", key, true);
     document.addEventListener("fullscreenchange", returnFocus);
     stage.addEventListener("pointerleave", returnFocus);
     onCleanup(() => {
       closing = true;
-      props.provideClose(undefined);
+      props.provideLeave(undefined);
       window.removeEventListener("keydown", key, true);
       document.removeEventListener("fullscreenchange", returnFocus);
       stage.removeEventListener("pointerleave", returnFocus);
