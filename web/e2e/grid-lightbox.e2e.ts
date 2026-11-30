@@ -593,7 +593,14 @@ test("an Item with only a body shows the Peek before its body arrives", async ({
   await expect(page.locator(".lb-frame .lb-progress")).toHaveCount(1);
   await expect(page.locator(".lb-image")).toHaveCount(0);
   await expect(page.locator(".lb-close")).toBeFocused();
+  // The ? card counts no images until the set arrives.
+  await page.keyboard.press("?");
+  const card = page.getByRole("region", { name: "Image keyboard help" });
+  await expect(card.locator("header")).toHaveText("IMAGE · LOADING");
   release();
+  await expect(card.locator("header")).toHaveText("IMAGE · 1 OF 2");
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
   await expect(page.locator(".lb-counter")).toHaveText("1 / 2");
   await expect(page.locator(".lb-image").first()).toHaveAttribute(
     "src",

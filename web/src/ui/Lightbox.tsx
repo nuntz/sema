@@ -1146,7 +1146,10 @@ export function Lightbox(props: {
         <Show when={help()}>
           <section class="lb-help" aria-label="Image keyboard help">
             <header>
-              IMAGE · {index() + 1} OF {props.images.length}
+              {/* An empty set is still loading, so it has no count yet (#131). */}
+              {props.images.length
+                ? `IMAGE · ${index() + 1} OF ${props.images.length}`
+                : "IMAGE · LOADING"}
               <button
                 ref={helpClose}
                 type="button"
