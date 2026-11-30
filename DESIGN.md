@@ -315,7 +315,7 @@ A 7px Marker Lime circle. It enters in 100ms and leaves with a 140ms scale-and-f
 ### Do:
 - **Do** spend Marker Lime (#d6f24b) only on state: unread, active, focus, or the single primary action (The Grease Pencil Rule).
 - **Do** switch accent text and lines to Deep Marker (#5f7a0c) on Proof Paper; lime stays a fill there.
-- **Do** keep the grid header, the desktop reader header, the Peek, media scrims, and cell labels and controls over images dark in both themes, and let the phone reader's bars follow the page (The Dark Frame Rule).
+- **Do** keep the grid header, the desktop reader header, the Peek (its `?` card included), media scrims, cell labels and controls over images, and the Dock dark in both themes, one scrim and one set of media tokens for both, and let the phone reader's bars follow the page (The Dark Frame Rule).
 - **Do** set every bookkeeping string (feed name, age, count, Tag, control label) in IBM Plex Mono (The Edge Print Rule).
 - **Do** take chrome heights, insets and the 724px phone edge from `CODING_STANDARDS.md`, and extend its e2e specs when a change touches a measured rule.
 - **Do** gate motion on the input behind it: the reader slides for touch only, Peeks, the image lightbox and the Dock move for any pointer, and a key moves nothing.
