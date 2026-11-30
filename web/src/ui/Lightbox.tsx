@@ -19,6 +19,7 @@ import { lightboxTap } from "./lightbox-pointer";
 import {
   fittedRect,
   hasVariants,
+  type LightboxBars,
   type LightboxImage,
   originalSource,
 } from "./lightbox-set";
@@ -69,9 +70,12 @@ export function Lightbox(props: {
   });
   const viewWidth = () => view().width;
   const viewHeight = () => view().height;
-  const [rect, setRect] = createSignal(
-    fittedRect(current(), viewWidth(), viewHeight()),
-  );
+  // What the desktop's top bar and its strip or caption take from the view,
+  // which the image clears; the phone's bars lie over it (#130).
+  const [bars, setBars] = createSignal<LightboxBars>({ top: 0, bottom: 0 });
+  const fitImage = (member: LightboxImage | undefined) =>
+    fittedRect(member, viewWidth(), viewHeight(), bars());
+  const [rect, setRect] = createSignal(fitImage(current()));
   const [zoom, setZoom] = createSignal(1);
   const [native, setNative] = createSignal(1);
   const [pan, setPan] = createSignal({ x: 0, y: 0 });
@@ -80,6 +84,8 @@ export function Lightbox(props: {
   const [idle, setIdle] = createSignal(false);
   const [mapVisible, setMapVisible] = createSignal(true);
   const [help, setHelp] = createSignal(false);
+  // A clamped caption opens in full on a tap or click (#130).
+  const [captionOpen, setCaptionOpen] = createSignal(false);
   const [previousCaption, setPreviousCaption] = createSignal("");
   const [loading, setLoading] = createSignal(false);
   const [sharp, setSharp] = createSignal("");
@@ -103,6 +109,9 @@ export function Lightbox(props: {
   let frame!: HTMLDivElement;
   let scrim!: HTMLDivElement;
   let closeButton!: HTMLButtonElement;
+  let topBar!: HTMLElement;
+  let footer: HTMLElement | undefined;
+  let strip: HTMLElement | undefined;
   let idleTimer = 0;
   let mapTimer = 0;
   let closeTimer = 0;
@@ -125,13 +134,42 @@ export function Lightbox(props: {
   let pinchDistance = 0;
   let pinchZoom = 1;
   const caption = () => current()?.caption || current()?.alt || "";
-  // The phone filmstrip sits on the caption bar, whose height follows its text.
-  const trackCaptionHeight = (footer: HTMLElement) => {
+  // The filmstrip sits above the caption, whose height follows its text, and
+  // on a desktop the image fits between the top bar and the strip or caption.
+  // An open caption lies over the image, so the fit keeps the folded one's.
+  const measureChrome = () => {
+    if (!dialog.isConnected) return;
+    if (footer?.isConnected)
+      dialog.style.setProperty("--lb-caption-h", `${footer.offsetHeight}px`);
+    else dialog.style.removeProperty("--lb-caption-h");
+    if (captionOpen()) return;
+    let next = { top: 0, bottom: 0 };
+    if (!phone()) {
+      const box = dialog.getBoundingClientRect();
+      const edges = [strip, caption() ? footer : undefined]
+        .filter((element) => element?.isConnected)
+        .map((element) => element?.getBoundingClientRect().top ?? box.bottom);
+      next = {
+        top: topBar.getBoundingClientRect().bottom - box.top,
+        bottom: box.bottom - Math.min(box.bottom, ...edges),
+      };
+    }
+    const previous = bars();
+    if (next.top === previous.top && next.bottom === previous.bottom) return;
+    setBars(next);
+    setRect(fitImage(current()));
+    constrainPan(pan().x, pan().y);
+  };
+  const trackCaptionHeight = (element: HTMLElement) => {
+    footer = element;
+    // The strip drops back once the caption bar is gone.
+    onCleanup(() => {
+      footer = undefined;
+      queueMicrotask(measureChrome);
+    });
     if (typeof ResizeObserver === "undefined") return;
-    const resize = new ResizeObserver(() =>
-      dialog.style.setProperty("--lb-caption-h", `${footer.offsetHeight}px`),
-    );
-    resize.observe(footer, { box: "border-box" });
+    const resize = new ResizeObserver(measureChrome);
+    resize.observe(element, { box: "border-box" });
     onCleanup(() => resize.disconnect());
   };
   const shownIndex = () =>
@@ -147,7 +185,8 @@ export function Lightbox(props: {
   const wake = () => {
     setIdle(false);
     clearTimeout(idleTimer);
-    idleTimer = window.setTimeout(() => setIdle(true), 3000);
+    // An open caption is being read, so the chrome stays until it folds.
+    idleTimer = window.setTimeout(() => setIdle(!captionOpen()), 3000);
   };
   const showMap = () => {
     setMapVisible(true);
@@ -169,7 +208,10 @@ export function Lightbox(props: {
     y = viewHeight() / 2,
   ) => {
     if (native() <= 1) return;
-    const next = Math.max(1, Math.min(gestures() ? 6 : native(), scale));
+    const next = Math.max(
+      1,
+      Math.min(gestures() ? Math.max(6, fillZoom()) : native(), scale),
+    );
     const ratio = next / zoom();
     const previous = pan();
     setZoom(next);
@@ -180,6 +222,10 @@ export function Lightbox(props: {
     );
     wake();
   };
+  // The zoom at which the image fills the view, its short side edge to edge:
+  // a double-tap goes there when that is more than 2× (#130).
+  const fillZoom = () =>
+    Math.max(viewWidth() / rect().width, viewHeight() / rect().height);
   const toggleZoom = () => {
     if (native() > 1) setScale(zoom() > 1 ? 1 : gestures() ? 2 : native());
   };
@@ -266,7 +312,7 @@ export function Lightbox(props: {
       setPan({ x: 0, y: 0 });
       setTravel(0);
       setDown(0);
-      setRect(fittedRect(props.images[target], viewWidth(), viewHeight()));
+      setRect(fitImage(props.images[target]));
       setIndex(target);
     });
     frame.getBoundingClientRect();
@@ -286,9 +332,20 @@ export function Lightbox(props: {
   // The set arriving replaces the empty frame with its first image's.
   createEffect(
     on(pending, (now, before) => {
-      if (before && !now)
-        setRect(fittedRect(current(), viewWidth(), viewHeight()));
+      if (before && !now) setRect(fitImage(current()));
     }),
+  );
+  // A new caption arrives folded, and the chrome the image clears may change
+  // with it, with the strip, or with the layout.
+  createEffect(
+    on(
+      () => [caption(), props.images.length, phone()],
+      () => {
+        setCaptionOpen(false);
+        measureChrome();
+      },
+      { defer: true },
+    ),
   );
   // A resize refits and reloads the member, but only a new member clears what
   // its images did: the shown one stays broken, as its element doesn't reload.
@@ -365,7 +422,7 @@ export function Lightbox(props: {
                 !member.element.isConnected &&
                 !(member.width && member.height)
               )
-                setRect(fittedRect(member, viewWidth(), viewHeight()));
+                setRect(fitImage(member));
               setNative(
                 Math.max(1, member.element.naturalWidth / rect().width),
               );
@@ -430,15 +487,15 @@ export function Lightbox(props: {
         break;
       case "tab": {
         const controls = Array.from(
-          dialog.querySelectorAll<HTMLButtonElement>("button"),
+          dialog.querySelectorAll<HTMLElement>("button, [role='button']"),
         ).filter(
           (button) =>
             button.getClientRects().length &&
             button.tabIndex >= 0 &&
-            !button.disabled,
+            !(button as HTMLButtonElement).disabled,
         );
         const position = controls.indexOf(
-          document.activeElement as HTMLButtonElement,
+          document.activeElement as HTMLElement,
         );
         controls[
           (position + (event.shiftKey ? -1 : 1) + controls.length) %
@@ -476,7 +533,8 @@ export function Lightbox(props: {
     const fitTo = (next: { width: number; height: number }) =>
       batch(() => {
         setView(next);
-        setRect(fittedRect(current(), next.width, next.height));
+        measureChrome();
+        setRect(fitImage(current()));
       });
     fitTo(measure());
     const resize =
@@ -534,7 +592,9 @@ export function Lightbox(props: {
   });
   const pointerDown = (event: PointerEvent) => {
     if (
-      (event.target as HTMLElement).closest("button, .lb-help") ||
+      (event.target as HTMLElement).closest(
+        "button, .lb-help, #lb-caption[role='button']",
+      ) ||
       closing() ||
       swipeTarget !== undefined
     )
@@ -647,7 +707,11 @@ export function Lightbox(props: {
     } else if (tap && gestures()) {
       const now = performance.now();
       if (now - lastTap < 300)
-        setScale(zoom() > 1 ? 1 : 2, event.clientX, event.clientY);
+        setScale(
+          zoom() > 1 ? 1 : Math.max(2, fillZoom()),
+          event.clientX,
+          event.clientY,
+        );
       lastTap = now;
       wake();
     }
@@ -691,6 +755,9 @@ export function Lightbox(props: {
         onPointerUp={pointerEnd}
         onPointerCancel={pointerEnd}
         onWheel={(event) => {
+          // An open caption scrolls its own text.
+          if ((event.target as HTMLElement).closest("#lb-caption[data-open]"))
+            return;
           event.preventDefault();
           if (!phone() && native() > 1)
             setScale(
@@ -712,7 +779,7 @@ export function Lightbox(props: {
               return (
                 <Show when={neighbour()}>
                   {(member) => {
-                    const r = fittedRect(member(), viewWidth(), viewHeight());
+                    const r = fitImage(member());
                     return (
                       <img
                         class="lb-neighbour"
@@ -827,7 +894,7 @@ export function Lightbox(props: {
             )}
           </For>
         </Show>
-        <header class="lb-top lb-chrome">
+        <header class="lb-top lb-chrome" ref={topBar}>
           <div class="lb-identity">
             <Show when={props.images.length > 1}>
               <span class="lb-counter" aria-live="polite" aria-atomic="true">
@@ -891,14 +958,51 @@ export function Lightbox(props: {
           </div>
         </header>
         <Show when={caption() || previousCaption() || phone()}>
-          <footer class="lb-caption lb-chrome" ref={trackCaptionHeight}>
+          <footer
+            class="lb-caption lb-chrome"
+            data-bare={caption() ? undefined : ""}
+            ref={trackCaptionHeight}
+          >
             <Show when={caption()} keyed>
               {(text) => {
                 // The caption a key opens on arrives in place; a later one
                 // still crossfades with the caption it replaces (#89, #90).
                 const inPlace = opensInPlace && !opened;
+                // Two lines show until a tap or click opens the rest.
+                const [clamped, setClamped] = createSignal(false);
+                const toggles = () => clamped() || captionOpen();
+                const track = (element: HTMLParagraphElement) => {
+                  const measure = () => {
+                    if (!captionOpen())
+                      setClamped(
+                        element.scrollHeight - element.clientHeight > 1,
+                      );
+                  };
+                  queueMicrotask(measure);
+                  if (typeof ResizeObserver === "undefined") return;
+                  const resize = new ResizeObserver(measure);
+                  resize.observe(element);
+                  onCleanup(() => resize.disconnect());
+                };
                 return (
-                  <p id="lb-caption" data-in-place={inPlace ? "" : undefined}>
+                  // biome-ignore lint/a11y/useAriaPropsSupportedByRole lint/a11y/useKeyWithClickEvents: Only a clamped or open caption is a button, and the Peek's window key handler owns every key it gets.
+                  <p
+                    ref={track}
+                    id="lb-caption"
+                    dir="auto"
+                    role={toggles() ? "button" : undefined}
+                    tabindex={toggles() ? 0 : undefined}
+                    aria-expanded={
+                      toggles() ? (captionOpen() ? "true" : "false") : undefined
+                    }
+                    data-open={captionOpen() ? "" : undefined}
+                    data-in-place={inPlace ? "" : undefined}
+                    onClick={() => {
+                      if (!toggles()) return;
+                      setCaptionOpen(!captionOpen());
+                      wake();
+                    }}
+                  >
                     {text}
                   </p>
                 );
@@ -928,7 +1032,15 @@ export function Lightbox(props: {
           </div>
         </Show>
         <Show when={props.images.length >= 9}>
-          <div class="lb-strip">
+          <div
+            class="lb-strip"
+            ref={(element) => {
+              strip = element;
+              onCleanup(() => {
+                strip = undefined;
+              });
+            }}
+          >
             <For each={props.images}>
               {(member, i) => {
                 let tile!: HTMLButtonElement;
