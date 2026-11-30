@@ -152,6 +152,27 @@ export function Lightbox(props: {
   const toggleZoom = () => {
     if (native() > 1) setScale(zoom() > 1 ? 1 : phone() ? 2 : native());
   };
+  // Opening the ? card focuses its close button; closing it hands focus back
+  // to the control that had it, or to Close when that control has gone.
+  let helpReturn: HTMLElement | undefined;
+  let helpClose: HTMLButtonElement | undefined;
+  const showHelp = (open: boolean) => {
+    if (open === help()) return;
+    if (open) {
+      const active = document.activeElement;
+      helpReturn =
+        active instanceof HTMLElement && dialog.contains(active)
+          ? active
+          : undefined;
+      setHelp(true);
+      helpClose?.focus();
+      return;
+    }
+    setHelp(false);
+    const target = helpReturn?.isConnected ? helpReturn : closeButton;
+    helpReturn = undefined;
+    target.focus();
+  };
   const openOriginal = () =>
     window.open(current().src, "_blank", "noopener,noreferrer");
   // Leaves once: marks the Peek closing, runs this way out's motion, then
@@ -338,13 +359,27 @@ export function Lightbox(props: {
       event.altKey
     )
       return;
-    event.preventDefault();
+    const command = lightboxCommand(event.key);
     event.stopImmediatePropagation();
+    // Enter and Space press the focused control natively; background keys
+    // still never see them.
+    if (
+      command === "press" &&
+      !closing() &&
+      document.activeElement instanceof HTMLButtonElement &&
+      dialog.contains(document.activeElement)
+    ) {
+      wake();
+      return;
+    }
+    event.preventDefault();
     if (closing()) return;
     wake();
-    switch (lightboxCommand(event.key)) {
+    switch (command) {
       case "close":
-        close();
+        // The ? card is part of the Peek, so Escape closes it first.
+        if (help() && event.key === "Escape") showHelp(false);
+        else close();
         break;
       case "next":
         navigate(index() + 1);
@@ -368,7 +403,7 @@ export function Lightbox(props: {
         openOriginal();
         break;
       case "help":
-        setHelp(!help());
+        showHelp(!help());
         break;
       case "tab": {
         const controls = Array.from(
@@ -896,19 +931,19 @@ export function Lightbox(props: {
           </div>
         </Show>
         <Show when={help()}>
-          <section class="lb-help">
+          <section class="lb-help" aria-label="Image keyboard help">
             <header>
               IMAGE · {index() + 1} OF {props.images.length}
               <button
+                ref={helpClose}
                 type="button"
                 class="lb-control"
                 aria-label="Close image keyboard help"
-                onClick={() => setHelp(false)}
+                onClick={() => showHelp(false)}
               >
                 <Icon name="close" />
               </button>
             </header>
-            <p>Reader keys are suspended while this is open.</p>
             <For
               each={
                 props.onOpenReader

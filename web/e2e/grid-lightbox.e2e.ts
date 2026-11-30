@@ -7,7 +7,7 @@ import {
 import { clickCellTitle, openGrid } from "./grid-fixture";
 import { openReader } from "./reader";
 import { activateStandalone, rootTint, simulateStatusBar } from "./standalone";
-import { expect, type Locator, test } from "./test";
+import { expect, type Locator, type Page, test } from "./test";
 import { stubYouTube } from "./youtube-stub";
 
 // Play sits on the photo above the title (#95): on the photo, centred
@@ -87,6 +87,94 @@ test("grid peek grows, navigates, and restores focus without marking read", asyn
   await expect(cell.locator(".cell-main")).toBeFocused();
   await expect(cell).not.toHaveClass(/is-read/);
   expect(mutations).toEqual([]);
+});
+
+// Tab, as the user does, until the control has focus; the Peek keeps Tab
+// within its own visible controls.
+async function tabTo(page: Page, control: Locator) {
+  for (let step = 0; step < 12; step++) {
+    if (await control.evaluate((element) => element === document.activeElement))
+      return;
+    await page.keyboard.press("Tab");
+  }
+  await expect(control).toBeFocused();
+}
+
+test("Enter and Space press the focused Peek control, and v opens the original", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  const { cell } = await openGrid(page);
+  const opened: string[] = [];
+  context.on("page", (popup) => opened.push(popup.url()));
+  await page.keyboard.press("i");
+  const overlay = page.locator(".lb-overlay");
+  await expect(page.locator(".lb-counter")).toHaveText("1 / 3");
+  const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });
+  await expect(zoomIn).toBeVisible();
+  await tabTo(page, zoomIn);
+  await page.keyboard.press("Enter");
+  await expect(overlay).toHaveAttribute("data-zoom", "");
+  await expect(
+    page.getByRole("button", { name: "Zoom out", exact: true }),
+  ).toBeFocused();
+
+  // v opens the original, as it does in the grid. Its page arriving also
+  // proves Enter opened none: the context reports pages in order.
+  const popup = context.waitForEvent("page");
+  await page.keyboard.press("v");
+  await (await popup).waitForURL(/\/lightbox-images\/1\.svg$/);
+  expect(opened).toHaveLength(1);
+  await expect(overlay).toBeVisible();
+
+  const close = page.getByRole("button", {
+    name: "Close lightbox",
+    exact: true,
+  });
+  await tabTo(page, close);
+  await page.keyboard.press("Space");
+  await expect(overlay).toHaveCount(0);
+  await expect(cell.locator(".cell-main")).toBeFocused();
+  expect(opened).toHaveLength(1);
+});
+
+test("Escape closes the ? card first and leaves the Peek on its image", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await openGrid(page);
+  await page.keyboard.press("i");
+  const overlay = page.locator(".lb-overlay");
+  await expect(page.locator(".lb-counter")).toHaveText("1 / 3");
+  await page.keyboard.press("j");
+  await expect(page.locator(".lb-counter")).toHaveText("2 / 3");
+  const original = page.getByRole("button", {
+    name: "Open original image",
+    exact: true,
+  });
+  await tabTo(page, original);
+  await page.keyboard.press("?");
+  const card = page.getByRole("region", { name: "Image keyboard help" });
+  await expect(card).toBeVisible();
+  await expect(card).not.toContainText("Reader keys");
+  await expect(
+    card.locator("div", { hasText: "Open image original" }).locator("kbd"),
+  ).toHaveText("v");
+  await expect(
+    card.getByRole("button", {
+      name: "Close image keyboard help",
+      exact: true,
+    }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  await expect(page.locator(".lb-counter")).toHaveText("2 / 3");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(overlay).not.toHaveAttribute("data-closing", "");
+  await expect(original).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(overlay).toHaveCount(0);
 });
 
 test("video without a body has no image action", async ({ page }) => {

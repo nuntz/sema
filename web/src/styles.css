@@ -1474,7 +1474,6 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .lb-help { position: absolute; color: var(--fg-primary); top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100% - 32px)); padding: 20px; border-radius: 8px; background: var(--surface-raised); box-shadow: 0 0 0 1px var(--line-heavy); font: 13px/1.5 "IBM Plex Mono", monospace; }
 .lb-help header, .lb-help > div { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .lb-help > div { margin-top: 12px; }
-.lb-help p { color: var(--fg-secondary); font-size: 12px; }
 .lb-help kbd { white-space: nowrap; font: inherit; }
 @media (min-width: 724px) { .lb-overlay[data-idle] :is(.lb-top, .lb-nav) { opacity: .55; } }
 @media (min-width: 724px) {
