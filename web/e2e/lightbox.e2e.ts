@@ -368,8 +368,10 @@ test("phone pinch and double tap zoom while navigation stays suspended", async (
   await expect(page.locator(".lb-counter")).toHaveText("1 / 3 · 2.0×");
   await page.keyboard.press("j");
   await expect(page.locator(".lb-counter")).toHaveText("2 / 3");
+  // A double-tap fills the upright screen's height with a 16:10 image, 3.9×,
+  // since that is more than 2× (#130).
   await page.mouse.dblclick(195, 420);
-  await expect(page.locator(".lb-counter")).toHaveText("2 / 3 · 2.0×");
+  await expect(page.locator(".lb-counter")).toHaveText("2 / 3 · 3.9×");
 });
 
 test("single-image reduced-motion view omits navigation and returns focus", async ({

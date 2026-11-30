@@ -334,6 +334,46 @@ describe("fixed image geometry", () => {
       top: 101.25,
     });
   });
+  it("never scales an image above its natural size (#130)", () => {
+    const centred = { width: 40, height: 40, left: 620, top: 430 };
+    expect(
+      fittedRect(member(undefined, { width: 40, height: 40 }), 1280, 900),
+    ).toEqual(centred);
+    expect(
+      fittedRect(
+        member(undefined, { naturalWidth: 40, naturalHeight: 40 }),
+        1280,
+        900,
+      ),
+    ).toEqual(centred);
+  });
+  it("takes an undeclared lead's size from its largest variant, not its thumbnail", () => {
+    const lead = {
+      ...member("https://sema.test/media/a", {
+        naturalWidth: 640,
+        naturalHeight: 320,
+      }),
+      variants: [
+        { url: "small", width: 640, height: 320 },
+        { url: "large", width: 2400, height: 1200 },
+      ],
+    };
+    expect(fittedRect(lead, 1280, 900)).toEqual({
+      width: expect.closeTo(1240),
+      height: expect.closeTo(620),
+      left: expect.closeTo(20),
+      top: expect.closeTo(140),
+    });
+  });
+  it("fits between the bars it is given, 20px clear of each", () => {
+    const image = member(undefined, { width: 1600, height: 1200 });
+    expect(fittedRect(image, 1280, 900, { top: 64, bottom: 122 })).toEqual({
+      width: expect.closeTo(898.67),
+      height: 674,
+      left: expect.closeTo(190.67),
+      top: 84,
+    });
+  });
   it("treats an empty variant list as no variants (#131)", () => {
     expect(hasVariants({ ...member(), variants: [] })).toBe(false);
     expect(hasVariants(member())).toBe(false);
