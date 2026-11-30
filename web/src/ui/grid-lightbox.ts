@@ -22,13 +22,20 @@ export function gridLightboxLead(
   };
 }
 
+/** Whether the Item has a body that may hold images for its Peek. */
+export function hasGridLightboxBody(
+  item: Item,
+): item is Item & { body_url: string } {
+  return Boolean(item.has_body && item.body_url);
+}
+
 export async function loadGridLightboxImages(
   item: Item,
   lead: LightboxImage | undefined,
   signal: AbortSignal,
 ): Promise<LightboxImage[]> {
   const fallback = lead ? [lead] : [];
-  if (!item.has_body || !item.body_url || signal.aborted) return fallback;
+  if (!hasGridLightboxBody(item) || signal.aborted) return fallback;
   try {
     const response = await fetch(item.body_url, {
       credentials: "same-origin",

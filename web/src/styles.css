@@ -1432,6 +1432,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .lb-scrim { position: absolute; inset: 0; background: var(--lb-scrim); transition: opacity 220ms cubic-bezier(.2,.8,.25,1); }
 .lb-frame, .lb-neighbour { position: absolute; object-fit: contain; transform-origin: center; transition: transform 220ms cubic-bezier(.2,.8,.25,1), border-radius 220ms; }
 .lb-frame { overflow: hidden; }
+.lb-frame[data-pending] { background: var(--media-surface); }
 .lb-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .lb-soft { filter: blur(1.6px); }
 .lb-sharp { animation: lb-fade 120ms linear; }

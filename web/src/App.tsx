@@ -1975,6 +1975,7 @@ export function App(props: {
                       }),
                     onToggleOrder: toggleOrder,
                     onUndo: undoLast,
+                    onToast: showToast,
                   }}
                   onPassed={readState.onPassed}
                   onFinishAndClear={() => finishAndClear()}
