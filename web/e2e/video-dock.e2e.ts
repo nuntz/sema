@@ -645,3 +645,162 @@ test.describe("on a phone in landscape", () => {
       .toBe(true);
   });
 });
+
+// The video Peek shows the Dock's strip too, holding the Item title, Flip and
+// Close, so touch can Flip and a mouse needs no key (#133). The strip sits in
+// the stage beside the player, which never moves (ADR 0003).
+test.describe("on a phone's touch screen", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("a tap on the Peek's Flip opens the reader at the playback position", async ({
+    page,
+  }) => {
+    await stubYouTube(page);
+    const { cell } = await openGrid(page, "youtube");
+    await cell.getByRole("button", { name: "Play Image article" }).tap();
+    await expect(player(page)).toHaveAttribute("data-state", "1");
+    await page.getByRole("button", { name: "Flip to reader" }).tap();
+    await expect(page.locator(".video-peek")).toHaveCount(0);
+    await expect(page.locator(".reader iframe")).toHaveAttribute(
+      "data-seconds",
+      "87",
+    );
+  });
+});
+
+for (const playing of [true, false]) {
+  test(`the Peek's Close ${playing ? "Docks a playing video on the same player" : "ends a paused video"}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 844 });
+    await stubYouTube(page, false, true);
+    await openGrid(page, "youtube");
+    await page.keyboard.press("i");
+    await expect(player(page)).toHaveAttribute("data-state", "1");
+    const original = await player(page).elementHandle();
+    if (!playing) {
+      await player(page)
+        .contentFrame()
+        .getByRole("button", { name: "Pause" })
+        .click();
+      await expect(player(page)).toHaveAttribute("data-state", "2");
+    }
+    await page.getByRole("button", { name: "Close Peek" }).click();
+    await expect(page.locator(".video-peek")).toHaveCount(0);
+    if (!playing) {
+      await expect(stage(page)).toHaveCount(0);
+      return;
+    }
+    await expect(docked(page)).toBeVisible();
+    await expect
+      .poll(() =>
+        player(page).evaluate((el, previous) => el === previous, original),
+      )
+      .toBe(true);
+  });
+}
+
+test("the Peek's strip is in its Tab loop, and Enter on Flip Flips", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await stubYouTube(page);
+  await openGrid(page, "youtube");
+  await page.keyboard.press("i");
+  await expect(player(page)).toHaveAttribute("data-state", "1");
+  await expect(page.locator(".video-peek")).toBeFocused();
+  await page.keyboard.press("Tab");
+  const flip = page.getByRole("button", { name: "Flip to reader" });
+  await expect(flip).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Close Peek" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(flip).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".video-peek")).toHaveCount(0);
+  await expect(page.locator(".reader iframe")).toHaveAttribute(
+    "data-seconds",
+    "87",
+  );
+});
+
+test("a phone's Dock shows no title, and its region keeps the name", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubYouTube(page);
+  await openGrid(page, "youtube");
+  await page.keyboard.press("i");
+  // Peeked, the strip shows the title at a phone's width.
+  await expect(stage(page).locator(".video-dock-title")).toBeVisible();
+  await expect(player(page)).toHaveAttribute("data-state", "1");
+  await page.keyboard.press("Escape");
+  const region = page.getByRole("region", {
+    name: "Docked video: Image article",
+  });
+  await expect(region).toBeVisible();
+  await expect(region.locator(".video-dock-title")).toBeHidden();
+  await expect(
+    region.getByRole("button", { name: "Expand video" }),
+  ).toBeVisible();
+});
+
+test("a desktop Dock sets its title in the title face, with the full title on hover", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await stubYouTube(page);
+  await openGrid(page, "youtube");
+  await dockFromPeek(page);
+  const title = docked(page).locator(".video-dock-title");
+  await expect(title).toBeVisible();
+  await expect(title).toHaveCSS("font-family", /^"?Instrument Sans"?,/);
+  await expect(title).toHaveAttribute("title", "Image article");
+});
+
+for (const touch of [true, false]) {
+  test.describe(`a ${touch ? "touch" : "mouse"} Peek on a short screen`, () => {
+    test.use({ viewport: landscapePhone, hasTouch: touch });
+
+    test("fits its 16:9 frame and strip in the viewport", async ({ page }) => {
+      await stubYouTube(page);
+      await openGrid(page, "youtube", false, "M");
+      await page.keyboard.press("i");
+      await expect(player(page)).toHaveAttribute("data-state", "1");
+      await animationsFinished(page.locator("html"), { subtree: true });
+      await expect
+        .poll(() =>
+          stage(page).evaluate((element) => {
+            const frame = element.querySelector("iframe");
+            const strip = element.querySelector(".video-dock-strip");
+            if (!frame || !strip) return "missing";
+            const video = frame.getBoundingClientRect();
+            const bar = strip.getBoundingClientRect();
+            const buttons = [
+              ...element.querySelectorAll(".video-dock-action"),
+            ].map((button) => button.getBoundingClientRect());
+            return {
+              ratio: Math.round((video.width / video.height) * 100) / 100,
+              stripAbove: bar.bottom <= video.top + 0.5,
+              inside:
+                bar.top >= -0.5 &&
+                video.bottom <= innerHeight + 0.5 &&
+                video.left >= -0.5 &&
+                video.right <= innerWidth + 0.5,
+              fills: Math.round(bar.height + video.height) === innerHeight,
+              buttons: buttons.map((box) =>
+                Math.round(Math.min(box.width, box.height)),
+              ),
+            };
+          }),
+        )
+        .toEqual({
+          ratio: 1.78,
+          stripAbove: true,
+          inside: true,
+          fills: true,
+          buttons: touch ? [44, 44] : [32, 32],
+        });
+    });
+  });
+}

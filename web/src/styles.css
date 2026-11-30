@@ -3009,7 +3009,8 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 /* One stage hosts the Peeked or Docked video and is restyled, never moved,
    because moving a cross-origin iframe reloads it. */
 .video-stage { position: fixed; z-index: 65; background: #000; }
-.video-stage[data-mode="peek"] { z-index: 101; inset: 0; width: min(100vw, calc(100dvh * 16 / 9)); height: min(calc(100vw * 9 / 16), 100dvh); margin: auto; }
+/* Peeked, the 16:9 frame and the strip above it fit the viewport together. */
+.video-stage[data-mode="peek"] { --peek-w: min(100vw, calc((100dvh - var(--dock-strip-h)) * 16 / 9)); z-index: 101; inset: 0; width: var(--peek-w); height: calc(var(--peek-w) * 9 / 16 + var(--dock-strip-h)); margin: auto; }
 .video-stage[data-mode="dock"] {
   right: max(var(--dock-gap), env(safe-area-inset-right));
   bottom: calc(var(--dock-gap) + env(safe-area-inset-bottom) - var(--viewport-gap));
@@ -3030,15 +3031,22 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 @starting-style { .video-peek > .video-scrim { opacity: 0; } }
 .video-layer[data-instant] > .video-scrim { transition: none; }
 .video-dock-strip { height: var(--dock-strip-h); padding-left: 10px; display: flex; align-items: center; gap: 2px; color: var(--chrome-fg-secondary); font: var(--chrome-font); }
-.video-dock-strip[hidden] { display: none; }
-.video-dock-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The title is content, not bookkeeping, so it takes the title face (#133). */
+.video-dock-title { min-width: 0; flex: 1; overflow: hidden; font: 500 var(--type-sm)/1.25 "Instrument Sans", sans-serif; text-overflow: ellipsis; white-space: nowrap; }
 .video-dock-action { width: var(--dock-strip-h); height: var(--dock-strip-h); padding: 0; display: grid; place-items: center; flex: none; border: 0; border-radius: 0; background: transparent; color: var(--chrome-fg-primary); }
 .video-dock-action:hover { background: var(--control-wash-strong); }
 .video-dock-action:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.video-stage[data-mode="peek"] .video-dock-action:hover { background: var(--media-control-hover); }
 .video-stage[data-mode="dock"] .video-failure { gap: 6px; font-size: 11px; text-align: center; }
 /* Touch takes 44px buttons (--dock-strip-h); the frame clips, so the strip grows rather than the iframe losing taps. */
 @media (max-width: 723px), (pointer: coarse) {
   .video-dock-strip { gap: 0; }
+}
+/* A phone's Dock is too narrow for a readable title, so it shows the video
+   and its buttons; its region still names the Item. */
+@media (max-width: 723px) {
+  .video-stage[data-mode="dock"] .video-dock-title { display: none; }
+  .video-stage[data-mode="dock"] .video-dock-strip { justify-content: flex-end; }
 }
 /* The phone reader's toolbar owns the bottom edge; the Dock rides above it. */
 @media (max-width: 723px) {

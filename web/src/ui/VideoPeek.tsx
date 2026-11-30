@@ -11,8 +11,9 @@ import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
 export function VideoPeek(props: {
   item: Item;
   layer(): HTMLElement;
-  /** Lends this Peek's close to the Stage's scrim while the Peek is up. */
-  provideClose(close: (() => void) | undefined): void;
+  /** Lends this Peek's close, or Flip, to the Stage's scrim and strip while
+   * the Peek is up. */
+  provideClose(close: ((flip?: boolean) => void) | undefined): void;
   stage(): HTMLElement;
   state(): string;
   onDismiss(): void;
@@ -103,7 +104,9 @@ export function VideoPeek(props: {
       if (event.key === "Tab") {
         const controls = [
           dialog,
-          ...stage.querySelectorAll<HTMLElement>(".video-embed :is(iframe, a)"),
+          ...stage.querySelectorAll<HTMLElement>(
+            ".video-dock-strip button, .video-embed :is(iframe, a)",
+          ),
         ];
         const index = controls.indexOf(document.activeElement as HTMLElement);
         event.preventDefault();
@@ -113,7 +116,7 @@ export function VideoPeek(props: {
         ]?.focus();
       }
     };
-    props.provideClose(() => close());
+    props.provideClose((flip) => close(flip));
     window.addEventListener("keydown", key, true);
     document.addEventListener("fullscreenchange", returnFocus);
     stage.addEventListener("pointerleave", returnFocus);

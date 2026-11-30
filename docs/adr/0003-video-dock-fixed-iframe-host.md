@@ -10,4 +10,4 @@ The Dock and the Peek are both fixed frames, so a hand-off between them just mov
 - At most one Dock exists, and a new Play replaces it.
 - The Dock is not an Overlay and never changes Read state.
 - Dwell keeps accruing while Docked. A Dock that started from a Peek counts dwell from zero.
-- The Dock's controls are a strip above the video holding the Item title, Expand and close. The strip exists because the iframe swallows taps.
+- The Dock's controls are a strip above the video holding the Item title, Expand and close. The strip exists because the iframe swallows taps. _Amended 2026-11-29 (#133): the strip shows in both modes, a sibling of the player inside the one stage, holding Flip in the Peek and Expand in the Dock; the Dock's title shows from 724px._

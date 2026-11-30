@@ -308,6 +308,7 @@ A 7px Marker Lime circle. It enters in 100ms and leaves with a 140ms scale-and-f
 - **Feeds drawer:** 420px wide, entering from the right, with a 46% scrim.
 - **Confirm card:** 352px wide with a 10px radius on a raised panel.
 - **Peek:** a media surface. Its bars, controls and caption stay dark in both themes.
+- **Video Peek and Dock:** one stage, with a strip above the 16:9 frame: the Item title in Instrument Sans, then Flip and Close in the Peek, or Expand and Close in the Dock. A phone's Dock drops the title, which has no room to be read there.
 - **Motion:** sheets and drawers enter in 180ms ease-out. The reader slides on `cubic-bezier(.2, .75, .2, 1)` at 200–220ms, and phone toolbars on `cubic-bezier(.32, .72, 0, 1)`. What moves follows the last input (`web/src/input-modality.ts`, #88): the reader slides only for touch, where the slide is how its swipe lands; Peeks, the image lightbox and the Dock move for any pointer; and nothing slides for a key.
 
 ## Do's and Don'ts

@@ -648,8 +648,11 @@ for (const key of ["Escape", "i"]) {
     await expect(player).toHaveAttribute("data-state", "1");
     const original = await player.elementHandle();
     await player.focus();
+    // Shift+Tab out of the player stays in the Peek, on its strip (#133).
     await page.keyboard.press("Shift+Tab");
-    await expect(page.locator(".video-peek")).toBeFocused();
+    await expect(
+      page.getByRole("button", { name: "Close Peek" }),
+    ).toBeFocused();
     await page.keyboard.press(key);
     await expect(page.locator(".video-peek")).toHaveCount(0);
     await expect(page.locator('.video-stage[data-mode="dock"]')).toBeVisible();

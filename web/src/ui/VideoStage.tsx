@@ -64,8 +64,8 @@ function Stage(props: {
 }) {
   let layer!: HTMLDivElement;
   let stage!: HTMLDivElement;
-  // The Peek on top, if any, lends its close to the scrim.
-  let closePeek: (() => void) | undefined;
+  // The Peek on top, if any, lends its close (or Flip) to the scrim and strip.
+  let closePeek: ((flip?: boolean) => void) | undefined;
   let player: VideoPlayerHandle | undefined;
   const [state, setState] = createSignal<StageState>("loading");
   const mode = () => props.dock.mode();
@@ -162,7 +162,7 @@ function Stage(props: {
   return (
     <Portal>
       {/* Peeked, this layer is the dialog. It contains the stage, so the
-          player sits inside the modal and Shift+Tab out of it lands here. */}
+          player sits inside the modal and Shift+Tab out of it stays in the dialog. */}
       <div ref={layer} class="video-layer">
         {/* The scrim outlives its Peek, so it can fade out under the stage
             as the stage moves to the Dock. */}
@@ -190,29 +190,47 @@ function Stage(props: {
           class="video-stage"
           classList={{ "is-covered": docked() && props.covered }}
         >
-          {/* Grid and reader treat Enter as a command; these buttons keep it. */}
+          {/* The strip shows in both modes, a sibling of the player so the
+              iframe host never moves (ADR 0003): Flip and Close Peeked,
+              Expand and Close Docked. Grid and reader treat Enter as a
+              command; these buttons keep it. */}
           <div
             class="video-dock-strip"
-            hidden={!docked()}
             on:keydown={(event) => {
               if (event.key === "Enter" || event.key === " ")
                 event.stopPropagation();
             }}
           >
-            <span class="video-dock-title">{props.item.title}</span>
-            <button
-              type="button"
-              class="video-dock-action"
-              aria-label="Expand video"
-              onClick={props.onExpand}
+            <span class="video-dock-title" title={props.item.title}>
+              {props.item.title}
+            </span>
+            <Show
+              when={docked()}
+              fallback={
+                <button
+                  type="button"
+                  class="video-dock-action"
+                  aria-label="Flip to reader"
+                  onClick={() => closePeek?.(true)}
+                >
+                  <Icon name="newspaper" size={15} />
+                </button>
+              }
             >
-              <Icon name="expand" size={15} />
-            </button>
+              <button
+                type="button"
+                class="video-dock-action"
+                aria-label="Expand video"
+                onClick={props.onExpand}
+              >
+                <Icon name="expand" size={15} />
+              </button>
+            </Show>
             <button
               type="button"
               class="video-dock-action"
-              aria-label="Close video"
-              onClick={() => props.dock.close()}
+              aria-label={docked() ? "Close video" : "Close Peek"}
+              onClick={() => (docked() ? props.dock.close() : closePeek?.())}
             >
               <Icon name="close" size={15} />
             </button>
