@@ -312,6 +312,133 @@ test("closing a peek aborts its pending body and a late response cannot reopen i
   expect(mutations).toEqual([]);
 });
 
+// An Item without stored variants has no sharper copy to fetch, so its lead
+// opens as it is (#131): `media_variants: []` once opened every grid lead
+// blurred under a progress bar. Both mark the frame in the render that opens
+// it, so a record of every node the Peek adds sees them even if they leave.
+test("a lead without variants opens with no progress and no soft copy", async ({
+  page,
+}) => {
+  await openGrid(page, "image", false, "M", {
+    lead: { media_url: "/media/e2e/lightbox-images/1.svg", media_variants: [] },
+  });
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { seen: string[] }).seen = seen;
+    new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes)
+          if (node instanceof Element)
+            for (const element of [node, ...node.querySelectorAll("*")])
+              for (const name of ["lb-progress", "lb-soft", "lb-sharp"])
+                if (element.classList.contains(name)) seen.push(name);
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await page.keyboard.press("i");
+  const image = page.locator(".lb-image").first();
+  await expect(image).toHaveAttribute("src", /1.svg$/);
+  await expect
+    .poll(() =>
+      image.evaluate((element) => (element as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  // The body's set lands after the lead's own load would have settled.
+  await expect(page.locator(".lb-counter")).toHaveText("1 / 3");
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { seen: string[] }).seen),
+    )
+    .toEqual([]);
+  await expect(image).not.toHaveClass(/lb-soft/);
+});
+
+// A grid lead that failed to load opens as the failure state, with or without
+// variants to try, at a phone and a desktop width (#131). A failure in the
+// middle of a set is the reader's, covered in lightbox.e2e.ts.
+for (const variants of [false, true])
+  for (const width of [390, 1280])
+    test(`a lead that fails to load opens as the failure state: variants ${variants}, ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.route("**/media/e2e/missing/**", (route) =>
+        route.fulfill({ status: 404, body: "" }),
+      );
+      const { cell } = await openGrid(page, "image", false, "M", {
+        lead: {
+          media_url: "/media/e2e/missing/lead.jpg",
+          media_variants: variants
+            ? [
+                {
+                  url: "/media/e2e/missing/lead-640.jpg",
+                  width: 640,
+                  height: 400,
+                },
+                {
+                  url: "/media/e2e/missing/lead-1600.jpg",
+                  width: 1600,
+                  height: 1000,
+                },
+              ]
+            : [],
+        },
+      });
+      await expect(cell).toHaveClass(/media-failed/);
+      await page.keyboard.press("i");
+      const failure = page.locator(".lb-failure");
+      await expect(failure).toContainText("Image could not be loaded.");
+      await expect(
+        failure.getByRole("button", { name: "Open original" }),
+      ).toBeVisible();
+      await expect(page.locator(".lb-image, .lb-progress")).toHaveCount(0);
+    });
+
+// `i` on an Item with only a body opens the Peek at once, loading on an empty
+// frame, rather than waiting for the body (#131).
+test("an Item with only a body shows the Peek before its body arrives", async ({
+  page,
+}) => {
+  await openGrid(page, "body");
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/archive/peek.html", async (route) => {
+    await pending;
+    await route.fallback();
+  });
+  const requested = page.waitForRequest("**/archive/peek.html");
+  await page.keyboard.press("i");
+  await requested;
+  await expect(page.locator(".lb-overlay")).toBeVisible();
+  await expect(page.locator(".lb-frame .lb-progress")).toHaveCount(1);
+  await expect(page.locator(".lb-image")).toHaveCount(0);
+  await expect(page.locator(".lb-close")).toBeFocused();
+  release();
+  await expect(page.locator(".lb-counter")).toHaveText("1 / 2");
+  await expect(page.locator(".lb-image").first()).toHaveAttribute(
+    "src",
+    /2.svg$/,
+  );
+  await expect(page.locator(".lb-progress")).toHaveCount(0);
+});
+
+// A body with no image to show closes the Peek it opened and says so (#131).
+test("an Item with only a body and no images shows the toast and no Peek", async ({
+  page,
+}) => {
+  const { cell, mutations } = await openGrid(page, "body", false, "M", {
+    body: "<p>Only words</p>",
+  });
+  await page.keyboard.press("i");
+  await expect(page.locator(".link-toast")).toHaveText(
+    "No images in this Item",
+  );
+  await expect(page.locator(".lb-overlay")).toHaveCount(0);
+  await expect(cell.locator(".cell-main")).toBeFocused();
+  expect(mutations).toEqual([]);
+});
+
 for (const declared of [true, false]) {
   test(`lazy detached body image supports zoom with declared dimensions ${declared}`, async ({
     page,

@@ -64,7 +64,11 @@ import { isVideoItem } from "../video-item";
 import { compactExpiry, ExpiryPill } from "./ExpiryPill";
 import { emptyState } from "./empty-state";
 import { frontPageSequence } from "./front-page";
-import { gridLightboxLead, loadGridLightboxImages } from "./grid-lightbox";
+import {
+  gridLightboxLead,
+  hasGridLightboxBody,
+  loadGridLightboxImages,
+} from "./grid-lightbox";
 import {
   GridPixelRatioContext,
   gridImageLookahead,
@@ -257,11 +261,19 @@ function GridContent(props: GridProps) {
       item,
       cell?.querySelector("img") ?? new Image(),
     );
-    if (lead) setLightbox({ item, images: [lead], index: 0 });
+    // An Item with only a body opens the Peek at once, loading, rather than
+    // waiting for the body (#131).
+    if (lead || hasGridLightboxBody(item))
+      setLightbox({ item, images: lead ? [lead] : [], index: 0 });
     const images = await loadGridLightboxImages(item, lead, request.signal);
     if (request.signal.aborted || imageRequest !== request || !peekActive())
       return;
-    if (images.length) setLightbox({ item, images, index: 0 });
+    if (images.length) {
+      setLightbox({ item, images, index: 0 });
+      return;
+    }
+    if (lightbox()) closePeek();
+    props.actions.onToast("info", "No images in this Item");
   };
   const [sheetItem, setSheetItem] = createSignal<Item>();
   const [sheetStory, setSheetStory] = createSignal<Story>();
@@ -1774,6 +1786,7 @@ function GridContent(props: GridProps) {
           <Lightbox
             images={state().images}
             initialIndex={state().index}
+            origin={imageOrigin}
             mayAnimate={props.peekMayAnimate}
             onClose={closePeek}
             onOpenReader={

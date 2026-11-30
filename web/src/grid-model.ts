@@ -71,4 +71,6 @@ export interface GridActions {
   onExpandStory(storyID: string): void;
   onToggleOrder(): void;
   onUndo(): void;
+  /** Says what came of a grid action, such as a Peek with no images to show. */
+  onToast(kind: "success" | "info" | "error", message: string): void;
 }
