@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { Icon } from "../components/Icon";
+import { coarsePointerQuery } from "../input-modality";
 import { createMediaQuery } from "../media-query";
 import { phoneViewportQuery } from "../viewport";
 import { imageIndex, lightboxBindings, lightboxCommand } from "./lightbox-keys";
@@ -31,7 +32,13 @@ export function Lightbox(props: {
   onClose(): void;
   onOpenReader?(): void;
 }) {
+  // Width decides layout (bars, caption, dots, nav zones); touch decides the
+  // gestures (swipe, pinch, double-tap, drag down) and their zoom range, so a
+  // phone on its side swipes as one held upright (#127). The phone layout has
+  // no nav zones, so it keeps the gestures for a mouse too.
   const phone = createMediaQuery(phoneViewportQuery);
+  const coarse = createMediaQuery(coarsePointerQuery);
+  const gestures = () => coarse() || phone();
   const reduced = createMediaQuery("(prefers-reduced-motion: reduce)");
   const origin = props.images[props.initialIndex].element;
   const [index, setIndex] = createSignal(props.initialIndex);
@@ -138,7 +145,7 @@ export function Lightbox(props: {
     y = viewHeight() / 2,
   ) => {
     if (native() <= 1) return;
-    const next = Math.max(1, Math.min(phone() ? 6 : native(), scale));
+    const next = Math.max(1, Math.min(gestures() ? 6 : native(), scale));
     const ratio = next / zoom();
     const previous = pan();
     setZoom(next);
@@ -150,7 +157,7 @@ export function Lightbox(props: {
     wake();
   };
   const toggleZoom = () => {
-    if (native() > 1) setScale(zoom() > 1 ? 1 : phone() ? 2 : native());
+    if (native() > 1) setScale(zoom() > 1 ? 1 : gestures() ? 2 : native());
   };
   const openOriginal = () =>
     window.open(current().src, "_blank", "noopener,noreferrer");
@@ -482,7 +489,7 @@ export function Lightbox(props: {
       return;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     dialog.setPointerCapture(event.pointerId);
-    if (pointers.size === 2 && phone()) {
+    if (pointers.size === 2 && gestures()) {
       const [a, b] = [...pointers.values()];
       pinchDistance = Math.hypot(a.x - b.x, a.y - b.y);
       pinchZoom = zoom();
@@ -501,10 +508,10 @@ export function Lightbox(props: {
     setDragging(true);
   };
   const pointerMove = (event: PointerEvent) => {
-    if (!phone()) wake();
+    if (!gestures()) wake();
     if (!pointers.has(event.pointerId) || !gesture) return;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (pointers.size === 2 && phone()) {
+    if (pointers.size === 2 && gestures()) {
       const [a, b] = [...pointers.values()];
       setScale(
         (pinchZoom * Math.hypot(a.x - b.x, a.y - b.y)) /
@@ -522,7 +529,7 @@ export function Lightbox(props: {
       constrainPan(gesture.pan.x + x, gesture.pan.y + y);
       return;
     }
-    if (!phone()) return;
+    if (!gestures()) return;
     if (!gesture.axis && Math.max(Math.abs(x), Math.abs(y)) > 8)
       gesture.axis = Math.abs(x) > Math.abs(y) ? "x" : "y";
     if (gesture.axis === "x") {
@@ -585,7 +592,7 @@ export function Lightbox(props: {
       // transitionend owns the handoff; the timer covers absent transitions
       // (including reduced motion or releasing at the exact destination).
       swipeTimer = window.setTimeout(finishSwipe, reduced() ? 0 : 280);
-    } else if (tap && phone()) {
+    } else if (tap && gestures()) {
       const now = performance.now();
       if (now - lastTap < 300)
         setScale(zoom() > 1 ? 1 : 2, event.clientX, event.clientY);
@@ -643,7 +650,7 @@ export function Lightbox(props: {
           class="lb-scrim"
           style={{ opacity: lightboxDragStyle(down()).opacity / 0.94 }}
         />
-        <Show when={phone() && zoom() === 1 && travel() !== 0}>
+        <Show when={gestures() && zoom() === 1 && travel() !== 0}>
           <For each={[-1, 1]}>
             {(offset) => {
               const neighbour = () => props.images[index() + offset];

@@ -6,6 +6,7 @@ import {
 } from "./animations";
 import { clickCellTitle, openGrid } from "./grid-fixture";
 import { expect, type Page, test } from "./test";
+import { landscapePhone } from "./touch";
 import { logPlayerStates, seekPlayer, stubYouTube } from "./youtube-stub";
 
 const stage = (page: Page) => page.locator(".video-stage");
@@ -582,4 +583,65 @@ test("Space beside the Dock leaves its video playing", async ({ page }) => {
   await expect(page.locator(".video-peek")).toBeFocused();
   await page.keyboard.press(" ");
   await expect(player(page)).toHaveAttribute("data-state", "2");
+});
+
+// A phone on its side gets the desktop layout, but touch, not width, sizes
+// the Dock's buttons, and the screen's short height caps the Dock (#127).
+test.describe("on a phone in landscape", () => {
+  test.use({ viewport: landscapePhone, hasTouch: true });
+
+  test("the Dock's buttons take a 44px touch", async ({ page }) => {
+    await stubYouTube(page);
+    await openGrid(page, "youtube", false, "M");
+    await dockFromPeek(page);
+    await animationsFinished(page.locator("html"), { subtree: true });
+    await expect
+      .poll(() =>
+        page.locator(".video-dock-action").evaluateAll((buttons) =>
+          buttons.map((button) => {
+            const box = button.getBoundingClientRect();
+            return Math.min(box.width, box.height) >= 44;
+          }),
+        ),
+      )
+      .toEqual([true, true]);
+  });
+
+  test("the Dock is no taller than 40% of the screen", async ({ page }) => {
+    await stubYouTube(page);
+    await openGrid(page, "youtube", false, "M");
+    await dockFromPeek(page);
+    await animationsFinished(docked(page));
+    await expect
+      .poll(() =>
+        docked(page).evaluate((dock) => {
+          const box = dock.getBoundingClientRect();
+          return box.height > 0 && box.height <= innerHeight * 0.4;
+        }),
+      )
+      .toBe(true);
+    // Turned upright, the Dock takes the phone's 46% width where it is, on the
+    // same player (ADR 0003).
+    const original = await player(page).elementHandle();
+    const landscapeWidth = await docked(page).evaluate(
+      (dock) => dock.getBoundingClientRect().width,
+    );
+    await page.setViewportSize({
+      width: landscapePhone.height,
+      height: landscapePhone.width,
+    });
+    await expect
+      .poll(() =>
+        docked(page).evaluate(
+          (dock, before) => dock.getBoundingClientRect().width < before,
+          landscapeWidth,
+        ),
+      )
+      .toBe(true);
+    await expect
+      .poll(() =>
+        player(page).evaluate((el, previous) => el === previous, original),
+      )
+      .toBe(true);
+  });
 });

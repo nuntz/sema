@@ -6,8 +6,14 @@ import {
 } from "./animations";
 import { clickCellTitle, openGrid } from "./grid-fixture";
 import { openReader } from "./reader";
-import { activateStandalone, rootTint, simulateStatusBar } from "./standalone";
-import { expect, type Locator, test } from "./test";
+import {
+  activateStandalone,
+  rootTint,
+  simulateSafeArea,
+  simulateStatusBar,
+} from "./standalone";
+import { expect, type Locator, type Page, test } from "./test";
+import { landscapePhone, line, touchGesture } from "./touch";
 import { stubYouTube } from "./youtube-stub";
 
 // Play sits on the photo above the title (#95): on the photo, centred
@@ -965,4 +971,83 @@ test("installed phone peeks tint the status bar from the grid", async ({
     timeout: 4000,
   });
   expect(await rootTint(page)).toEqual(scrim);
+});
+
+// A phone on its side is wider than the phone edge, so it gets the desktop
+// Peek's layout, but it is still a touch screen: touch, not width, decides
+// the gestures (#127).
+test.describe("on a phone in landscape", () => {
+  test.use({ viewport: landscapePhone, hasTouch: true });
+  const middle = { x: landscapePhone.width / 2, y: landscapePhone.height / 2 };
+
+  async function openPeek(page: Page) {
+    await openGrid(page);
+    await page.keyboard.press("i");
+    await expect(page.locator(".lb-counter")).toHaveText("1 / 3");
+  }
+
+  test("a swipe moves to the next image", async ({ page }) => {
+    await openPeek(page);
+    await touchGesture(page, [
+      line(
+        { x: middle.x + 240, y: middle.y },
+        { x: middle.x - 240, y: middle.y },
+      ),
+    ]);
+    await expect(page.locator(".lb-counter")).toHaveText("2 / 3");
+  });
+
+  test("a pinch zooms", async ({ page }) => {
+    await openPeek(page);
+    const overlay = page.locator(".lb-overlay");
+    await expect(overlay).not.toHaveAttribute("data-zoom");
+    await touchGesture(page, [
+      line(
+        { x: middle.x - 35, y: middle.y },
+        { x: middle.x - 70, y: middle.y },
+      ),
+      line(
+        { x: middle.x + 35, y: middle.y },
+        { x: middle.x + 70, y: middle.y },
+      ),
+    ]);
+    await expect(overlay).toHaveAttribute("data-zoom", "");
+  });
+
+  test("a drag down closes the Peek", async ({ page }) => {
+    await openPeek(page);
+    await touchGesture(page, [
+      line({ x: middle.x, y: 100 }, { x: middle.x, y: 260 }),
+    ]);
+    await expect(page.locator(".lb-overlay")).toHaveCount(0);
+  });
+
+  // The installed app on its side: 47px notch and corner insets either side.
+  test("every Peek control lies inside the side safe area", async ({
+    page,
+  }) => {
+    const inset = 47;
+    await openPeek(page);
+    await simulateSafeArea(page, { left: inset, right: inset });
+    const overlay = page.locator(".lb-overlay");
+    await animationsFinished(overlay, { subtree: true });
+    await expect
+      .poll(() =>
+        overlay.evaluate((dialog, inset) => {
+          const outside: string[] = [];
+          for (const control of dialog.querySelectorAll<HTMLElement>(
+            "button, .lb-counter, .lb-caption p",
+          )) {
+            const box = control.getBoundingClientRect();
+            if (!box.width || !box.height) continue;
+            if (box.left < inset || box.right > innerWidth - inset)
+              outside.push(
+                `${control.getAttribute("aria-label") ?? control.className} ${Math.round(box.left)}–${Math.round(box.right)}`,
+              );
+          }
+          return outside;
+        }, inset),
+      )
+      .toEqual([]);
+  });
 });
