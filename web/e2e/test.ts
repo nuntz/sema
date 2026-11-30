@@ -89,12 +89,89 @@ function formatSeconds(ms: number) {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
+// A goto is aborted (net::ERR_ABORTED) when the page it leaves starts a
+// history traversal of its own mid-load. Closing an Overlay pops its entry
+// (src/ui/overlay-history.ts), and a resize that hides one closes it, but the
+// page handles the resize only after setViewportSize returns: a spec that
+// resized and then navigated raced that pop (#116). Every page counts the
+// traversals it starts and has yet to land; goto waits for them, and retries
+// once when the page started one during an aborted load. Any other abort
+// fails the step as before.
+function countTraversals() {
+  let started = 0;
+  let pending = 0;
+  const back = history.back.bind(history);
+  const go = history.go.bind(history);
+  history.back = () => {
+    started++;
+    pending++;
+    back();
+  };
+  history.go = (delta?: number) => {
+    if (delta) {
+      started++;
+      pending++;
+    }
+    go(delta);
+  };
+  addEventListener("popstate", () => {
+    if (pending > 0) pending--;
+  });
+  Object.defineProperty(window, "__semaTraversals", {
+    get: () => ({ started, pending }),
+  });
+}
+
+function gotoAfterTraversals(page: Page) {
+  const goto = page.goto.bind(page);
+  const traversals = async () =>
+    page.url() === "about:blank"
+      ? { started: 0, pending: 0 }
+      : page
+          .evaluate(
+            () =>
+              (
+                window as {
+                  __semaTraversals?: { started: number; pending: number };
+                }
+              ).__semaTraversals ?? { started: 0, pending: 0 },
+          )
+          .catch(() => ({ started: 0, pending: 0 }));
+  const landed = async () => {
+    if (page.url() !== "about:blank")
+      await page.waitForFunction(
+        () =>
+          !(window as { __semaTraversals?: { pending: number } })
+            .__semaTraversals?.pending,
+      );
+    return (await traversals()).started;
+  };
+  page.goto = (async (url, options) => {
+    const before = await landed();
+    try {
+      return await goto(url, options);
+    } catch (error) {
+      if (
+        !String(error).includes("net::ERR_ABORTED") ||
+        (await traversals()).started === before
+      )
+        throw error;
+      await landed();
+      return goto(url, options);
+    }
+  }) as Page["goto"];
+}
+
 // Specs import `test` from here, so every page, popups included, runs under
-// the stress mode and console forwarding when they are set, attaches the
-// request log when they fail, and fails past maxTimeoutShare.
+// the stress mode and console forwarding when they are set, waits out its own
+// history traversals before a goto, attaches the request log when they fail,
+// and fails past maxTimeoutShare.
 export const test = base.extend<{ stressMode: undefined }>({
   stressMode: [
     async ({ context }, use, testInfo) => {
+      await context.addInitScript(countTraversals);
+      for (const page of context.pages()) gotoAfterTraversals(page);
+      context.on("page", gotoAfterTraversals);
       if (stress === "resize")
         await context.addInitScript(delayResizeObservers, 100);
       if (stress === "animation") {

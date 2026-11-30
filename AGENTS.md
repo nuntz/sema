@@ -25,7 +25,7 @@ Send is a public webhook contract: within `version: 1` only add optional fields,
 
 ## Build, Test, and Development Commands
 
-- `make check` is CI's test job (lint, format, vet, unit tests, web build, reproducible Lambda ZIPs); run it before every commit, plus `make e2e` when `web/` changed. `make test` runs only the unit tests.
+- `make check` is CI's test job (lint, format, vet, unit tests, web build, reproducible Lambda ZIPs); run it before every commit, plus `make e2e` when `web/` changed, and `scripts/burn-in.sh` (the specs a change adds or edits, ten runs under each stress leg) when `web/e2e/` changed. `make test` runs only the unit tests.
 - `make build` creates arm64 Lambda ZIPs and the production SPA.
 - `cd web && bun run dev` starts Vite and proxies `/api` to `SEMA_API_ORIGIN`, such as a deployed stack's `cloudfrontUrl`. No local API server exists (`cmd/api` runs only as a Lambda), and only `/api` is proxied, so stored bodies and images don't load.
 - `cd web && bun run lint` checks TypeScript with Biome and typechecks `e2e/`, which `bun run build` (`src/` only) and Playwright skip; `bun run format` formats it.
