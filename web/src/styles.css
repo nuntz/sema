@@ -1489,7 +1489,6 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .lb-help { position: absolute; color: var(--media-fg-primary); top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100% - 32px)); padding: 20px; border-radius: 8px; background: var(--media-surface-raised); box-shadow: 0 0 0 1px var(--media-line-heavy); font: 13px/1.5 "IBM Plex Mono", monospace; }
 .lb-help header, .lb-help > div { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .lb-help > div { margin-top: 12px; }
-.lb-help p { color: var(--media-fg-secondary); font-size: 12px; }
 .lb-help kbd { white-space: nowrap; font: inherit; }
 /* Glyphs in the Peek and the Dock take the media tones, not the page's (the
    Dark Frame Rule). :where keeps them as weak as .icon, so .lb-failure's own wins. */

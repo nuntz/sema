@@ -27,19 +27,8 @@ for (const width of [1280, 390]) {
       await expect(
         page.getByRole("button", { name: "Previous image", exact: true }),
       ).toHaveAttribute("aria-disabled", "true");
-    for (const key of [
-      "n",
-      "p",
-      "Space",
-      "PageDown",
-      "PageUp",
-      "v",
-      "+",
-      "-",
-      "f",
-      "r",
-      "c",
-    ])
+    // Space and Enter press the focused control, and v opens the original.
+    for (const key of ["n", "p", "PageDown", "PageUp", "+", "-", "f", "r", "c"])
       await page.keyboard.press(key);
     await expect(page.locator(".lb-counter")).toHaveText("1 / 3");
     await page.keyboard.press("j");
@@ -223,9 +212,15 @@ test("desktop zoom, help, body failure and inline keyboard entry", async ({
   await page.keyboard.press("j");
   await expect(overlay).not.toHaveAttribute("data-zoom", "");
   await page.keyboard.press("?");
-  await expect(page.locator(".lb-help")).toContainText(
-    "Reader keys are suspended",
-  );
+  const card = page.getByRole("region", { name: "Image keyboard help" });
+  await expect(card).toBeVisible();
+  await expect(
+    card.locator("div", { hasText: "Open image original" }).locator("kbd"),
+  ).toHaveText("v");
+  await expect(card).not.toContainText("Reader keys");
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  await expect(overlay).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(overlay).toHaveCount(0);
   await expect(origin).toBeFocused();
@@ -236,6 +231,36 @@ test("desktop zoom, help, body failure and inline keyboard entry", async ({
     "Image could not be loaded",
   );
   await expect(page.locator(".lb-failure button")).toHaveText("Open original");
+});
+
+test("Enter presses the focused control in the reader's Peek", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await page.goto("/e2e/header-fixture.html?view=reader&lightbox=1");
+  const opened: string[] = [];
+  context.on("page", (popup) => opened.push(popup.url()));
+  const origin = page.locator(".lb-openable").first();
+  await origin.scrollIntoViewIfNeeded();
+  await origin.focus();
+  await origin.press("Enter");
+  const overlay = page.locator(".lb-overlay");
+  const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });
+  await expect(zoomIn).toBeVisible();
+  for (let step = 0; step < 12; step++) {
+    if (await zoomIn.evaluate((element) => element === document.activeElement))
+      break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(zoomIn).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(overlay).toHaveAttribute("data-zoom", "");
+  // A page v opens arrives after any Enter opened, so none came before it.
+  const popup = context.waitForEvent("page");
+  await page.keyboard.press("v");
+  await (await popup).waitForURL(/\/lightbox-images\/1\.svg$/);
+  expect(opened).toHaveLength(1);
 });
 
 test("phone paging flips the counter mid-swipe and downward drag dismisses", async ({
