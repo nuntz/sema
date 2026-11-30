@@ -1122,7 +1122,10 @@ export function App(props: {
     if (!item.archived) queueEvent(item.item_id, { clicked_through: true });
   };
 
-  const peekVideo = (item: Item) => {
+  // Where a new video Peek grows from: the cell it was Peeked from (#135).
+  let videoOrigin: HTMLElement | undefined;
+  const peekVideo = (item: Item, origin?: HTMLElement) => {
+    videoOrigin = origin;
     if (dock.peek(item)) recordClickThrough(item);
   };
 
@@ -2195,6 +2198,7 @@ export function App(props: {
         dock={dock}
         covered={dockCovered()}
         mayAnimate={inputModality.movesOccasionalSurface}
+        origin={() => videoOrigin}
         onExpand={expandDock}
         onLeave={returnFocusFromDock}
         onFlip={flipVideo}

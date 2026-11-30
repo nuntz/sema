@@ -366,6 +366,47 @@ test("the image Peek moves for a pointer, not a key", async ({ page }) => {
   await expect(overlay).toHaveCount(0);
 });
 
+// `z` zooms in place for a key, and a pointer's zoom keeps its transition
+// (#135). The timeline is held, so a transition a key started would hold the
+// frame at its fitted size, and stay listed, for as long as the polls run.
+test("a key zooms the Peek in place, and a pointer's zoom moves", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await openGrid(page);
+  const hold = await animationTimeline(page);
+  const overlay = page.locator(".lb-overlay");
+  const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });
+  const zoomOut = page.getByRole("button", { name: "Zoom out", exact: true });
+  // The frame's painted width: the lead's natural 1600px once zoomed to 1:1.
+  const paintedWidth = () =>
+    page
+      .locator(".lb-frame")
+      .evaluate((element) => Math.round(element.getBoundingClientRect().width));
+  // Only the sharp image's fade as it loads, which is no motion of the Peek's.
+  const started = () => startedAnimations(overlay, { except: [".lb-sharp"] });
+
+  await page.keyboard.press("i");
+  await expect(zoomIn).toBeVisible();
+  await hold(true);
+  await page.keyboard.press("z");
+  await expect(zoomOut).toBeVisible();
+  await expect(page.locator(".lb-ratio")).toHaveText("1:1");
+  await expect.poll(paintedWidth).toBe(1600);
+  await expect.poll(started).toEqual([]);
+  await page.keyboard.press("z");
+  await expect(zoomIn).toBeVisible();
+  await expect.poll(paintedWidth).toBeLessThan(1280);
+  await expect.poll(started).toEqual([]);
+
+  await zoomIn.click();
+  await expect(zoomOut).toBeVisible();
+  await expect.poll(started).toContain("transition:transform on .lb-frame");
+  await expect.poll(paintedWidth).toBeLessThan(1280);
+  await hold(false);
+  await expect.poll(paintedWidth).toBe(1600);
+});
+
 // A Flip's reader takes the Peek's place: it doesn't slide in from the side,
 // even for the touch that would slide any other open in (input-modality.ts).
 // A reader that slides carries `reader-in` for its whole visit, so its
