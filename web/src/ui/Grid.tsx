@@ -269,7 +269,11 @@ function GridContent(props: GridProps) {
     // waiting for the body (#131).
     if (lead || hasPeekBody(item))
       setLightbox({ item, images: lead ? [lead] : [], index: 0 });
-    const images = await loadGridLightboxImages(item, lead, request.signal);
+    const { images, failed } = await loadGridLightboxImages(
+      item,
+      lead,
+      request.signal,
+    );
     if (request.signal.aborted || imageRequest !== request || !peekActive())
       return;
     if (images.length) {
@@ -277,7 +281,9 @@ function GridContent(props: GridProps) {
       return;
     }
     if (lightbox()) closePeek();
-    props.actions.onToast("info", "No images in this Item");
+    // A body that failed may still hold images, so it says what happened.
+    if (failed) props.actions.onToast("error", "Images could not be loaded.");
+    else props.actions.onToast("info", "No images in this Item");
   };
   const [sheetItem, setSheetItem] = createSignal<Item>();
   const [sheetStory, setSheetStory] = createSignal<Story>();

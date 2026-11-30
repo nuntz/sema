@@ -625,6 +625,23 @@ test("an Item with only a body and no images shows the toast and no Peek", async
   expect(mutations).toEqual([]);
 });
 
+// A body that fails to load says so, rather than that it has no images.
+test("an Item with only a body that fails to load says its images could not be loaded", async ({
+  page,
+}) => {
+  const { cell, mutations } = await openGrid(page, "body");
+  await page.route("**/archive/peek.html", (route) =>
+    route.fulfill({ status: 500, body: "" }),
+  );
+  await page.keyboard.press("i");
+  await expect(page.locator(".link-toast")).toHaveText(
+    "Images could not be loaded.",
+  );
+  await expect(page.locator(".lb-overlay")).toHaveCount(0);
+  await expect(cell.locator(".cell-main")).toBeFocused();
+  expect(mutations).toEqual([]);
+});
+
 for (const declared of [true, false]) {
   test(`lazy detached body image supports zoom with declared dimensions ${declared}`, async ({
     page,

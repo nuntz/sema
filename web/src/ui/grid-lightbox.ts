@@ -28,21 +28,31 @@ export function hasPeekBody(item: Item): item is Item & { body_url: string } {
   return Boolean(item.has_body && item.body_url);
 }
 
+/** The images a Peek shows, and whether the body they came from failed to
+ * load, so an empty set can say which it is (#131). */
+export interface PeekImages {
+  images: LightboxImage[];
+  failed: boolean;
+}
+
 export async function loadGridLightboxImages(
   item: Item,
   lead: LightboxImage | undefined,
   signal: AbortSignal,
-): Promise<LightboxImage[]> {
+): Promise<PeekImages> {
   const fallback = lead ? [lead] : [];
-  if (!hasPeekBody(item) || signal.aborted) return fallback;
+  const loaded = (images: LightboxImage[]) => ({ images, failed: false });
+  // A body that fails keeps the lead, if any, as the whole set.
+  const failed = () => ({ images: fallback, failed: !signal.aborted });
+  if (!hasPeekBody(item) || signal.aborted) return loaded(fallback);
   try {
     const response = await fetch(item.body_url, {
       credentials: "same-origin",
       signal,
     });
-    if (!response.ok) return fallback;
+    if (!response.ok) return failed();
     const markup = await response.text();
-    if (signal.aborted) return fallback;
+    if (signal.aborted) return loaded(fallback);
     const container = document.createElement("div");
     container.className = "article-body";
     container.innerHTML = markup;
@@ -52,12 +62,12 @@ export async function loadGridLightboxImages(
     for (const image of images) {
       if (image.element !== lead?.element) image.element.loading = "eager";
     }
-    if (!lead) return images;
+    if (!lead) return loaded(images);
     // Grid thumbnails can render below the reader's 200px cutoff. Keep the
     // already-open lead and its origin even when that geometry filters it out.
     const leadURL = new URL(lead.src, document.baseURI).href;
-    return [lead, ...images.filter((image) => image.src !== leadURL)];
+    return loaded([lead, ...images.filter((image) => image.src !== leadURL)]);
   } catch {
-    return fallback;
+    return failed();
   }
 }
