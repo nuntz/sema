@@ -40,7 +40,7 @@ These hold for the grid and reader headers, the phone reader, the Peek, the read
 - The phone reader toolbar sits 12px into the home-indicator inset.
 - With a Destination set, every phone toolbar action is fully on screen at 320px. Back has its own glyph, never Previous's chevron. _(e2e)_
 - A phone article ends on a hairline, then Next or "You're at the end". _(e2e)_
-- The Peek is a media surface: its bars, controls and caption stay dark in both themes and at every width. _(e2e: `lightbox.e2e.ts`)_
+- The Peek and the Dock are media surfaces: the Peek's scrim, bars, controls, caption and `?` card, and the Dock's surface, text, glyphs and hover wash, use media tokens and the dark scrim, so they look the same in both themes and at every width (#129). _(e2e: `lightbox.e2e.ts`, `video-dock.e2e.ts`)_
 
 ### Reader article
 
