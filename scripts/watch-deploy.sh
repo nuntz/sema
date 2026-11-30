@@ -3,12 +3,18 @@
 # e2e-stress-* leg and deploy all succeeded, so "pushed" is never mistaken for "deployed". A run
 # still queued after QUEUE_LIMIT seconds fails too: GitHub can leave a push's run queued with no
 # jobs, uncancellable, for hours.
-# Usage: scripts/watch-deploy.sh [sha]; without a sha it watches HEAD.
+# Usage: scripts/watch-deploy.sh [sha]; without a sha it watches the tip of origin/master, which is
+# the commit just pushed or the merge GitHub just made (a squash merge isn't local HEAD).
 # QUEUE_LIMIT (default 600) and TIMEOUT (default 1800) are in seconds.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-SHA="$(git rev-parse "${1:-HEAD}")"
+if [ -n "${1:-}" ]; then
+  SHA="$(git rev-parse "$1")"
+else
+  git fetch -q origin master
+  SHA="$(git rev-parse origin/master)"
+fi
 QUEUE_LIMIT="${QUEUE_LIMIT:-600}"
 TIMEOUT="${TIMEOUT:-1800}"
 POLL="${POLL:-30}"
