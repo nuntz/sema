@@ -73,16 +73,14 @@ for (const width of [1280, 390]) {
   });
 }
 
-// The reader's image lightbox follows the Peek's policy (input-modality.ts):
+// The reader's Peek follows the grid Peek's policy (input-modality.ts):
 // a pointer grows it from its image and shrinks it back, a key opens and
 // closes it in place. Written like grid-lightbox's `the image Peek moves for
 // a pointer, not a key`: each step holds the animation timeline, so its polls
 // read the first frame of whatever it started, and a close is read in the
-// microtask after the task that closed it, where a lightbox leaving in place
+// microtask after the task that closed it, where a Peek leaving in place
 // has already unmounted and one that animates is still waiting out its shrink.
-test("the reader's image lightbox moves for a pointer, not a key", async ({
-  page,
-}) => {
+test("the reader's Peek moves for a pointer, not a key", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 844 });
   await page.goto("/e2e/header-fixture.html?view=reader&lightbox=1");
   const hold = await animationTimeline(page);
@@ -154,7 +152,7 @@ test("the reader's image lightbox moves for a pointer, not a key", async ({
   await expect.poll(offFinal).toEqual([0, 0, 0, 0]);
   await expect.poll(opacity).toBe("1");
   // Only the sharp image's fade as it loads, which is no motion of the
-  // lightbox's.
+  // Peek's.
   await expect
     .poll(() => startedAnimations(overlay, { except: [".lb-sharp"] }))
     .toEqual([]);

@@ -9,7 +9,7 @@
 
 /**
  * Where a phone ends for the viewport: a viewport narrower than this gets the
- * phone headers, reader, lightbox, Dock, sheets and type scale. It equals the
+ * phone headers, reader, Peek, Dock, sheets and type scale. It equals the
  * grid's phone edge (`phoneGridMaxWidth`), which is measured on the grid
  * rather than the viewport (#86).
  */

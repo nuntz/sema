@@ -843,7 +843,7 @@ body { background: var(--bg); }
 @media (display-mode: standalone) {
   :root, body { background: var(--surface-chrome); }
 }
-/* Phone reader and lightbox bars carry small text, so they sit below the strongest part of
+/* Phone reader and Peek bars carry small text, so they sit below the strongest part of
    the iOS 26+ edge blur (only under a status bar), and the tint follows whatever is on top:
    the reader's page material; a lightbox or Video Peek scrim; the image lightbox's top bar
    while its controls show (awake, or zoomed, where they never idle away). */
@@ -855,7 +855,7 @@ body { background: var(--bg); }
   :root:has(.lb-overlay:not([data-idle]) .lb-top, .lb-overlay[data-zoom] .lb-top), :root:has(.lb-overlay:not([data-idle]) .lb-top, .lb-overlay[data-zoom] .lb-top) body { background: var(--lb-tint-bar); }
 }
 button, input { font: inherit; }
-/* Image wrappers open the lightbox on a tap, so they clear the flash too (#122). */
+/* Image wrappers open the Peek on a tap, so they clear the flash too (#122). */
 button, a, .lb-inline { -webkit-tap-highlight-color: transparent; }
 button { border: 0; color: inherit; cursor: pointer; }
 button:disabled { cursor: default; opacity: var(--disabled-opacity); }
@@ -1419,7 +1419,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   margin: 0 auto 30px;
   border-radius: 4px;
 }
-/* Reader image lightbox — drop 20. */
+/* The reader's Peek — drop 20. */
 .lb-lead-host { width: fit-content; max-width: 100%; margin-inline: auto; }
 .lb-inline { position: relative; display: block; width: fit-content; max-width: 100%; min-height: 44px; align-content: center; margin-inline: auto; cursor: zoom-in; }
 .lb-openable { cursor: zoom-in; border-radius: 4px; }

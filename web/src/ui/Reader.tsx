@@ -99,7 +99,7 @@ interface ReaderProps {
   enteredInPlace: boolean;
   /** Leaves without its slide-out (input-modality.ts). */
   leavesInPlace: boolean;
-  /** Whether the image lightbox opening or closing now may move (input-modality.ts). */
+  /** Whether the reader's Peek opening or closing now may move (input-modality.ts). */
   lightboxMayAnimate(): boolean;
   onClose(): void;
   onReveal(progress: number, dragging: boolean): void;

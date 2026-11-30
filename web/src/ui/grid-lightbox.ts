@@ -50,7 +50,7 @@ export async function loadGridLightboxImages(
     container.innerHTML = markup;
     const images = buildLightboxSet(container, lead);
     // Archived images are lazy by default. Detached nodes never intersect the
-    // viewport, but the lightbox needs their decoded pixels and natural size.
+    // viewport, but the Peek needs their decoded pixels and natural size.
     for (const image of images) {
       if (image.element !== lead?.element) image.element.loading = "eager";
     }
