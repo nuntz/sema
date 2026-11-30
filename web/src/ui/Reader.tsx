@@ -99,7 +99,7 @@ interface ReaderProps {
   enteredInPlace: boolean;
   /** Leaves without its slide-out (input-modality.ts). */
   leavesInPlace: boolean;
-  /** Whether the image lightbox opening or closing now may move (input-modality.ts). */
+  /** Whether the reader's Peek opening or closing now may move (input-modality.ts). */
   lightboxMayAnimate(): boolean;
   onClose(): void;
   onReveal(progress: number, dragging: boolean): void;
@@ -1820,6 +1820,8 @@ export function Reader(props: ReaderProps) {
             images={state().images}
             initialIndex={state().index}
             title={props.item.title}
+            // The set always holds the image clicked, which it grows from.
+            origin={undefined}
             mayAnimate={props.lightboxMayAnimate}
             onClose={() => setLightbox(undefined)}
           />

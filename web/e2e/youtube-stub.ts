@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import type { VideoFailure } from "../src/youtube-player";
 
 /**
  * Append every state the player reports from now on to its `data-state-log`,
@@ -43,13 +44,20 @@ export async function seekPlayer(player: Locator, seconds: number) {
  * on a busy CI runner (#68). A pause, from the app or the player's own Pause,
  * cancels a play still pending, as a real player stays paused, so a test that
  * pauses right after opening its player doesn't see it start playing 400ms
- * later. `failure` true refuses the embed (onError 150), and "stall" never
- * answers, as a player YouTube doesn't serve.
+ * later. `failure` names the VideoFailure the player causes: "refused"
+ * refuses the embed (onError 150), and "timeout" never answers, as a player
+ * YouTube doesn't serve; "offline" is the context's, not the player's.
+ * `controls` adds Seek, Pause and Mute buttons inside the player.
  */
 export async function stubYouTube(
   page: Page,
-  failure: boolean | "stall" = false,
-  controls = false,
+  {
+    failure,
+    controls = false,
+  }: {
+    failure?: Exclude<VideoFailure, "offline">;
+    controls?: boolean;
+  } = {},
 ) {
   await page.route("https://www.youtube-nocookie.com/embed/*", (route) =>
     route.fulfill({
@@ -68,8 +76,8 @@ export async function stubYouTube(
         if (event.source !== parent || event.origin !== origin) return;
         let message; try { message = JSON.parse(event.data); } catch { return; }
         if (message.event === 'listening') {
-          if (${failure === "stall"}) return;
-          if (${failure === true}) send({event:'onError', info:150});
+          if (${failure === "timeout"}) return;
+          if (${failure === "refused"}) send({event:'onError', info:150});
           else { send({event:'onReady'}); state(-1); }
         } else if (message.event === 'command') {
           if (message.func === 'playVideo') play(400);

@@ -4,6 +4,7 @@ import {
   animationTimeline,
   startedAnimations,
 } from "./animations";
+import { tabTo } from "./focus";
 import { openReader } from "./reader";
 import { activateStandalone, rootTint, simulateStatusBar } from "./standalone";
 import { expect, type Page, test } from "./test";
@@ -73,16 +74,14 @@ for (const width of [1280, 390]) {
   });
 }
 
-// The reader's image lightbox follows the Peek's policy (input-modality.ts):
+// The reader's Peek follows the grid Peek's policy (input-modality.ts):
 // a pointer grows it from its image and shrinks it back, a key opens and
 // closes it in place. Written like grid-lightbox's `the image Peek moves for
 // a pointer, not a key`: each step holds the animation timeline, so its polls
 // read the first frame of whatever it started, and a close is read in the
-// microtask after the task that closed it, where a lightbox leaving in place
+// microtask after the task that closed it, where a Peek leaving in place
 // has already unmounted and one that animates is still waiting out its shrink.
-test("the reader's image lightbox moves for a pointer, not a key", async ({
-  page,
-}) => {
+test("the reader's Peek moves for a pointer, not a key", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 844 });
   await page.goto("/e2e/header-fixture.html?view=reader&lightbox=1");
   const hold = await animationTimeline(page);
@@ -154,7 +153,7 @@ test("the reader's image lightbox moves for a pointer, not a key", async ({
   await expect.poll(offFinal).toEqual([0, 0, 0, 0]);
   await expect.poll(opacity).toBe("1");
   // Only the sharp image's fade as it loads, which is no motion of the
-  // lightbox's.
+  // Peek's.
   await expect
     .poll(() => startedAnimations(overlay, { except: [".lb-sharp"] }))
     .toEqual([]);
@@ -280,12 +279,7 @@ test("Enter presses the focused control in the reader's Peek", async ({
   const overlay = page.locator(".lb-overlay");
   const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });
   await expect(zoomIn).toBeVisible();
-  for (let step = 0; step < 12; step++) {
-    if (await zoomIn.evaluate((element) => element === document.activeElement))
-      break;
-    await page.keyboard.press("Tab");
-  }
-  await expect(zoomIn).toBeFocused();
+  await tabTo(page, zoomIn);
   await page.keyboard.press("Enter");
   await expect(overlay).toHaveAttribute("data-zoom", "");
   // A page v opens arrives after any Enter opened, so none came before it.

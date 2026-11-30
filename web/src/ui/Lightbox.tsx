@@ -19,11 +19,12 @@ import { lightboxTap } from "./lightbox-pointer";
 import {
   fittedRect,
   hasVariants,
-  type LightboxBars,
   type LightboxImage,
   originalSource,
+  type PeekBars,
 } from "./lightbox-set";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
+import { PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
 import {
   beginSheetDrag,
   lightboxDragOffset,
@@ -38,8 +39,9 @@ export function Lightbox(props: {
   initialIndex: number;
   /** The Item's title, which names the Peek with the image it shows. */
   title: string;
-  /** Where the Peek grows from and returns to while its set is empty. */
-  origin?: HTMLElement;
+  /** Where the Peek grows from and returns to while its set is empty; a
+   * pointer grows a Peek from its cell (DESIGN), so every caller states it. */
+  origin: HTMLElement | undefined;
   /** Whether opening or closing now may move (input-modality.ts): a key
    * opens and closes it in place, scrim included. */
   mayAnimate(): boolean;
@@ -74,7 +76,7 @@ export function Lightbox(props: {
   const viewHeight = () => view().height;
   // What the desktop's top bar and its strip or caption take from the view,
   // which the image clears; the phone's bars lie over it (#130).
-  const [bars, setBars] = createSignal<LightboxBars>({ top: 0, bottom: 0 });
+  const [bars, setBars] = createSignal<PeekBars>({ top: 0, bottom: 0 });
   const fitImage = (member: LightboxImage | undefined) =>
     fittedRect(member, viewWidth(), viewHeight(), bars());
   const [rect, setRect] = createSignal(fitImage(current()));
@@ -83,6 +85,9 @@ export function Lightbox(props: {
   // transition (#135).
   const [zoomInPlace, setZoomInPlace] = createSignal(false);
   const [native, setNative] = createSignal(1);
+  // The zoom at which the shown image reaches its decoded size, at least 1.
+  const setNativeFrom = (image: HTMLImageElement) =>
+    setNative(Math.max(1, image.naturalWidth / rect().width));
   const [pan, setPan] = createSignal({ x: 0, y: 0 });
   const [travel, setTravel] = createSignal(0);
   const [down, setDown] = createSignal(0);
@@ -217,11 +222,15 @@ export function Lightbox(props: {
     });
     showMap();
   };
+  // Zooms about (x, y), the view's centre by default. A key zooms in place,
+  // without the frame's transition (#135).
   const setScale = (
     scale: number,
-    x = viewWidth() / 2,
-    y = viewHeight() / 2,
-    inPlace = false,
+    {
+      x = viewWidth() / 2,
+      y = viewHeight() / 2,
+      inPlace = false,
+    }: { x?: number; y?: number; inPlace?: boolean } = {},
   ) => {
     if (native() <= 1) return;
     setZoomInPlace(inPlace);
@@ -245,12 +254,9 @@ export function Lightbox(props: {
     Math.max(viewWidth() / rect().width, viewHeight() / rect().height);
   const toggleZoom = () => {
     if (native() > 1)
-      setScale(
-        zoom() > 1 ? 1 : gestures() ? 2 : native(),
-        undefined,
-        undefined,
-        !props.mayAnimate(),
-      );
+      setScale(zoom() > 1 ? 1 : gestures() ? 2 : native(), {
+        inPlace: !props.mayAnimate(),
+      });
   };
   const openOriginal = () => {
     const member = current();
@@ -310,7 +316,7 @@ export function Lightbox(props: {
                 opacity: destination.width && visible.width ? 1 : 0,
               },
             ],
-        { duration, easing: "cubic-bezier(.2,.8,.25,1)", fill: "forwards" },
+        { duration, easing: PEEK_EASING, fill: "forwards" },
       );
       scrim.animate(
         [{ opacity: getComputedStyle(scrim).opacity }, { opacity: 0 }],
@@ -338,7 +344,7 @@ export function Lightbox(props: {
             { translate: `${next < index() ? 16 : -16}px` },
             { translate: "0px" },
           ],
-          { duration: 160, easing: "cubic-bezier(.2,.8,.25,1)" },
+          { duration: 160, easing: PEEK_EASING },
         );
       return;
     }
@@ -410,7 +416,7 @@ export function Lightbox(props: {
       return;
     }
     const naturalWidth = member.element.naturalWidth;
-    setNative(Math.max(1, naturalWidth / rect().width));
+    setNativeFrom(member.element);
     const prefetch = () => {
       for (const neighbour of [
         props.images[index() - 1],
@@ -432,7 +438,7 @@ export function Lightbox(props: {
         setLoading(false);
         if (ok) {
           setSharp(image.src);
-          setNative(Math.max(1, image.naturalWidth / rect().width));
+          setNativeFrom(image);
         }
         setSharpFailed(!ok);
         prefetch();
@@ -467,9 +473,7 @@ export function Lightbox(props: {
                 !(member.width && member.height)
               )
                 setRect(fitImage(member));
-              setNative(
-                Math.max(1, member.element.naturalWidth / rect().width),
-              );
+              setNativeFrom(member.element);
               prefetch();
             }
           },
@@ -633,10 +637,10 @@ export function Lightbox(props: {
                 borderRadius: "0px",
               },
             ],
-        { duration: reduced() ? 90 : 180, easing: "cubic-bezier(.2,.8,.25,1)" },
+        { duration: reduced() ? 90 : PEEK_GROW_MS, easing: PEEK_EASING },
       );
       scrim.animate([{ opacity: 0 }, { opacity: 1 }], {
-        duration: reduced() ? 90 : 180,
+        duration: reduced() ? 90 : PEEK_GROW_MS,
       });
     }
     onCleanup(() => {
@@ -695,8 +699,7 @@ export function Lightbox(props: {
       setScale(
         (pinchZoom * Math.hypot(a.x - b.x, a.y - b.y)) /
           Math.max(1, pinchDistance),
-        (a.x + b.x) / 2,
-        (a.y + b.y) / 2,
+        { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
       );
       return;
     }
@@ -774,11 +777,10 @@ export function Lightbox(props: {
     } else if (tap && gestures()) {
       const now = performance.now();
       if (now - lastTap < 300)
-        setScale(
-          zoom() > 1 ? 1 : Math.max(2, fillZoom()),
-          event.clientX,
-          event.clientY,
-        );
+        setScale(zoom() > 1 ? 1 : Math.max(2, fillZoom()), {
+          x: event.clientX,
+          y: event.clientY,
+        });
       lastTap = now;
       wake();
     }
@@ -822,11 +824,10 @@ export function Lightbox(props: {
             return;
           event.preventDefault();
           if (!phone() && native() > 1)
-            setScale(
-              zoom() * Math.exp(-event.deltaY * 0.002),
-              event.clientX,
-              event.clientY,
-            );
+            setScale(zoom() * Math.exp(-event.deltaY * 0.002), {
+              x: event.clientX,
+              y: event.clientY,
+            });
         }}
       >
         <div
@@ -893,13 +894,7 @@ export function Lightbox(props: {
                   alt={member().alt}
                   draggable={false}
                   onLoad={(event) => {
-                    if (!sharp())
-                      setNative(
-                        Math.max(
-                          1,
-                          event.currentTarget.naturalWidth / rect().width,
-                        ),
-                      );
+                    if (!sharp()) setNativeFrom(event.currentTarget);
                   }}
                   onError={() => setShownBroken(true)}
                 />
@@ -1151,7 +1146,10 @@ export function Lightbox(props: {
         <Show when={help()}>
           <section class="lb-help" aria-label="Image keyboard help">
             <header>
-              IMAGE · {index() + 1} OF {props.images.length}
+              {/* An empty set is still loading, so it has no count yet (#131). */}
+              {props.images.length
+                ? `IMAGE · ${index() + 1} OF ${props.images.length}`
+                : "IMAGE · LOADING"}
               <button
                 ref={helpClose}
                 type="button"

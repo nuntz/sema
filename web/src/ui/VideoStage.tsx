@@ -12,15 +12,13 @@ import type { Item } from "../types";
 import type { StageState, VideoDock } from "../video-dock";
 import { videoItemID } from "../video-item";
 import type { VideoPlayer as VideoPlayerHandle } from "../youtube-player";
+import { PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
 import { VideoPeek } from "./VideoPeek";
 import { VideoPlayer } from "./VideoPlayer";
 
 const FLIP_MS = 220;
 const FLIP_EASING = "cubic-bezier(.32, .72, 0, 1)";
 const CLOSE_MS = 140;
-// The image Peek's grow (Lightbox.tsx).
-const GROW_MS = 180;
-const GROW_EASING = "cubic-bezier(.2,.8,.25,1)";
 
 /**
  * The single host for a Peeked or Docked video. It never moves in the DOM;
@@ -76,8 +74,8 @@ function Stage(props: {
 }) {
   let layer!: HTMLDivElement;
   let stage!: HTMLDivElement;
-  // The Peek on top, if any, lends its close (or Flip) to the scrim and strip.
-  let closePeek: ((flip?: boolean) => void) | undefined;
+  // The Peek on top, if any, lends its close or Flip to the scrim and strip.
+  let leavePeek: ((how: { flip: boolean }) => void) | undefined;
   let player: VideoPlayerHandle | undefined;
   // A pointer's Close fades the Dock out before it ends.
   let fade: Animation | undefined;
@@ -128,7 +126,7 @@ function Stage(props: {
     const key = props.videoKey;
     fade = stage.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: CLOSE_MS,
-      easing: "cubic-bezier(.2,.8,.25,1)",
+      easing: PEEK_EASING,
       fill: "forwards",
     });
     fade.finished.then(
@@ -182,7 +180,7 @@ function Stage(props: {
           { transformOrigin: "top left", transform: "none" },
         ],
         opening
-          ? { duration: GROW_MS, easing: GROW_EASING }
+          ? { duration: PEEK_GROW_MS, easing: PEEK_EASING }
           : { duration: FLIP_MS, easing: FLIP_EASING },
       );
     }),
@@ -234,14 +232,14 @@ function Stage(props: {
         <div
           class="video-scrim"
           aria-hidden="true"
-          onClick={() => closePeek?.()}
+          onClick={() => leavePeek?.({ flip: false })}
         />
         <Show when={!docked()}>
           <VideoPeek
             item={props.item}
             layer={() => layer}
-            provideClose={(close) => {
-              closePeek = close;
+            provideLeave={(leave) => {
+              leavePeek = leave;
             }}
             stage={() => stage}
             state={state}
@@ -281,7 +279,7 @@ function Stage(props: {
                   type="button"
                   class="video-dock-action"
                   aria-label="Flip to reader"
-                  onClick={() => closePeek?.(true)}
+                  onClick={() => leavePeek?.({ flip: true })}
                 >
                   <Icon name="newspaper" size={15} />
                 </button>
@@ -300,7 +298,9 @@ function Stage(props: {
               type="button"
               class="video-dock-action"
               aria-label={docked() ? "Close video" : "Close Peek"}
-              onClick={() => (docked() ? closeDock() : closePeek?.())}
+              onClick={() =>
+                docked() ? closeDock() : leavePeek?.({ flip: false })
+              }
             >
               <Icon name="close" size={15} />
             </button>

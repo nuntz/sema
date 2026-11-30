@@ -4,6 +4,7 @@ import {
   animationTimeline,
   startedAnimations,
 } from "./animations";
+import { tabTo } from "./focus";
 import { clickCellTitle, openGrid } from "./grid-fixture";
 import { openReader } from "./reader";
 import {
@@ -94,17 +95,6 @@ test("grid peek grows, navigates, and restores focus without marking read", asyn
   await expect(cell).not.toHaveClass(/is-read/);
   expect(mutations).toEqual([]);
 });
-
-// Tab, as the user does, until the control has focus; the Peek keeps Tab
-// within its own visible controls.
-async function tabTo(page: Page, control: Locator) {
-  for (let step = 0; step < 12; step++) {
-    if (await control.evaluate((element) => element === document.activeElement))
-      return;
-    await page.keyboard.press("Tab");
-  }
-  await expect(control).toBeFocused();
-}
 
 test("Enter and Space press the focused Peek control, and v opens the original", async ({
   page,
@@ -603,7 +593,14 @@ test("an Item with only a body shows the Peek before its body arrives", async ({
   await expect(page.locator(".lb-frame .lb-progress")).toHaveCount(1);
   await expect(page.locator(".lb-image")).toHaveCount(0);
   await expect(page.locator(".lb-close")).toBeFocused();
+  // The ? card counts no images until the set arrives.
+  await page.keyboard.press("?");
+  const card = page.getByRole("region", { name: "Image keyboard help" });
+  await expect(card.locator("header")).toHaveText("IMAGE · LOADING");
   release();
+  await expect(card.locator("header")).toHaveText("IMAGE · 1 OF 2");
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
   await expect(page.locator(".lb-counter")).toHaveText("1 / 2");
   await expect(page.locator(".lb-image").first()).toHaveAttribute(
     "src",
@@ -622,6 +619,23 @@ test("an Item with only a body and no images shows the toast and no Peek", async
   await page.keyboard.press("i");
   await expect(page.locator(".link-toast")).toHaveText(
     "No images in this Item",
+  );
+  await expect(page.locator(".lb-overlay")).toHaveCount(0);
+  await expect(cell.locator(".cell-main")).toBeFocused();
+  expect(mutations).toEqual([]);
+});
+
+// A body that fails to load says so, rather than that it has no images.
+test("an Item with only a body that fails to load says its images could not be loaded", async ({
+  page,
+}) => {
+  const { cell, mutations } = await openGrid(page, "body");
+  await page.route("**/archive/peek.html", (route) =>
+    route.fulfill({ status: 500, body: "" }),
+  );
+  await page.keyboard.press("i");
+  await expect(page.locator(".link-toast")).toHaveText(
+    "Images could not be loaded.",
   );
   await expect(page.locator(".lb-overlay")).toHaveCount(0);
   await expect(cell.locator(".cell-main")).toBeFocused();
@@ -765,12 +779,7 @@ test("desktop Peek pill reveals on hover and keyboard focus", async ({
   await page.mouse.move(0, 0);
   await cell.locator(".cell-main").focus();
   // The Feed shortcut in the cell copy precedes the per-cell actions.
-  for (let step = 0; step < 6; step++) {
-    await page.keyboard.press("Tab");
-    if (await pill.evaluate((button) => button === document.activeElement))
-      break;
-  }
-  await expect(pill).toBeFocused();
+  await tabTo(page, pill, 6);
   await expect(pill).toHaveCSS("opacity", "1");
   await page.keyboard.press("Enter");
   await expect(page.locator(".lb-overlay")).toBeVisible();
@@ -929,7 +938,7 @@ for (const entry of ["glyph", "key", "sheet", "story"]) {
 test("Video Item main button opens the Poster; Play failure stays in the frame", async ({
   page,
 }) => {
-  await stubYouTube(page, true);
+  await stubYouTube(page, { failure: "refused" });
   const { cell } = await openGrid(page, "youtube");
   await clickCellTitle(cell);
   await expect(page.locator(".video-media-card")).toBeVisible();
@@ -982,7 +991,7 @@ for (const control of ["Seek", "Pause"]) {
     test(`${key} works in Video Peek after seeking or pausing with ${control}`, async ({
       page,
     }) => {
-      await stubYouTube(page, false, true);
+      await stubYouTube(page, { controls: true });
       const { cell } = await openGrid(page, "youtube");
       await page.keyboard.press("i");
       await page
@@ -1013,7 +1022,7 @@ test("Escape closes Video Peek after leaving other YouTube controls", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await stubYouTube(page, false, true);
+  await stubYouTube(page, { controls: true });
   await openGrid(page, "youtube");
   await page.keyboard.press("i");
   await page
@@ -1337,32 +1346,36 @@ test.describe("on a phone in landscape", () => {
     await expect(page.locator(".lb-overlay")).toHaveCount(0);
   });
 
-  // The installed app on its side: 47px notch and corner insets either side.
-  test("every Peek control lies inside the side safe area", async ({
-    page,
-  }) => {
-    const inset = 47;
-    await openPeek(page);
-    await simulateSafeArea(page, { left: inset, right: inset });
-    const overlay = page.locator(".lb-overlay");
-    await animationsFinished(overlay, { subtree: true });
-    await expect
-      .poll(() =>
-        overlay.evaluate((dialog, inset) => {
-          const outside: string[] = [];
-          for (const control of dialog.querySelectorAll<HTMLElement>(
-            "button, .lb-counter, .lb-caption p",
-          )) {
-            const box = control.getBoundingClientRect();
-            if (!box.width || !box.height) continue;
-            if (box.left < inset || box.right > innerWidth - inset)
-              outside.push(
-                `${control.getAttribute("aria-label") ?? control.className} ${Math.round(box.left)}–${Math.round(box.right)}`,
-              );
-          }
-          return outside;
-        }, inset),
-      )
-      .toEqual([]);
-  });
+  // The installed app on its side: 47px notch and corner insets either side,
+  // under the phone layout just below its edge and the desktop one past it.
+  for (const width of [phoneViewportMaxWidth - 1, landscapePhone.width]) {
+    test(`at ${width}px every Peek control lies inside the side safe area`, async ({
+      page,
+    }) => {
+      const inset = 47;
+      await page.setViewportSize({ width, height: landscapePhone.height });
+      await openPeek(page);
+      await simulateSafeArea(page, { left: inset, right: inset });
+      const overlay = page.locator(".lb-overlay");
+      await animationsFinished(overlay, { subtree: true });
+      await expect
+        .poll(() =>
+          overlay.evaluate((dialog, inset) => {
+            const outside: string[] = [];
+            for (const control of dialog.querySelectorAll<HTMLElement>(
+              "button, .lb-counter, .lb-caption p",
+            )) {
+              const box = control.getBoundingClientRect();
+              if (!box.width || !box.height) continue;
+              if (box.left < inset || box.right > innerWidth - inset)
+                outside.push(
+                  `${control.getAttribute("aria-label") ?? control.className} ${Math.round(box.left)}–${Math.round(box.right)}`,
+                );
+            }
+            return outside;
+          }, inset),
+        )
+        .toEqual([]);
+    });
+  }
 });

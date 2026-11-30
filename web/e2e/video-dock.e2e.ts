@@ -247,7 +247,7 @@ test("the Cursor draws no ring under a Peek, and does beside the Dock", async ({
 });
 
 test("a paused Peek closes without a Dock", async ({ page }) => {
-  await stubYouTube(page, false, true);
+  await stubYouTube(page, { controls: true });
   await openGrid(page, "youtube");
   await page.keyboard.press("i");
   await page
@@ -388,7 +388,7 @@ test("the keymap lists the video Peek's and the Dock's keys", async ({
     "oFlip the video Peek to its reader",
     "SpacePause / resume the video Peek · the reader's video while it's in view",
     "dExpand the Dock",
-    "Shift+dClose the Dock",
+    "Shift+DClose the Dock",
   ]);
 });
 
@@ -683,7 +683,7 @@ test("leaving the Dock after using YouTube's controls returns the keyboard", asy
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 844 });
-  await stubYouTube(page, false, true);
+  await stubYouTube(page, { controls: true });
   await openGrid(page, "youtube");
   await dockFromPeek(page);
   await player(page)
@@ -955,7 +955,7 @@ for (const playing of [true, false]) {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 844 });
-    await stubYouTube(page, false, true);
+    await stubYouTube(page, { controls: true });
     await openGrid(page, "youtube");
     await page.keyboard.press("i");
     await expect(player(page)).toHaveAttribute("data-state", "1");
@@ -1006,39 +1006,45 @@ test("the Peek's strip is in its Tab loop, and Enter on Flip Flips", async ({
   );
 });
 
-test("a phone's Dock shows no title, and its region keeps the name", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await stubYouTube(page);
-  await openGrid(page, "youtube");
-  await page.keyboard.press("i");
-  // Peeked, the strip shows the title at a phone's width.
-  await expect(stage(page).locator(".video-dock-title")).toBeVisible();
-  await expect(player(page)).toHaveAttribute("data-state", "1");
-  await page.keyboard.press("Escape");
-  const region = page.getByRole("region", {
-    name: "Docked video: Image article",
+// The Dock's title switches at the viewport's phone edge: hidden just below
+// it, in the title face with a tooltip from it.
+for (const width of [390, phoneViewportMaxWidth - 1]) {
+  test(`a phone's Dock at ${width}px shows no title, and its region keeps the name`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await stubYouTube(page);
+    await openGrid(page, "youtube");
+    await page.keyboard.press("i");
+    // Peeked, the strip shows the title at a phone's width.
+    await expect(stage(page).locator(".video-dock-title")).toBeVisible();
+    await expect(player(page)).toHaveAttribute("data-state", "1");
+    await page.keyboard.press("Escape");
+    const region = page.getByRole("region", {
+      name: "Docked video: Image article",
+    });
+    await expect(region).toBeVisible();
+    await expect(region.locator(".video-dock-title")).toBeHidden();
+    await expect(
+      region.getByRole("button", { name: "Expand video" }),
+    ).toBeVisible();
   });
-  await expect(region).toBeVisible();
-  await expect(region.locator(".video-dock-title")).toBeHidden();
-  await expect(
-    region.getByRole("button", { name: "Expand video" }),
-  ).toBeVisible();
-});
+}
 
-test("a desktop Dock sets its title in the title face, with the full title on hover", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 844 });
-  await stubYouTube(page);
-  await openGrid(page, "youtube");
-  await dockFromPeek(page);
-  const title = docked(page).locator(".video-dock-title");
-  await expect(title).toBeVisible();
-  await expect(title).toHaveCSS("font-family", /^"?Instrument Sans"?,/);
-  await expect(title).toHaveAttribute("title", "Image article");
-});
+for (const width of [phoneViewportMaxWidth, 1280]) {
+  test(`a desktop Dock at ${width}px sets its title in the title face, with the full title on hover`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await stubYouTube(page);
+    await openGrid(page, "youtube");
+    await dockFromPeek(page);
+    const title = docked(page).locator(".video-dock-title");
+    await expect(title).toBeVisible();
+    await expect(title).toHaveCSS("font-family", /^"?Instrument Sans"?,/);
+    await expect(title).toHaveAttribute("title", "Image article");
+  });
+}
 
 for (const touch of [true, false]) {
   test.describe(`a ${touch ? "touch" : "mouse"} Peek on a short screen`, () => {

@@ -940,7 +940,7 @@ test("shift+G focuses the end action and g g returns to the top", async ({
     page.locator(".key-row").filter({ hasText: "g → s" }),
   ).toContainText("Feeds & settings");
   await expect(
-    page.locator(".key-row").filter({ hasText: "End / Shift+g" }),
+    page.locator(".key-row").filter({ hasText: "End / Shift+G" }),
   ).toContainText("Go to caught-up card");
 });
 
