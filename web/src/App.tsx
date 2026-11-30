@@ -1420,7 +1420,7 @@ export function App(props: {
         ) : (
           <Tooltip
             name="Leave the Archive"
-            shortcut="Shift+a"
+            shortcut="Shift+A"
             disabled={headerTooltipDisabled()}
           >
             {close}
@@ -1721,7 +1721,7 @@ export function App(props: {
               </div>
               <Tooltip
                 name="Archive"
-                shortcut="g → r · Shift+a"
+                shortcut="g → r · Shift+A"
                 disabled={headerTooltipDisabled()}
               >
                 <button

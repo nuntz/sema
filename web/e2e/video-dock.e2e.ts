@@ -388,7 +388,7 @@ test("the keymap lists the video Peek's and the Dock's keys", async ({
     "oFlip the video Peek to its reader",
     "SpacePause / resume the video Peek · the reader's video while it's in view",
     "dExpand the Dock",
-    "Shift+dClose the Dock",
+    "Shift+DClose the Dock",
   ]);
 });
 
