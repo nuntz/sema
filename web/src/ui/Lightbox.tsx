@@ -77,6 +77,9 @@ export function Lightbox(props: {
     fittedRect(member, viewWidth(), viewHeight(), bars());
   const [rect, setRect] = createSignal(fitImage(current()));
   const [zoom, setZoom] = createSignal(1);
+  // A key zooms in place; a pointer's zoom, pan or swipe keeps the frame's
+  // transition (#135).
+  const [zoomInPlace, setZoomInPlace] = createSignal(false);
   const [native, setNative] = createSignal(1);
   const [pan, setPan] = createSignal({ x: 0, y: 0 });
   const [travel, setTravel] = createSignal(0);
@@ -206,8 +209,10 @@ export function Lightbox(props: {
     scale: number,
     x = viewWidth() / 2,
     y = viewHeight() / 2,
+    inPlace = false,
   ) => {
     if (native() <= 1) return;
+    setZoomInPlace(inPlace);
     const next = Math.max(
       1,
       Math.min(gestures() ? Math.max(6, fillZoom()) : native(), scale),
@@ -227,7 +232,13 @@ export function Lightbox(props: {
   const fillZoom = () =>
     Math.max(viewWidth() / rect().width, viewHeight() / rect().height);
   const toggleZoom = () => {
-    if (native() > 1) setScale(zoom() > 1 ? 1 : gestures() ? 2 : native());
+    if (native() > 1)
+      setScale(
+        zoom() > 1 ? 1 : gestures() ? 2 : native(),
+        undefined,
+        undefined,
+        !props.mayAnimate(),
+      );
   };
   const openOriginal = () => {
     const member = current();
@@ -591,6 +602,7 @@ export function Lightbox(props: {
     });
   });
   const pointerDown = (event: PointerEvent) => {
+    setZoomInPlace(false);
     if (
       (event.target as HTMLElement).closest(
         "button, .lb-help, #lb-caption[role='button']",
@@ -746,6 +758,7 @@ export function Lightbox(props: {
         aria-busy={pending() || undefined}
         data-idle={idle() ? "" : undefined}
         data-zoom={zoom() > 1 ? "" : undefined}
+        data-zoom-in-place={zoomInPlace() ? "" : undefined}
         data-closing={closing() ? "" : undefined}
         data-dragging={dragging() ? "" : undefined}
         data-rebasing={rebasing() ? "" : undefined}

@@ -141,6 +141,96 @@ test("the video Peek's scrim and stage move for a pointer, not a key", async ({
   await expect.poll(rightGap).toBe(20);
 });
 
+// A pointer grows the video Peek, stage and strip, from its cell's image, as
+// the image Peek grows; a key opens it in place, as the test above shows. The
+// grow transforms the stage, so the iframe never moves (ADR 0003, #135). With
+// the timeline held, the stage paints at the cell for as long as the polls run.
+test("a pointer grows the video Peek from its cell", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await stubYouTube(page);
+  const { cell } = await openGrid(page, "youtube");
+  const layer = page.locator(".video-layer");
+  const hold = await animationTimeline(page);
+  // The stage's painted box against the cell's image, which the grow starts
+  // from.
+  const offCell = () =>
+    page.evaluate(() => {
+      const stage = document.querySelector(".video-stage");
+      const origin = document.querySelector('[data-item-id="peek"] img');
+      if (!stage || !origin) return "missing the stage or the cell's image";
+      const box = stage.getBoundingClientRect();
+      const from = origin.getBoundingClientRect();
+      return [
+        box.left - from.left,
+        box.top - from.top,
+        box.width - from.width,
+        box.height - from.height,
+      ].map((value) => Math.round(value) || 0);
+    });
+  // How far the stage's painted box sits from its laid-out one.
+  const offFinal = () =>
+    stage(page).evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const laidOut = element as HTMLElement;
+      return [
+        box.left - laidOut.offsetLeft,
+        box.top - laidOut.offsetTop,
+        box.width - laidOut.offsetWidth,
+        box.height - laidOut.offsetHeight,
+      ].map((value) => Math.round(value) || 0);
+    });
+
+  await hold(true);
+  await cell.getByRole("button", { name: /^Play / }).click();
+  await expect(page.locator(".video-peek")).toBeVisible();
+  await expect
+    .poll(() => startedAnimations(layer, { durations: true }))
+    .toEqual([
+      "animate() on .video-stage for 180ms",
+      "transition:opacity on .video-scrim for 180ms",
+    ]);
+  await expect.poll(offCell).toEqual([0, 0, 0, 0]);
+  await hold(false);
+  await animationsFinished(layer, { subtree: true });
+  await expect.poll(offFinal).toEqual([0, 0, 0, 0]);
+});
+
+// The Dock moves in 220ms each way, inside DESIGN's 90–220ms (#135). The held
+// timeline keeps each step's motion listed while the polls read it.
+test("the Dock's move runs 220ms for a pointer", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await stubYouTube(page);
+  await openGrid(page, "youtube");
+  const layer = page.locator(".video-layer");
+  const hold = await animationTimeline(page);
+  const started = () => startedAnimations(layer, { durations: true });
+  await page.keyboard.press("i");
+  await expect(player(page)).toHaveAttribute("data-state", "1");
+
+  await hold(true);
+  await page.locator(".video-scrim").click({ position: { x: 4, y: 4 } });
+  await expect(docked(page)).toBeVisible();
+  await expect
+    .poll(started)
+    .toEqual([
+      "animate() on .video-stage for 220ms",
+      "transition:opacity on .video-scrim for 180ms",
+    ]);
+  await hold(false);
+  await animationsFinished(layer, { subtree: true });
+
+  await hold(true);
+  await docked(page).getByRole("button", { name: "Expand video" }).click();
+  await expect(page.locator(".video-peek")).toBeVisible();
+  await expect
+    .poll(started)
+    .toEqual([
+      "animate() on .video-stage for 220ms",
+      "transition:opacity on .video-scrim for 180ms",
+    ]);
+  await hold(false);
+});
+
 test("the Cursor draws no ring under a Peek, and does beside the Dock", async ({
   page,
 }) => {
@@ -277,6 +367,36 @@ test("Close ends the Dock", async ({ page }) => {
   await dockFromPeek(page);
   await page.getByRole("button", { name: "Close video" }).click();
   await expect(stage(page)).toHaveCount(0);
+});
+
+// Close by pointer fades the Dock out; a key closes it at once (#135). With the
+// timeline held, a fade that started keeps the Dock on the page, so the Dock a
+// key closed being gone shows that nothing started.
+test("Close fades the Dock out for a pointer, and a key closes it at once", async ({
+  page,
+}) => {
+  await stubYouTube(page);
+  await openGrid(page, "youtube");
+  const hold = await animationTimeline(page);
+  const close = page.getByRole("button", { name: "Close video" });
+  await dockFromPeek(page);
+  await hold(true);
+  await close.click();
+  await expect
+    .poll(() =>
+      startedAnimations(page.locator(".video-layer"), { durations: true }),
+    )
+    .toEqual(["animate() on .video-stage for 140ms"]);
+  await expect(docked(page)).toBeVisible();
+  await hold(false);
+  await expect(stage(page)).toHaveCount(0);
+
+  await dockFromPeek(page);
+  await hold(true);
+  await close.focus();
+  await page.keyboard.press("Enter");
+  await expect(stage(page)).toHaveCount(0);
+  await hold(false);
 });
 
 test("a reader closing on a playing lead Docks it at its position, and Expand resumes the reader", async ({

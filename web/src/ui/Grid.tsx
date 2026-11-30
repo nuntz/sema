@@ -253,7 +253,11 @@ function GridContent(props: GridProps) {
         cell ??
         undefined);
     if (isVideoItem(item)) {
-      if (props.actions.onVideoPeek) props.actions.onVideoPeek(item);
+      if (props.actions.onVideoPeek)
+        props.actions.onVideoPeek(
+          item,
+          cell?.querySelector<HTMLElement>("img") ?? imageOrigin,
+        );
       else openPrimary(item);
       return;
     }

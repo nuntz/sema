@@ -1438,6 +1438,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .lb-overlay[data-zoom][data-dragging] .lb-frame { cursor: grabbing; }
 .lb-overlay[data-dragging] :is(.lb-frame, .lb-neighbour, .lb-scrim) { transition: none; }
 .lb-overlay[data-rebasing] :is(.lb-frame, .lb-neighbour) { transition: none; }
+/* A key zooms in place (input-modality.ts, #135). */
+.lb-overlay[data-zoom-in-place] .lb-frame { transition: none; }
 /* The Peek's chrome clears the side safe-area insets at every width, for a
    phone on its side (#127). */
 .lb-top { position: absolute; top: calc(20px + var(--safe-top)); left: calc(20px + env(safe-area-inset-left)); right: calc(20px + env(safe-area-inset-right)); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
