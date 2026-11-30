@@ -141,6 +141,7 @@ it("rejects spoofed and malformed messages and accepts infoDelivery as ready", (
   message({ event: "onError" });
   message({ event: "onError" });
   expect(onFailure).toHaveBeenCalledTimes(1);
+  expect(onFailure).toHaveBeenCalledWith("refused");
   player.destroy();
 });
 
@@ -157,18 +158,54 @@ it("cleans up the iframe, load/message/offline listeners and timeout on destroy"
   expect(frame.contentWindow.postMessage).not.toHaveBeenCalled();
 });
 
-it.each(["timeout", "offline"])(
-  "fails once on %s and removes the iframe",
-  (reason) => {
+it.each([
+  ["no answer within 15s", "timeout"],
+  ["going offline", "offline"],
+  ["no answer while offline", "offline"],
+] as const)(
+  "fails once on %s, as %s, and removes the iframe",
+  (cause, reason) => {
     const { player, frame, listeners, onFailure } = setup();
-    if (reason === "offline") listeners.get("offline")?.({});
+    if (cause === "going offline") listeners.get("offline")?.({});
+    if (cause === "no answer while offline")
+      vi.stubGlobal("navigator", { onLine: false });
     vi.advanceTimersByTime(15_000);
     expect(onFailure).toHaveBeenCalledTimes(1);
+    expect(onFailure).toHaveBeenCalledWith(reason);
     expect(frame.remove).toHaveBeenCalledTimes(1);
     expect(listeners.size).toBe(0);
     player.destroy();
   },
 );
+
+it("fails as offline without loading when it starts offline", async () => {
+  vi.stubGlobal("navigator", { onLine: false });
+  const onFailure = vi.fn();
+  const append = vi.fn();
+  vi.stubGlobal("window", {
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    setTimeout,
+  });
+  vi.stubGlobal("location", { origin: "https://sema.test" });
+  vi.stubGlobal("document", {
+    createElement: vi.fn(() => ({
+      dataset: {},
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      remove: vi.fn(),
+    })),
+  });
+  createVideoPlayer({ append } as unknown as HTMLElement, {
+    videoID: "dQw4w9WgXcQ",
+    start: 0,
+    onFailure,
+    onState: vi.fn(),
+  });
+  await Promise.resolve();
+  expect(onFailure).toHaveBeenCalledWith("offline");
+  expect(append).not.toHaveBeenCalled();
+});
 
 describe("toggle", () => {
   const ready = (playerState: number) => {

@@ -14,7 +14,8 @@ export function gridLightboxLead(
   return {
     element,
     src: item.media_url,
-    alt: "",
+    // The image's own alt says more, when it has one.
+    alt: element.alt || item.title,
     caption: "",
     width: item.media_w,
     height: item.media_h,

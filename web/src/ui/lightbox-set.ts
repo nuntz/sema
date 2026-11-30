@@ -48,11 +48,13 @@ export function buildLightboxSet(
         element,
         src: element.src,
         alt: element.alt,
+        // A body image without a figcaption is captioned by its alt; a lead
+        // never is, so its alt can be the Item's title.
         caption:
           element
             .closest("figure")
             ?.querySelector("figcaption")
-            ?.textContent?.trim() ?? "",
+            ?.textContent?.trim() || element.alt,
         width: Number(element.getAttribute("width")) || undefined,
         height: Number(element.getAttribute("height")) || undefined,
       }),

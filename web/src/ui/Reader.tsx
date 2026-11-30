@@ -1809,6 +1809,7 @@ export function Reader(props: ReaderProps) {
           <Lightbox
             images={state().images}
             initialIndex={state().index}
+            title={props.item.title}
             mayAnimate={props.lightboxMayAnimate}
             onClose={() => setLightbox(undefined)}
           />

@@ -1,10 +1,10 @@
 export const lightboxBindings = [
   ["← / k · → / j", "Previous / next image"],
-  ["Escape / i", "Close lightbox"],
+  ["Escape / i", "Close Peek"],
   ["z", "Toggle fit / 1:1"],
   ["Home / End", "First / last image"],
   ["v", "Open image original"],
-  ["Tab / Shift+Tab", "Cycle lightbox controls"],
+  ["Tab / Shift+Tab", "Cycle Peek controls"],
   ["?", "Show / hide this card"],
 ];
 export function lightboxCommand(key: string) {

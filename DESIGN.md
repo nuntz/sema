@@ -309,7 +309,7 @@ A 7px Marker Lime circle. It enters in 100ms and leaves with a 140ms scale-and-f
 - **Confirm card:** 352px wide with a 10px radius on a raised panel.
 - **Peek:** a media surface. Its bars, controls and caption stay dark in both themes. An image never shows above its natural size, and on a desktop it sits between the top bar and the strip or caption. A long caption shows two lines until a tap or click opens the rest.
 - **Video Peek and Dock:** one stage, with a strip above the 16:9 frame: the Item title in Instrument Sans, then Flip and Close in the Peek, or Expand and Close in the Dock. A phone's Dock drops the title, which has no room to be read there.
-- **Motion:** sheets and drawers enter in 180ms ease-out. The reader slides on `cubic-bezier(.2, .75, .2, 1)` at 200–220ms, and phone toolbars on `cubic-bezier(.32, .72, 0, 1)`. What moves follows the last input (`web/src/input-modality.ts`, #88): the reader slides only for touch, where the slide is how its swipe lands; Peeks, the image lightbox and the Dock move for any pointer; and nothing slides for a key.
+- **Motion:** sheets and drawers enter in 180ms ease-out. The reader slides on `cubic-bezier(.2, .75, .2, 1)` at 200–220ms, and phone toolbars on `cubic-bezier(.32, .72, 0, 1)`. What moves follows the last input (`web/src/input-modality.ts`, #88): the reader slides only for touch, where the slide is how its swipe lands; the grid's Peeks, the reader's Peek and the Dock move for any pointer; and nothing slides for a key.
 
 ## Do's and Don'ts
 
@@ -319,7 +319,7 @@ A 7px Marker Lime circle. It enters in 100ms and leaves with a 140ms scale-and-f
 - **Do** keep the grid header, the desktop reader header, the Peek (its `?` card included), media scrims, cell labels and controls over images, and the Dock dark in both themes, one scrim and one set of media tokens for both, and let the phone reader's bars follow the page (The Dark Frame Rule).
 - **Do** set every bookkeeping string (feed name, age, count, Tag, control label) in IBM Plex Mono (The Edge Print Rule).
 - **Do** take chrome heights, insets and the 724px phone edge from `CODING_STANDARDS.md`, and extend its e2e specs when a change touches a measured rule.
-- **Do** gate motion on the input behind it: the reader slides for touch only, Peeks, the image lightbox and the Dock move for any pointer, and a key moves nothing.
+- **Do** gate motion on the input behind it: the reader slides for touch only, the grid's Peeks, the reader's Peek and the Dock move for any pointer, and a key moves nothing.
 - **Do** let touch input decide gestures and touch sizes, and width decide layout: a touch screen swipes, pinches and gets 44px Dock buttons at any width, while the phone bars follow the 724px edge.
 
 ### Don't:

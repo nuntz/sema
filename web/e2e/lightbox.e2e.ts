@@ -183,13 +183,45 @@ test("the reader's image lightbox moves for a pointer, not a key", async ({
 
   await hold(true);
   await watchClose();
-  await page
-    .getByRole("button", { name: "Close lightbox", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Close Peek", exact: true }).click();
   await expect.poll(lingered).toBe(true);
   await hold(false);
   await expect(overlay).toHaveCount(0);
   await expect(origin).toBeFocused();
+});
+
+// The reader's Peek names itself by the Item and image too, and a caption
+// describes the image rather than naming the Peek (#132).
+test("the reader's Peek's accessible names", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await page.route("**/reader-body.html", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<img src="/media/e2e/lightbox-images/1.svg" width="1600" height="1000" alt=""><figure><img src="/media/e2e/lightbox-images/2.svg" width="1600" height="1000" alt="A cable ship"><figcaption>The repair ship at anchor</figcaption></figure>',
+    }),
+  );
+  await page.goto("/e2e/header-fixture.html?view=reader&lightbox=1");
+  await page.locator(".lb-openable").first().click();
+  const dialog = page.getByRole("dialog", { name: /image 1 of 2/ });
+  await expect(dialog).toMatchAriaSnapshot(`
+    - dialog "Undersea cable repairs are taking three times longer than a decade ago, image 1 of 2":
+      - button "Previous image" [disabled]
+      - button "Next image"
+      - banner:
+        - text: 1 / 2
+        - button "Open original image"
+        - button "Close Peek"
+  `);
+  await expect(dialog.getByRole("button", { name: /zone|reader/ })).toHaveCount(
+    0,
+  );
+  await page.keyboard.press("j");
+  const second = page.getByRole("dialog", { name: /image 2 of 2/ });
+  await expect(second).toMatchAriaSnapshot(`
+    - dialog "Undersea cable repairs are taking three times longer than a decade ago, image 2 of 2":
+      - img "A cable ship"
+  `);
+  await expect(second).toHaveAccessibleDescription("The repair ship at anchor");
 });
 
 test("desktop zoom, help, body failure and inline keyboard entry", async ({

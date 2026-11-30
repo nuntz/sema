@@ -3,6 +3,7 @@ import type { Item } from "../types";
 import { gridLightboxLead, loadGridLightboxImages } from "./grid-lightbox";
 
 const item = {
+  title: "Harbour at dawn",
   media_url: "https://sema.test/media/lead.jpg",
   media_w: 800,
   media_h: 600,
@@ -46,9 +47,13 @@ it("builds the stored lead with dimensions and variants", () => {
     width: 800,
     height: 600,
     variants: item.media_variants,
-    alt: "",
+    alt: "Harbour at dawn",
     caption: "",
   });
+  // The cell's own alt, when it has one, says more than the title.
+  expect(
+    gridLightboxLead(item, { ...element, alt: "Boats at anchor" })?.alt,
+  ).toBe("Boats at anchor");
   for (const change of [
     { media_url: undefined },
     { media_type: "video" },

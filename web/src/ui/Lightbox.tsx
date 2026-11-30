@@ -36,6 +36,8 @@ export function Lightbox(props: {
    * frame until the set arrives (#131). */
   images: LightboxImage[];
   initialIndex: number;
+  /** The Item's title, which names the Peek with the image it shows. */
+  title: string;
   /** Where the Peek grows from and returns to while its set is empty. */
   origin?: HTMLElement;
   /** Whether opening or closing now may move (input-modality.ts): a key
@@ -133,7 +135,17 @@ export function Lightbox(props: {
   const pointers = new Map<number, { x: number; y: number }>();
   let pinchDistance = 0;
   let pinchZoom = 1;
-  const caption = () => current()?.caption || current()?.alt || "";
+  const caption = () => current()?.caption ?? "";
+  // "<Item title>, image N of M": the caption describes the image instead.
+  const name = () => {
+    const shown = pending()
+      ? "loading images"
+      : `image ${index() + 1} of ${props.images.length}`;
+    const title = props.title.trim();
+    return title
+      ? `${title}, ${shown}`
+      : shown[0].toUpperCase() + shown.slice(1);
+  };
   // The filmstrip sits above the caption, whose height follows its text, and
   // on a desktop the image fits between the top bar and the strip or caption.
   // An open caption lies over the image, so the fit keeps the folded one's.
@@ -778,14 +790,8 @@ export function Lightbox(props: {
         class="lb-overlay"
         role="dialog"
         aria-modal="true"
-        aria-labelledby={caption() ? "lb-caption" : undefined}
-        aria-label={
-          caption()
-            ? undefined
-            : pending()
-              ? "Loading images"
-              : `Image ${index() + 1} of ${props.images.length}`
-        }
+        aria-label={name()}
+        aria-describedby={caption() ? "lb-caption" : undefined}
         aria-busy={pending() || undefined}
         data-idle={idle() ? "" : undefined}
         data-zoom={zoom() > 1 ? "" : undefined}
@@ -924,13 +930,13 @@ export function Lightbox(props: {
                     size={20}
                   />
                 </button>
+                {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: A pointer-only hit area beside the named Previous and Next image buttons: out of the Tab order, and a press never focuses it. */}
                 <button
                   type="button"
                   class="lb-zone-hit"
                   tabindex="-1"
-                  aria-label={
-                    direction === -1 ? "Previous image zone" : "Next image zone"
-                  }
+                  aria-hidden="true"
+                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => navigate(index() + direction)}
                 />
               </div>
@@ -983,7 +989,7 @@ export function Lightbox(props: {
               <button
                 type="button"
                 class="lb-control"
-                aria-label="Open in reader"
+                aria-label="Flip to reader"
                 onClick={openReader}
               >
                 <Icon name="newspaper" size={20} />
@@ -993,7 +999,7 @@ export function Lightbox(props: {
               ref={closeButton}
               type="button"
               class="lb-control lb-close"
-              aria-label="Close lightbox"
+              aria-label="Close Peek"
               onClick={() => close()}
             >
               <Icon name="close" size={20} />
@@ -1146,7 +1152,7 @@ export function Lightbox(props: {
             <For
               each={
                 props.onOpenReader
-                  ? [...lightboxBindings, ["o", "Open in reader"]]
+                  ? [...lightboxBindings, ["o", "Flip to reader"]]
                   : lightboxBindings
               }
             >

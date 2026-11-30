@@ -354,13 +354,15 @@ test("disabling character shortcuts persists and keeps native navigation availab
   const help = page.getByRole("dialog", { name: "Keyboard", exact: true });
   await expect(help.getByRole("heading")).toHaveText([
     "Keyboard",
-    "Lightbox",
+    "Peek",
     "Navigation",
     "Views",
     "Item actions",
     "General",
   ]);
   await expect(help.getByText("Keep / unkeep", { exact: true })).toBeVisible();
+  // The map says Peek, the glossary's word, never lightbox (#132).
+  await expect(help).not.toContainText(/lightbox/i);
   await expect(
     help.getByText("Show related coverage", { exact: true }),
   ).toBeVisible();

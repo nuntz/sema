@@ -1786,6 +1786,7 @@ function GridContent(props: GridProps) {
           <Lightbox
             images={state().images}
             initialIndex={state().index}
+            title={state().item.title}
             origin={imageOrigin}
             mayAnimate={props.peekMayAnimate}
             onClose={closePeek}

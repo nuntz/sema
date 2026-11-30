@@ -43,11 +43,12 @@ export async function seekPlayer(player: Locator, seconds: number) {
  * on a busy CI runner (#68). A pause, from the app or the player's own Pause,
  * cancels a play still pending, as a real player stays paused, so a test that
  * pauses right after opening its player doesn't see it start playing 400ms
- * later.
+ * later. `failure` true refuses the embed (onError 150), and "stall" never
+ * answers, as a player YouTube doesn't serve.
  */
 export async function stubYouTube(
   page: Page,
-  failure = false,
+  failure: boolean | "stall" = false,
   controls = false,
 ) {
   await page.route("https://www.youtube-nocookie.com/embed/*", (route) =>
@@ -67,7 +68,8 @@ export async function stubYouTube(
         if (event.source !== parent || event.origin !== origin) return;
         let message; try { message = JSON.parse(event.data); } catch { return; }
         if (message.event === 'listening') {
-          if (${failure}) send({event:'onError', info:150});
+          if (${failure === "stall"}) return;
+          if (${failure === true}) send({event:'onError', info:150});
           else { send({event:'onReady'}); state(-1); }
         } else if (message.event === 'command') {
           if (message.func === 'playVideo') play(400);
