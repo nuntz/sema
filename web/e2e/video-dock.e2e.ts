@@ -221,6 +221,56 @@ test("Playing another Video Item replaces the Dock", async ({ page }) => {
   await expect(cell).toBeVisible();
 });
 
+// The Dark Frame Rule: the video Peek's scrim and the Dock are the same dark
+// in either theme, hover wash and glyphs included (#129).
+test("the video Peek's scrim and the Dock stay dark in the light theme", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await page.emulateMedia({ colorScheme: "light" });
+  await stubYouTube(page);
+  await openGrid(page, "youtube");
+  const colour = (
+    selector: string,
+    property: "backgroundColor" | "borderTopColor" | "color",
+  ) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((element, name) => getComputedStyle(element)[name], property);
+  const scrim = () => colour(".video-scrim", "backgroundColor");
+  await page.keyboard.press("i");
+  await expect(player(page)).toHaveAttribute("data-state", "1");
+  expect(await scrim()).toBe("rgba(6, 7, 8, 0.94)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  expect(await scrim()).toBe("rgba(6, 7, 8, 0.94)");
+
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.keyboard.press("Escape");
+  await expect(docked(page)).toBeVisible();
+  await animationsFinished(docked(page));
+  await page.locator(".video-dock-action").last().hover();
+  const dock = async () => ({
+    surface: await colour('.video-stage[data-mode="dock"]', "backgroundColor"),
+    border: await colour('.video-stage[data-mode="dock"]', "borderTopColor"),
+    text: await colour(".video-dock-strip", "color"),
+    hover: await colour(".video-dock-action:hover", "backgroundColor"),
+    glyph: await colour(".video-dock-action:hover svg", "color"),
+    restingGlyph: await colour(".video-dock-action:not(:hover) svg", "color"),
+  });
+  const dark = {
+    surface: "rgb(23, 24, 26)",
+    border: "rgb(28, 29, 31)",
+    text: "rgb(199, 204, 211)",
+    hover: "rgba(255, 255, 255, 0.1)",
+    glyph: "rgb(244, 242, 238)",
+    restingGlyph: "rgb(168, 174, 182)",
+  };
+  expect(await dock()).toEqual(dark);
+  await page.emulateMedia({ colorScheme: "dark" });
+  expect(await dock()).toEqual(dark);
+});
+
 test("Close ends the Dock", async ({ page }) => {
   await stubYouTube(page);
   await openGrid(page, "youtube");

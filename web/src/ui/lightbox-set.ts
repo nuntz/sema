@@ -93,7 +93,15 @@ export function buildLightboxSet(
   return result;
 }
 
-export function imageDimensions(image: LightboxImage) {
+/** Whether a sharper copy than the shown one is stored: `media_variants: []`
+ * means none (#131). */
+export function hasVariants(image: LightboxImage | undefined) {
+  return Boolean(image?.variants?.length);
+}
+
+/** An image with no member yet, while an Item's set loads, takes a 16:9 frame. */
+export function imageDimensions(image: LightboxImage | undefined) {
+  if (!image) return { width: 640, height: 360 };
   if (image.width && image.height)
     return { width: image.width, height: image.height };
   const element = image.element;
@@ -104,7 +112,7 @@ export function imageDimensions(image: LightboxImage) {
 }
 
 export function fittedRect(
-  image: LightboxImage,
+  image: LightboxImage | undefined,
   viewportWidth: number,
   viewportHeight: number,
 ) {
