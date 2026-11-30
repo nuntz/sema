@@ -1337,32 +1337,36 @@ test.describe("on a phone in landscape", () => {
     await expect(page.locator(".lb-overlay")).toHaveCount(0);
   });
 
-  // The installed app on its side: 47px notch and corner insets either side.
-  test("every Peek control lies inside the side safe area", async ({
-    page,
-  }) => {
-    const inset = 47;
-    await openPeek(page);
-    await simulateSafeArea(page, { left: inset, right: inset });
-    const overlay = page.locator(".lb-overlay");
-    await animationsFinished(overlay, { subtree: true });
-    await expect
-      .poll(() =>
-        overlay.evaluate((dialog, inset) => {
-          const outside: string[] = [];
-          for (const control of dialog.querySelectorAll<HTMLElement>(
-            "button, .lb-counter, .lb-caption p",
-          )) {
-            const box = control.getBoundingClientRect();
-            if (!box.width || !box.height) continue;
-            if (box.left < inset || box.right > innerWidth - inset)
-              outside.push(
-                `${control.getAttribute("aria-label") ?? control.className} ${Math.round(box.left)}–${Math.round(box.right)}`,
-              );
-          }
-          return outside;
-        }, inset),
-      )
-      .toEqual([]);
-  });
+  // The installed app on its side: 47px notch and corner insets either side,
+  // under the phone layout just below its edge and the desktop one past it.
+  for (const width of [phoneViewportMaxWidth - 1, landscapePhone.width]) {
+    test(`at ${width}px every Peek control lies inside the side safe area`, async ({
+      page,
+    }) => {
+      const inset = 47;
+      await page.setViewportSize({ width, height: landscapePhone.height });
+      await openPeek(page);
+      await simulateSafeArea(page, { left: inset, right: inset });
+      const overlay = page.locator(".lb-overlay");
+      await animationsFinished(overlay, { subtree: true });
+      await expect
+        .poll(() =>
+          overlay.evaluate((dialog, inset) => {
+            const outside: string[] = [];
+            for (const control of dialog.querySelectorAll<HTMLElement>(
+              "button, .lb-counter, .lb-caption p",
+            )) {
+              const box = control.getBoundingClientRect();
+              if (!box.width || !box.height) continue;
+              if (box.left < inset || box.right > innerWidth - inset)
+                outside.push(
+                  `${control.getAttribute("aria-label") ?? control.className} ${Math.round(box.left)}–${Math.round(box.right)}`,
+                );
+            }
+            return outside;
+          }, inset),
+        )
+        .toEqual([]);
+    });
+  }
 });
