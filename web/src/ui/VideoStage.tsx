@@ -29,6 +29,8 @@ export function VideoStage(props: {
   /** Whether a Peek opening, Docking or Expanding now may move (input-modality.ts). */
   mayAnimate(): boolean;
   onExpand(): void;
+  /** The stage has gone and dropped focus to the page (#134). */
+  onLeave(): void;
   onFlip(item: Item): void;
   onOriginal(item: Item): void;
 }) {
@@ -43,6 +45,7 @@ export function VideoStage(props: {
           covered={props.covered}
           mayAnimate={props.mayAnimate}
           onExpand={props.onExpand}
+          onLeave={props.onLeave}
           onFlip={() => props.onFlip(video().item)}
           onOriginal={() => props.onOriginal(video().item)}
         />
@@ -59,6 +62,7 @@ function Stage(props: {
   covered: boolean;
   mayAnimate(): boolean;
   onExpand(): void;
+  onLeave(): void;
   onFlip(): void;
   onOriginal(): void;
 }) {
@@ -130,6 +134,16 @@ function Stage(props: {
         ],
         { duration: FLIP_MS, easing: FLIP_EASING },
       );
+    }),
+  );
+
+  // A focused strip button or player leaves with the stage, dropping focus to
+  // the page. Once whatever replaced it (a Peek's origin, a reader) has
+  // settled, hand focus back unless something has already taken it (#134).
+  onCleanup(() =>
+    queueMicrotask(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body) props.onLeave();
     }),
   );
 
