@@ -1,3 +1,10 @@
+/** The media query a touch screen matches: its main pointer is a finger.
+ * Touch decides gestures and touch sizes at any width, and width
+ * (`viewport.ts`) decides layout, so a phone on its side or a tablet keeps
+ * its swipes and 44px targets under the desktop layout (#127). styles.css
+ * states the same query for its touch sizes. */
+export const coarsePointerQuery = "(pointer: coarse)";
+
 export type InputKind = "keyboard" | "mouse" | "touch";
 
 /** Which input the user last reached for, and the motion policy it sets (#88). A
