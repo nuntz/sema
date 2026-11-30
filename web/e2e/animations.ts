@@ -40,36 +40,42 @@ export async function animationsFinished(
  * that fades in once it loads. Infinite animations, such as a spinner, are
  * skipped, as in `animationsFinished`. Poll for the list the step settles on:
  * a timer the page runs, such as the Lightbox's idle dimming after 3s, adds
- * its own transitions to a poll that runs that long. */
+ * its own transitions to a poll that runs that long. `durations` adds each
+ * one's duration, as `… for 220ms`, for a step that checks a surface's timing. */
 export function startedAnimations(
   locator: Locator,
-  { except = [] as string[] } = {},
+  { except = [] as string[], durations = false } = {},
 ) {
-  return locator.evaluate((element, except) => {
-    const describe = (animation: Animation) => {
-      if (animation instanceof CSSAnimation) return animation.animationName;
-      if (animation instanceof CSSTransition)
-        return `transition:${animation.transitionProperty}`;
-      return "animate()";
-    };
-    return (
-      // biome-ignore lint/plugin: this and animationsFinished are the only places specs read animations.
-      element
-        .getAnimations({ subtree: true })
-        .filter(
-          (animation) => animation.effect?.getTiming().iterations !== Infinity,
-        )
-        .flatMap((animation) => {
-          const target = (animation.effect as KeyframeEffect | null)?.target;
-          if (!target || except.some((selector) => target.matches(selector)))
-            return [];
-          return [
-            `${describe(animation)} on .${[...target.classList].join(".")}`,
-          ];
-        })
-        .sort()
-    );
-  }, except);
+  return locator.evaluate(
+    (element, { except, durations }) => {
+      const describe = (animation: Animation) => {
+        if (animation instanceof CSSAnimation) return animation.animationName;
+        if (animation instanceof CSSTransition)
+          return `transition:${animation.transitionProperty}`;
+        return "animate()";
+      };
+      return (
+        // biome-ignore lint/plugin: this and animationsFinished are the only places specs read animations.
+        element
+          .getAnimations({ subtree: true })
+          .filter(
+            (animation) =>
+              animation.effect?.getTiming().iterations !== Infinity,
+          )
+          .flatMap((animation) => {
+            const target = (animation.effect as KeyframeEffect | null)?.target;
+            if (!target || except.some((selector) => target.matches(selector)))
+              return [];
+            const duration = animation.effect?.getTiming().duration;
+            return [
+              `${describe(animation)} on .${[...target.classList].join(".")}${durations ? ` for ${duration}ms` : ""}`,
+            ];
+          })
+          .sort()
+      );
+    },
+    { except, durations },
+  );
 }
 
 /** Freezes the page's animation timeline (`hold(true)`) or lets it run again,
