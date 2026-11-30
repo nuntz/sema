@@ -85,6 +85,8 @@ interface ReaderProps {
   loadBody(url: string, signal?: AbortSignal): Promise<string>;
   item: Item;
   active: boolean;
+  /** A change moves focus to the article, as opening the reader does (#134). */
+  focusKey: number;
   /** Resumes a Flipped or Docked video, with the dwell it already earned. */
   initialPlayback?: { itemID: string; seconds: number; dwellMS?: number };
   archive: boolean;
@@ -1075,6 +1077,14 @@ export function Reader(props: ReaderProps) {
     }
     event.preventDefault();
   };
+
+  createEffect(
+    on(
+      () => props.focusKey,
+      () => article.focus({ preventScroll: true }),
+      { defer: true },
+    ),
+  );
 
   onMount(() => {
     const pauseAndReport = () => {

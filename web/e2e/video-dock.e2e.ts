@@ -361,12 +361,115 @@ test("the video Peek's scrim and the Dock stay dark in the light theme", async (
   expect(await dock()).toEqual(dark);
 });
 
-test("Close ends the Dock", async ({ page }) => {
+test("Close ends the Dock, and focus goes to the Cursor's cell", async ({
+  page,
+}) => {
+  await stubYouTube(page);
+  await openGrid(page, "youtube", false, "M", { second: true });
+  await dockFromPeek(page);
+  // The Cursor moves off the Peeked cell, so focus can't land there by chance.
+  await page.keyboard.press("l");
+  const other = page.locator('[data-item-id="other"] .cell-main');
+  await expect(other).toBeFocused();
+  await page.getByRole("button", { name: "Close video" }).click();
+  await expect(stage(page)).toHaveCount(0);
+  await expect(other).toBeFocused();
+});
+
+test("the keymap lists the video Peek's and the Dock's keys", async ({
+  page,
+}) => {
+  await openGrid(page, "youtube");
+  await page.keyboard.press("?");
+  const video = page
+    .getByRole("dialog", { name: "Keyboard", exact: true })
+    .getByRole("region", { name: "Video", exact: true });
+  await expect(video.locator(".key-row")).toHaveText([
+    "oFlip the video Peek to its reader",
+    "SpacePause / resume the video Peek · the reader's video while it's in view",
+    "dExpand the Dock",
+    "Shift+dClose the Dock",
+  ]);
+});
+
+test("d beside the Dock Expands it to the Peek, on the same player", async ({
+  page,
+}) => {
   await stubYouTube(page);
   await openGrid(page, "youtube");
   await dockFromPeek(page);
-  await page.getByRole("button", { name: "Close video" }).click();
+  const original = await player(page).elementHandle();
+  await page.keyboard.press("d");
+  await expect(stage(page)).toHaveAttribute("data-mode", "peek");
+  await expect(page.locator(".video-peek")).toBeFocused();
+  await expect
+    .poll(() =>
+      player(page).evaluate((el, previous) => el === previous, original),
+    )
+    .toBe(true);
+});
+
+test("Shift+D ends the Dock, and focus leaves its strip for the Cursor's cell", async ({
+  page,
+}) => {
+  await stubYouTube(page);
+  const { cell } = await openGrid(page, "youtube");
+  await dockFromPeek(page);
+  await page.getByRole("button", { name: "Expand video" }).focus();
+  await page.keyboard.press("Shift+D");
   await expect(stage(page)).toHaveCount(0);
+  await expect(cell.locator(".cell-main")).toBeFocused();
+});
+
+test("Shift+D beside a reader ends the Dock, and focus goes to the reader", async ({
+  page,
+}) => {
+  await stubYouTube(page);
+  await openGrid(page, "youtube", false, "M", { second: true });
+  await dockFromPeek(page);
+  await clickCellTitle(page.locator('[data-item-id="other"]'));
+  const reader = page.locator(".reader");
+  await expect(reader).toHaveAttribute("aria-label", "Other image");
+  await expect(docked(page)).toBeVisible();
+  await page.getByRole("button", { name: "Close video" }).focus();
+  await page.keyboard.press("Shift+D");
+  await expect(stage(page)).toHaveCount(0);
+  await expect(reader).toHaveAttribute("aria-label", "Other image");
+  await expect(page.locator(".reader-scroll")).toBeFocused();
+});
+
+test("d beside another Item's reader Expands into the Docked Item's reader", async ({
+  page,
+}) => {
+  await stubYouTube(page);
+  await openGrid(page, "youtube", false, "M", { second: true });
+  await dockFromPeek(page);
+  await clickCellTitle(page.locator('[data-item-id="other"]'));
+  const reader = page.locator(".reader");
+  await expect(reader).toHaveAttribute("aria-label", "Other image");
+  await page.keyboard.press("d");
+  await expect(reader).toHaveAttribute("aria-label", "Image article");
+  await expect(stage(page)).toHaveCount(0);
+  await expect(page.locator(".reader iframe")).toHaveAttribute(
+    "data-seconds",
+    "87",
+  );
+  await expect(page.locator(".reader-scroll")).toBeFocused();
+});
+
+test("Expand beside another Item's reader puts focus in the reader", async ({
+  page,
+}) => {
+  await stubYouTube(page);
+  await openGrid(page, "youtube", false, "M", { second: true });
+  await dockFromPeek(page);
+  await clickCellTitle(page.locator('[data-item-id="other"]'));
+  const reader = page.locator(".reader");
+  await expect(reader).toHaveAttribute("aria-label", "Other image");
+  await page.getByRole("button", { name: "Expand video" }).click();
+  await expect(reader).toHaveAttribute("aria-label", "Image article");
+  await expect(stage(page)).toHaveCount(0);
+  await expect(page.locator(".reader-scroll")).toBeFocused();
 });
 
 // Close by pointer fades the Dock out; a key closes it at once (#135). With the

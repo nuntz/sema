@@ -35,6 +35,8 @@ export function VideoStage(props: {
   /** Where a new Peek grows from for a pointer: its cell's image (#135). */
   origin(): HTMLElement | undefined;
   onExpand(): void;
+  /** The stage has gone and dropped focus to the page (#134). */
+  onLeave(): void;
   onFlip(item: Item): void;
   onOriginal(item: Item): void;
 }) {
@@ -50,6 +52,7 @@ export function VideoStage(props: {
           mayAnimate={props.mayAnimate}
           origin={props.origin}
           onExpand={props.onExpand}
+          onLeave={props.onLeave}
           onFlip={() => props.onFlip(video().item)}
           onOriginal={() => props.onOriginal(video().item)}
         />
@@ -67,6 +70,7 @@ function Stage(props: {
   mayAnimate(): boolean;
   origin(): HTMLElement | undefined;
   onExpand(): void;
+  onLeave(): void;
   onFlip(): void;
   onOriginal(): void;
 }) {
@@ -181,6 +185,16 @@ function Stage(props: {
           ? { duration: GROW_MS, easing: GROW_EASING }
           : { duration: FLIP_MS, easing: FLIP_EASING },
       );
+    }),
+  );
+
+  // A focused strip button or player leaves with the stage, dropping focus to
+  // the page. Once whatever replaced it (a Peek's origin, a reader) has
+  // settled, hand focus back unless something has already taken it (#134).
+  onCleanup(() =>
+    queueMicrotask(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body) props.onLeave();
     }),
   );
 
