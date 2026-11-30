@@ -38,8 +38,9 @@ export function Lightbox(props: {
   initialIndex: number;
   /** The Item's title, which names the Peek with the image it shows. */
   title: string;
-  /** Where the Peek grows from and returns to while its set is empty. */
-  origin?: HTMLElement;
+  /** Where the Peek grows from and returns to while its set is empty; a
+   * pointer grows a Peek from its cell (DESIGN), so every caller states it. */
+  origin: HTMLElement | undefined;
   /** Whether opening or closing now may move (input-modality.ts): a key
    * opens and closes it in place, scrim included. */
   mayAnimate(): boolean;

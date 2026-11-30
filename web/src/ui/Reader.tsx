@@ -1820,6 +1820,8 @@ export function Reader(props: ReaderProps) {
             images={state().images}
             initialIndex={state().index}
             title={props.item.title}
+            // The set always holds the image clicked, which it grows from.
+            origin={undefined}
             mayAnimate={props.lightboxMayAnimate}
             onClose={() => setLightbox(undefined)}
           />

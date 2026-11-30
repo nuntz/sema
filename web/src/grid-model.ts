@@ -54,7 +54,7 @@ export interface GridActions {
   onFlip(item: Item): void;
   /** Peeks a Video Item on the shared stage, Expanding it if it is Docked.
    * A new Peek grows from `origin`, its cell's image, for a pointer (#135). */
-  onVideoPeek?(item: Item, origin?: HTMLElement): void;
+  onVideoPeek?(item: Item, origin: HTMLElement | undefined): void;
   onOpenStoryLead(story: Story): void;
   onExternalOpen(item: Item): void;
   onDiscussion(item: Item): void;

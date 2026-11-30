@@ -1124,7 +1124,7 @@ export function App(props: {
 
   // Where a new video Peek grows from: the cell it was Peeked from (#135).
   let videoOrigin: HTMLElement | undefined;
-  const peekVideo = (item: Item, origin?: HTMLElement) => {
+  const peekVideo = (item: Item, origin: HTMLElement | undefined) => {
     videoOrigin = origin;
     if (dock.peek(item)) recordClickThrough(item);
   };
