@@ -9,12 +9,6 @@ import { expect, type Locator, type Page, test } from "./test";
 // through the App (reader-next.e2e.ts, reader-body.e2e.ts).
 
 async function openFixtureReader(page: Page, params = "") {
-  // A resize that hides an open More menu or action sheet closes its Overlay
-  // with history.back(); a goto racing that traversal is aborted. The fixture's
-  // reader pushes no entry of its own, so wait until no Overlay's is current.
-  await page.waitForFunction(
-    () => !(history.state as { semaOverlayID?: unknown } | null)?.semaOverlayID,
-  );
   await page.goto(`/e2e/header-fixture.html?view=reader&${params}`);
   await page.locator(".app-header").waitFor();
   await animationsFinished(page.locator(".reader"));
