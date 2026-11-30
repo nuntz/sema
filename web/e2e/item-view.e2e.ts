@@ -355,6 +355,7 @@ test("disabling character shortcuts persists and keeps native navigation availab
   await expect(help.getByRole("heading")).toHaveText([
     "Keyboard",
     "Peek",
+    "Video",
     "Navigation",
     "Views",
     "Item actions",

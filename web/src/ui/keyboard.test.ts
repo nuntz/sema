@@ -82,6 +82,14 @@ describe("keyboard map", () => {
     expect(appCommand("A")).toBe("toggle-archive");
   });
 
+  it("maps the Dock's keys at the app level, so they reach it from the grid and the reader", () => {
+    expect(appCommand("d")).toBe("expand-dock");
+    expect(appCommand("D")).toBe("close-dock");
+    expect(gridCommand("d")).toBeUndefined();
+    expect(readerCommand("d")).toBeUndefined();
+    expect(readerCommand("D")).toBeUndefined();
+  });
+
   it("keeps shift+G scoped to the grid end command", () => {
     expect(appCommand("G")).toBeUndefined();
     expect(gridCommand("G")).toBe("end");
@@ -160,6 +168,8 @@ describe("app shortcut owners", () => {
     ["toggle-unread", ["grid", "action-sheet", "transient"]],
     ["toggle-archive", global],
     ["undo", ["grid", "action-sheet", "transient"]],
+    ["expand-dock", ["grid", "reader"]],
+    ["close-dock", ["grid", "reader"]],
   ] as const)(
     "preserves %s permissions for every owner",
     (command, allowed) => {

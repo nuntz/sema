@@ -7,6 +7,18 @@ const groups = [
     bindings: lightboxBindings,
   },
   {
+    title: "Video",
+    bindings: [
+      ["o", "Flip the video Peek to its reader"],
+      [
+        "Space",
+        "Pause / resume the video Peek · the reader's video while it's in view",
+      ],
+      ["d", "Expand the Dock"],
+      ["Shift+d", "Close the Dock"],
+    ],
+  },
+  {
     title: "Navigation",
     bindings: [
       ["h / ← · l / →", "Previous / next cell"],
@@ -48,7 +60,6 @@ const groups = [
       ["s", "Send (set up in Feeds & settings)"],
       ["v", "Open original"],
       ["i", "Toggle Peek in grid · Play in reader"],
-      ["Space", "Pause / resume video in Peek · in reader while it's in view"],
       ["r", "Show related coverage"],
     ],
   },

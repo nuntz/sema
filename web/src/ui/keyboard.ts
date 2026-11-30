@@ -27,7 +27,9 @@ export type AppCommand =
   | "toggle-help"
   | "close-help"
   | "toggle-archive"
-  | "toggle-unread";
+  | "toggle-unread"
+  | "expand-dock"
+  | "close-dock";
 export type ReaderCommand =
   | "play"
   | "close"
@@ -81,6 +83,9 @@ const appBindings: Record<string, AppCommand> = {
   Escape: "close-help",
   A: "toggle-archive",
   a: "toggle-unread",
+  // The Dock sits beside the grid and the reader, so its keys are the App's (#134).
+  d: "expand-dock",
+  D: "close-dock",
 };
 
 const readerBindings: Record<string, ReaderCommand> = {
@@ -222,6 +227,8 @@ export const appShortcutPermissions = {
     owners: ["grid", "action-sheet", "transient"],
     blocked: gridBlockers,
   },
+  "expand-dock": { owners: ["grid", "reader"], blocked: [] },
+  "close-dock": { owners: ["grid", "reader"], blocked: [] },
 } satisfies Record<
   string,
   { owners: readonly KeyOwner[]; blocked: readonly OverlayKind[] }

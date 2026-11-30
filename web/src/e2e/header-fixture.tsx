@@ -321,6 +321,7 @@ function ReaderFixture() {
         loadBody={(url, signal) => new APIClient().body(url, signal)}
         item={readerItem()}
         active={true}
+        focusKey={0}
         archive={false}
         hearted={readerItem().hearted}
         linkActionActive={false}
