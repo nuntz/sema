@@ -145,6 +145,25 @@ test("Enter and Space press the focused Peek control, and v opens the original",
   expect(opened).toHaveLength(1);
 });
 
+test("Enter and Space press a clamped caption, which is a control too", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await openGrid(page, "body", false, "M", {
+    body: `<figure><img src="/media/e2e/lightbox-images/1.svg" width="1600" height="1000" alt=""><figcaption>${"A long caption that runs past two lines, ".repeat(7)}and ends here.</figcaption></figure>`,
+  });
+  await page.keyboard.press("i");
+  const caption = page.locator("#lb-caption");
+  await expect(caption).toHaveAttribute("aria-expanded", "false");
+  await tabTo(page, caption);
+  await page.keyboard.press("Enter");
+  await expect(caption).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Space");
+  await expect(caption).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".lb-overlay")).toBeVisible();
+  await expect(caption).toBeFocused();
+});
+
 test("Escape closes the ? card first and leaves the Peek on its image", async ({
   page,
 }) => {

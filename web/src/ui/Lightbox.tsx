@@ -476,15 +476,23 @@ export function Lightbox(props: {
       return;
     const command = lightboxCommand(event.key);
     event.stopImmediatePropagation();
-    // Enter and Space press the focused control natively; background keys
-    // still never see them.
+    // Enter and Space press the focused control: a button natively, a
+    // role="button" (the clamped caption) by its click. Background keys still
+    // never see them.
+    const focused = document.activeElement;
     if (
       command === "press" &&
       !closing() &&
-      document.activeElement instanceof HTMLButtonElement &&
-      dialog.contains(document.activeElement)
+      focused instanceof HTMLElement &&
+      dialog.contains(focused) &&
+      (focused instanceof HTMLButtonElement ||
+        focused.getAttribute("role") === "button")
     ) {
       wake();
+      if (!(focused instanceof HTMLButtonElement)) {
+        event.preventDefault();
+        if (!event.repeat) focused.click();
+      }
       return;
     }
     event.preventDefault();
