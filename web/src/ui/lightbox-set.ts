@@ -99,27 +99,50 @@ export function hasVariants(image: LightboxImage | undefined) {
   return Boolean(image?.variants?.length);
 }
 
-/** An image with no member yet, while an Item's set loads, takes a 16:9 frame. */
-export function imageDimensions(image: LightboxImage | undefined) {
-  if (!image) return { width: 640, height: 360 };
+/** An image's natural size: its declared size, else its largest stored
+ * variant's (a grid lead's element may show a smaller one), else its decoded
+ * size. Undefined while none is known. */
+function naturalDimensions(image: LightboxImage) {
   if (image.width && image.height)
     return { width: image.width, height: image.height };
+  const largest = largestVariant(image);
+  if (largest) return { width: largest.width, height: largest.height };
   const element = image.element;
   if (element.naturalWidth && element.naturalHeight)
     return { width: element.naturalWidth, height: element.naturalHeight };
-  const rect = element.getBoundingClientRect();
+}
+
+/** An image with no member yet, while an Item's set loads, takes a 16:9 frame. */
+export function imageDimensions(image: LightboxImage | undefined) {
+  if (!image) return { width: 640, height: 360 };
+  const natural = naturalDimensions(image);
+  if (natural) return natural;
+  const rect = image.element.getBoundingClientRect();
   return { width: rect.width || 640, height: rect.height || 360 };
 }
 
+/** The space the Peek's chrome takes from the top and bottom of the view,
+ * which the image clears (#130). */
+export interface LightboxBars {
+  top: number;
+  bottom: number;
+}
+
+/** Fits the image 20px clear of the view's edges and of the bars, never above
+ * its natural size (#130). A size that is only a placeholder's may scale up. */
 export function fittedRect(
   image: LightboxImage | undefined,
   viewportWidth: number,
   viewportHeight: number,
+  bars: LightboxBars = { top: 0, bottom: 0 },
 ) {
   const size = imageDimensions(image);
+  const areaTop = bars.top + 20;
+  const areaHeight = viewportHeight - areaTop - bars.bottom - 20;
   const scale = Math.min(
     (viewportWidth - 40) / size.width,
-    (viewportHeight - 40) / size.height,
+    areaHeight / size.height,
+    image && naturalDimensions(image) ? 1 : Number.POSITIVE_INFINITY,
   );
   const width = size.width * scale;
   const height = size.height * scale;
@@ -127,19 +150,21 @@ export function fittedRect(
     width,
     height,
     left: (viewportWidth - width) / 2,
-    top: (viewportHeight - height) / 2,
+    top: areaTop + (areaHeight - height) / 2,
   };
 }
 
-export function originalSource(image: LightboxImage) {
-  return (
-    image.variants?.reduce<MediaVariant | undefined>(
-      (largest, variant) =>
-        !largest ||
-        variant.width * variant.height > largest.width * largest.height
-          ? variant
-          : largest,
-      undefined,
-    )?.url ?? image.src
+function largestVariant(image: LightboxImage) {
+  return image.variants?.reduce<MediaVariant | undefined>(
+    (largest, variant) =>
+      !largest ||
+      variant.width * variant.height > largest.width * largest.height
+        ? variant
+        : largest,
+    undefined,
   );
+}
+
+export function originalSource(image: LightboxImage) {
+  return largestVariant(image)?.url ?? image.src;
 }

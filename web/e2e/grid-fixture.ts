@@ -34,7 +34,13 @@ export async function openGrid(
     external?: boolean;
     order?: string;
     /** The Item's Lead Image, in place of the fixture's first image. */
-    lead?: { media_url: string; media_variants?: unknown[] };
+    lead?: {
+      media_url: string;
+      media_variants?: unknown[];
+      /** The stored size, in place of 1600×1000. */
+      media_w?: number;
+      media_h?: number;
+    };
   } = {},
 ) {
   await page.addInitScript(() => localStorage.setItem("sema.signed-in", "1"));
