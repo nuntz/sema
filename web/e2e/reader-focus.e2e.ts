@@ -1,4 +1,5 @@
 import { clickCellTitle, openGrid } from "./grid-fixture";
+import { pressToScroll } from "./key-scroll";
 import { openReader } from "./reader";
 import { settledScrollExtent } from "./scroll-extent";
 import { expect, type Page, test } from "./test";
@@ -23,29 +24,6 @@ const focusedScroller = (page: Page) =>
     ),
   );
 
-/** Presses a key the browser scrolls the reader by and waits for the scroll
- * to end. Chromium animates Home, End and the arrows even under reduced
- * motion, and `scrollTop` reads the target a frame before the animation ends:
- * a key pressed in that frame is lost to it. */
-const pressToScroll = async (page: Page, key: string) => {
-  const ends = () =>
-    scroller(page).evaluate((element) =>
-      Number(element.dataset.e2eScrollEnds ?? 0),
-    );
-  await scroller(page).evaluate((element) => {
-    if (element.dataset.e2eScrollEnds) return;
-    element.dataset.e2eScrollEnds = "0";
-    element.addEventListener("scrollend", () => {
-      element.dataset.e2eScrollEnds = String(
-        Number(element.dataset.e2eScrollEnds) + 1,
-      );
-    });
-  });
-  const before = await ends();
-  await page.keyboard.press(key);
-  await expect.poll(ends).toBeGreaterThan(before);
-};
-
 test("opening the reader by Enter lets the keys page the article at once", async ({
   page,
 }) => {
@@ -61,11 +39,11 @@ test("opening the reader by Enter lets the keys page the article at once", async
   await page.keyboard.press("Space");
   await expect.poll(() => scrollTop(page)).toBeGreaterThan(0);
   const extent = await settledScrollExtent(scroller(page));
-  await pressToScroll(page, "End");
+  await pressToScroll(page, scroller(page), "End");
   await expect.poll(() => scrollTop(page)).toBe(extent);
-  await pressToScroll(page, "Home");
+  await pressToScroll(page, scroller(page), "Home");
   await expect.poll(() => scrollTop(page)).toBe(0);
-  await pressToScroll(page, "ArrowDown");
+  await pressToScroll(page, scroller(page), "ArrowDown");
   await expect.poll(() => scrollTop(page)).toBeGreaterThan(0);
   await page.keyboard.press("PageDown");
   // The reader's page step is most of the viewport, far past an arrow's.
