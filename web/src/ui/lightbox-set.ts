@@ -125,7 +125,7 @@ export function imageDimensions(image: LightboxImage | undefined) {
 
 /** The space the Peek's chrome takes from the top and bottom of the view,
  * which the image clears (#130). */
-export interface LightboxBars {
+export interface PeekBars {
   top: number;
   bottom: number;
 }
@@ -136,7 +136,7 @@ export function fittedRect(
   image: LightboxImage | undefined,
   viewportWidth: number,
   viewportHeight: number,
-  bars: LightboxBars = { top: 0, bottom: 0 },
+  bars: PeekBars = { top: 0, bottom: 0 },
 ) {
   const size = imageDimensions(image);
   const areaTop = bars.top + 20;

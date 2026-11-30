@@ -19,9 +19,9 @@ import { lightboxTap } from "./lightbox-pointer";
 import {
   fittedRect,
   hasVariants,
-  type LightboxBars,
   type LightboxImage,
   originalSource,
+  type PeekBars,
 } from "./lightbox-set";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
 import {
@@ -74,7 +74,7 @@ export function Lightbox(props: {
   const viewHeight = () => view().height;
   // What the desktop's top bar and its strip or caption take from the view,
   // which the image clears; the phone's bars lie over it (#130).
-  const [bars, setBars] = createSignal<LightboxBars>({ top: 0, bottom: 0 });
+  const [bars, setBars] = createSignal<PeekBars>({ top: 0, bottom: 0 });
   const fitImage = (member: LightboxImage | undefined) =>
     fittedRect(member, viewWidth(), viewHeight(), bars());
   const [rect, setRect] = createSignal(fitImage(current()));

@@ -66,7 +66,7 @@ import { emptyState } from "./empty-state";
 import { frontPageSequence } from "./front-page";
 import {
   gridLightboxLead,
-  hasGridLightboxBody,
+  hasPeekBody,
   loadGridLightboxImages,
 } from "./grid-lightbox";
 import {
@@ -267,7 +267,7 @@ function GridContent(props: GridProps) {
     );
     // An Item with only a body opens the Peek at once, loading, rather than
     // waiting for the body (#131).
-    if (lead || hasGridLightboxBody(item))
+    if (lead || hasPeekBody(item))
       setLightbox({ item, images: lead ? [lead] : [], index: 0 });
     const images = await loadGridLightboxImages(item, lead, request.signal);
     if (request.signal.aborted || imageRequest !== request || !peekActive())
