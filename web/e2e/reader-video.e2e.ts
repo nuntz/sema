@@ -159,6 +159,38 @@ test("failed embed loading shows Open without restoring the Poster", async ({
   await expect(page.locator("body")).toHaveAttribute("data-plays", "1");
 });
 
+// Each failure says why the video can't play, with the same way out (#132).
+for (const failure of ["refused", "offline", "stalled"] as const) {
+  test(`a video that can't play says why: ${failure}`, async ({
+    page,
+    context,
+  }) => {
+    await stubYouTube(
+      page,
+      { refused: true, offline: false, stalled: "stall" as const }[failure],
+    );
+    if (failure === "stalled") await page.clock.install();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/e2e/header-fixture.html?view=reader&media=video");
+    if (failure === "offline") await context.setOffline(true);
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    if (failure === "stalled") {
+      await expect(page.locator(".video-embed iframe")).toHaveCount(1);
+      await page.clock.runFor(15_000);
+    }
+    const message = {
+      refused: "Plays on YouTube only",
+      offline: "Offline: the video can't load",
+      stalled: "YouTube didn't respond",
+    }[failure];
+    const status = page.getByRole("status").filter({ hasText: message });
+    await expect(status).toHaveText(`${message}Open on YouTube`);
+    await expect(
+      status.getByRole("link", { name: "Open on YouTube", exact: true }),
+    ).toHaveAttribute("href", "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  });
+}
+
 const extractedVideo = (id: string, title: string) =>
   `<a class="media-card" href="https://www.youtube.com/watch?v=${id}" title="${title}" target="_blank"><span class="media-card-thumbnail"><img src="/media/e2e/reader-media/0.svg" alt="" loading="lazy"><span class="video-card-play" aria-hidden="true"></span></span><span class="video-provider-strip"><b>YOUTUBE</b><i></i><span>www.youtube.com/watch?v=${id}</span><strong>Watch<span class="media-card-open"></span></strong></span></a>`;
 
@@ -287,7 +319,7 @@ test("article video failures retain Open without navigating away", async ({
   const popup = page.waitForEvent("popup");
   await page
     .locator(".reader-video .video-failure")
-    .getByRole("link", { name: "Open" })
+    .getByRole("link", { name: "Open on YouTube", exact: true })
     .click();
   await expect(await popup).toHaveURL(
     "https://www.youtube.com/watch?v=dQw4w9WgXcQ",

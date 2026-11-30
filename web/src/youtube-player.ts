@@ -10,6 +10,11 @@ export interface VideoPlayer {
   destroy(): void;
 }
 export type PlaybackState = "playing" | "paused" | "ended" | "buffering";
+/**
+ * Why a video can't play here: YouTube refused the embed, the device is
+ * offline, or YouTube gave no answer within 15s.
+ */
+export type VideoFailure = "refused" | "offline" | "timeout";
 /** What a pause or play asks for, before YouTube reports it. */
 type RequestedState = Extract<PlaybackState, "playing" | "paused">;
 export interface PlayerOptions {
@@ -18,7 +23,7 @@ export interface PlayerOptions {
   /** False keeps the iframe, and YouTube's controls, out of the Tab order. */
   tabbable?: boolean;
   onState(state: PlaybackState): void;
-  onFailure(): void;
+  onFailure(reason: VideoFailure): void;
 }
 const EMBED_ORIGIN = "https://www.youtube-nocookie.com";
 /** How long a pause or play YouTube hasn't confirmed outranks its reported state. */
@@ -53,17 +58,18 @@ export function createVideoPlayer(
   };
   const cleanup = () => {
     clearTimeout(timeout);
-    window.removeEventListener("offline", fail);
+    window.removeEventListener("offline", offline);
     window.removeEventListener("message", receive);
     iframe.removeEventListener("load", loaded);
     iframe.remove();
   };
-  const fail = () => {
+  const fail = (reason: VideoFailure) => {
     if (disposed || failed) return;
     failed = true;
     cleanup();
-    options.onFailure();
+    options.onFailure(reason);
   };
+  const offline = () => fail("offline");
   const loaded = () => {
     if (disposed || failed) return;
     listening = true;
@@ -90,7 +96,7 @@ export function createVideoPlayer(
     }
     if (!message || typeof message !== "object") return;
     if (message.event === "onError") {
-      fail();
+      fail("refused");
       return;
     }
     if (message.event !== "onReady" && message.event !== "infoDelivery") return;
@@ -130,7 +136,10 @@ export function createVideoPlayer(
       command("playVideo");
     }
   };
-  const timeout = window.setTimeout(fail, 15_000);
+  const timeout = window.setTimeout(
+    () => fail(navigator.onLine ? "timeout" : "offline"),
+    15_000,
+  );
   iframe.title = "YouTube video player";
   iframe.allow = "autoplay; fullscreen; picture-in-picture; encrypted-media";
   iframe.referrerPolicy = "strict-origin-when-cross-origin";
@@ -142,8 +151,8 @@ export function createVideoPlayer(
   iframe.src = `${EMBED_ORIGIN}/embed/${encodeURIComponent(options.videoID)}?enablejsapi=1&autoplay=1&playsinline=1&start=${Math.floor(position)}&origin=${encodeURIComponent(location.origin)}`;
   iframe.addEventListener("load", loaded);
   window.addEventListener("message", receive);
-  window.addEventListener("offline", fail);
-  if (!navigator.onLine) queueMicrotask(fail);
+  window.addEventListener("offline", offline);
+  if (!navigator.onLine) queueMicrotask(offline);
   else host.append(iframe);
   return {
     play(seconds) {

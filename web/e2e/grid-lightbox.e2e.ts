@@ -135,7 +135,7 @@ test("Enter and Space press the focused Peek control, and v opens the original",
   await expect(overlay).toBeVisible();
 
   const close = page.getByRole("button", {
-    name: "Close lightbox",
+    name: "Close Peek",
     exact: true,
   });
   await tabTo(page, close);
@@ -249,7 +249,7 @@ for (const method of ["key", "button"]) {
     if (method === "key") await page.keyboard.press("o");
     else
       await page
-        .getByRole("button", { name: "Open in reader", exact: true })
+        .getByRole("button", { name: "Flip to reader", exact: true })
         .click();
     await expect(page.locator(".lb-overlay")).toHaveCount(0);
     await expect(openReader(page)).toBeVisible();
@@ -358,9 +358,7 @@ test("the image Peek moves for a pointer, not a key", async ({ page }) => {
 
   await hold(true);
   await watchClose();
-  await page
-    .getByRole("button", { name: "Close lightbox", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Close Peek", exact: true }).click();
   await expect.poll(lingered).toBe(true);
   await hold(false);
   await expect(overlay).toHaveCount(0);
@@ -419,11 +417,48 @@ test.describe("on a touch screen", () => {
     await page.keyboard.press("i");
     await expect(page.locator(".lb-overlay")).toBeVisible();
     await page
-      .getByRole("button", { name: "Open in reader", exact: true })
+      .getByRole("button", { name: "Flip to reader", exact: true })
       .tap();
     await expect(openReader(page)).toBeVisible();
     await expect(openReader(page)).toHaveCSS("animation-name", "none");
   });
+});
+
+// The grid Peek names itself by its Item and image, names the Lead Image by
+// the Item's title, and says Peek and Flip, never lightbox (#132).
+test("the grid Peek's accessible names", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await openGrid(page);
+  await page.keyboard.press("i");
+  const dialog = page.getByRole("dialog");
+  await expect(page.locator(".lb-counter")).toHaveText("1 / 3");
+  await expect(dialog).toMatchAriaSnapshot(`
+    - dialog "Image article, image 1 of 3":
+      - img "Image article"
+      - button "Previous image" [disabled]
+      - button "Next image"
+      - banner:
+        - text: 1 / 3
+        - button "Open original image"
+        - button "Flip to reader"
+        - button "Close Peek"
+  `);
+  await expect(dialog.getByRole("button", { name: /zone/ })).toHaveCount(0);
+  await page.keyboard.press("j");
+  await expect(dialog).toMatchAriaSnapshot(`
+    - dialog "Image article, image 2 of 3":
+      - img "Second"
+  `);
+  await expect(dialog).toHaveAccessibleDescription("Second");
+  await page.keyboard.press("?");
+  await expect(
+    page.getByRole("region", { name: "Image keyboard help" }),
+  ).toMatchAriaSnapshot(`
+    - region "Image keyboard help":
+      - text: IMAGE · 2 OF 3
+      - button "Close image keyboard help"
+      - text: ← / k · → / j Previous / next image Escape / i Close Peek z Toggle fit / 1:1 Home / End First / last image v Open image original Tab / Shift+Tab Cycle Peek controls ? Show / hide this card o Flip to reader
+  `);
 });
 
 test("reader lightbox does not offer or respond to the reader flip", async ({
@@ -432,12 +467,12 @@ test("reader lightbox does not offer or respond to the reader flip", async ({
   await page.goto("/e2e/header-fixture.html?view=reader&lightbox=1");
   await page.locator(".lb-openable").first().click();
   await expect(
-    page.getByRole("button", { name: "Open in reader", exact: true }),
+    page.getByRole("button", { name: "Flip to reader", exact: true }),
   ).toHaveCount(0);
   await page.keyboard.press("o");
   await expect(page.locator(".lb-overlay")).toBeVisible();
   await page.keyboard.press("?");
-  await expect(page.locator(".lb-help")).not.toContainText("Open in reader");
+  await expect(page.locator(".lb-help")).not.toContainText("Flip to reader");
 });
 
 test("closing a peek aborts its pending body and a late response cannot reopen it", async ({
@@ -656,7 +691,7 @@ for (const method of ["Escape", "i", "button", "Back"]) {
     else if (method === "Back") await page.goBack();
     else
       await page
-        .getByRole("button", { name: "Close lightbox", exact: true })
+        .getByRole("button", { name: "Close Peek", exact: true })
         .click();
     await expect(page.locator(".lb-overlay")).toHaveCount(0);
     await expect(page.locator(".scope-cell__title")).toHaveText("#design");
@@ -903,10 +938,11 @@ test("Video Item main button opens the Poster; Play failure stays in the frame",
   await expect(page.locator(".video-failure")).toContainText(
     "Plays on YouTube only",
   );
-  await expect(page.locator(".video-failure a")).toHaveAttribute(
-    "href",
-    "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-  );
+  await expect(
+    page
+      .locator(".video-failure")
+      .getByRole("link", { name: "Open on YouTube", exact: true }),
+  ).toHaveAttribute("href", "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await expect(page.locator(".video-media-band")).toHaveCount(0);
   expect(page.context().pages()).toHaveLength(1);
 });

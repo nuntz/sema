@@ -4,7 +4,14 @@ import {
   createVideoPlayer,
   type PlaybackState,
   type VideoPlayer as Player,
+  type VideoFailure,
 } from "../youtube-player";
+
+const failureMessage: Record<VideoFailure, string> = {
+  refused: "Plays on YouTube only",
+  offline: "Offline: the video can't load",
+  timeout: "YouTube didn't respond",
+};
 
 export function VideoPlayer(props: {
   videoID: string;
@@ -15,15 +22,15 @@ export function VideoPlayer(props: {
   onOriginal(): void;
 }) {
   let host!: HTMLDivElement;
-  const [failed, setFailed] = createSignal(false);
+  const [failed, setFailed] = createSignal<VideoFailure>();
   onMount(() => {
     const player = createVideoPlayer(host, {
       videoID: props.videoID,
       start: props.start,
       tabbable: props.tabbable,
       onState: (state) => props.onState?.(state),
-      onFailure: () => {
-        setFailed(true);
+      onFailure: (reason) => {
+        setFailed(reason);
         props.onState?.("failed");
       },
     });
@@ -32,19 +39,21 @@ export function VideoPlayer(props: {
   });
   return (
     <div class="video-embed">
-      <div ref={host} class="video-player-host" hidden={failed()} />
+      <div ref={host} class="video-player-host" hidden={Boolean(failed())} />
       <Show when={failed()}>
-        <div class="video-failure" role="status">
-          <span>Plays on YouTube only</span>
-          <a
-            href={`https://www.youtube.com/watch?v=${props.videoID}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={props.onOriginal}
-          >
-            Open <Icon name="open-original" />
-          </a>
-        </div>
+        {(reason) => (
+          <div class="video-failure" role="status">
+            <span>{failureMessage[reason()]}</span>
+            <a
+              href={`https://www.youtube.com/watch?v=${props.videoID}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={props.onOriginal}
+            >
+              Open on YouTube <Icon name="open-original" />
+            </a>
+          </div>
+        )}
       </Show>
     </div>
   );

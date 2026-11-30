@@ -55,7 +55,7 @@ export function VideoPeek(props: {
     ),
   );
   createEffect(() => {
-    dialog?.setAttribute("aria-label", `Play ${props.item.title}`);
+    dialog?.setAttribute("aria-label", props.item.title);
   });
   onMount(() => {
     dialog = props.layer();
@@ -64,7 +64,7 @@ export function VideoPeek(props: {
     dialog.classList.add("lb-overlay", "video-peek");
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
-    dialog.setAttribute("aria-label", `Play ${props.item.title}`);
+    dialog.setAttribute("aria-label", props.item.title);
     dialog.tabIndex = 0;
     const siblings = Array.from(document.body.children).filter(
       (el): el is HTMLElement =>

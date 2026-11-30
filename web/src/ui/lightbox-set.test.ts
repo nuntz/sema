@@ -243,6 +243,14 @@ describe("lightbox set", () => {
     expect(result[1].caption).toBe("Caption");
     expect(result[0].variants).toBe(lead.variants);
   });
+  it("captions a body image by its alt when it has no figcaption, but never a lead", () => {
+    const lead = member("https://sema.test/media/lead.jpg");
+    const result = buildLightboxSet(
+      body(member(undefined, { caption: " " })),
+      lead,
+    );
+    expect(result.map((image) => image.caption)).toEqual(["", "Description"]);
+  });
   it("deduplicates lead and body sources", () => {
     const lead = member();
     expect(buildLightboxSet(body(member(), member()), lead)).toEqual([lead]);

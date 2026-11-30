@@ -298,7 +298,7 @@ test("Playing another Video Item replaces the Dock", async ({ page }) => {
   await expect(stage(page)).toHaveAttribute("data-mode", "peek");
   await expect(page.locator(".video-peek")).toHaveAttribute(
     "aria-label",
-    "Play Other image",
+    "Other image",
   );
   await expect(player(page)).toHaveCount(1);
   // The replacing Play mounts a fresh player, which Docks on Escape only once
@@ -721,7 +721,11 @@ test("the Peek's modal dialog contains its player", async ({ page }) => {
   await stubYouTube(page);
   await openGrid(page, "youtube");
   await page.keyboard.press("i");
-  const dialog = page.getByRole("dialog", { name: "Play Image article" });
+  // Named by the Item it plays, not by an action (#132).
+  const dialog = page.getByRole("dialog", {
+    name: "Image article",
+    exact: true,
+  });
   await expect(dialog).toHaveAttribute("aria-modal", "true");
   await expect(dialog.locator("iframe")).toHaveCount(1);
   await expect(player(page)).toHaveAttribute("data-state", "1");
