@@ -942,7 +942,8 @@ test("installed phone peeks tint the status bar from the grid", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "light" });
   await stubYouTube(page);
-  const scrim = ["rgb(12, 13, 15)", "rgb(12, 13, 15)"];
+  // The light theme takes the dark scrim and tints (the Dark Frame Rule, #129).
+  const scrim = ["rgb(6, 7, 8)", "rgb(6, 7, 8)"];
 
   await openGrid(page, "youtube");
   await simulateStatusBar(page, 47);
@@ -960,7 +961,7 @@ test("installed phone peeks tint the status bar from the grid", async ({
   await activateStandalone(page);
   await page.keyboard.press("i");
   await expect(page.locator(".lb-overlay")).toBeVisible();
-  expect(await rootTint(page)).toEqual(["rgb(8, 9, 10)", "rgb(8, 9, 10)"]);
+  expect(await rootTint(page)).toEqual(["rgb(6, 7, 8)", "rgb(6, 7, 8)"]);
   await expect(page.locator(".lb-overlay")).toHaveAttribute("data-idle", "", {
     timeout: 4000,
   });
