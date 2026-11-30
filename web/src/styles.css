@@ -30,8 +30,9 @@
   --scope-title-max-sm: 250px;
   --scope-count-ink: var(--accent-loud);
   --lb-scrim: rgba(6, 7, 8, 0.94);
-  /* Opaque status-bar tints for the phone lightbox: its top bar composited over the scrim,
-     and the bare scrim over the grid's chrome header or over the reader's page. */
+  /* Opaque status-bar tints for the phone Peek: its top bar composited over the scrim,
+     and the bare scrim over the grid's chrome header or over the reader's page. The
+     scrim and tints are the same in both themes (the Dark Frame Rule, #129). */
   --lb-tint-bar: #060708;
   --lb-tint-scrim: #060708;
   --lb-tint-scrim-reader: #060708;
@@ -237,6 +238,11 @@
   --media-surface: #1c1f25;
   --media-fg-primary: #f4f2ee;
   --media-fg-secondary: #c7ccd3;
+  --media-fg-tertiary: #a8aeb6;
+  --media-surface-raised: #17181a;
+  --media-rule: #1c1d1f;
+  --media-line-heavy: rgba(255, 255, 255, 0.14);
+  --media-control-wash: rgba(255, 255, 255, 0.1);
   --media-action-bg: rgba(12, 14, 17, 0.82);
   --media-action-bg-strong: rgba(12, 14, 17, 0.84);
   --media-action-bg-kept: rgba(12, 14, 17, 0.78);
@@ -425,10 +431,6 @@
   --upd-button-hover: var(--accent-ink);
 
   --scope-count-ink: var(--fg-accent);
-  --lb-scrim: rgba(11, 12, 14, 0.9);
-  --lb-tint-bar: #08090a;
-  --lb-tint-scrim: #0c0d0f;
-  --lb-tint-scrim-reader: #222324;
   --photo-pill-bg: rgba(237, 235, 230, 0.9);
   --photo-pill-hover-bg: rgba(237, 235, 230, 0.96);
 
@@ -645,10 +647,6 @@
     --upd-button-hover: var(--accent-ink);
 
     --scope-count-ink: var(--fg-accent);
-    --lb-scrim: rgba(11, 12, 14, 0.9);
-    --lb-tint-bar: #08090a;
-    --lb-tint-scrim: #0c0d0f;
-    --lb-tint-scrim-reader: #222324;
     --photo-pill-bg: rgba(237, 235, 230, 0.9);
     --photo-pill-hover-bg: rgba(237, 235, 230, 0.96);
 
@@ -1488,11 +1486,15 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .lb-strip button { width: 44px; height: 44px; flex: none; border: 0; padding: 0; border-radius: 3px; overflow: hidden; background: var(--lb-control); }
 .lb-strip img { width: 100%; height: 100%; object-fit: cover; }
 .lb-strip button[aria-current="true"] { outline: 2px solid #f4f2ee; outline-offset: -2px; }
-.lb-help { position: absolute; color: var(--fg-primary); top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100% - 32px)); padding: 20px; border-radius: 8px; background: var(--surface-raised); box-shadow: 0 0 0 1px var(--line-heavy); font: 13px/1.5 "IBM Plex Mono", monospace; }
+.lb-help { position: absolute; color: var(--media-fg-primary); top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100% - 32px)); padding: 20px; border-radius: 8px; background: var(--media-surface-raised); box-shadow: 0 0 0 1px var(--media-line-heavy); font: 13px/1.5 "IBM Plex Mono", monospace; }
 .lb-help header, .lb-help > div { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .lb-help > div { margin-top: 12px; }
-.lb-help p { color: var(--fg-secondary); font-size: 12px; }
+.lb-help p { color: var(--media-fg-secondary); font-size: 12px; }
 .lb-help kbd { white-space: nowrap; font: inherit; }
+/* Glyphs in the Peek and the Dock take the media tones, not the page's (the
+   Dark Frame Rule). :where keeps them as weak as .icon, so .lb-failure's own wins. */
+:where(.lb-overlay, .video-stage) .icon { color: var(--media-fg-tertiary); }
+:where(.lb-overlay, .video-stage) :is(button:hover, a:hover, button[aria-pressed="true"]) .icon { color: var(--media-fg-primary); }
 @media (min-width: 724px) { .lb-overlay[data-idle] :is(.lb-top, .lb-nav) { opacity: .55; } }
 @media (min-width: 724px) {
   .lb-caption { bottom: 20px; left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2); right: auto; transform: translateX(-50%); width: max-content; max-width: calc(100% - 40px - env(safe-area-inset-left) - env(safe-area-inset-right)); box-sizing: border-box; padding: 12px 16px; border-radius: 8px; background: var(--lb-control); backdrop-filter: blur(14px); }
@@ -3025,9 +3027,9 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
   bottom: calc(var(--dock-gap) + env(safe-area-inset-bottom) - var(--viewport-gap));
   width: var(--dock-w);
   overflow: hidden;
-  border: 1px solid var(--chrome-rule);
+  border: 1px solid var(--media-rule);
   border-radius: 10px;
-  background: var(--surface-chrome-raised);
+  background: var(--media-surface-raised);
   box-shadow: var(--shadow-toast);
   transition: bottom 200ms cubic-bezier(.32, .72, 0, 1), filter 160ms ease-out;
 }
@@ -3039,12 +3041,12 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 .video-peek > .video-scrim { z-index: auto; opacity: 1; pointer-events: auto; }
 @starting-style { .video-peek > .video-scrim { opacity: 0; } }
 .video-layer[data-instant] > .video-scrim { transition: none; }
-.video-dock-strip { height: var(--dock-strip-h); padding-left: 10px; display: flex; align-items: center; gap: 2px; color: var(--chrome-fg-secondary); font: var(--chrome-font); }
+.video-dock-strip { height: var(--dock-strip-h); padding-left: 10px; display: flex; align-items: center; gap: 2px; color: var(--media-fg-secondary); font: var(--chrome-font); }
 .video-dock-strip[hidden] { display: none; }
 .video-dock-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.video-dock-action { width: var(--dock-strip-h); height: var(--dock-strip-h); padding: 0; display: grid; place-items: center; flex: none; border: 0; border-radius: 0; background: transparent; color: var(--chrome-fg-primary); }
-.video-dock-action:hover { background: var(--control-wash-strong); }
-.video-dock-action:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.video-dock-action { width: var(--dock-strip-h); height: var(--dock-strip-h); padding: 0; display: grid; place-items: center; flex: none; border: 0; border-radius: 0; background: transparent; color: var(--media-fg-primary); }
+.video-dock-action:hover { background: var(--media-control-wash); }
+.video-dock-action:focus-visible { outline: 2px solid var(--accent-loud); outline-offset: -2px; }
 .video-stage[data-mode="dock"] .video-failure { gap: 6px; font-size: 11px; text-align: center; }
 /* Touch takes 44px buttons (--dock-strip-h); the frame clips, so the strip grows rather than the iframe losing taps. */
 @media (max-width: 723px), (pointer: coarse) {

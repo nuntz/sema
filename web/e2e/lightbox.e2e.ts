@@ -696,6 +696,39 @@ for (const width of [390, 1280]) {
         height: 44,
       });
     }
+    // The scrim and the `?` card are the same dark in either theme: the paper
+    // never shows through, and the card's close keeps its glyph (#129).
+    await page.keyboard.press("?");
+    await expect(page.locator(".lb-help")).toBeVisible();
+    const frame = () =>
+      page.evaluate(() => {
+        const colour = (
+          selector: string,
+          property: "backgroundColor" | "color",
+        ) => {
+          const element = document.querySelector(selector);
+          return element ? getComputedStyle(element)[property] : "";
+        };
+        return {
+          scrim: colour(".lb-scrim", "backgroundColor"),
+          card: colour(".lb-help", "backgroundColor"),
+          text: colour(".lb-help", "color"),
+          close: colour(".lb-help header button", "backgroundColor"),
+          glyph: colour(".lb-help header button svg", "color"),
+          barGlyph: colour(".lb-actions .lb-close svg", "color"),
+        };
+      });
+    const dark = {
+      scrim: "rgba(6, 7, 8, 0.94)",
+      card: "rgb(23, 24, 26)",
+      text: "rgb(244, 242, 238)",
+      close: "rgba(23, 24, 26, 0.72)",
+      glyph: "rgb(168, 174, 182)",
+      barGlyph: "rgb(168, 174, 182)",
+    };
+    expect(await frame()).toEqual(dark);
+    await page.emulateMedia({ colorScheme: "dark" });
+    expect(await frame()).toEqual(dark);
   });
 }
 
@@ -709,8 +742,9 @@ test("installed phone lightbox clears the edge blur and tints the status bar", a
   await activateStandalone(page);
   await page.locator(".lb-openable").first().click();
   const overlay = page.locator(".lb-overlay");
-  const bar = ["rgb(8, 9, 10)", "rgb(8, 9, 10)"];
-  const scrim = ["rgb(34, 35, 36)", "rgb(34, 35, 36)"];
+  // The light theme takes the dark scrim and tints (the Dark Frame Rule, #129).
+  const bar = ["rgb(6, 7, 8)", "rgb(6, 7, 8)"];
+  const scrim = ["rgb(6, 7, 8)", "rgb(6, 7, 8)"];
 
   // Controls sit below the strongest part of the blur, which takes the bar's colour.
   await expect
