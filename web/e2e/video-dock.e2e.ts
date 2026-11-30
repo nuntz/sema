@@ -479,7 +479,7 @@ test("Close fades the Dock out for a pointer, and a key closes it at once", asyn
   page,
 }) => {
   await stubYouTube(page);
-  await openGrid(page, "youtube");
+  const { cell } = await openGrid(page, "youtube");
   const hold = await animationTimeline(page);
   const close = page.getByRole("button", { name: "Close video" });
   await dockFromPeek(page);
@@ -493,13 +493,18 @@ test("Close fades the Dock out for a pointer, and a key closes it at once", asyn
   await expect(docked(page)).toBeVisible();
   await hold(false);
   await expect(stage(page)).toHaveCount(0);
+  // The fade ends the Dock, and focus still comes back once it goes (#134).
+  await expect(cell.locator(".cell-main")).toBeFocused();
 
-  await dockFromPeek(page);
-  await hold(true);
-  await close.focus();
-  await page.keyboard.press("Enter");
-  await expect(stage(page)).toHaveCount(0);
-  await hold(false);
+  // A key is the input, not a particular key: Enter on Close and Shift+D.
+  for (const key of ["Enter", "Shift+D"]) {
+    await dockFromPeek(page);
+    await hold(true);
+    if (key === "Enter") await close.focus();
+    await page.keyboard.press(key);
+    await expect(stage(page)).toHaveCount(0);
+    await hold(false);
+  }
 });
 
 test("a reader closing on a playing lead Docks it at its position, and Expand resumes the reader", async ({
