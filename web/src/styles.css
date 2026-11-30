@@ -994,9 +994,12 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
    bottom and its height, set once here. The surfaces' own rules use them (Dock,
    .link-toast, .finish-undo-toast, .signal-hint, .page-loader), and so does the
    N new pill below, which clears them. The Dock's height follows from its width:
-   a 16:9 frame inside its 1px border, then its strip. */
+   a 16:9 frame inside its 1px border, then its strip. Its width is capped so
+   that height stays within 40% of the screen's, which a phone on its side
+   would otherwise pass (#127); the Dock grows and shrinks in place. */
 :root {
-  --dock-gap: 12px; --dock-w: min(46vw, 320px); --dock-strip-h: 44px;
+  --dock-gap: 12px; --dock-strip-h: 44px;
+  --dock-w: min(320px, 46vw, calc((40dvh - var(--dock-strip-h) - 2px) * 16 / 9 + 2px));
   --dock-h: calc((var(--dock-w) - 2px) * 9 / 16 + 2px + var(--dock-strip-h));
   --toast-bottom: 70px; --toast-h: 38px;
   --undo-bottom: 26px; --undo-h: 40px;
@@ -1004,7 +1007,12 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   --loader-bottom: 12px; --loader-h: calc(12px + var(--type-xs));
 }
 @media (min-width: 724px) {
-  :root { --dock-gap: 20px; --dock-w: 320px; --dock-strip-h: 32px; --toast-bottom: 26px; --toast-h: 36px; }
+  :root { --dock-gap: 20px; --dock-strip-h: 32px; --toast-bottom: 26px; --toast-h: 36px; }
+}
+/* Touch, not width, decides touch sizes: a touch screen's Dock strip, and
+   with it its buttons, takes 44px at any width (#127). */
+@media (pointer: coarse) {
+  :root { --dock-strip-h: 44px; }
 }
 @media (max-width: 520px) {
   :root { --undo-bottom: 14px; --undo-h: 44px; }
@@ -1424,6 +1432,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .lb-scrim { position: absolute; inset: 0; background: var(--lb-scrim); transition: opacity 220ms cubic-bezier(.2,.8,.25,1); }
 .lb-frame, .lb-neighbour { position: absolute; object-fit: contain; transform-origin: center; transition: transform 220ms cubic-bezier(.2,.8,.25,1), border-radius 220ms; }
 .lb-frame { overflow: hidden; }
+.lb-frame[data-pending] { background: var(--media-surface); }
 .lb-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .lb-soft { filter: blur(1.6px); }
 .lb-sharp { animation: lb-fade 120ms linear; }
@@ -1431,7 +1440,9 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .lb-overlay[data-zoom][data-dragging] .lb-frame { cursor: grabbing; }
 .lb-overlay[data-dragging] :is(.lb-frame, .lb-neighbour, .lb-scrim) { transition: none; }
 .lb-overlay[data-rebasing] :is(.lb-frame, .lb-neighbour) { transition: none; }
-.lb-top { position: absolute; top: calc(20px + var(--safe-top)); left: 20px; right: 20px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+/* The Peek's chrome clears the side safe-area insets at every width, for a
+   phone on its side (#127). */
+.lb-top { position: absolute; top: calc(20px + var(--safe-top)); left: calc(20px + env(safe-area-inset-left)); right: calc(20px + env(safe-area-inset-right)); display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
 .lb-identity, .lb-actions { display: flex; gap: 8px; align-items: center; }
 .lb-actions { pointer-events: auto; }
 .lb-control { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: var(--lb-control); color: var(--media-fg-secondary); backdrop-filter: blur(14px); cursor: pointer; }
@@ -1445,13 +1456,13 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .lb-chrome, .lb-nav { transition: opacity 160ms linear; animation: lb-chrome-in 180ms linear; }
 .lb-overlay[data-instant] :is(.lb-chrome, .lb-nav) { animation: none; }
 .lb-overlay[data-closing] :is(.lb-chrome, .lb-zone, .lb-dots, .lb-strip, .lb-minimap, .lb-help) { opacity: 0; pointer-events: none; }
-.lb-caption { position: absolute; bottom: 0; left: 0; right: 0; padding: 24px 20px 26px; pointer-events: none; }
+.lb-caption { position: absolute; bottom: 0; left: 0; right: 0; padding: 24px calc(20px + env(safe-area-inset-right)) 26px calc(20px + env(safe-area-inset-left)); pointer-events: none; }
 .lb-caption p { max-width: 640px; margin: 0 auto; text-align: center; color: #c7ccd3; font: 400 14px/1.55 "Instrument Sans", sans-serif; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-wrap: pretty; animation: lb-fade 120ms linear; }
 .lb-caption p[data-in-place] { animation: none; }
-.lb-caption .lb-caption-previous { position: absolute; top: 24px; left: 20px; right: 20px; animation: lb-fade 120ms linear reverse forwards; }
+.lb-caption .lb-caption-previous { position: absolute; top: 24px; left: calc(20px + env(safe-area-inset-left)); right: calc(20px + env(safe-area-inset-right)); animation: lb-fade 120ms linear reverse forwards; }
 .lb-zone { position: absolute; top: 0; bottom: 0; width: 112px; }
-.lb-zone-prev { left: 0; cursor: w-resize; }
-.lb-zone-next { right: 0; cursor: e-resize; }
+.lb-zone-prev { left: env(safe-area-inset-left); cursor: w-resize; }
+.lb-zone-next { right: env(safe-area-inset-right); cursor: e-resize; }
 .lb-zone-prev:hover { background: linear-gradient(to right, rgba(6,7,8,.55), transparent); }
 .lb-zone-next:hover { background: linear-gradient(to left, rgba(6,7,8,.55), transparent); }
 .lb-zone:hover .lb-control { background: var(--lb-control-hover); color: var(--media-fg-primary); }
@@ -1464,10 +1475,10 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .lb-failure { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #101113; box-shadow: inset 0 0 0 1px rgba(244,242,238,.1); color: #c7ccd3; font: 400 14px/1.5 "Instrument Sans", sans-serif; }
 .lb-failure > svg { width: 26px; height: 26px; color: #8b8f96; }
 .lb-failure button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: #1f2124; color: #c7ccd3; }
-.lb-minimap { position: absolute; bottom: 16px; right: 16px; width: 132px; height: 99px; border-radius: 4px; background: rgba(6,7,8,.6); box-shadow: inset 0 0 0 1px rgba(244,242,238,.16); transition: opacity 160ms; pointer-events: none; }
+.lb-minimap { position: absolute; bottom: 16px; right: calc(16px + env(safe-area-inset-right)); width: 132px; height: 99px; border-radius: 4px; background: rgba(6,7,8,.6); box-shadow: inset 0 0 0 1px rgba(244,242,238,.16); transition: opacity 160ms; pointer-events: none; }
 .lb-minimap img { width: 100%; height: 100%; object-fit: fill; opacity: .6; }
 .lb-minimap i { position: absolute; box-shadow: inset 0 0 0 1.5px #f4f2ee; border-radius: 2px; }
-.lb-strip { position: absolute; bottom: 78px; left: 14px; right: 14px; display: flex; gap: 4px; overflow: auto; scrollbar-width: none; }
+.lb-strip { position: absolute; bottom: 78px; left: calc(14px + env(safe-area-inset-left)); right: calc(14px + env(safe-area-inset-right)); display: flex; gap: 4px; overflow: auto; scrollbar-width: none; }
 .lb-strip button { width: 44px; height: 34px; flex: none; border: 0; padding: 0; border-radius: 3px; overflow: hidden; background: var(--lb-control); }
 .lb-strip img { width: 100%; height: 100%; object-fit: cover; }
 .lb-strip button[aria-current="true"] { outline: 2px solid #f4f2ee; outline-offset: -2px; }
@@ -1477,12 +1488,12 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .lb-help kbd { white-space: nowrap; font: inherit; }
 @media (min-width: 724px) { .lb-overlay[data-idle] :is(.lb-top, .lb-nav) { opacity: .55; } }
 @media (min-width: 724px) {
-  .lb-caption { bottom: 20px; left: 50%; right: auto; transform: translateX(-50%); width: max-content; max-width: calc(100% - 40px); box-sizing: border-box; padding: 12px 16px; border-radius: 8px; background: var(--lb-control); backdrop-filter: blur(14px); }
+  .lb-caption { bottom: 20px; left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2); right: auto; transform: translateX(-50%); width: max-content; max-width: calc(100% - 40px - env(safe-area-inset-left) - env(safe-area-inset-right)); box-sizing: border-box; padding: 12px 16px; border-radius: 8px; background: var(--lb-control); backdrop-filter: blur(14px); }
   .lb-caption .lb-caption-previous { top: 12px; left: 16px; right: 16px; }
 }
 @media (max-width: 723px) {
-  .lb-top { top: 0; left: 0; right: 0; height: calc(44px + var(--bar-top)); padding: var(--bar-top) 12px 0; background: rgba(6,7,8,.72); backdrop-filter: blur(18px); border-bottom: .5px solid rgba(244,242,238,.14); }
-  .lb-caption { padding: 16px 20px 30px; background: rgba(6,7,8,.72); backdrop-filter: blur(18px); border-top: .5px solid rgba(244,242,238,.14); }
+  .lb-top { top: 0; left: 0; right: 0; height: calc(44px + var(--bar-top)); padding: var(--bar-top) calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left)); background: rgba(6,7,8,.72); backdrop-filter: blur(18px); border-bottom: .5px solid rgba(244,242,238,.14); }
+  .lb-caption { padding: 16px calc(20px + env(safe-area-inset-right)) 30px calc(20px + env(safe-area-inset-left)); background: rgba(6,7,8,.72); backdrop-filter: blur(18px); border-top: .5px solid rgba(244,242,238,.14); }
   .lb-caption p { color: #c7ccd3; }
   .lb-caption .lb-caption-previous { top: 16px; }
   .lb-strip { bottom: calc(var(--lb-caption-h, 78px) + 10px); }
@@ -3021,14 +3032,13 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 .video-dock-strip { height: var(--dock-strip-h); padding-left: 10px; display: flex; align-items: center; gap: 2px; color: var(--chrome-fg-secondary); font: var(--chrome-font); }
 .video-dock-strip[hidden] { display: none; }
 .video-dock-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.video-dock-action { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; flex: none; border: 0; border-radius: 0; background: transparent; color: var(--chrome-fg-primary); }
+.video-dock-action { width: var(--dock-strip-h); height: var(--dock-strip-h); padding: 0; display: grid; place-items: center; flex: none; border: 0; border-radius: 0; background: transparent; color: var(--chrome-fg-primary); }
 .video-dock-action:hover { background: var(--control-wash-strong); }
 .video-dock-action:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .video-stage[data-mode="dock"] .video-failure { gap: 6px; font-size: 11px; text-align: center; }
-/* Phones take 44px touches; the frame clips, so the strip grows rather than the iframe losing taps. */
-@media (max-width: 723px) {
+/* Touch takes 44px buttons (--dock-strip-h); the frame clips, so the strip grows rather than the iframe losing taps. */
+@media (max-width: 723px), (pointer: coarse) {
   .video-dock-strip { gap: 0; }
-  .video-dock-action { width: 44px; height: 44px; }
 }
 /* The phone reader's toolbar owns the bottom edge; the Dock rides above it. */
 @media (max-width: 723px) {

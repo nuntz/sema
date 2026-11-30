@@ -1,19 +1,27 @@
 import {
   batch,
   createEffect,
+  createMemo,
   createSignal,
   For,
+  on,
   onCleanup,
   onMount,
   Show,
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { Icon } from "../components/Icon";
+import { coarsePointerQuery } from "../input-modality";
 import { createMediaQuery } from "../media-query";
 import { phoneViewportQuery } from "../viewport";
 import { imageIndex, lightboxBindings, lightboxCommand } from "./lightbox-keys";
 import { lightboxTap } from "./lightbox-pointer";
-import { fittedRect, type LightboxImage, originalSource } from "./lightbox-set";
+import {
+  fittedRect,
+  hasVariants,
+  type LightboxImage,
+  originalSource,
+} from "./lightbox-set";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
 import {
   beginSheetDrag,
@@ -23,19 +31,36 @@ import {
 } from "./sheet-drag";
 
 export function Lightbox(props: {
+  /** Empty while an Item's set loads: the Peek shows its progress on an empty
+   * frame until the set arrives (#131). */
   images: LightboxImage[];
   initialIndex: number;
+  /** Where the Peek grows from and returns to while its set is empty. */
+  origin?: HTMLElement;
   /** Whether opening or closing now may move (input-modality.ts): a key
    * opens and closes it in place, scrim included. */
   mayAnimate(): boolean;
   onClose(): void;
   onOpenReader?(): void;
 }) {
+  // Width decides layout (bars, caption, dots, nav zones); touch decides the
+  // gestures (swipe, pinch, double-tap, drag down) and their zoom range, so a
+  // phone on its side swipes as one held upright (#127). The phone layout has
+  // no nav zones, so it keeps the gestures for a mouse too.
   const phone = createMediaQuery(phoneViewportQuery);
+  const coarse = createMediaQuery(coarsePointerQuery);
+  const gestures = () => coarse() || phone();
   const reduced = createMediaQuery("(prefers-reduced-motion: reduce)");
-  const origin = props.images[props.initialIndex].element;
+  const origin: HTMLElement =
+    props.images[props.initialIndex]?.element ??
+    props.origin ??
+    document.createElement("div");
   const [index, setIndex] = createSignal(props.initialIndex);
-  const current = () => props.images[index()];
+  // The member, not the set: the set arriving around an open lead keeps it.
+  const current = createMemo(
+    (): LightboxImage | undefined => props.images[index()],
+  );
+  const pending = () => !props.images.length;
   // The overlay, not the window: installed iOS apps size it to the screen,
   // which can be taller than innerHeight.
   const [view, setView] = createSignal({
@@ -59,6 +84,12 @@ export function Lightbox(props: {
   const [loading, setLoading] = createSignal(false);
   const [sharp, setSharp] = createSignal("");
   const [failed, setFailed] = createSignal(false);
+  // The shown image failed to load: the Peek fails with it unless a sharper
+  // copy is still loading or has loaded (#131).
+  const [shownBroken, setShownBroken] = createSignal(false);
+  const [sharpFailed, setSharpFailed] = createSignal(false);
+  const unavailable = () =>
+    failed() || (shownBroken() && (!hasVariants(current()) || sharpFailed()));
   const [closing, setClosing] = createSignal(false);
   const [dragging, setDragging] = createSignal(false);
   const [rebasing, setRebasing] = createSignal(false);
@@ -93,7 +124,7 @@ export function Lightbox(props: {
   const pointers = new Map<number, { x: number; y: number }>();
   let pinchDistance = 0;
   let pinchZoom = 1;
-  const caption = () => current().caption || current().alt;
+  const caption = () => current()?.caption || current()?.alt || "";
   // The phone filmstrip sits on the caption bar, whose height follows its text.
   const trackCaptionHeight = (footer: HTMLElement) => {
     if (typeof ResizeObserver === "undefined") return;
@@ -138,7 +169,7 @@ export function Lightbox(props: {
     y = viewHeight() / 2,
   ) => {
     if (native() <= 1) return;
-    const next = Math.max(1, Math.min(phone() ? 6 : native(), scale));
+    const next = Math.max(1, Math.min(gestures() ? 6 : native(), scale));
     const ratio = next / zoom();
     const previous = pan();
     setZoom(next);
@@ -150,7 +181,11 @@ export function Lightbox(props: {
     wake();
   };
   const toggleZoom = () => {
-    if (native() > 1) setScale(zoom() > 1 ? 1 : phone() ? 2 : native());
+    if (native() > 1) setScale(zoom() > 1 ? 1 : gestures() ? 2 : native());
+  };
+  const openOriginal = () => {
+    const member = current();
+    if (member) window.open(member.src, "_blank", "noopener,noreferrer");
   };
   // Opening the ? card focuses its close button; closing it hands focus back
   // to the control that had it, or to Close when that control has gone.
@@ -173,8 +208,6 @@ export function Lightbox(props: {
     helpReturn = undefined;
     target.focus();
   };
-  const openOriginal = () =>
-    window.open(current().src, "_blank", "noopener,noreferrer");
   // Leaves once: marks the Peek closing, runs this way out's motion, then
   // hands the keyboard back. False when it is already leaving.
   const leave = (motion?: () => void) => {
@@ -223,7 +256,7 @@ export function Lightbox(props: {
     if (props.onOpenReader && leave()) props.onOpenReader();
   };
   const navigate = (next: number) => {
-    if (closing()) return;
+    if (closing() || pending()) return;
     clearTimeout(swipeTimer);
     swipeTarget = undefined;
     const target = imageIndex(next, 0, props.images.length);
@@ -271,12 +304,31 @@ export function Lightbox(props: {
     if (target !== index()) navigate(target);
     wake();
   };
+  // The set arriving replaces the empty frame with its first image's.
+  createEffect(
+    on(pending, (now, before) => {
+      if (before && !now)
+        setRect(fittedRect(current(), viewWidth(), viewHeight()));
+    }),
+  );
+  // A resize refits and reloads the member, but only a new member clears what
+  // its images did: the shown one stays broken, as its element doesn't reload.
+  createEffect(
+    on(current, () => {
+      setShownBroken(false);
+      setSharpFailed(false);
+    }),
+  );
   createEffect(() => {
     const member = current();
     let cancelled = false;
     let timeout = 0;
     setSharp("");
     setFailed(false);
+    if (!member) {
+      setLoading(true);
+      return;
+    }
     const naturalWidth = member.element.naturalWidth;
     setNative(Math.max(1, naturalWidth / rect().width));
     const prefetch = () => {
@@ -290,7 +342,7 @@ export function Lightbox(props: {
         }
       }
     };
-    if (member.variants) {
+    if (hasVariants(member)) {
       setLoading(true);
       const image = new Image();
       const settle = (ok: boolean) => {
@@ -302,6 +354,7 @@ export function Lightbox(props: {
           setSharp(image.src);
           setNative(Math.max(1, image.naturalWidth / rect().width));
         }
+        setSharpFailed(!ok);
         prefetch();
       };
       image.onload = () => {
@@ -319,7 +372,12 @@ export function Lightbox(props: {
       });
     } else {
       setLoading(false);
-      if (!naturalWidth) {
+      // An element without a source, as a grid image with loading off, has
+      // nothing to decode: the shown image reports its own load.
+      if (
+        !naturalWidth &&
+        (member.element.currentSrc || member.element.getAttribute("src"))
+      ) {
         void member.element.decode().then(
           () => {
             if (!cancelled) {
@@ -470,8 +528,9 @@ export function Lightbox(props: {
     const from = origin.getBoundingClientRect();
     const to = rect();
     if (!opensInPlace) {
+      // An origin with no box, as a cell's missing image, has nothing to grow from.
       frame.animate(
-        reduced()
+        reduced() || !from.width
           ? [{ opacity: 0 }, { opacity: 1 }]
           : [
               {
@@ -517,7 +576,7 @@ export function Lightbox(props: {
       return;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     dialog.setPointerCapture(event.pointerId);
-    if (pointers.size === 2 && phone()) {
+    if (pointers.size === 2 && gestures()) {
       const [a, b] = [...pointers.values()];
       pinchDistance = Math.hypot(a.x - b.x, a.y - b.y);
       pinchZoom = zoom();
@@ -536,10 +595,10 @@ export function Lightbox(props: {
     setDragging(true);
   };
   const pointerMove = (event: PointerEvent) => {
-    if (!phone()) wake();
+    if (!gestures()) wake();
     if (!pointers.has(event.pointerId) || !gesture) return;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (pointers.size === 2 && phone()) {
+    if (pointers.size === 2 && gestures()) {
       const [a, b] = [...pointers.values()];
       setScale(
         (pinchZoom * Math.hypot(a.x - b.x, a.y - b.y)) /
@@ -557,7 +616,7 @@ export function Lightbox(props: {
       constrainPan(gesture.pan.x + x, gesture.pan.y + y);
       return;
     }
-    if (!phone()) return;
+    if (!gestures()) return;
     if (!gesture.axis && Math.max(Math.abs(x), Math.abs(y)) > 8)
       gesture.axis = Math.abs(x) > Math.abs(y) ? "x" : "y";
     if (gesture.axis === "x") {
@@ -620,7 +679,7 @@ export function Lightbox(props: {
       // transitionend owns the handoff; the timer covers absent transitions
       // (including reduced motion or releasing at the exact destination).
       swipeTimer = window.setTimeout(finishSwipe, reduced() ? 0 : 280);
-    } else if (tap && phone()) {
+    } else if (tap && gestures()) {
       const now = performance.now();
       if (now - lastTap < 300)
         setScale(zoom() > 1 ? 1 : 2, event.clientX, event.clientY);
@@ -651,8 +710,11 @@ export function Lightbox(props: {
         aria-label={
           caption()
             ? undefined
-            : `Image ${index() + 1} of ${props.images.length}`
+            : pending()
+              ? "Loading images"
+              : `Image ${index() + 1} of ${props.images.length}`
         }
+        aria-busy={pending() || undefined}
         data-idle={idle() ? "" : undefined}
         data-zoom={zoom() > 1 ? "" : undefined}
         data-closing={closing() ? "" : undefined}
@@ -678,7 +740,7 @@ export function Lightbox(props: {
           class="lb-scrim"
           style={{ opacity: lightboxDragStyle(down()).opacity / 0.94 }}
         />
-        <Show when={phone() && zoom() === 1 && travel() !== 0}>
+        <Show when={gestures() && zoom() === 1 && travel() !== 0}>
           <For each={[-1, 1]}>
             {(offset) => {
               const neighbour = () => props.images[index() + offset];
@@ -709,6 +771,7 @@ export function Lightbox(props: {
         <div
           ref={frame}
           class="lb-frame"
+          data-pending={pending() ? "" : undefined}
           style={frameStyle()}
           onTransitionEnd={(event) => {
             if (event.target === frame && event.propertyName === "transform")
@@ -716,7 +779,7 @@ export function Lightbox(props: {
           }}
         >
           <Show
-            when={!failed()}
+            when={!unavailable()}
             fallback={
               <div class="lb-failure">
                 <Icon name="status-broken" size={24} />
@@ -727,13 +790,27 @@ export function Lightbox(props: {
               </div>
             }
           >
-            <img
-              class="lb-image"
-              classList={{ "lb-soft": !!current().variants }}
-              src={current().element.currentSrc || current().src}
-              alt={current().alt}
-              draggable={false}
-            />
+            <Show when={current()}>
+              {(member) => (
+                <img
+                  class="lb-image"
+                  classList={{ "lb-soft": hasVariants(member()) }}
+                  src={member().element.currentSrc || member().src}
+                  alt={member().alt}
+                  draggable={false}
+                  onLoad={(event) => {
+                    if (!sharp())
+                      setNative(
+                        Math.max(
+                          1,
+                          event.currentTarget.naturalWidth / rect().width,
+                        ),
+                      );
+                  }}
+                  onError={() => setShownBroken(true)}
+                />
+              )}
+            </Show>
             <Show when={sharp()}>
               <img
                 class="lb-image lb-sharp"
@@ -817,14 +894,16 @@ export function Lightbox(props: {
                 <Icon name={zoom() > 1 ? "zoom-out" : "zoom-in"} size={20} />
               </button>
             </Show>
-            <button
-              type="button"
-              class="lb-control"
-              aria-label="Open original image"
-              onClick={openOriginal}
-            >
-              <Icon name="open-original" size={20} />
-            </button>
+            <Show when={!pending()}>
+              <button
+                type="button"
+                class="lb-control"
+                aria-label="Open original image"
+                onClick={openOriginal}
+              >
+                <Icon name="open-original" size={20} />
+              </button>
+            </Show>
             <Show when={props.onOpenReader}>
               <button
                 type="button"
@@ -919,7 +998,7 @@ export function Lightbox(props: {
           }
         >
           <div class="lb-minimap" style={{ opacity: mapVisible() ? 1 : 0 }}>
-            <img src={current().element.currentSrc || current().src} alt="" />
+            <img src={current()?.element.currentSrc || current()?.src} alt="" />
             <i
               style={{
                 width: `${(100 * viewWidth()) / (rect().width * zoom())}%`,

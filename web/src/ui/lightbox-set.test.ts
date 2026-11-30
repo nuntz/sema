@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildLightboxSet,
   fittedRect,
+  hasVariants,
   type LightboxImage,
   originalSource,
 } from "./lightbox-set";
@@ -324,5 +325,23 @@ describe("fixed image geometry", () => {
     Object.assign(broken.element, { naturalWidth: 100, naturalHeight: 900 });
     expect(rect).toEqual({ width: 350, height: 87.5, left: 20, top: 378.25 });
     expect(originalSource(broken)).toBe(broken.src);
+  });
+  it("frames a set that has not arrived at 16:9", () => {
+    expect(fittedRect(undefined, 1280, 900)).toEqual({
+      width: 1240,
+      height: 697.5,
+      left: 20,
+      top: 101.25,
+    });
+  });
+  it("treats an empty variant list as no variants (#131)", () => {
+    expect(hasVariants({ ...member(), variants: [] })).toBe(false);
+    expect(hasVariants(member())).toBe(false);
+    expect(
+      hasVariants({
+        ...member(),
+        variants: [{ url: "large", width: 2400, height: 1200 }],
+      }),
+    ).toBe(true);
   });
 });

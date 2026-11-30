@@ -319,6 +319,7 @@ A 7px Marker Lime circle. It enters in 100ms and leaves with a 140ms scale-and-f
 - **Do** set every bookkeeping string (feed name, age, count, Tag, control label) in IBM Plex Mono (The Edge Print Rule).
 - **Do** take chrome heights, insets and the 724px phone edge from `CODING_STANDARDS.md`, and extend its e2e specs when a change touches a measured rule.
 - **Do** gate motion on the input behind it: the reader slides for touch only, Peeks, the image lightbox and the Dock move for any pointer, and a key moves nothing.
+- **Do** let touch input decide gestures and touch sizes, and width decide layout: a touch screen swipes, pinches and gets 44px Dock buttons at any width, while the phone bars follow the 724px edge.
 
 ### Don't:
 - **Don't** set Marker Lime as text on Proof Paper or on white; it fails contrast.
