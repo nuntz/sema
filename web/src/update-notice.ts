@@ -3,7 +3,6 @@ export type UpdateState = {
   build: string;
   builtAt: string;
   dismissed: boolean;
-  resurfaced: boolean;
   reloading: boolean;
 };
 
@@ -41,7 +40,6 @@ export function createUpdateNotice(deps: Dependencies) {
     build: "",
     builtAt: "",
     dismissed: false,
-    resurfaced: false,
     reloading: false,
   };
   let candidate: Version | undefined;
@@ -62,7 +60,6 @@ export function createUpdateNotice(deps: Dependencies) {
       ...candidate,
       available: !hidden,
       dismissed: hidden,
-      resurfaced: dismissed.size > 0 && !hidden,
     };
     deps.changed(state);
   };
@@ -139,7 +136,6 @@ export function createUpdateNotice(deps: Dependencies) {
 export function updateMeta(state: UpdateState, now: number): string {
   const date = new Date(state.builtAt);
   const time = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-  if (state.resurfaced) return `second deploy · ${time}`;
   const minutes = Math.max(0, Math.floor((now - date.getTime()) / 60_000));
   return `${minutes >= 60 ? `deployed at ${time}` : `deployed ${minutes} min ago`} · ${state.build}`;
 }

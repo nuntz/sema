@@ -36,9 +36,11 @@ export function UpdateNotice(props: {
   return (
     <div class="update-notice" role="status" aria-live="polite">
       <span class="update-dot" aria-hidden="true" />
-      <span>{message()}</span>
-      <span class="update-meta" aria-live="off">
-        {updateMeta(props.state, now())}
+      <span class="update-copy">
+        <span>{message()}</span>
+        <span class="update-meta" aria-live="off">
+          {updateMeta(props.state, now())}
+        </span>
       </span>
       <div class="update-actions">
         <button
