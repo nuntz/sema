@@ -5,7 +5,17 @@ import { sendFailureToast, sendToast } from "./send-action";
 describe("send toasts", () => {
   it.each([
     [{ outcome: "sent", status: 202 }, "success", "Sent"],
-    [{ outcome: "queued", status: 503 }, "info", "No answer yet, retrying"],
+    [
+      { outcome: "queued", status: 503 },
+      "info",
+      "Destination answered 503, retrying",
+    ],
+    [
+      { outcome: "queued", status: 429 },
+      "info",
+      "Destination answered 429, retrying",
+    ],
+    [{ outcome: "queued" }, "info", "No answer yet, retrying"],
     [{ outcome: "failed", status: 404 }, "error", "Destination answered 404"],
     [
       { outcome: "failed", reason: "blocked address" },
@@ -18,7 +28,7 @@ describe("send toasts", () => {
 
   it.each([
     [new APIError("too many sends", 429), "Too many sends, try later"],
-    [new APIError("no destination", 409), "Set up Send in Settings"],
+    [new APIError("no destination", 409), "Set up Send in Feeds & settings"],
     [
       new APIError("item is too large to send", 422),
       "This item is too large to send",

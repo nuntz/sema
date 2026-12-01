@@ -13,7 +13,14 @@ export function sendToast(result: SendResult): SendToast {
     case "sent":
       return { kind: "success", message: "Sent" };
     case "queued":
-      return { kind: "info", message: "No answer yet, retrying" };
+      // A status means the Destination answered (a 503 or 429); none means
+      // a timeout or network failure.
+      return {
+        kind: "info",
+        message: result.status
+          ? `Destination answered ${result.status}, retrying`
+          : "No answer yet, retrying",
+      };
     default:
       return result.status
         ? { kind: "error", message: `Destination answered ${result.status}` }
@@ -28,7 +35,7 @@ export function sendFailureToast(error: unknown): SendToast {
   if (error instanceof APIError && error.status === 429)
     return { kind: "error", message: "Too many sends, try later" };
   if (error instanceof APIError && error.status === 409)
-    return { kind: "error", message: "Set up Send in Settings" };
+    return { kind: "error", message: "Set up Send in Feeds & settings" };
   if (error instanceof APIError && error.status === 422)
     return { kind: "error", message: "This item is too large to send" };
   return { kind: "error", message: "Couldn't send" };
