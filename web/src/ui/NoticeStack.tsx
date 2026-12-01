@@ -141,6 +141,9 @@ export function NoticeMember<T>(props: {
           return;
         }
         if (!shown()) return;
+        // The input behind the exit decides whether it moves: a toast a tap
+        // raised and a key dismissed leaves in place.
+        stack.change();
         if (stack.instant()) return leave();
         setLeaving(true);
         exit = window.setTimeout(leave, EXIT_MS);

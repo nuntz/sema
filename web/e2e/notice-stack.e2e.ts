@@ -72,6 +72,36 @@ test.describe("the stack moves only for touch and pointer", () => {
         "transition:transform on .notice-stack__member.notice-stack__member--toast",
       ]);
   });
+
+  test("a tapped toast dismissed by a key leaves in place", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await openGrid(page, "image", false, "M", { sendLabel: "Reading list" });
+    await page.route("**/api/items/peek/send", (route) =>
+      route.fulfill({ status: 409, json: { error: "no destination" } }),
+    );
+    // Frozen from here, so a timer can neither end the error nor finish
+    // its exit: an exit that ran would stay listed.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+    await page.keyboard.press("Shift+F10");
+    const row = page
+      .locator(".action-sheet-layer")
+      .getByRole("button", { name: "Reading list", exact: true });
+    await expect(row).toBeVisible();
+    await row.tap();
+    const toast = page.locator(".link-toast");
+    await expect(toast).toContainText("Set up Send in Feeds & settings");
+    await animationsFinished(page.locator(".notice-stack"), { subtree: true });
+    const hold = await animationTimeline(page);
+    await hold(true);
+    await toast.getByRole("button", { name: "Dismiss" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(toast).toHaveCount(0);
+    await expect
+      .poll(() => startedAnimations(page.locator(".notice-stack")))
+      .toEqual([]);
+  });
 });
 
 /** Answers the next poll with one new Item, so the "1 new" pill shows. */
