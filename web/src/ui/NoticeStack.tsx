@@ -12,7 +12,8 @@ import {
 } from "solid-js";
 import type { PauseReason } from "../countdown";
 
-/** How long a member takes to fade out, in step with styles.css. */
+/** How long a member takes to fade out; styles.css reads it as
+ * `--notice-exit`. */
 const EXIT_MS = 180;
 
 type StackContext = {
@@ -87,6 +88,7 @@ export function NoticeStack(props: {
       <div
         ref={element}
         class="notice-stack"
+        style={{ "--notice-exit": `${EXIT_MS}ms` }}
         data-instant={instant() ? "" : undefined}
       >
         <Stack.Provider

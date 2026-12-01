@@ -375,6 +375,11 @@
   --hdr-pad-x-mobile: 14px;
   --search-slot: 232px;
   --drawer-w: 420px;
+  /* A Story headline row in the grid's action sheet. */
+  --sheet-headline-h: 76px;
+  /* The grid's side inset, 12px on a phone's grid; the update notice keeps
+     to it. */
+  --grid-gutter: 16px;
   --cell-pad-pair: 16px;
   --cell-pad-l: 14px;
   --cell-pad-compact: 11px;
@@ -1031,7 +1036,7 @@ body:has(.notice-stack > *) { --notice-stack-top: calc(var(--notice-stack-bottom
    (data-instant, input-modality.ts). */
 .notice-stack__member { max-width: 100%; pointer-events: auto; transition: opacity 140ms ease-out, transform 140ms ease-out; }
 @starting-style { .notice-stack__member { opacity: 0; transform: translateY(6px); } }
-.notice-stack__member[data-leaving] { opacity: 0; transition: opacity 180ms ease-out; }
+.notice-stack__member[data-leaving] { opacity: 0; transition: opacity var(--notice-exit) ease-out; }
 .notice-stack__member--toast, .notice-stack__member[data-leaving] { pointer-events: none; }
 .notice-stack[data-instant] > .notice-stack__member { transition: none; }
 body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transition: filter 160ms ease-out; }
@@ -1087,7 +1092,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 /* A static arc: the shared 0.01ms rule would land the endless spin on a new
    angle every frame. */
 @media (prefers-reduced-motion: reduce) { .pull-refresh.fetching svg { animation: none; } }
-.grid-row { position: absolute; left: 16px; right: 16px; contain: size layout style; }
+.grid-row { position: absolute; left: var(--grid-gutter); right: var(--grid-gutter); contain: size layout style; }
 .story-card { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-raised); }
 .story-card.focused { outline: 2px solid var(--accent-loud); outline-offset: 2px; }
 .story-lead-shell { position: relative; display: flex; flex-direction: column; overflow: hidden; }
@@ -1308,8 +1313,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .action-sheet header { min-height: 52px; padding: 6px 4px 10px; display: flex; flex-direction: column; justify-content: center; gap: 4px; flex: none; border-bottom: 1px solid var(--line); }
 .action-sheet header strong { overflow: hidden; color: var(--fg-primary); font: 500 var(--type-sm)/1.3 "Instrument Sans", sans-serif; white-space: nowrap; text-overflow: ellipsis; }
 .action-sheet header span { color: var(--fg-quaternary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; }
-/* At least one headline and its rule show, its first row taking focus, while the sheet scrolls in a short window (#143). */
-.sheet-headlines { min-height: 77px; max-height: 312px; flex: 0 1 auto; overflow-y: auto; overscroll-behavior: contain; border-bottom: 1px solid var(--line); touch-action: pan-y; }
+/* At least one headline and its 1px rule show, its first row taking focus, while the sheet scrolls in a short window (#143). */
+.sheet-headlines { min-height: calc(var(--sheet-headline-h) + 1px); max-height: 312px; flex: 0 1 auto; overflow-y: auto; overscroll-behavior: contain; border-bottom: 1px solid var(--line); touch-action: pan-y; }
 .sheet-headline { height: 52px; display: flex; align-items: flex-start; gap: 8px; }
 .sheet-headline { width: 100%; min-height: 44px; padding: 6px 4px; flex: none; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: inherit; text-align: left; }
 .sheet-headline:last-child { border-bottom: 0; }
@@ -1949,7 +1954,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   --type-cell-s: 0.9375rem;
   --type-cell-headline: 0.875rem;
 }
-:where(.mobile-refined-grid) .grid-row { left: 12px; right: 12px; }
+/* A phone's grid keeps 12px from each side (gridFrame), and the update
+   notice beside it keeps to the same inset. */
+:is(.mobile-refined-grid, .app-shell:has(.mobile-refined-grid)) { --grid-gutter: 12px; }
 :where(.mobile-refined-grid) .mobile-story-card { border-radius: 10px; transition: height 180ms ease-out; }
 :where(.mobile-refined-grid) .end-of-feed { left: 12px; right: 12px; }
 :where(.mobile-refined-grid) .grid-cell { border-radius: 10px; }
@@ -2652,7 +2659,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .mobile-refined-grid .grid-row > .grid-cell.text-cell:not(.story-card):where([data-signal="1"], [data-signal="-1"]):is(.size-l, .size-m, .size-s) .cell-copy h2,
 .mobile-refined-grid .grid-row > .grid-cell.text-cell.size-s:not(.story-card):where(:has(.kept-marker), :has(> .cell-corner .has-expiry)) .cell-copy h2 { -webkit-line-clamp: 2; }
 
-.refined-sheet .sheet-headline { height: auto; min-height: 76px; padding: 12px 4px; gap: 9px; }
+.refined-sheet .sheet-headline { height: auto; min-height: var(--sheet-headline-h); padding: 12px 4px; gap: 9px; }
 .refined-sheet .sheet-headline.related-also { min-height: 56px; align-items: center; }
 .refined-sheet .sheet-headline > .icon { flex: none; color: var(--fg-quaternary); }
 .refined-sheet .story-related-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 5px; }
@@ -2785,9 +2792,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .update-notice {
   position: absolute;
   top: calc(var(--header-h) + var(--safe-top) + 8px);
-  right: 16px;
+  right: var(--grid-gutter);
   z-index: 24;
-  max-width: calc(100% - 32px);
+  max-width: calc(100% - 2 * var(--grid-gutter));
   height: 44px;
   display: flex;
   align-items: center;
@@ -2827,7 +2834,6 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 @keyframes update-enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes update-pulse { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
 @media (max-width: 723px) {
-  .update-notice { right: 12px; max-width: calc(100% - 24px); }
   .update-meta { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
