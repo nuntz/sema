@@ -19,6 +19,8 @@ type StackContext = {
   change(): void;
   instant: Accessor<boolean>;
   announce(text: string, assertive: boolean): void;
+  /** Writes the stack's height to `--notice-stack-h`. */
+  measure(): void;
 };
 
 const Stack = createContext<StackContext>();
@@ -58,10 +60,14 @@ export function NoticeStack(props: {
       window.setTimeout(() => set(text), 0),
     );
   };
-  onMount(() => {
-    const root = document.documentElement;
-    const measure = () =>
+  const root = document.documentElement;
+  const measure = () => {
+    if (element)
       root.style.setProperty("--notice-stack-h", `${element.offsetHeight}px`);
+  };
+  onMount(() => {
+    // A member entering or leaving measures at once, so what clears the stack
+    // moves in the same frame; the observer catches a member that resizes.
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     measure();
@@ -85,6 +91,7 @@ export function NoticeStack(props: {
             change: () => setInstant(!props.mayAnimate()),
             instant,
             announce,
+            measure,
           }}
         >
           {props.children}
@@ -139,6 +146,11 @@ export function NoticeMember<T>(props: {
         exit = window.setTimeout(leave, EXIT_MS);
       },
     ),
+  );
+  createEffect(
+    on(shown, () => stack.measure(), {
+      defer: true,
+    }),
   );
   onCleanup(() => window.clearTimeout(exit));
   return (
