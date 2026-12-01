@@ -58,7 +58,7 @@ _Avoid_: Lead (alone, which is a Story's), hero, cover, featured image, main ima
 
 **Original**:
 The page an Item links to, at its source: the article, video or post Sema read the Item from.
-_Avoid_: Source page, source (which is a Story's), article, link
+_Avoid_: Source page, source (which is a Story's), article, link (for the page itself; its address, as copied or shared, is a link)
 
 **Live Window**:
 The seven days after publication during which an Item stays in the grid. An Item fetched late gets only what is left, and one published more than seven days ago never enters. Anything not kept by the end of the Live Window is gone.
