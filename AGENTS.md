@@ -67,3 +67,7 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 ### Domain docs
 
 Single-context: glossary in `GLOSSARY.md`, ADRs in `docs/adr/`. See `docs/agents/domain.md`.
+
+### Implementer brief
+
+`/implement-spec` hands each implementer subagent `docs/agents/implementer-brief.md`.

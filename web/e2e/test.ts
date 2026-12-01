@@ -28,10 +28,15 @@ const forwardConsole = process.env.SEMA_E2E_CONSOLE === "1";
 // made, in order, each with its time since the test started, the page that
 // asked (referer) and its frame, so the uploaded results of a CI-only failure
 // show which page made a request (#67). Vite's own module and style requests
-// are left out.
+// are left out. A failed request is logged with its error too.
 function logRequests(context: BrowserContext): string[] {
   const log: string[] = [];
   const start = Date.now();
+  context.on("requestfailed", (request) => {
+    log.push(
+      `+${Date.now() - start}ms FAILED ${request.failure()?.errorText ?? "unknown"} ${request.url()}`,
+    );
+  });
   context.on("request", (request) => {
     const type = request.resourceType();
     const url = new URL(request.url());
@@ -199,6 +204,16 @@ export const test = base.extend<{ stressMode: undefined }>({
         const path = testInfo.outputPath("requests.txt");
         await writeFile(path, `${requests.join("\n")}\n`);
         await testInfo.attach("requests", { path, contentType: "text/plain" });
+        // Full local suites at 12 or more workers fail header.e2e.ts reader
+        // specs this way while CI and the spec alone pass (#137); the cause
+        // is still open, so a failure carrying this error is not by itself evidence
+        // against the code under test.
+        if (
+          requests.some((line) => line.includes("ERR_INSUFFICIENT_RESOURCES"))
+        )
+          console.error(
+            `${testInfo.titlePath.join(" › ")}: Chrome refused requests with net::ERR_INSUFFICIENT_RESOURCES, the known local full-suite failure. Re-run the spec alone before chasing it.`,
+          );
       }
       if (
         testInfo.status === "passed" &&
