@@ -191,6 +191,16 @@ export function App(props: {
   const [scopeCollapse, setScopeCollapse] = createSignal(
     initialToolbarCollapseState(),
   );
+  // The update notice follows the Tag strip; whether it slides is settled by
+  // the input behind each collapse or return.
+  const [updateNoticeSlides, setUpdateNoticeSlides] = createSignal(true);
+  createEffect(
+    on(
+      () => scopeCollapse().collapsed,
+      () => setUpdateNoticeSlides(inputModality.movesOccasionalSurface()),
+      { defer: true },
+    ),
+  );
   const [headerMenu, setHeaderMenu] = createSignal<HeaderMenu>();
   let moreButton: HTMLButtonElement | undefined;
   const phoneHeader = createMediaQuery(narrowerThan(smallPhoneMaxWidth));
@@ -1951,6 +1961,7 @@ export function App(props: {
           >
             <UpdateNotice
               state={updateState() as UpdateState}
+              slides={updateNoticeSlides()}
               announcedBuilds={announcedUpdateBuilds}
               onReload={() => {
                 void updateNotice?.reload();
