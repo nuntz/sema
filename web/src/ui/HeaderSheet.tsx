@@ -1,6 +1,7 @@
 import { type JSX, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
 import { Icon } from "../components/Icon";
+import { keepTabInside } from "./sheet-focus";
 import { useSheetDrag } from "./use-sheet-drag";
 
 /** A phone action sheet opened from the grid header, such as the filter sheet
@@ -41,25 +42,7 @@ export function HeaderSheet(props: {
         event.preventDefault();
         event.stopImmediatePropagation();
         props.onClose();
-      } else if (event.key === "Tab") {
-        const buttons = Array.from(
-          panel?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ??
-            [],
-        );
-        const first = buttons[0],
-          last = buttons.at(-1);
-        const inside = panel?.contains(document.activeElement);
-        if (event.shiftKey && (!inside || document.activeElement === first)) {
-          event.preventDefault();
-          last?.focus();
-        } else if (
-          !event.shiftKey &&
-          (!inside || document.activeElement === last)
-        ) {
-          event.preventDefault();
-          first?.focus();
-        }
-      }
+      } else keepTabInside(panel, event);
     };
     document.addEventListener("keydown", keydown, true);
     onCleanup(() => {

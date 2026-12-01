@@ -1,5 +1,6 @@
 export const SHEET_DISMISS_DISTANCE = 0.3;
-export const SHEET_DISMISS_VELOCITY = 0.6;
+// px/ms: a quick flick, not a hard throw, dismisses (#143).
+export const SHEET_DISMISS_VELOCITY = 0.11;
 export const SHEET_UPWARD_RESISTANCE = 0.2;
 export const SHEET_UPWARD_CAP = 24;
 
