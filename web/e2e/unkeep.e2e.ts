@@ -118,6 +118,16 @@ async function openArchive(
   await cellControl(page, "one").focus();
   await page.keyboard.press("ArrowRight");
   await expect(cellControl(page, "two")).toBeFocused();
+  // Time moves only as each test runs it on, so a busy machine can't end an
+  // 8s Undo before the test looks.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+}
+
+/** Presses `key`, then runs the paused clock on through the frames that
+ * move focus and the toast. */
+async function press(page: Page, key: string) {
+  await page.keyboard.press(key);
+  await page.clock.runFor(100);
 }
 
 const undoToast = (page: Page) => page.locator(".finish-undo-toast");
@@ -146,7 +156,7 @@ for (const { window, published, copy } of [
       page,
     }) => {
       await openArchive(page, { published });
-      await page.keyboard.press("f");
+      await press(page, "f");
       await expect(undoToast(page).locator("> span")).toHaveText(copy);
       await expect(page.locator('[data-item-id="two"]')).toHaveCount(0);
       await expect(page.locator(".grid-cell")).toHaveCount(2);
@@ -160,9 +170,9 @@ for (const { window, published, copy } of [
         page,
       }) => {
         await openArchive(page, { published });
-        await page.keyboard.press("f");
+        await press(page, "f");
         await expect(page.locator('[data-item-id="two"]')).toHaveCount(0);
-        await page.keyboard.press(key);
+        await press(page, key);
         await expect(undoToast(page)).toHaveCount(0);
         await expect
           .poll(() => archiveOrder(page))
@@ -180,7 +190,7 @@ for (const { window, published, copy } of [
 
     test("once its 8s Undo ends, the Unkeep is sent once", async ({ page }) => {
       await openArchive(page, { published });
-      await page.keyboard.press("f");
+      await press(page, "f");
       await expect(undoToast(page)).toBeVisible();
       await page.clock.runFor(7_000);
       expect(await heartRequests(page)).toEqual([]);
@@ -198,7 +208,7 @@ for (const { window, published, copy } of [
       page,
     }) => {
       await openArchive(page, { published });
-      await page.keyboard.press("f");
+      await press(page, "f");
       await expect(undoToast(page)).toBeVisible();
       await page.evaluate(() => {
         Object.defineProperty(document, "visibilityState", {
@@ -218,7 +228,7 @@ test("a failed Unkeep brings the Item back as Kept, with its error", async ({
   page,
 }) => {
   await openArchive(page, { failHearts: true });
-  await page.keyboard.press("f");
+  await press(page, "f");
   await expect(page.locator('[data-item-id="two"]')).toHaveCount(0);
   await page.clock.runFor(8_500);
   await expect(page.locator(".link-toast.error")).toContainText(
@@ -240,24 +250,26 @@ const readerKeep = (page: Page) =>
 
 test("Unkeep from the reader gives the same Undo", async ({ page }) => {
   await openArchive(page);
-  await page.keyboard.press("Enter");
+  await press(page, "Enter");
   await expect(readerKeep(page)).toHaveAttribute("aria-pressed", "true");
   await readerKeep(page).click();
   await expect(undoToast(page).locator("> span")).toHaveText("Unkept");
   await expect(readerKeep(page)).toHaveAttribute("aria-pressed", "false");
 
   await undoToast(page).getByRole("button", { name: "Undo" }).click();
+  // A pointer's Undo fades the toast out.
+  await page.clock.runFor(10_000);
   await expect(undoToast(page)).toHaveCount(0);
   await expect(readerKeep(page)).toHaveAttribute("aria-pressed", "true");
   await expect(openReader(page)).toBeVisible();
-  await page.clock.runFor(10_000);
   expect(await heartRequests(page)).toEqual([]);
 });
 
 test("Unkeep from Search gives the same Undo", async ({ page }) => {
   await openArchive(page);
-  await page.keyboard.press("/");
+  await press(page, "/");
   await page.keyboard.type("two");
+  await page.clock.runFor(1_000);
   const result = page
     .locator(".search-results .result-cell")
     .filter({ hasText: "Title of two" });
@@ -270,16 +282,17 @@ test("Unkeep from Search gives the same Undo", async ({ page }) => {
   await expect(keep).not.toHaveClass(/selected/);
 
   await undoToast(page).getByRole("button", { name: "Undo" }).click();
+  // A pointer's Undo fades the toast out.
+  await page.clock.runFor(10_000);
   await expect(undoToast(page)).toHaveCount(0);
   await expect(keep).toHaveClass(/selected/);
-  await page.clock.runFor(10_000);
   expect(await heartRequests(page)).toEqual([]);
 });
 
 test("a 320px phone shows the past-window copy whole", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await openArchive(page, { published: past });
-  await page.keyboard.press("f");
+  await press(page, "f");
   const message = undoToast(page).locator("> span");
   await expect(message).toHaveText("Unkept · Expires when this closes");
   await expect
