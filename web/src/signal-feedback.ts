@@ -66,8 +66,8 @@ export function nextSignalNotice(
       value === 0
         ? "Back to normal."
         : value === 1
-          ? "Boosted. Sizes settle overnight."
-          : "Buried. Sizes settle overnight.",
+          ? "Boosted. Sizes change from tomorrow."
+          : "Buried. Sizes change from tomorrow.",
     undo: value !== 0,
   };
 }

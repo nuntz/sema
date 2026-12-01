@@ -213,7 +213,7 @@ test.describe("the N new pill above the bottom surfaces", () => {
         async (page) => {
           await page.keyboard.press("+");
           await expect(page.locator(".signal-hint")).toHaveText(
-            /Boosted. Sizes settle overnight./,
+            /Boosted. Sizes change from tomorrow./,
           );
         },
         [390],

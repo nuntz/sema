@@ -27,7 +27,7 @@ const Stack = createContext<StackContext>();
 
 /** The bottom notice stack (#138): what reports on the user's own actions, in
  * fixed slots from the bottom edge up (the page loader, the Undo toast, the
- * toast, then the phone's Signal hint), so no member covers another. It sits
+ * toast, then the Signal hint), so no member covers another. It sits
  * after the grid in the Tab order and adds the bottom inset once.
  *
  * Its height above its bottom edge is `--notice-stack-h` on the root, and
