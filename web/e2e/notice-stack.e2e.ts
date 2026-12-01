@@ -1,4 +1,4 @@
-import { phoneViewportMaxWidth } from "../src/viewport";
+import { compactHeaderMaxWidth, phoneViewportMaxWidth } from "../src/viewport";
 import {
   animationsFinished,
   animationTimeline,
@@ -111,6 +111,8 @@ test.describe("the stack's members, the pill and the Dock never meet", () => {
     390,
     phoneViewportMaxWidth - 1,
     phoneViewportMaxWidth,
+    compactHeaderMaxWidth - 1,
+    compactHeaderMaxWidth,
     1280,
   ])
     for (const inset of [0, 34])
@@ -127,16 +129,15 @@ test.describe("the stack's members, the pill and the Dock never meet", () => {
           await simulateSafeArea(page, { bottom: inset });
           await activateStandalone(page);
         }
-        const dock = page.locator('.video-stage[data-mode="dock"]');
-        if (width === 390) {
-          await page.keyboard.press("i");
-          await expect(page.locator(".video-stage iframe")).toHaveAttribute(
-            "data-state",
-            "1",
-          );
-          await page.keyboard.press("Escape");
-          await expect(dock).toBeVisible();
-        }
+        await page.keyboard.press("i");
+        await expect(page.locator(".video-stage iframe")).toHaveAttribute(
+          "data-state",
+          "1",
+        );
+        await page.keyboard.press("Escape");
+        await expect(
+          page.locator('.video-stage[data-mode="dock"]'),
+        ).toBeVisible();
         await arrive(page);
         // Frozen from here, so no member's timer ends it mid-check.
         await page.clock.pauseAt(
@@ -157,7 +158,7 @@ test.describe("the stack's members, the pill and the Dock never meet", () => {
           ".link-toast",
           ".finish-undo-toast",
           ".new-items-pill",
-          ...(width === 390 ? ['.video-stage[data-mode="dock"]'] : []),
+          '.video-stage[data-mode="dock"]',
         ];
         await expect
           .poll(() =>

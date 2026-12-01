@@ -1002,22 +1002,23 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
    adds the bottom inset once and never moves for the Dock. Its own
    --notice-stack-top is its top edge above the layout viewport's bottom (the
    inset alone while it is empty), from the height NoticeStack measures into
-   --notice-stack-h; the N new pill and a phone's Dock clear it. These live on
+   --notice-stack-h; the N new pill and the Dock clear it. These live on
    body, where the reader's toolbar changes them. */
 body {
   --notice-stack-bottom: calc(12px + env(safe-area-inset-bottom));
   --notice-stack-top: env(safe-area-inset-bottom);
   --dock-floor: calc(var(--dock-gap) + env(safe-area-inset-bottom));
-  --dock-bottom: var(--dock-floor);
+  /* The Dock rides above the stack's top edge at every width, so no notice
+     covers it. */
+  --dock-bottom: max(var(--dock-floor), calc(var(--notice-stack-top) + var(--dock-gap)));
 }
 @media (min-width: 724px) {
   body { --notice-stack-bottom: calc(26px + env(safe-area-inset-bottom)); }
 }
 body:has(.notice-stack > *) { --notice-stack-top: calc(var(--notice-stack-bottom) + var(--notice-stack-h, 0px)); }
-/* A phone's Dock rides above the stack's top edge. The phone reader's toolbar
-   owns the bottom edge; the stack and the Dock ride above it. */
+/* The phone reader's toolbar owns the bottom edge; the stack and the Dock
+   ride above it. */
 @media (max-width: 723px) {
-  body { --dock-bottom: max(var(--dock-floor), calc(var(--notice-stack-top) + var(--dock-gap))); }
   body:has(.reader:not(.closing) .reader-bottom-actions) {
     --notice-stack-bottom: calc(var(--reader-bottom-h) + var(--reader-bottom-pad) + 14px);
     --dock-floor: calc(var(--reader-bottom-h) + var(--reader-bottom-pad) + var(--dock-gap));
