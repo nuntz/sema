@@ -4,13 +4,14 @@ import {
   animationTimeline,
   startedAnimations,
 } from "./animations";
+import { textContrast } from "./contrast";
 import { openGrid } from "./grid-fixture";
 import { activateStandalone, simulateSafeArea } from "./standalone";
 import { expect, type Page, test } from "./test";
 import { stubYouTube } from "./youtube-stub";
 
 // The bottom notice stack (#138): the page loader, the Undo toast, the toast
-// and the phone's Signal hint, in slots from the bottom edge up.
+// and the Signal hint, in slots from the bottom edge up.
 
 test("the stack announces a toast from a polite region already in place", async ({
   page,
@@ -151,12 +152,8 @@ test.describe("the stack's members, the pill and the Dock never meet", () => {
           .click();
         await expect(page.locator(".finish-undo-toast")).toBeVisible();
 
-        // Desktop's hint is still a bar under the header, not a member;
-        // the Signal hint ticket (#140) moves it into the stack and here.
         const surfaces = [
-          ...(width < phoneViewportMaxWidth
-            ? [".notice-stack .signal-hint"]
-            : []),
+          ".notice-stack .signal-hint",
           ".link-toast",
           ".finish-undo-toast",
           ".new-items-pill",
@@ -228,4 +225,57 @@ test("the Undo toast drains under reduced motion and shows u on desktop", async 
     height: 780,
   });
   await expect(undo.locator("kbd")).toBeHidden();
+});
+
+test.describe("desktop's Signal hint floats in the stack (#140)", () => {
+  test.use({ viewport: { width: 1280, height: 780 } });
+
+  test("+ with no Signals yet shows the hint without moving the first cell", async ({
+    page,
+  }) => {
+    await openGrid(page);
+    const cell = page.locator('[data-item-id="peek"]');
+    // Settled first, so only the hint could move it.
+    let before: Awaited<ReturnType<typeof cell.boundingBox>> = null;
+    await expect
+      .poll(async () => {
+        const last = before;
+        before = await cell.boundingBox();
+        return (
+          before !== null && JSON.stringify(before) === JSON.stringify(last)
+        );
+      })
+      .toBe(true);
+    await cell.locator(".cell-main").focus();
+    await page.keyboard.press("+");
+    await expect(page.locator(".notice-stack .signal-hint")).toHaveText(
+      /Boosted\. Sizes change from tomorrow\./,
+    );
+    await expect.poll(() => cell.boundingBox()).toEqual(before);
+  });
+
+  test("the hint is gone after 6s", async ({ page }) => {
+    await page.clock.install();
+    await openGrid(page);
+    await page.locator('[data-item-id="peek"] .cell-main').focus();
+    await page.keyboard.press("+");
+    const hint = page.locator(".signal-hint");
+    await expect(hint).toBeVisible();
+    await page.clock.runFor(5_900);
+    await expect(hint).toBeVisible();
+    await page.clock.runFor(400);
+    await expect(hint).toHaveCount(0);
+  });
+
+  test("its Undo reads at 4.5:1 in the light theme", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await openGrid(page);
+    await page.locator('[data-item-id="peek"] .cell-main').focus();
+    await page.keyboard.press("+");
+    const undo = page
+      .locator(".signal-hint")
+      .getByRole("button", { name: "Undo", exact: true });
+    await expect(undo).toBeVisible();
+    await expect.poll(() => textContrast(undo)).toBeGreaterThanOrEqual(4.5);
+  });
 });

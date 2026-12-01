@@ -116,7 +116,6 @@ import { createVideoDock, expandTarget } from "./video-dock";
 import {
   compactHeaderMaxWidth,
   narrowerThan,
-  phoneViewportQuery,
   smallPhoneMaxWidth,
 } from "./viewport";
 import { listenForWindowReturn } from "./window-activity";
@@ -197,9 +196,6 @@ export function App(props: {
   const compactDisplayControls = createMediaQuery(
     narrowerThan(compactHeaderMaxWidth),
   );
-  // A phone's Signal hint floats in the notice stack; desktop's is a bar
-  // under the header until #140 moves it there too.
-  const phoneViewport = createMediaQuery(phoneViewportQuery);
   const [tagFilterOpen, setTagFilterOpen] = createSignal(false);
   const [tagOpenRequest, setTagOpenRequest] =
     createSignal<TagFilterOpenRequest>();
@@ -961,7 +957,7 @@ export function App(props: {
   };
 
   createEffect(() => {
-    // Navigation retires desktop feedback; reader actions share the lifetime gate.
+    // Navigation retires the Signal hint; reader actions share the lifetime gate.
     view();
     mode();
     scope();
@@ -1804,11 +1800,6 @@ export function App(props: {
               onOpenPalette={openTagPalette}
             />
           </Show>
-          <Show when={!phoneViewport() && hintPlace() && signalNotice()}>
-            {(notice) => (
-              <SignalHint notice={notice()} live onUndo={undoSignalNotice} />
-            )}
-          </Show>
           <Show
             when={updateState()?.available && !readerID() && !readerClosing()}
           >
@@ -2157,19 +2148,11 @@ export function App(props: {
           <NoticeStack mayAnimate={inputModality.movesOccasionalSurface}>
             <NoticeMember
               name="hint"
-              value={
-                phoneViewport() && hintPlace() && !hintExpired()
-                  ? signalNotice()
-                  : undefined
-              }
+              value={hintPlace() && !hintExpired() ? signalNotice() : undefined}
               announce={(notice) => notice.text}
             >
               {(notice) => (
-                <SignalHint
-                  notice={notice()}
-                  live={false}
-                  onUndo={undoSignalNotice}
-                />
+                <SignalHint notice={notice()} onUndo={undoSignalNotice} />
               )}
             </NoticeMember>
             <ToastMember toast={toast()} />

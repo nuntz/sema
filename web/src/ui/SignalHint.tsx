@@ -14,21 +14,14 @@ export function createSignalHintExpiry(notice: () => SignalNotice | undefined) {
   return expired;
 }
 
-/** The Signal hint. On desktop it is a bar under the header and speaks for
- * itself (`live`); on a phone it floats in the notice stack, whose live
- * region speaks for it (#138). */
+/** The Signal hint. It floats in the notice stack at every width, whose live
+ * region speaks for it (#138, #140). */
 export function SignalHint(props: {
   notice: SignalNotice;
-  live: boolean;
   onUndo(notice: SignalNotice): void;
 }) {
   return (
-    <div
-      class="signal-hint"
-      role={props.live ? "status" : undefined}
-      aria-live={props.live ? "polite" : undefined}
-    >
-      <i aria-hidden="true" />
+    <div class="signal-hint">
       <span>{props.notice.text}</span>
       <Show when={props.notice.undo}>
         <button type="button" onClick={() => props.onUndo(props.notice)}>
