@@ -1055,16 +1055,21 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .related-placeholder > div { display: flex; gap: 8px; }
 .related-placeholder > div i, .related-placeholders i { width: 212px; height: 96px; border-radius: 6px; background: var(--panel); }
 .virtual-canvas { position: relative; width: 100%; min-height: 100%; contain: layout style; transition: transform 180ms ease-out; }
-.pull-refresh { position: absolute; top: 0; left: 50%; z-index: 12; width: 120px; display: grid; place-items: center; transform: translateX(-50%); pointer-events: none; }
+.pull-refresh { position: absolute; top: 0; left: 50%; z-index: 12; width: 120px; height: 44px; display: grid; place-items: center; transform: translateX(-50%); pointer-events: none; transition: translate 180ms ease-out; }
+/* The finger is down: the grid and the ring follow it, frame for frame. */
+.virtual-canvas.pull-tracking, .pull-refresh.tracking { transition: none; }
 .pull-refresh svg { width: var(--ptr-ring); height: var(--ptr-ring); overflow: visible; transform: rotate(-90deg); }
 .pull-refresh circle { fill: none; stroke: var(--fg-quaternary); stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 50.27; transition: stroke 100ms ease; }
 .pull-refresh.ready circle { stroke: var(--accent); }
 .pull-refresh.fetching svg { animation: ptr-spin 900ms linear infinite; }
 .pull-refresh.fetching circle { stroke: var(--fg-quaternary); stroke-dashoffset: 12 !important; }
-.pull-refresh > span { color: var(--fg-quaternary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; }
+.pull-refresh > span { color: var(--fg-tertiary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 .pull-refresh > button { position: relative; min-width: 54px; height: 44px; padding: 0 12px; border-radius: 22px; background: transparent; color: var(--accent); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; pointer-events: auto; isolation: isolate; }
 .pull-refresh > button::before { content: ""; position: absolute; height: 26px; inset: 9px 0; z-index: -1; border: 1px solid var(--accent-wash-28); border-radius: 13px; background: var(--accent-wash-14); }
 @keyframes ptr-spin { to { transform: rotate(270deg); } }
+/* A static arc: the shared 0.01ms rule would land the endless spin on a new
+   angle every frame. */
+@media (prefers-reduced-motion: reduce) { .pull-refresh.fetching svg { animation: none; } }
 .grid-row { position: absolute; left: 16px; right: 16px; contain: size layout style; }
 .story-card { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-raised); }
 .story-card.focused { outline: 2px solid var(--accent-loud); outline-offset: 2px; }

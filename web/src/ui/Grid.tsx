@@ -193,7 +193,6 @@ function GridContent(props: GridProps) {
   let suppressOpenID = "";
   let sheetPanel!: HTMLElement;
   let pullStartY = 0;
-  let pullTracking = false;
   let pullWasReady = false;
   let refreshNoticeTimer: number | undefined;
   const refreshGate = new RefreshGate();
@@ -289,6 +288,9 @@ function GridContent(props: GridProps) {
   const [sheetStory, setSheetStory] = createSignal<Story>();
   const [pressedID, setPressedID] = createSignal("");
   const [pullDistance, setPullDistance] = createSignal(0);
+  // While the finger is down the grid and the ring follow it with no
+  // transition; the transition returns for the release.
+  const [pullTracking, setPullTracking] = createSignal(false);
   const [refreshState, setRefreshState] = createSignal<
     "idle" | "pulling" | "ready" | "fetching" | "landed" | "up-to-date"
   >("idle");
@@ -525,12 +527,12 @@ function GridContent(props: GridProps) {
     )
       return;
     pullStartY = event.touches[0].clientY;
-    pullTracking = true;
+    setPullTracking(true);
     pullWasReady = false;
   };
 
   const onPullMove = (event: TouchEvent) => {
-    if (!pullTracking || event.touches.length !== 1) return;
+    if (!pullTracking() || event.touches.length !== 1) return;
     const distance = resistedPull(event.touches[0].clientY - pullStartY);
     if (distance <= 0) return;
     event.preventDefault();
@@ -542,8 +544,8 @@ function GridContent(props: GridProps) {
   };
 
   const onPullEnd = () => {
-    if (!pullTracking) return;
-    pullTracking = false;
+    if (!pullTracking()) return;
+    setPullTracking(false);
     pullStartY = 0;
     if (refreshState() === "ready") void runRefresh();
     else {
@@ -1162,14 +1164,25 @@ function GridContent(props: GridProps) {
       ref={scroller}
       tabindex="-1"
     >
+      <span class="sr-only" role="status">
+        {refreshState() === "landed"
+          ? `${refreshCount()} new`
+          : refreshState() === "up-to-date"
+            ? "up to date"
+            : ""}
+      </span>
       <Show when={refreshState() !== "idle"}>
         <div
           class="pull-refresh"
           classList={{
             fetching: refreshState() === "fetching",
             ready: refreshState() === "ready",
+            tracking: pullTracking(),
           }}
-          style={{ height: `${Math.max(pullDistance(), 44)}px` }}
+          // Centred in the gap the pull opens above the grid, at least 44px.
+          style={{
+            translate: `0 ${(Math.max(pullDistance(), 44) - 44) / 2}px`,
+          }}
         >
           <Show
             when={
@@ -1206,6 +1219,7 @@ function GridContent(props: GridProps) {
       </Show>
       <div
         class="virtual-canvas"
+        classList={{ "pull-tracking": pullTracking() }}
         style={{
           height: `${canvasHeight()}px`,
           transform:
