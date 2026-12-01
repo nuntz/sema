@@ -375,9 +375,7 @@ for (const width of [390, 1280]) {
     await expect(keep).toBeVisible();
     await page.keyboard.press("+");
     await page.keyboard.press("-");
-    await expect(
-      page.getByText("Boosted. Sizes settle overnight."),
-    ).toHaveCount(0);
+    await expect(page.locator(".signal-hint")).toHaveCount(0);
     expect(signalRequests).toBe(0);
     await expect(page.locator(".reader")).toHaveCSS(
       "transform",

@@ -1013,7 +1013,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   :root { --undo-h: 44px; }
 }
 /* The bottom notice stack (#138, NoticeStack.tsx): from the bottom edge up,
-   the page loader, the Undo toast, the toast, then the phone's Signal hint. It
+   the page loader, the Undo toast, the toast, then the Signal hint. It
    adds the bottom inset once and never moves for the Dock. Its own
    --notice-stack-top is its top edge above the layout viewport's bottom (the
    inset alone while it is empty), from the height NoticeStack measures into
@@ -2928,14 +2928,12 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .grid-cell .signal-actions button { transition: none !important; }
 }
 
-.signal-hint { display: flex; align-items: center; flex: none; gap: 10px; height: 36px; padding: 0 20px; background: rgba(214,242,75,.08); border-bottom: 1px solid var(--hairline); color: var(--fg-secondary); font: 400 13px/1 "IBM Plex Mono", monospace; }
-.signal-hint > i { width: 5px; height: 5px; flex: none; border-radius: 50%; background: var(--signal-label-ink); }
-.signal-hint button { padding: 0; color: var(--signal-label-ink); background: transparent; font: inherit; text-decoration: underline; text-underline-offset: 2px; }
+/* The Signal hint floats in the notice stack at every width (#138, #140),
+   with a toast's shadow. It sits on the raised surface, white on paper, where
+   its Deep Marker Undo reads at 4.5:1. */
+.signal-hint { height: var(--hint-h); padding: 0 14px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--line-rule); border-radius: 11px; background: var(--surface-raised); box-shadow: var(--shadow-toast); color: var(--fg-secondary); font: 400 13px/1 "IBM Plex Mono", monospace; }
+.signal-hint button { min-height: 44px; margin-left: auto; padding: 0; color: var(--signal-label-ink); background: transparent; font: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .signal-hint button:focus-visible { outline: 2px solid var(--signal-focus); outline-offset: 3px; }
-/* In the notice stack, on a phone, the hint floats (#138). */
-.notice-stack .signal-hint { height: var(--hint-h); padding: 0 14px; gap: 8px; border-radius: 11px; background: var(--surface-raised-hover); border: 1px solid var(--line-rule); font-size: 13px; }
-.notice-stack .signal-hint > i { display: none; }
-.notice-stack .signal-hint button { margin-left: auto; min-height: 44px; }
 
 .reader :is(.chrome-btn, .reader-toolbar-action)[data-action][aria-pressed="true"] { border: 1px solid transparent; border-radius: 6px; }
 .reader :is(.chrome-btn, .reader-toolbar-action)[data-action="boost"][aria-pressed="true"] { background: var(--accent-loud); color: var(--accent-ink); }
