@@ -197,9 +197,6 @@ test.describe("the stack's members, the pill and the Dock never meet", () => {
             ),
           )
           .toEqual([]);
-        await page.screenshot({
-          path: `/tmp/sema-notice-stack-${width}-${inset}.png`,
-        });
       });
 });
 
