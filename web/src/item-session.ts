@@ -486,7 +486,7 @@ export function createItemSession(
     },
   };
 }
-function mapSearchItems(
+export function mapSearchItems(
   response: SearchResponse,
   itemID: string,
   patch: Partial<Item>,

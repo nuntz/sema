@@ -9,7 +9,6 @@ export type OverlayKind =
   | "related"
   | "feeds"
   | "keyboard-help"
-  | "confirm-remove"
   | "search"
   | "filter-sheet"
   | "feeds-dialog";
