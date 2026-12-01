@@ -354,6 +354,37 @@ test("the image Peek moves for a pointer, not a key", async ({ page }) => {
   await expect(overlay).toHaveCount(0);
 });
 
+// Whether the reader's Peek moves depends on the input App reads: App hands
+// Reader `lightboxMayAnimate`, and the fixture spec in lightbox.e2e.ts builds
+// its own input modality, so this step reaches the reader's Peek through the
+// App (#92). A key opens it in place; the fixture spec covers the pointer
+// paths and the closes. The timeline is held, so a grow or fade the key
+// started would stay listed for as long as the poll runs.
+test("a key opens the reader's Peek in place", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await openGrid(page);
+  await page.keyboard.press("Enter");
+  const origin = openReader(page)
+    .locator(".article-body img.lb-openable")
+    .first();
+  await expect(origin).toBeVisible();
+  const hold = await animationTimeline(page);
+  const overlay = page.locator(".lb-overlay");
+
+  await hold(true);
+  await origin.focus();
+  await origin.press("Enter");
+  await expect(overlay).toBeVisible();
+  // The set holds the lead and both body images, so the list covers the
+  // counter, caption and navigation too.
+  await expect(page.locator(".lb-counter")).toHaveText("2 / 3");
+  // Only the sharp image's fade as it loads, which is no motion of the Peek's.
+  await expect
+    .poll(() => startedAnimations(overlay, { except: [".lb-sharp"] }))
+    .toEqual([]);
+  await hold(false);
+});
+
 // `z` zooms in place for a key, and a pointer's zoom keeps its transition
 // (#135). The timeline is held, so a transition a key started would hold the
 // frame at its fitted size, and stay listed, for as long as the polls run.
