@@ -1,4 +1,4 @@
-import { compactHeaderMaxWidth } from "../src/viewport";
+import { compactHeaderMaxWidth, phoneViewportMaxWidth } from "../src/viewport";
 import {
   animationsFinished,
   animationTimeline,
@@ -35,7 +35,14 @@ async function windowReturn(page: Page) {
   await checked;
 }
 
-const widths = [390, compactHeaderMaxWidth - 1, compactHeaderMaxWidth, 1280];
+const widths = [
+  390,
+  phoneViewportMaxWidth - 1,
+  phoneViewportMaxWidth,
+  compactHeaderMaxWidth - 1,
+  compactHeaderMaxWidth,
+  1280,
+];
 
 for (const width of widths)
   test(`the card shows on top and leaves the grid in place at ${width}px`, async ({
