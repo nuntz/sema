@@ -10,6 +10,7 @@ import {
   Show,
   useContext,
 } from "solid-js";
+import type { PauseReason } from "../countdown";
 
 /** How long a member takes to fade out, in step with styles.css. */
 const EXIT_MS = 180;
@@ -170,4 +171,24 @@ export function NoticeMember<T>(props: {
       )}
     </Show>
   );
+}
+
+/** A notice's handlers that pause its countdown (`countdown.ts`) while the
+ * pointer rests on it or focus is in it. Focus moving between its own
+ * controls keeps it paused. */
+export function pauseWhileHeld(
+  pause: (reason: PauseReason, on: boolean) => void,
+) {
+  return {
+    onPointerEnter: () => pause("hover", true),
+    onPointerLeave: () => pause("hover", false),
+    onFocusIn: () => pause("focus", true),
+    onFocusOut: (event: FocusEvent & { currentTarget: HTMLElement }) => {
+      if (
+        !event.relatedTarget ||
+        !event.currentTarget.contains(event.relatedTarget as Node)
+      )
+        pause("focus", false);
+    },
+  };
 }
