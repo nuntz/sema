@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js";
+import { createPausableCountdown, type PauseReason } from "./countdown";
 
 /** What a toast reports: a success, a neutral note, an error, or work in
  * progress whose result will replace it (a Send's "Sending"). */
@@ -28,46 +29,24 @@ const lifetime: Record<ToastKind, number | undefined> = {
 export function createToasts() {
   const [toast, setToast] = createSignal<Toast>();
   let id = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // The time the toast has left; undefined while it stays until replaced.
-  let remaining: number | undefined;
-  let deadline = 0;
-  const holds = new Set<"hover" | "focus">();
-  const stop = () => {
-    clearTimeout(timer);
-    timer = undefined;
-  };
-  const held = () => holds.size > 0 && toast()?.kind === "error";
-  const run = () => {
-    if (timer || remaining === undefined || held()) return;
-    deadline = Date.now() + remaining;
-    timer = setTimeout(dismiss, remaining);
-  };
   const dismiss = () => {
-    stop();
     // The toast's element goes with it, so it reports no leave or blur.
-    holds.clear();
+    countdown.cancel();
     setToast(undefined);
   };
+  const countdown = createPausableCountdown(dismiss);
   return {
     toast,
     show(kind: ToastKind, message: string, action?: ToastAction) {
-      stop();
       setToast({ id: ++id, kind, message, action });
-      remaining = lifetime[kind];
-      run();
+      countdown.start(lifetime[kind], { pausable: kind === "error" });
     },
     dismiss,
     /** Holds an error while the pointer is over it or focus is in it; its
      * time left runs on once neither holds it. */
-    hold(reason: "hover" | "focus", on: boolean) {
-      if (on) holds.add(reason);
-      else holds.delete(reason);
-      if (held() && timer) {
-        remaining = Math.max(0, deadline - Date.now());
-        stop();
-      } else run();
+    hold(reason: PauseReason, on: boolean) {
+      countdown.pause(reason, on);
     },
-    dispose: stop,
+    dispose: () => countdown.cancel(),
   };
 }
