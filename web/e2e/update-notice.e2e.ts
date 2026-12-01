@@ -6,7 +6,8 @@ import { box } from "./grid-header";
 import { expect, type Page, test } from "./test";
 
 // The update notice (#142): a floating card under the header, or under the
-// Tag strip below 860px, that never moves the grid.
+// Tag strip below 860px, that never pushes the grid, and from 860px never
+// covers a cell.
 
 const notice = (page: Page) => page.locator(".update-notice");
 

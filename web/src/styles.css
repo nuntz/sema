@@ -2779,8 +2779,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 
 
 /* The update notice floats under the header, or under the Tag strip while
-   the strip shows, so it never moves the grid (#142). It reports on the app,
-   not on the user's action, so it is no member of the bottom notice stack. */
+   the strip shows, so it never pushes the grid, and from 860px never covers
+   a cell (#142). It reports on the app, not on the user's action, so it is no
+   member of the bottom notice stack. */
 .update-notice {
   position: absolute;
   top: calc(var(--header-h) + var(--safe-top) + 8px);
