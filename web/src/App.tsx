@@ -90,7 +90,7 @@ import { closeOverlay, keyOwnership, pushOverlay } from "./ui/overlay-history";
 import { Reader } from "./ui/Reader";
 import { RelatedPanel } from "./ui/RelatedPanel";
 import { SearchResults } from "./ui/SearchResults";
-import { createSignalHintExpiry, SignalHint } from "./ui/SignalHint";
+import { createSignalHintTimeout, SignalHint } from "./ui/SignalHint";
 import { createSegmentGroup } from "./ui/segment-group";
 import { otherSources } from "./ui/story-layout";
 import {
@@ -406,13 +406,12 @@ export function App(props: {
     </Show>
   );
 
-  const showToast = toasts.show;
   // A toast dismissed from the keyboard hands focus back to where the keys
   // act, rather than to the page.
   const dismissToast = () => {
     const focused = document.activeElement?.closest(".link-toast");
     toasts.dismiss();
-    if (focused) returnFocusFromDock();
+    if (focused) returnFocusToKeys();
   };
 
   const copyLink = async (item: Item) => {
@@ -425,7 +424,10 @@ export function App(props: {
       window.clearTimeout(linkActionTimer);
       setLinkActionID(item.item_id);
       linkActionTimer = window.setTimeout(() => setLinkActionID(""), 900);
-      showToast("success", action === "shared" ? "Link shared" : "Link copied");
+      toasts.show(
+        "success",
+        action === "shared" ? "Link shared" : "Link copied",
+      );
       if (recordBehaviour) queueEvent(item.item_id, linkBehaviourEvent());
     } catch (caught) {
       if (isCancelledShare(caught)) return;
@@ -433,7 +435,7 @@ export function App(props: {
         caught instanceof LinkActionFailure && caught.action === "shared"
           ? "Couldn't share"
           : "Couldn't copy";
-      showToast("error", message);
+      toasts.show("error", message);
     }
   };
 
@@ -441,24 +443,24 @@ export function App(props: {
   // place; the inline attempt can take up to 10s (#139).
   const sendItem = async (item: Item) => {
     if (!sendLabel()) return;
-    showToast("progress", "Sending");
+    toasts.show("progress", "Sending");
     // One Send at a time; a second press shows the first is still going.
     if (sendingID()) return;
     setSendingID(item.item_id);
     try {
       const toast = sendToast(await api.send(item.item_id));
-      showToast(toast.kind, toast.message);
+      toasts.show(toast.kind, toast.message);
     } catch (caught) {
       if (caught instanceof UnauthorizedError) return handleError(caught);
       const toast = sendFailureToast(caught);
       // The Destination was removed or disabled elsewhere.
       if (caught instanceof APIError && caught.status === 409) {
         setSendLabel(null);
-        showToast(toast.kind, toast.message, {
+        toasts.show(toast.kind, toast.message, {
           label: "Open",
           run: () => openFeedsAndSettings(),
         });
-      } else showToast(toast.kind, toast.message);
+      } else toasts.show(toast.kind, toast.message);
     } finally {
       setSendingID("");
     }
@@ -1021,7 +1023,7 @@ export function App(props: {
   // The Signal hint shows on the live grid only.
   const hintPlace = () =>
     view() === "grid" && mode() !== "archive" && !readerID() && !searchActive();
-  const hintExpired = createSignalHintExpiry(signalNotice);
+  const hintTimedOut = createSignalHintTimeout(signalNotice);
   const undoSignalNotice = (notice: SignalNotice) => {
     const item =
       items().find((candidate) => candidate.item_id === notice.itemID) ??
@@ -1057,7 +1059,7 @@ export function App(props: {
       replaceItem(item.item_id, { hearted: previous, signal: item.signal });
       if (caught instanceof UnauthorizedError) props.signOut();
       else
-        showToast(
+        toasts.show(
           "error",
           next ? "Couldn’t keep this item" : "Couldn’t remove this item",
         );
@@ -1140,7 +1142,7 @@ export function App(props: {
       setHeartCount((count) => count + 1);
       returnToArchiveGrid(item, place, false);
       if (caught instanceof UnauthorizedError) props.signOut();
-      else showToast("error", `Couldn't Unkeep ${item.title}`);
+      else toasts.show("error", `Couldn't Unkeep ${item.title}`);
     } finally {
       heartsInFlight.delete(item.item_id);
     }
@@ -1172,7 +1174,7 @@ export function App(props: {
     setHeartCount((count) => count + 1);
     const grid = keyboard().owner === "grid";
     const restored = returnToArchiveGrid(item, held.place, grid);
-    if (!(restored && grid) && focusInToast) returnFocusFromDock();
+    if (!(restored && grid) && focusInToast) returnFocusToKeys();
     return true;
   };
 
@@ -1321,9 +1323,9 @@ export function App(props: {
     else markOpened(video.item, { archive: video.archive });
   };
 
-  // When the Dock or a toast goes and takes focus with it, focus returns to
+  // When the Dock or a notice goes and takes focus with it, focus returns to
   // where the keys act: the open reader, else the Cursor's cell (#134).
-  const returnFocusFromDock = () => {
+  const returnFocusToKeys = () => {
     const owner = keyboard().owner;
     if (owner === "reader") setReaderFocusVersion((value) => value + 1);
     else if (owner === "grid") setCursorFocusVersion((value) => value + 1);
@@ -1643,7 +1645,7 @@ export function App(props: {
               onSignOut={signOut}
               onFeedsChanged={noteFeedsChanged}
               onSendLabel={setSendLabel}
-              onToast={showToast}
+              onToast={toasts.show}
             />
             <NoticeStack mayAnimate={inputModality.movesOccasionalSurface}>
               <ToastMember toasts={toasts} onDismiss={dismissToast} />
@@ -2155,7 +2157,7 @@ export function App(props: {
                       }),
                     onToggleOrder: toggleOrder,
                     onUndo: undoLatest,
-                    onToast: showToast,
+                    onToast: toasts.show,
                   }}
                   onPassed={readState.onPassed}
                   onFinishAndClear={() => {
@@ -2259,7 +2261,7 @@ export function App(props: {
                   api
                     .retryItem(item().item_id)
                     .then(() =>
-                      showToast("success", "Reading the Original again"),
+                      toasts.show("success", "Reading the Original again"),
                     )
                     .catch(handleError);
                 }}
@@ -2307,7 +2309,9 @@ export function App(props: {
           <NoticeStack mayAnimate={inputModality.movesOccasionalSurface}>
             <NoticeMember
               name="hint"
-              value={hintPlace() && !hintExpired() ? signalNotice() : undefined}
+              value={
+                hintPlace() && !hintTimedOut() ? signalNotice() : undefined
+              }
               announce={(notice) => notice.text}
             >
               {(notice) => (
@@ -2381,7 +2385,7 @@ export function App(props: {
         mayAnimate={inputModality.movesOccasionalSurface}
         origin={() => videoOrigin}
         onExpand={expandDock}
-        onLeave={returnFocusFromDock}
+        onLeave={returnFocusToKeys}
         onFlip={flipVideo}
         onOriginal={recordClickThrough}
       />

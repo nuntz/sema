@@ -15,8 +15,9 @@ import {
 const EXIT_MS = 180;
 
 type StackContext = {
-  /** Settles whether the change a member makes now may move. */
-  change(): void;
+  /** Settles from the input behind it whether the change a member makes now
+   * moves. */
+  settleMotion(): void;
   instant: Accessor<boolean>;
   announce(text: string, assertive: boolean): void;
   /** Writes the stack's height to `--notice-stack-h`. */
@@ -31,8 +32,8 @@ const Stack = createContext<StackContext>();
  * after the grid in the Tab order and adds the bottom inset once.
  *
  * Its height above its bottom edge is `--notice-stack-h` on the root, and
- * styles.css derives `--notice-stack-top` from it: the "N new" pill and a
- * phone's Dock clear that edge, so the stack never moves for them
+ * styles.css derives `--notice-stack-top` from it: the "N new" pill and the
+ * Dock clear that edge, so the stack never moves for them
  * (CODING_STANDARDS Web, #100).
  *
  * Members enter and leave through transitions, so a new message retargets
@@ -49,13 +50,14 @@ export function NoticeStack(props: {
   const [instant, setInstant] = createSignal(false);
   const [polite, setPolite] = createSignal("");
   const [assertive, setAssertive] = createSignal("");
-  const fills = new Map<boolean, number>();
+  // The pending fill of each region, assertive or not.
+  const fillTimers = new Map<boolean, number>();
   const announce = (text: string, urgent: boolean) => {
     const set = urgent ? setAssertive : setPolite;
-    window.clearTimeout(fills.get(urgent));
+    window.clearTimeout(fillTimers.get(urgent));
     // Emptied first, so the same message twice is still a change.
     set("");
-    fills.set(
+    fillTimers.set(
       urgent,
       window.setTimeout(() => set(text), 0),
     );
@@ -77,7 +79,7 @@ export function NoticeStack(props: {
     });
   });
   onCleanup(() => {
-    for (const fill of fills.values()) window.clearTimeout(fill);
+    for (const fill of fillTimers.values()) window.clearTimeout(fill);
   });
   return (
     <>
@@ -88,7 +90,7 @@ export function NoticeStack(props: {
       >
         <Stack.Provider
           value={{
-            change: () => setInstant(!props.mayAnimate()),
+            settleMotion: () => setInstant(!props.mayAnimate()),
             instant,
             announce,
             measure,
@@ -133,7 +135,7 @@ export function NoticeMember<T>(props: {
       (value) => {
         window.clearTimeout(exit);
         if (value !== undefined) {
-          stack.change();
+          stack.settleMotion();
           setShown({ value });
           setLeaving(false);
           const text = props.announce?.(value);
@@ -143,7 +145,7 @@ export function NoticeMember<T>(props: {
         if (!shown()) return;
         // The input behind the exit decides whether it moves: a toast a tap
         // raised and a key dismissed leaves in place.
-        stack.change();
+        stack.settleMotion();
         if (stack.instant()) return leave();
         setLeaving(true);
         exit = window.setTimeout(leave, EXIT_MS);
