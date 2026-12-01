@@ -84,11 +84,12 @@ import {
   readCharacterShortcuts,
   scopeShortcuts,
 } from "./ui/keyboard";
+import { NoticeMember, NoticeStack } from "./ui/NoticeStack";
 import { closeOverlay, keyOwnership, pushOverlay } from "./ui/overlay-history";
 import { Reader } from "./ui/Reader";
 import { RelatedPanel } from "./ui/RelatedPanel";
 import { SearchResults } from "./ui/SearchResults";
-import { SignalHint } from "./ui/SignalHint";
+import { createSignalHintExpiry, SignalHint } from "./ui/SignalHint";
 import { createSegmentGroup } from "./ui/segment-group";
 import { otherSources } from "./ui/story-layout";
 import {
@@ -115,6 +116,7 @@ import { createVideoDock, expandTarget } from "./video-dock";
 import {
   compactHeaderMaxWidth,
   narrowerThan,
+  phoneViewportQuery,
   smallPhoneMaxWidth,
 } from "./viewport";
 import { listenForWindowReturn } from "./window-activity";
@@ -195,6 +197,9 @@ export function App(props: {
   const compactDisplayControls = createMediaQuery(
     narrowerThan(compactHeaderMaxWidth),
   );
+  // A phone's Signal hint floats in the notice stack; desktop's is a bar
+  // under the header until #140 moves it there too.
+  const phoneViewport = createMediaQuery(phoneViewportQuery);
   const [tagFilterOpen, setTagFilterOpen] = createSignal(false);
   const [tagOpenRequest, setTagOpenRequest] =
     createSignal<TagFilterOpenRequest>();
@@ -987,6 +992,18 @@ export function App(props: {
       handleError(caught);
     });
   };
+  // The Signal hint shows on the live grid only.
+  const hintPlace = () =>
+    view() === "grid" && mode() !== "archive" && !readerID() && !searchActive();
+  const hintExpired = createSignalHintExpiry(signalNotice);
+  const undoSignalNotice = (notice: SignalNotice) => {
+    const item =
+      items().find((candidate) => candidate.item_id === notice.itemID) ??
+      stories()
+        .flatMap((story) => story.items)
+        .find((candidate) => candidate.item_id === notice.itemID);
+    if (item) setSignal(item, 0);
+  };
 
   const performHeart = async (item: Item) => {
     if (heartsInFlight.has(item.item_id)) return;
@@ -1476,7 +1493,9 @@ export function App(props: {
               onSendLabel={setSendLabel}
               onToast={showToast}
             />
-            <ToastNotice notice={toast()} />
+            <NoticeStack mayAnimate={inputModality.movesOccasionalSurface}>
+              <ToastMember toast={toast()} />
+            </NoticeStack>
             <Show when={keysOpen()}>
               <KeyboardMap
                 onClose={closeKeys}
@@ -1785,25 +1804,11 @@ export function App(props: {
               onOpenPalette={openTagPalette}
             />
           </Show>
-          <SignalHint
-            notice={signalNotice()}
-            visible={
-              view() === "grid" &&
-              mode() !== "archive" &&
-              !readerID() &&
-              !searchActive()
-            }
-            onUndo={(notice) => {
-              const item =
-                items().find(
-                  (candidate) => candidate.item_id === notice.itemID,
-                ) ??
-                stories()
-                  .flatMap((story) => story.items)
-                  .find((candidate) => candidate.item_id === notice.itemID);
-              if (item) setSignal(item, 0);
-            }}
-          />
+          <Show when={!phoneViewport() && hintPlace() && signalNotice()}>
+            {(notice) => (
+              <SignalHint notice={notice()} live onUndo={undoSignalNotice} />
+            )}
+          </Show>
           <Show
             when={updateState()?.available && !readerID() && !readerClosing()}
           >
@@ -2024,9 +2029,6 @@ export function App(props: {
               </Show>
             </Show>
           </Show>
-          <Show when={loadingMore()}>
-            <div class="page-loader">fetching more…</div>
-          </Show>
           <Show when={searchActive()}>
             <SearchResults
               scopeLabel={
@@ -2150,47 +2152,85 @@ export function App(props: {
               />
             )}
           </Show>
-          <Show when={finishUndo()} keyed>
-            {(operation) => (
-              <div
-                class="finish-undo-toast"
-                role="status"
-                aria-live="polite"
-                onPointerEnter={() => {
-                  readState.pauseUndo("hover", true);
-                }}
-                onPointerLeave={() => {
-                  readState.pauseUndo("hover", false);
-                }}
-                onFocusIn={() => {
-                  readState.pauseUndo("focus", true);
-                }}
-                onFocusOut={(event) => {
-                  if (
-                    !event.relatedTarget ||
-                    !event.currentTarget.contains(event.relatedTarget as Node)
-                  ) {
-                    readState.pauseUndo("focus", false);
-                  }
-                }}
-              >
-                <span>
-                  <Show
-                    when={operation.count > 0}
-                    fallback={<strong>Grid cleared</strong>}
+          <NoticeStack mayAnimate={inputModality.movesOccasionalSurface}>
+            <NoticeMember
+              name="hint"
+              value={
+                phoneViewport() && hintPlace() && !hintExpired()
+                  ? signalNotice()
+                  : undefined
+              }
+              announce={(notice) => notice.text}
+            >
+              {(notice) => (
+                <SignalHint
+                  notice={notice()}
+                  live={false}
+                  onUndo={undoSignalNotice}
+                />
+              )}
+            </NoticeMember>
+            <ToastMember toast={toast()} />
+            <NoticeMember
+              name="undo"
+              value={finishUndo()}
+              announce={finishUndoMessage}
+            >
+              {(operation) => (
+                <div
+                  class="finish-undo-toast"
+                  onPointerEnter={() => {
+                    readState.pauseUndo("hover", true);
+                  }}
+                  onPointerLeave={() => {
+                    readState.pauseUndo("hover", false);
+                  }}
+                  onFocusIn={() => {
+                    readState.pauseUndo("focus", true);
+                  }}
+                  onFocusOut={(event) => {
+                    if (
+                      !event.relatedTarget ||
+                      !event.currentTarget.contains(event.relatedTarget as Node)
+                    ) {
+                      readState.pauseUndo("focus", false);
+                    }
+                  }}
+                >
+                  <span>
+                    <Show
+                      when={operation().count > 0}
+                      fallback={<strong>Grid cleared</strong>}
+                    >
+                      Marked {operation().count} read{" "}
+                      <strong>· grid cleared</strong>
+                    </Show>
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Undo"
+                    aria-keyshortcuts={characterShortcuts() ? "u" : undefined}
+                    onClick={undoLast}
                   >
-                    Marked {operation.count} read{" "}
-                    <strong>· grid cleared</strong>
+                    Undo
+                    <Show when={characterShortcuts()}>
+                      <kbd>u</kbd>
+                    </Show>
+                  </button>
+                  {/* Keyed, so each clear drains its own 8s. */}
+                  <Show when={operation()} keyed>
+                    <i class="finish-undo-toast__progress" aria-hidden="true" />
                   </Show>
-                </span>
-                <button type="button" onClick={undoLast}>
-                  Undo
-                </button>
-                <i class="finish-undo-toast__progress" aria-hidden="true" />
-              </div>
-            )}
-          </Show>
-          <ToastNotice notice={toast()} />
+                </div>
+              )}
+            </NoticeMember>
+            <NoticeMember
+              name="loader"
+              value={loadingMore() && !selected() ? true : undefined}
+            >
+              {() => <div class="page-loader">fetching more…</div>}
+            </NoticeMember>
+          </NoticeStack>
         </main>
       </Show>
       {/* Outside the view switch: the Dock plays on through Settings & Feeds. */}
@@ -2208,30 +2248,42 @@ export function App(props: {
   );
 }
 
-function ToastNotice(props: { notice?: Toast }) {
+/** The toast's slot in the notice stack. A toast that follows another
+ * replaces it in place; errors speak from the assertive region. */
+function ToastMember(props: { toast?: Toast }) {
   return (
-    <Show when={props.notice} keyed>
-      {(notice) => (
+    <NoticeMember
+      name="toast"
+      value={props.toast}
+      announce={(toast) => toast.message}
+      assertive={(toast) => toast.kind === "error"}
+    >
+      {(toast) => (
         <div
           class="link-toast"
           classList={{
-            error: notice.kind === "error",
-            info: notice.kind === "info",
+            error: toast().kind === "error",
+            info: toast().kind === "info",
           }}
-          role={notice.kind === "error" ? "alert" : "status"}
-          aria-live={notice.kind === "error" ? "assertive" : "polite"}
         >
-          <Show when={notice.kind !== "info"}>
+          <Show when={toast().kind !== "info"}>
             <Icon
-              name={notice.kind === "error" ? "close" : "check"}
+              name={toast().kind === "error" ? "close" : "check"}
               class="toast-icon"
             />
           </Show>
-          <span>{notice.message}</span>
+          <span>{toast().message}</span>
         </div>
       )}
-    </Show>
+    </NoticeMember>
   );
+}
+
+/** What the clear's Undo toast says, for the stack's live region. */
+function finishUndoMessage(operation: { count: number }) {
+  return operation.count > 0
+    ? `Marked ${operation.count} read · grid cleared`
+    : "Grid cleared";
 }
 
 function removeSearchItem(

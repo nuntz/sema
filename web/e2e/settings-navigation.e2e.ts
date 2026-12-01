@@ -167,7 +167,7 @@ for (const archive of [false, true]) {
       await page.getByRole("button", { name: "Archive", exact: true }).click();
     await page.locator(".grid-cell").first().hover();
     await page.keyboard.press("c");
-    await expect(page.getByText("Link copied", { exact: true })).toBeVisible();
+    await expect(page.locator(".link-toast")).toHaveText("Link copied");
     await expect
       .poll(() => page.evaluate(() => navigator.clipboard.readText()))
       .toBe(redditItem.url);

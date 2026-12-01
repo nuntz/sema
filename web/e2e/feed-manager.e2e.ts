@@ -381,14 +381,11 @@ for (const failRetry of [false, true]) {
     await expect
       .poll(() => state.retries)
       .toEqual(["feed-0", "feed-1", "feed-2"]);
-    await expect(
-      page.getByText(
-        failRetry
-          ? "Retry queued for 2 feeds · couldn’t queue 1"
-          : "Retry queued for 3 feeds",
-        { exact: true },
-      ),
-    ).toBeVisible();
+    await expect(page.locator(".link-toast")).toHaveText(
+      failRetry
+        ? "Retry queued for 2 feeds · couldn’t queue 1"
+        : "Retry queued for 3 feeds",
+    );
     expect(state.maxRetries).toBe(1);
     await expect(page.locator(".feed-triage")).toHaveCount(failRetry ? 1 : 0);
   });

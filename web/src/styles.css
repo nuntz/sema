@@ -988,24 +988,20 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .new-items-pill::after { content: ""; width: 7px; height: 7px; order: -1; flex: none; border-radius: 50%; background: var(--accent-loud); }
 .new-items-pill:hover::before { background: var(--surface-chrome-hover); }
 .new-items-pill:focus-visible { outline-color: var(--accent-loud); }
-/* The surfaces along the bottom edge: each one's offset from the layout viewport's
-   bottom and its height, set once here. The surfaces' own rules use them (Dock,
-   .link-toast, .finish-undo-toast, .signal-hint, .page-loader), and so does the
-   N new pill below, which clears them. The Dock's height follows from its width:
-   a 16:9 frame inside its 1px border, then its strip. Its width is capped so
-   that height stays within 40% of the screen's, which a phone on its side
-   would otherwise pass (#127); the Dock grows and shrinks in place. */
+/* The surfaces along the bottom edge: the Dock and the bottom notice stack.
+   The Dock's height follows from its width: a 16:9 frame inside its 1px
+   border, then its strip. Its width is capped so that height stays within 40%
+   of the screen's, which a phone on its side would otherwise pass (#127); the
+   Dock grows and shrinks in place. The members' heights are set once here. */
 :root {
   --dock-gap: 12px; --dock-strip-h: 44px;
   --dock-w: min(320px, 46vw, calc((40dvh - var(--dock-strip-h) - 2px) * 16 / 9 + 2px));
   --dock-h: calc((var(--dock-w) - 2px) * 9 / 16 + 2px + var(--dock-strip-h));
-  --toast-bottom: 70px; --toast-h: 38px;
-  --undo-bottom: 26px; --undo-h: 40px;
-  --hint-bottom: calc(20px + env(safe-area-inset-bottom)); --hint-h: 46px;
-  --loader-bottom: 12px; --loader-h: calc(12px + var(--type-xs));
+  --toast-h: 38px; --undo-h: 40px; --hint-h: 46px;
+  --loader-h: calc(12px + var(--type-xs));
 }
 @media (min-width: 724px) {
-  :root { --dock-gap: 20px; --dock-strip-h: 32px; --toast-bottom: 26px; --toast-h: 36px; }
+  :root { --dock-gap: 20px; --dock-strip-h: 32px; --toast-h: 36px; }
 }
 /* Touch, not width, decides touch sizes: a touch screen's Dock strip, and
    with it its buttons, takes 44px at any width (#127). */
@@ -1013,22 +1009,56 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   :root { --dock-strip-h: 44px; }
 }
 @media (max-width: 520px) {
-  :root { --undo-bottom: 14px; --undo-h: 44px; }
+  :root { --undo-h: 44px; }
+}
+/* The bottom notice stack (#138, NoticeStack.tsx): from the bottom edge up,
+   the page loader, the Undo toast, the toast, then the phone's Signal hint. It
+   adds the bottom inset once and never moves for the Dock. Its own
+   --notice-stack-top is its top edge above the layout viewport's bottom (the
+   inset alone while it is empty), from the height NoticeStack measures into
+   --notice-stack-h; the N new pill and a phone's Dock clear it. These live on
+   body, where the reader's toolbar changes them. */
+body {
+  --notice-stack-bottom: calc(12px + env(safe-area-inset-bottom));
+  --notice-stack-top: env(safe-area-inset-bottom);
+  --dock-floor: calc(var(--dock-gap) + env(safe-area-inset-bottom));
+  --dock-bottom: var(--dock-floor);
+}
+@media (min-width: 724px) {
+  body { --notice-stack-bottom: calc(26px + env(safe-area-inset-bottom)); }
+}
+body:has(.notice-stack > *) { --notice-stack-top: calc(var(--notice-stack-bottom) + var(--notice-stack-h, 0px)); }
+/* A phone's Dock rides above the stack's top edge. The phone reader's toolbar
+   owns the bottom edge; the stack and the Dock ride above it. */
+@media (max-width: 723px) {
+  body { --dock-bottom: max(var(--dock-floor), calc(var(--notice-stack-top) + var(--dock-gap))); }
+  body:has(.reader:not(.closing) .reader-bottom-actions) {
+    --notice-stack-bottom: calc(var(--reader-bottom-h) + var(--reader-bottom-pad) + 14px);
+    --dock-floor: calc(var(--reader-bottom-h) + var(--reader-bottom-pad) + var(--dock-gap));
+  }
+  body:has(.reader:not(.closing) .reader-bottom-actions.collapsed) { --dock-floor: calc(28px + var(--reader-bottom-pad) + var(--dock-gap)); }
+}
+.notice-stack { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: calc(var(--notice-stack-bottom) - var(--viewport-gap)); z-index: 75; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+/* A member fades and rises in, and fades out with ease-out; a transition, so
+   a message arriving mid-exit retargets. Nothing moves for a key
+   (data-instant, input-modality.ts). */
+.notice-stack__member { max-width: 100%; pointer-events: auto; transition: opacity 140ms ease-out, transform 140ms ease-out; }
+@starting-style { .notice-stack__member { opacity: 0; transform: translateY(6px); } }
+.notice-stack__member[data-leaving] { opacity: 0; transition: opacity 180ms ease-out; }
+.notice-stack__member--toast, .notice-stack__member[data-leaving] { pointer-events: none; }
+.notice-stack[data-instant] > .notice-stack__member { transition: none; }
+body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transition: filter 160ms ease-out; }
+@media (max-width: 723px) {
+  .notice-stack { align-items: stretch; }
+  .notice-stack__member--loader { align-self: center; }
 }
 /* Below 860px the grid has no Scope cell row to hold the pill, so it rises
-   from the bottom edge, never over the first titles, and clears the Dock,
-   toasts and notices there (#112). Each --pill-over-* is that surface's top
-   edge above the layout viewport's bottom; the 3px puts the visible pill 12px
-   above it. The signal hint floats only on a phone. */
+   from the bottom edge, never over the first titles, and clears the Dock and
+   the notice stack there (#112). --pill-over-dock is the Dock's top edge above
+   the layout viewport's bottom; the 3px puts the visible pill 12px above. */
 @media (max-width: 859px) {
-  .new-items-pill { position: fixed; top: auto; bottom: calc(3px + max(env(safe-area-inset-bottom), var(--pill-over-dock, 0px), var(--pill-over-toast, 0px), var(--pill-over-undo, 0px), var(--pill-over-hint, 0px), var(--pill-over-loader, 0px)) - var(--viewport-gap)); }
-  body:has(.video-stage[data-mode="dock"]) { --pill-over-dock: calc(var(--dock-gap) + env(safe-area-inset-bottom) + var(--dock-h)); }
-  body:has(.link-toast) { --pill-over-toast: calc(var(--toast-bottom) + var(--toast-h)); }
-  body:has(.finish-undo-toast) { --pill-over-undo: calc(var(--undo-bottom) + var(--undo-h)); }
-  body:has(.page-loader) { --pill-over-loader: calc(var(--loader-bottom) + var(--loader-h)); }
-}
-@media (max-width: 723px) {
-  body:has(.signal-hint:not(.signal-hint--expired)) { --pill-over-hint: calc(var(--hint-bottom) + var(--hint-h)); }
+  .new-items-pill { position: fixed; top: auto; bottom: calc(3px + max(var(--notice-stack-top), var(--pill-over-dock, 0px)) - var(--viewport-gap)); }
+  body:has(.video-stage[data-mode="dock"]) { --pill-over-dock: calc(var(--dock-bottom) + var(--dock-h)); }
 }
 .grid-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior-y: none; overflow-anchor: none; scrollbar-color: var(--scrollbar-thumb) transparent; contain: strict; }
 .grid-scroll.reader-underlay { transform: translate3d(calc((var(--reader-reveal, 0) - 1) * 20vw), 0, 0); filter: brightness(calc(.9 + var(--reader-reveal, 0) * .1)); transition: transform 220ms cubic-bezier(.2, .75, .2, 1), filter 220ms ease-out; }
@@ -1322,7 +1352,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .error-banner { min-height: 34px; padding: 7px 16px; display: flex; justify-content: center; gap: 16px; align-items: center; background: var(--error-wash); color: var(--error-banner-fg); font-size: var(--type-xs); z-index: 30; }
 .error-banner button { padding: 0 4px; background: transparent; color: inherit; font-size: var(--type-lg); }
 .error-banner .error-banner-retry { font-size: var(--type-xs); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.page-loader { position: fixed; bottom: calc(var(--loader-bottom) - var(--viewport-gap)); left: 50%; z-index: 10; height: var(--loader-h); transform: translateX(-50%); padding: 6px 10px; border-radius: 5px; background: var(--tooltip-bg); color: var(--tooltip-muted); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; }
+.page-loader { height: var(--loader-h); padding: 6px 10px; border-radius: 5px; background: var(--tooltip-bg); color: var(--tooltip-muted); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 .loading-screen { flex: 1; display: grid; place-content: center; justify-items: center; gap: 16px; color: var(--fg-tertiary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 .loading-screen i { width: 28px; height: 28px; border: 2px solid var(--accent-wash-15); border-top-color: var(--accent); border-radius: 50%; animation: spin 700ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -1598,20 +1628,21 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .article-next button { display: inline-flex; align-items: center; gap: 6px; background: transparent; color: var(--muted); font-size: var(--type-md); }
 .reader-bottom-actions { display: none; }
 
-.link-toast { --toast-x: -50%; position: fixed; left: 50%; bottom: calc(var(--toast-bottom) - var(--viewport-gap)); z-index: 70; height: var(--toast-h); padding: 0 15px; display: flex; align-items: center; gap: 9px; border: 1px solid var(--control-wash-strong); border-radius: 8px; background: var(--surface-2); box-shadow: var(--shadow-toast); color: var(--fg-primary); font: 400 var(--type-sm)/1 "Instrument Sans", sans-serif; pointer-events: none; opacity: 0; transform: translate(var(--toast-x), 6px); animation: toast-in 140ms ease-out forwards, toast-out 180ms ease-in 2.14s forwards; }
+.link-toast { height: var(--toast-h); padding: 0 15px; display: flex; align-items: center; gap: 9px; border: 1px solid var(--control-wash-strong); border-radius: 8px; background: var(--surface-2); box-shadow: var(--shadow-toast); color: var(--fg-primary); font: 400 var(--type-sm)/1 "Instrument Sans", sans-serif; }
 .link-toast .toast-icon { color: var(--fg-tertiary); }
 .link-toast.error { border-color: var(--error-line); }
 .link-toast.error .toast-icon { color: var(--error); }
 .link-toast.info { color: var(--fg-tertiary); }
-@keyframes toast-in { to { opacity: 1; transform: translate(var(--toast-x), 0); } }
-@keyframes toast-out { from { opacity: 1; transform: translate(var(--toast-x), 0); } to { opacity: 0; transform: translate(var(--toast-x), 0); } }
 
-.finish-undo-toast { position: fixed; left: 50%; bottom: calc(var(--undo-bottom) - var(--viewport-gap)); z-index: 75; height: var(--undo-h); padding: 0 8px 0 16px; display: flex; align-items: center; gap: 14px; overflow: hidden; border: 1px solid var(--finish-toast-border); border-radius: 10px; background: var(--finish-toast-bg); box-shadow: var(--shadow-finish-toast); color: var(--fg-tertiary); font: 400 var(--type-sm)/1 "Instrument Sans", sans-serif; transform: translateX(-50%); }
+.finish-undo-toast { position: relative; height: var(--undo-h); padding: 0 8px 0 16px; display: flex; align-items: center; gap: 14px; overflow: hidden; border: 1px solid var(--finish-toast-border); border-radius: 10px; background: var(--finish-toast-bg); box-shadow: var(--shadow-finish-toast); color: var(--fg-tertiary); font: 400 var(--type-sm)/1 "Instrument Sans", sans-serif; }
 .finish-undo-toast strong { color: var(--fg-primary); font-weight: 500; }
 .finish-undo-toast button { height: 28px; padding: 0 10px; border-radius: 6px; background: var(--finish-toast-action); color: var(--fg-primary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; }
-.finish-undo-toast__progress { position: absolute; bottom: 0; left: 0; width: 100%; height: 2px; background: var(--finish-toast-progress); animation: finish-undo-drain 8s linear forwards; }
+/* On desktop the key that undoes shows beside Undo. */
+.finish-undo-toast kbd { margin-left: 7px; color: var(--fg-tertiary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; }
+/* The bar shrinks toward its left end over the Undo's 8s, pausing with its timer. */
+.finish-undo-toast__progress { position: absolute; bottom: 0; left: 0; width: 100%; height: 2px; background: var(--finish-toast-progress); transform-origin: left; animation: finish-undo-drain 8s linear forwards; }
 .finish-undo-toast:hover .finish-undo-toast__progress, .finish-undo-toast:focus-within .finish-undo-toast__progress { animation-play-state: paused; }
-@keyframes finish-undo-drain { to { width: 0; } }
+@keyframes finish-undo-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
 .modal-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: calc(20px + var(--safe-top)) 20px 20px; background: var(--modal-scrim); backdrop-filter: blur(4px); }
 .confirm-scrim { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 20px; background: transparent; }
@@ -1823,7 +1854,6 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .reader-bottom-actions.collapsed .reader-bottom-actions__row { height: 28px; opacity: .35; }
   .reader-bottom-actions.collapsed .reader-toolbar-action .icon { width: 18px; height: 18px; }
   .reader-action-sheet { border: .5px solid var(--border-hairline); border-bottom: 0; border-radius: 7px 7px 0 0; background: color-mix(in srgb, var(--surface-page) 92%, transparent); box-shadow: none; -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
-  body .link-toast { bottom: calc(var(--reader-bottom-h) + var(--reader-bottom-pad) + 14px - var(--viewport-gap)); }
 }
 
 @supports not (backdrop-filter: blur(1px)) {
@@ -1964,7 +1994,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   /* The article ends on its hairline, then Next or the end of the grid (#120). */
   .article-next { margin-top: 40px; flex-direction: column; align-items: flex-start; gap: 10px; }
   .article-next button { min-height: var(--touch-min); padding: 0; }
-  .link-toast { --toast-x: 0; left: 14px; right: 14px; justify-content: center; border-radius: 9px; font-size: var(--type-sm); }
+  .link-toast { justify-content: center; border-radius: 9px; font-size: var(--type-sm); }
+  .finish-undo-toast kbd { display: none; }
   .key-groups { grid-template-columns: 1fr; }
   .feeds-header { height: calc(var(--hdr-h-compact) + var(--safe-top)); min-height: calc(var(--hdr-h-compact) + var(--safe-top)); padding: var(--safe-top) var(--hdr-pad-x-mobile) 0; }
   .feeds-summary { display: none; }
@@ -2009,7 +2040,6 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
   .finish-card--all-read .finish-card__copy p { padding-left: 0; }
   .finish-card__mark { margin-bottom: 11px; }
   .finish-card__hint { display: none; }
-  .finish-undo-toast { right: 12px; left: 12px; transform: none; }
   .finish-undo-toast > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .finish-undo-toast button { height: 32px; }
 }
@@ -2017,7 +2047,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   .unread-dot, .unread-dot.exiting { animation: none !important; transition: none !important; }
-  .finish-undo-toast__progress { width: 100%; animation: none !important; }
+  /* The Undo bar is the countdown, not decoration, so it keeps draining. */
+  .finish-undo-toast__progress { animation-duration: 8s !important; }
 }
 
 /* Drop 3 feed management */
@@ -2879,12 +2910,10 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .signal-hint > i { width: 5px; height: 5px; flex: none; border-radius: 50%; background: var(--signal-label-ink); }
 .signal-hint button { padding: 0; color: var(--signal-label-ink); background: transparent; font: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .signal-hint button:focus-visible { outline: 2px solid var(--signal-focus); outline-offset: 3px; }
-@media (max-width: 723px) {
-  .signal-hint { position: fixed; z-index: 110; left: 14px; right: 14px; bottom: calc(var(--hint-bottom) - var(--viewport-gap)); height: var(--hint-h); padding: 0 14px; gap: 8px; border-radius: 11px; background: var(--surface-raised-hover); border: 1px solid var(--line-rule); font-size: 13px; }
-  .signal-hint > i { display: none; }
-  .signal-hint button { margin-left: auto; min-height: 44px; }
-  .signal-hint--expired { display: none; }
-}
+/* In the notice stack, on a phone, the hint floats (#138). */
+.notice-stack .signal-hint { height: var(--hint-h); padding: 0 14px; gap: 8px; border-radius: 11px; background: var(--surface-raised-hover); border: 1px solid var(--line-rule); font-size: 13px; }
+.notice-stack .signal-hint > i { display: none; }
+.notice-stack .signal-hint button { margin-left: auto; min-height: 44px; }
 
 .reader :is(.chrome-btn, .reader-toolbar-action)[data-action][aria-pressed="true"] { border: 1px solid transparent; border-radius: 6px; }
 .reader :is(.chrome-btn, .reader-toolbar-action)[data-action="boost"][aria-pressed="true"] { background: var(--accent-loud); color: var(--accent-ink); }
@@ -3026,7 +3055,7 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 .video-stage[data-mode="peek"] { --peek-w: min(100vw, calc((100dvh - var(--dock-strip-h)) * 16 / 9)); z-index: 101; inset: 0; width: var(--peek-w); height: calc(var(--peek-w) * 9 / 16 + var(--dock-strip-h)); margin: auto; }
 .video-stage[data-mode="dock"] {
   right: max(var(--dock-gap), env(safe-area-inset-right));
-  bottom: calc(var(--dock-gap) + env(safe-area-inset-bottom) - var(--viewport-gap));
+  bottom: calc(var(--dock-bottom) - var(--viewport-gap));
   width: var(--dock-w);
   overflow: hidden;
   border: 1px solid var(--media-rule);
@@ -3059,11 +3088,6 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 @media (max-width: 723px) {
   .video-stage[data-mode="dock"] .video-dock-title { display: none; }
   .video-stage[data-mode="dock"] .video-dock-strip { justify-content: flex-end; }
-}
-/* The phone reader's toolbar owns the bottom edge; the Dock rides above it. */
-@media (max-width: 723px) {
-  body:has(.reader:not(.closing) .reader-bottom-actions) .video-stage[data-mode="dock"] { bottom: calc(var(--reader-bottom-h) + var(--reader-bottom-pad) + var(--dock-gap) - var(--viewport-gap)); }
-  body:has(.reader:not(.closing) .reader-bottom-actions.collapsed) .video-stage[data-mode="dock"] { bottom: calc(28px + var(--reader-bottom-pad) + var(--dock-gap) - var(--viewport-gap)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .video-stage, .video-scrim { transition: none; }

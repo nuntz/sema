@@ -192,9 +192,7 @@ test.describe("the N new pill above the bottom surfaces", () => {
         ".link-toast",
         async (page) => {
           await page.keyboard.press("c");
-          await expect(
-            page.getByText("Link copied", { exact: true }),
-          ).toBeVisible();
+          await expect(page.locator(".link-toast")).toHaveText("Link copied");
         },
         [390, compactHeaderMaxWidth - 1],
       ],
@@ -214,9 +212,9 @@ test.describe("the N new pill above the bottom surfaces", () => {
         ".signal-hint",
         async (page) => {
           await page.keyboard.press("+");
-          await expect(
-            page.getByText("Boosted. Sizes settle overnight."),
-          ).toBeVisible();
+          await expect(page.locator(".signal-hint")).toHaveText(
+            /Boosted. Sizes settle overnight./,
+          );
         },
         [390],
       ],
