@@ -1032,7 +1032,7 @@ export function App(props: {
   };
 
   // The Kept count the server reports, less a held Unkeep it hasn't heard of.
-  const acceptHeartCount = (count: number) => {
+  const acceptKeptCount = (count: number) => {
     const shown = Math.max(0, count - (unkeeps.held() ? 1 : 0));
     setHeartCount(shown);
     setProfile((current) =>
@@ -1052,7 +1052,7 @@ export function App(props: {
     );
     try {
       const result = await api.heart(item.item_id, next);
-      acceptHeartCount(result.heart_count);
+      acceptKeptCount(result.heart_count);
     } catch (caught) {
       replaceItem(item.item_id, { hearted: previous, signal: item.signal });
       if (caught instanceof UnauthorizedError) props.signOut();
@@ -1125,7 +1125,7 @@ export function App(props: {
     try {
       const result = await api.heart(item.item_id, false, keepalive);
       if (disposed) return;
-      acceptHeartCount(result.heart_count);
+      acceptKeptCount(result.heart_count);
       // A grid that reloaded while it was sent may list the Item again.
       leaveArchiveGrid(item.item_id);
       setSearchResponse((current) =>
