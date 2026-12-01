@@ -193,10 +193,15 @@ export class APIClient {
     );
   }
 
-  heart(itemID: string, hearted: boolean): Promise<HeartResponse> {
+  heart(
+    itemID: string,
+    hearted: boolean,
+    keepalive = false,
+  ): Promise<HeartResponse> {
     return this.request(`/items/${encodeURIComponent(itemID)}/heart`, {
       method: "POST",
       body: JSON.stringify({ hearted }),
+      keepalive,
     });
   }
 

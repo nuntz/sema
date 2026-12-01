@@ -1,5 +1,6 @@
 import {
   type Accessor,
+  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -92,6 +93,7 @@ import {
 } from "./SignalState";
 import { SourceBadge } from "./SourceBadge";
 import { StoryCell } from "./StoryCell";
+import { keepTabInside } from "./sheet-focus";
 import { sheetHeadlineSlice } from "./story-layout";
 import { fitSummaryLines } from "./summary-fit";
 import {
@@ -127,6 +129,8 @@ interface GridProps {
   sendLabel?: string;
   /** Whether the image Peek opening or closing now may move (input-modality.ts). */
   peekMayAnimate(): boolean;
+  /** Whether the action sheet may slide in as it opens (input-modality.ts). */
+  sheetMayAnimate(): boolean;
   onPassed(geometry: ReadGeometry): void;
   onFinishAndClear(): void;
   onReachedEnd(): void;
@@ -193,7 +197,6 @@ function GridContent(props: GridProps) {
   let suppressOpenID = "";
   let sheetPanel!: HTMLElement;
   let pullStartY = 0;
-  let pullTracking = false;
   let pullWasReady = false;
   let refreshNoticeTimer: number | undefined;
   const refreshGate = new RefreshGate();
@@ -289,6 +292,9 @@ function GridContent(props: GridProps) {
   const [sheetStory, setSheetStory] = createSignal<Story>();
   const [pressedID, setPressedID] = createSignal("");
   const [pullDistance, setPullDistance] = createSignal(0);
+  // While the finger is down the grid and the ring follow it with no
+  // transition; the transition returns for the release.
+  const [pullTracking, setPullTracking] = createSignal(false);
   const [refreshState, setRefreshState] = createSignal<
     "idle" | "pulling" | "ready" | "fetching" | "landed" | "up-to-date"
   >("idle");
@@ -468,8 +474,11 @@ function GridContent(props: GridProps) {
         setSheetItem();
         setSheetStory();
       });
-    setSheetItem(item);
-    setSheetStory(story);
+    // Together, so the sheet opens with its Story's rows to focus.
+    batch(() => {
+      setSheetItem(item);
+      setSheetStory(story);
+    });
     navigator.vibrate?.(10);
   };
 
@@ -488,11 +497,33 @@ function GridContent(props: GridProps) {
   const sheetDrag = useSheetDrag({
     panel: () => sheetPanel,
     onDismiss: closeSheet,
-    scrollTop: (target) => {
-      if (!(target instanceof Element)) return;
-      return target.closest<HTMLElement>(".sheet-headlines")?.scrollTop;
-    },
+    // The sheet scrolls in a short window, and its Story headlines scroll
+    // inside it: a drag waits until whichever holds the finger is at its top.
+    scrollTop: (target) =>
+      target instanceof Element
+        ? target.closest<HTMLElement>(".sheet-headlines")?.scrollTop ||
+          sheetPanel.scrollTop
+        : undefined,
   });
+
+  // The sheet owns focus while open, as the reader's sheet does: its first
+  // row takes focus, Tab stays inside, and closing it, by a row, Escape, the
+  // scrim or a drag, returns focus to the Cursor's cell.
+  createEffect(
+    on(sheetItem, (item) => {
+      if (!item) return;
+      sheetPanel
+        .querySelector<HTMLButtonElement>("button:not(:disabled)")
+        ?.focus({ preventScroll: true });
+      const keydown = (event: KeyboardEvent) =>
+        keepTabInside(sheetPanel, event);
+      document.addEventListener("keydown", keydown, true);
+      onCleanup(() => {
+        document.removeEventListener("keydown", keydown, true);
+        focusControl(props.layout.focusedID)?.focus({ preventScroll: true });
+      });
+    }),
+  );
 
   const clearRefreshNotice = () => {
     window.clearTimeout(refreshNoticeTimer);
@@ -525,12 +556,12 @@ function GridContent(props: GridProps) {
     )
       return;
     pullStartY = event.touches[0].clientY;
-    pullTracking = true;
+    setPullTracking(true);
     pullWasReady = false;
   };
 
   const onPullMove = (event: TouchEvent) => {
-    if (!pullTracking || event.touches.length !== 1) return;
+    if (!pullTracking() || event.touches.length !== 1) return;
     const distance = resistedPull(event.touches[0].clientY - pullStartY);
     if (distance <= 0) return;
     event.preventDefault();
@@ -542,8 +573,8 @@ function GridContent(props: GridProps) {
   };
 
   const onPullEnd = () => {
-    if (!pullTracking) return;
-    pullTracking = false;
+    if (!pullTracking()) return;
+    setPullTracking(false);
     pullStartY = 0;
     if (refreshState() === "ready") void runRefresh();
     else {
@@ -1111,7 +1142,8 @@ function GridContent(props: GridProps) {
         goHome();
         break;
       case "undo":
-        if (!props.model.archive) props.actions.onUndo();
+        // What it undoes, in the live grid or the Archive, is App's (#141).
+        props.actions.onUndo();
         break;
       case "copy":
         if (item) props.actions.onCopy(item);
@@ -1162,14 +1194,25 @@ function GridContent(props: GridProps) {
       ref={scroller}
       tabindex="-1"
     >
+      <span class="sr-only" role="status">
+        {refreshState() === "landed"
+          ? `${refreshCount()} new`
+          : refreshState() === "up-to-date"
+            ? "up to date"
+            : ""}
+      </span>
       <Show when={refreshState() !== "idle"}>
         <div
           class="pull-refresh"
           classList={{
             fetching: refreshState() === "fetching",
             ready: refreshState() === "ready",
+            tracking: pullTracking(),
           }}
-          style={{ height: `${Math.max(pullDistance(), 44)}px` }}
+          // Centred in the gap the pull opens above the grid, at least 44px.
+          style={{
+            translate: `0 ${(Math.max(pullDistance(), 44) - 44) / 2}px`,
+          }}
         >
           <Show
             when={
@@ -1206,6 +1249,7 @@ function GridContent(props: GridProps) {
       </Show>
       <div
         class="virtual-canvas"
+        classList={{ "pull-tracking": pullTracking() }}
         style={{
           height: `${canvasHeight()}px`,
           transform:
@@ -1818,6 +1862,8 @@ function GridContent(props: GridProps) {
             <div
               class="action-sheet-layer"
               role="presentation"
+              // Decided as it mounts, so the skipped entrance never restarts.
+              data-instant={untrack(props.sheetMayAnimate) ? undefined : ""}
               onPointerDown={(event) => {
                 if (event.target === event.currentTarget) closeSheet();
               }}

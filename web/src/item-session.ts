@@ -263,6 +263,7 @@ export function createItemSession(
           incomingItems,
           unreadOnly(),
         );
+        let inserted: number | undefined;
         if (insert && clearVersion === gridClearVersion) {
           const clearedStories = new Set(options.cleared()?.storyIDs);
           const visibleStories = incomingStories.filter(
@@ -299,12 +300,23 @@ export function createItemSession(
             setLayoutVersion((value) => value + 1);
           });
           options.changed();
+          // Items a background poll held in pendingNew are inserted here too,
+          // so the count is taken against the grid before the insert.
+          inserted = pollCandidates(
+            currentItems,
+            [],
+            [
+              ...visibleStories.flatMap((story) => story.items),
+              ...visibleItems,
+            ],
+            unreadOnly(),
+          ).length;
         } else if (unseen.length > 0) {
           setPendingNew((current) => mergeNewItems(current, unseen));
         }
         if (generation === pollGeneration)
           pollInterval = nextPollInterval(pollInterval, unseen.length > 0);
-        return unseen.length;
+        return inserted ?? unseen.length;
       }
       const page = await api.items(
         "chrono",
@@ -474,16 +486,24 @@ export function createItemSession(
     },
   };
 }
-function mapSearchItems(
+export function mapSearchItems(
   response: SearchResponse,
   itemID: string,
   patch: Partial<Item>,
 ): SearchResponse {
-  response = normalizeSearchResponse(response);
-  const map = (items: Item[]) =>
+  return mapSearchLists(response, (items) =>
     items.map((item) =>
       item.item_id === itemID ? { ...item, ...patch } : item,
-    );
+    ),
+  );
+}
+
+/** A Search answer with `map` applied to each of its lists. */
+export function mapSearchLists(
+  response: SearchResponse,
+  map: (items: Item[]) => Item[],
+): SearchResponse {
+  response = normalizeSearchResponse(response);
   return {
     ...response,
     matches: {

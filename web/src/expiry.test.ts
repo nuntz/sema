@@ -7,6 +7,7 @@ import {
   HOUR,
   hoursLeft,
   itemExpiryState,
+  pastLiveWindow,
 } from "./expiry";
 
 const now = Date.parse("2026-09-08T12:00:00Z");
@@ -69,5 +70,13 @@ describe("time left", () => {
     expect(expirySentence(published(3), now)).toBe("about three hours left");
     expect(expirySentence(published(0), now)).toBe("goes now");
     expect(expirySentence(published(-1), now)).toBe("goes now");
+  });
+});
+
+describe("the end of the Live Window", () => {
+  it("falls seven days after publication, whether or not the Item is Kept", () => {
+    expect(pastLiveWindow({ published_ts: published(0.01) }, now)).toBe(false);
+    expect(pastLiveWindow({ published_ts: published(0) }, now)).toBe(true);
+    expect(pastLiveWindow({ published_ts: published(-30) }, now)).toBe(true);
   });
 });

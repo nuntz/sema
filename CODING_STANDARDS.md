@@ -94,7 +94,7 @@ Front Page, Chrono, Scope and Archive cells share one anatomy (#48). Phone heigh
 
 ## Items
 
-- Behaviour that changes when the Live Window ends (Republish, Read, Keep and Unkeep) is tested after the Item Expires as well as during its Live Window, by advancing the store's injected clock, as in `TestRepublishAfterTheLiveWindowIsIgnored`.
+- Behaviour that changes when the Live Window ends (Republish, Read, Keep and Unkeep) is tested after the Item Expires as well as during its Live Window. Where the code reads the store's injected clock (Republish in `PutItem`, `ItemKnown`), the test advances that clock, as in `TestItemKnownAnswersFromALiveIdentityWithoutWritingAMarker`. Keep and Unkeep read `time.Now()` directly, so their tests rewrite the stored `ttl` into the past, as in `TestUnkeepAfterTheLiveWindowStillIgnoresRepublish`.
 
 ## API
 

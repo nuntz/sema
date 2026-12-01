@@ -167,7 +167,7 @@ for (const archive of [false, true]) {
       await page.getByRole("button", { name: "Archive", exact: true }).click();
     await page.locator(".grid-cell").first().hover();
     await page.keyboard.press("c");
-    await expect(page.getByText("Link copied", { exact: true })).toBeVisible();
+    await expect(page.locator(".link-toast")).toHaveText("Link copied");
     await expect
       .poll(() => page.evaluate(() => navigator.clipboard.readText()))
       .toBe(redditItem.url);
@@ -375,9 +375,7 @@ for (const width of [390, 1280]) {
     await expect(keep).toBeVisible();
     await page.keyboard.press("+");
     await page.keyboard.press("-");
-    await expect(
-      page.getByText("Boosted. Sizes settle overnight."),
-    ).toHaveCount(0);
+    await expect(page.locator(".signal-hint")).toHaveCount(0);
     expect(signalRequests).toBe(0);
     await expect(page.locator(".reader")).toHaveCSS(
       "transform",

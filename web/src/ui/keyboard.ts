@@ -189,7 +189,6 @@ const globalOwners: readonly KeyOwner[] = [
   "related",
   "feeds",
   "keyboard-help",
-  "confirm-remove",
   "search",
   "transient",
   "feeds-dialog",
@@ -197,7 +196,6 @@ const globalOwners: readonly KeyOwner[] = [
 const gridBlockers: readonly OverlayKind[] = [
   "reader",
   "keyboard-help",
-  "confirm-remove",
   "search",
   "related",
   "feeds",
@@ -211,7 +209,6 @@ export const appShortcutPermissions = {
     blocked: [
       "reader",
       "keyboard-help",
-      "confirm-remove",
       "search",
       "related",
       "action-sheet",

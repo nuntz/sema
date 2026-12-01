@@ -167,7 +167,8 @@ test("an unscoped grid with nothing unread keeps its Scope cell for the pill", a
 });
 
 test.describe("the N new pill above the bottom surfaces", () => {
-  // The phone notice floats at the bottom; from 724px it sits under the header.
+  // Below 860px the pill rises from the bottom edge, over the notice stack
+  // and the Dock; the Signal hint floats in the stack at every width.
   const surfaces: [string, string, (page: Page) => Promise<void>, number[]][] =
     [
       [
@@ -192,9 +193,7 @@ test.describe("the N new pill above the bottom surfaces", () => {
         ".link-toast",
         async (page) => {
           await page.keyboard.press("c");
-          await expect(
-            page.getByText("Link copied", { exact: true }),
-          ).toBeVisible();
+          await expect(page.locator(".link-toast")).toHaveText("Link copied");
         },
         [390, compactHeaderMaxWidth - 1],
       ],
@@ -214,11 +213,16 @@ test.describe("the N new pill above the bottom surfaces", () => {
         ".signal-hint",
         async (page) => {
           await page.keyboard.press("+");
-          await expect(
-            page.getByText("Boosted. Sizes settle overnight."),
-          ).toBeVisible();
+          await expect(page.locator(".signal-hint")).toHaveText(
+            /Boosted. Sizes change from tomorrow./,
+          );
         },
-        [390],
+        [
+          390,
+          phoneViewportMaxWidth - 1,
+          phoneViewportMaxWidth,
+          compactHeaderMaxWidth - 1,
+        ],
       ],
     ];
   for (const [name, selector, raise, widths] of surfaces)

@@ -46,7 +46,7 @@ describe("first-five feedback", () => {
   it("shows the first five actions and retires at the lifetime limit", () => {
     for (let count = 0; count < 5; count++)
       expect(nextSignalNotice(count, count, "item", 1)?.text).toBe(
-        "Boosted. Sizes settle overnight.",
+        "Boosted. Sizes change from tomorrow.",
       );
     expect(nextSignalNotice(5, 6, "item", -1)).toBeUndefined();
     expect(nextSignalNotice(20, 7, "item", 1)).toBeUndefined();
@@ -58,7 +58,7 @@ describe("first-five feedback", () => {
       id: 2,
       itemID: "second",
       value: -1,
-      text: "Buried. Sizes settle overnight.",
+      text: "Buried. Sizes change from tomorrow.",
       undo: true,
     });
     notice = nextSignalNotice(2, 3, "second", 0);

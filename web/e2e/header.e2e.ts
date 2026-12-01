@@ -1348,14 +1348,7 @@ test("phone floating controls drop by the standalone viewport gap", async ({
   await page.addStyleTag({ content: ":root { --viewport-gap: 62px; }" });
   const bottoms = await page.evaluate(() =>
     Object.fromEntries(
-      [
-        "page-loader",
-        "link-toast",
-        "finish-undo-toast",
-        "feed-undo",
-        "signal-hint",
-        "new-items-pill",
-      ].map((name) => {
+      ["notice-stack", "feed-undo", "new-items-pill"].map((name) => {
         const probe = document.createElement("div");
         probe.className = name;
         document.body.append(probe);
@@ -1366,11 +1359,8 @@ test("phone floating controls drop by the standalone viewport gap", async ({
     ),
   );
   expect(bottoms).toEqual({
-    "page-loader": `${12 - 62}px`,
-    "link-toast": `${70 - 62}px`,
-    "finish-undo-toast": `${14 - 62}px`,
+    "notice-stack": `${12 - 62}px`,
     "feed-undo": `${26 - 62}px`,
-    "signal-hint": `${20 - 62}px`,
     "new-items-pill": `${3 - 62}px`,
   });
 });

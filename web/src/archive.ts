@@ -10,23 +10,6 @@ export function updateHeartState(
   );
 }
 
-export function shouldConfirmArchiveRemoval(
-  archive: boolean,
-  hearted: boolean,
-): boolean {
-  return archive && hearted;
-}
-
-export function completeArchiveRemoval(
-  item: () => Item,
-  dismiss: () => void,
-  remove: (item: Item) => void,
-): void {
-  const confirmed = item();
-  dismiss();
-  remove(confirmed);
-}
-
 export function archiveSize(count: number): string {
   const megabytes = count * 0.3;
   return megabytes >= 10

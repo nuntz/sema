@@ -55,7 +55,10 @@ const groups = [
       ["m", "Toggle read for the item or story (grid)"],
       ["Shift+F10 / Menu", "More actions for the item or story (grid)"],
       ["Shift+M", "Mark read from here on Front Page; below here in Latest"],
-      ["u", "Undo last read batch / grid clear"],
+      [
+        "u",
+        "Undo the Unkeep or grid clear the Undo toast shows, else the last read batch",
+      ],
       ["c", "Copy or share original"],
       ["s", "Send (set up in Feeds & settings)"],
       ["v", "Open original"],

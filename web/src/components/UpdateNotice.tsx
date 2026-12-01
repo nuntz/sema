@@ -2,8 +2,12 @@ import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
 import { type UpdateState, updateMeta } from "../update-notice";
 import { Icon } from "./Icon";
 
+/** The update notice (#142). It slides with the Tag strip as the strip
+ * collapses and returns, unless `slides` is false: a key moved the strip, so
+ * the card follows in place (input-modality.ts). */
 export function UpdateNotice(props: {
   state: UpdateState;
+  slides: boolean;
   onReload: () => void;
   onDismiss: () => void;
   announcedBuilds: Set<string>;
@@ -34,11 +38,18 @@ export function UpdateNotice(props: {
     });
   });
   return (
-    <div class="update-notice" role="status" aria-live="polite">
+    <div
+      class="update-notice"
+      role="status"
+      aria-live="polite"
+      data-instant={props.slides ? undefined : ""}
+    >
       <span class="update-dot" aria-hidden="true" />
-      <span>{message()}</span>
-      <span class="update-meta" aria-live="off">
-        {updateMeta(props.state, now())}
+      <span class="update-copy">
+        <span>{message()}</span>
+        <span class="update-meta" aria-live="off">
+          {updateMeta(props.state, now())}
+        </span>
       </span>
       <div class="update-actions">
         <button

@@ -1,5 +1,10 @@
 import { batch, createSignal } from "solid-js";
 import type { AppAPI } from "./api/client";
+import {
+  createPausableCountdown,
+  type PauseReason,
+  UNDO_MS,
+} from "./countdown";
 import { isStoryCursorID, storyCursorID } from "./cursor";
 import { effectiveGridOrder } from "./grid-scope";
 import type { ItemSession } from "./item-session";
@@ -74,11 +79,6 @@ export function createReadState(
     return byFeed;
   };
   let readTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
-  let undoTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
-  let undoDeadline = 0;
-  let undoRemaining = 8_000;
-  let undoHovered = false;
-  let undoFocused = false;
   let markBelowInFlight = false;
   const pendingRead = new PendingReads();
   const readFlushes = new Set<Promise<void>>();
@@ -107,7 +107,6 @@ export function createReadState(
       return next;
     });
   };
-  const finishUndo = () => undo()?.gridSnapshot;
   const patchRead = (ids: Iterable<string>, read: boolean) =>
     batch(() => {
       for (const id of ids) replaceItem(id, { read });
@@ -137,49 +136,22 @@ export function createReadState(
       });
     });
   };
-  const clearUndoTimer = () => {
-    globalThis.clearTimeout(undoTimer);
-    undoTimer = undefined;
-    undoDeadline = 0;
-  };
-
-  const expireFinishUndo = () => {
+  // A clear's Undo ends with its countdown, unless another clear took it.
+  const finishUndoCountdown = createPausableCountdown(() => {
     const snapshot = undo()?.gridSnapshot;
-    clearUndoTimer();
-    undoRemaining = 8_000;
     setUndo((current) =>
       current?.gridSnapshot === snapshot ? undefined : current,
     );
-  };
-
-  const resumeFinishUndoTimer = () => {
-    if (!finishUndo() || undoTimer || undoHovered || undoFocused) return;
-    undoDeadline = Date.now() + undoRemaining;
-    undoTimer = globalThis.setTimeout(expireFinishUndo, undoRemaining);
-  };
-
-  const pauseFinishUndoTimer = () => {
-    if (!undoTimer) return;
-    undoRemaining = Math.max(0, undoDeadline - Date.now());
-    clearUndoTimer();
-  };
-
-  const syncFinishUndoTimer = () => {
-    if (undoHovered || undoFocused) pauseFinishUndoTimer();
-    else resumeFinishUndoTimer();
-  };
-
+  });
+  const clearUndoTimer = () => finishUndoCountdown.cancel();
+  // Each clear's Undo counts down afresh, forgetting what paused the last.
   const startFinishUndoTimer = () => {
-    clearUndoTimer();
-    undoRemaining = 8_000;
-    undoHovered = false;
-    undoFocused = false;
-    resumeFinishUndoTimer();
+    finishUndoCountdown.cancel();
+    finishUndoCountdown.start(UNDO_MS);
   };
 
   const discardFinishUndo = () => {
     clearUndoTimer();
-    undoRemaining = 8_000;
     setUndo((current) => (current?.gridSnapshot ? undefined : current));
   };
 
@@ -409,7 +381,6 @@ export function createReadState(
     if (!operation) return;
     changeReadAdjust(readKeysOf(operation.ids), -1);
     clearUndoTimer();
-    undoRemaining = 8_000;
     setUndo(undefined);
     const unsent = new Set(
       operation.ids.filter((id) => {
@@ -525,10 +496,8 @@ export function createReadState(
     openStory,
     settle,
     settledSnapshot,
-    pauseUndo(kind: "hover" | "focus", paused: boolean) {
-      if (kind === "hover") undoHovered = paused;
-      else undoFocused = paused;
-      syncFinishUndoTimer();
+    pauseUndo(reason: PauseReason, paused: boolean) {
+      finishUndoCountdown.pause(reason, paused);
     },
     dispose() {
       disposed = true;
