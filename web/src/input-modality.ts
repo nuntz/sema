@@ -1,3 +1,10 @@
+/** The media query a touch screen matches: its main pointer is a finger.
+ * Touch decides gestures and touch sizes at any width, and width
+ * (`viewport.ts`) decides layout, so a phone on its side or a tablet keeps
+ * its swipes and 44px targets under the desktop layout (#127). styles.css
+ * states the same query for its touch sizes. */
+export const coarsePointerQuery = "(pointer: coarse)";
+
 export type InputKind = "keyboard" | "mouse" | "touch";
 
 /** Which input the user last reached for, and the motion policy it sets (#88). A
@@ -32,9 +39,9 @@ export function createInputModality(target: EventTarget = window) {
      * lands. A key or a mouse repeats it all day, so any slide reads as
      * delay; with no input yet, it stays put. */
     slidesCoreNavigation: () => last === "touch",
-    /** An occasional surface, a Peek, the reader's image lightbox or the
-     * Dock, opens, closes, Docks and Expands with motion for any pointer and
-     * in place for a key; with no input yet, it moves. Motion that isn't the
+    /** An occasional surface, a Peek over the grid, the reader's Peek or the
+     * Dock, opens, closes, zooms, Docks and Expands with motion for any
+     * pointer and in place for a key (#135); with no input yet, it moves. Motion that isn't the
      * surface's own stays for a key: the bump when a key reaches either end
      * of a Peek's images, the only sign it was heard, and an image's fade as
      * its sharp version loads (#89). */

@@ -161,6 +161,8 @@ export function App(props: {
   const [readerDragging, setReaderDragging] = createSignal(false);
   // Bumped to hand focus to the Cursor's cell, as the reader closes.
   const [cursorFocusVersion, setCursorFocusVersion] = createSignal(0);
+  // Bumped to hand focus to the open reader's article.
+  const [readerFocusVersion, setReaderFocusVersion] = createSignal(0);
   // How the reader came in and how it leaves, each settled once at its
   // moment (input-modality.ts holds the policy). Entering in place holds
   // for the reader's whole visit, or a swipe would restart its slide-in.
@@ -738,6 +740,13 @@ export function App(props: {
         (view() !== "grid" || mode() !== "live" || loading())
       )
         return;
+      if (command === "expand-dock" || command === "close-dock") {
+        if (!dock.current() || dock.mode() !== "dock" || dockCovered()) return;
+        event.preventDefault();
+        if (command === "expand-dock") expandDock();
+        else dock.close();
+        return;
+      }
       event.preventDefault();
       if (command === "toggle-archive") {
         closeKeys();
@@ -1113,7 +1122,10 @@ export function App(props: {
     if (!item.archived) queueEvent(item.item_id, { clicked_through: true });
   };
 
-  const peekVideo = (item: Item) => {
+  // Where a new video Peek grows from: the cell it was Peeked from (#135).
+  let videoOrigin: HTMLElement | undefined;
+  const peekVideo = (item: Item, origin: HTMLElement | undefined) => {
+    videoOrigin = origin;
     if (dock.peek(item)) recordClickThrough(item);
   };
 
@@ -1137,6 +1149,14 @@ export function App(props: {
     const readerOpen = !!readerID() && !readerClosing();
     if (expandTarget(video, readerOpen) === "peek") dock.expandToPeek();
     else markOpened(video.item, { archive: video.archive });
+  };
+
+  // When the Dock goes and takes focus with it, focus returns to where the
+  // keys act: the open reader, else the Cursor's cell (#134).
+  const returnFocusFromDock = () => {
+    const owner = keyboard().owner;
+    if (owner === "reader") setReaderFocusVersion((value) => value + 1);
+    else if (owner === "grid") setCursorFocusVersion((value) => value + 1);
   };
 
   // Overlays cover the Dock, except those that act as pages beside it.
@@ -1400,7 +1420,7 @@ export function App(props: {
         ) : (
           <Tooltip
             name="Leave the Archive"
-            shortcut="Shift+a"
+            shortcut="Shift+A"
             disabled={headerTooltipDisabled()}
           >
             {close}
@@ -1701,7 +1721,7 @@ export function App(props: {
               </div>
               <Tooltip
                 name="Archive"
-                shortcut="g → r · Shift+a"
+                shortcut="g → r · Shift+A"
                 disabled={headerTooltipDisabled()}
               >
                 <button
@@ -1975,6 +1995,7 @@ export function App(props: {
                       }),
                     onToggleOrder: toggleOrder,
                     onUndo: undoLast,
+                    onToast: showToast,
                   }}
                   onPassed={readState.onPassed}
                   onFinishAndClear={() => finishAndClear()}
@@ -2035,6 +2056,7 @@ export function App(props: {
               <Reader
                 loadBody={(url, signal) => api.body(url, signal)}
                 item={item()}
+                focusKey={readerFocusVersion()}
                 initialPlayback={videoPlayback()}
                 active={
                   keyboard().owner === "reader" ||
@@ -2176,7 +2198,9 @@ export function App(props: {
         dock={dock}
         covered={dockCovered()}
         mayAnimate={inputModality.movesOccasionalSurface}
+        origin={() => videoOrigin}
         onExpand={expandDock}
+        onLeave={returnFocusFromDock}
         onFlip={flipVideo}
         onOriginal={recordClickThrough}
       />

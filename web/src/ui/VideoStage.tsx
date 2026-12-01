@@ -12,11 +12,13 @@ import type { Item } from "../types";
 import type { StageState, VideoDock } from "../video-dock";
 import { videoItemID } from "../video-item";
 import type { VideoPlayer as VideoPlayerHandle } from "../youtube-player";
+import { PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
 import { VideoPeek } from "./VideoPeek";
 import { VideoPlayer } from "./VideoPlayer";
 
-const FLIP_MS = 260;
+const FLIP_MS = 220;
 const FLIP_EASING = "cubic-bezier(.32, .72, 0, 1)";
+const CLOSE_MS = 140;
 
 /**
  * The single host for a Peeked or Docked video. It never moves in the DOM;
@@ -28,7 +30,11 @@ export function VideoStage(props: {
   covered: boolean;
   /** Whether a Peek opening, Docking or Expanding now may move (input-modality.ts). */
   mayAnimate(): boolean;
+  /** Where a new Peek grows from for a pointer: its cell's image (#135). */
+  origin(): HTMLElement | undefined;
   onExpand(): void;
+  /** The stage has gone and dropped focus to the page (#134). */
+  onLeave(): void;
   onFlip(item: Item): void;
   onOriginal(item: Item): void;
 }) {
@@ -42,7 +48,9 @@ export function VideoStage(props: {
           start={video().start}
           covered={props.covered}
           mayAnimate={props.mayAnimate}
+          origin={props.origin}
           onExpand={props.onExpand}
+          onLeave={props.onLeave}
           onFlip={() => props.onFlip(video().item)}
           onOriginal={() => props.onOriginal(video().item)}
         />
@@ -58,15 +66,19 @@ function Stage(props: {
   start: number;
   covered: boolean;
   mayAnimate(): boolean;
+  origin(): HTMLElement | undefined;
   onExpand(): void;
+  onLeave(): void;
   onFlip(): void;
   onOriginal(): void;
 }) {
   let layer!: HTMLDivElement;
   let stage!: HTMLDivElement;
-  // The Peek on top, if any, lends its close to the scrim.
-  let closePeek: (() => void) | undefined;
+  // The Peek on top, if any, lends its close or Flip to the scrim and strip.
+  let leavePeek: ((how: { flip: boolean }) => void) | undefined;
   let player: VideoPlayerHandle | undefined;
+  // A pointer's Close fades the Dock out before it ends.
+  let fade: Animation | undefined;
   const [state, setState] = createSignal<StageState>("loading");
   const mode = () => props.dock.mode();
   const docked = () => mode() === "dock";
@@ -97,14 +109,53 @@ function Stage(props: {
       stage.removeAttribute("aria-label");
     }
   });
+  // Moving or in place, the scrim follows the stage.
+  const followInput = () => {
+    const mayAnimate = props.mayAnimate();
+    layer.toggleAttribute("data-instant", !mayAnimate);
+    return mayAnimate;
+  };
+  // Close by pointer fades the Dock out over 140ms; a key, by the last input
+  // rather than by which key, closes it at once (#135).
+  const closeDock = () => {
+    if (fade) return;
+    if (!props.mayAnimate()) {
+      props.dock.close();
+      return;
+    }
+    const key = props.videoKey;
+    fade = stage.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: CLOSE_MS,
+      easing: PEEK_EASING,
+      fill: "forwards",
+    });
+    fade.finished.then(
+      () => {
+        if (props.videoKey === key && docked()) props.dock.close();
+      },
+      () => {},
+    );
+  };
+  // Expanding or another video mid-fade keeps the stage.
+  const cancelFade = () => {
+    fade?.cancel();
+    fade = undefined;
+  };
+  createEffect(on(() => props.videoKey, cancelFade, { defer: true }));
+  onCleanup(cancelFade);
   createEffect(
     on(mode, (next) => {
-      const first = stage.dataset.mode
-        ? stage.getBoundingClientRect()
-        : undefined;
-      // Moving or in place, the scrim follows the stage.
-      const mayAnimate = props.mayAnimate();
-      layer.toggleAttribute("data-instant", !mayAnimate);
+      cancelFade();
+      // A Peek that opens grows from its cell, as the image Peek does; a
+      // change of mode moves from where the stage was (FLIP). Either way only
+      // the stage's transform moves, never the iframe (ADR 0003, #135).
+      const opening = !stage.dataset.mode;
+      const first = opening
+        ? next === "peek"
+          ? props.origin()?.getBoundingClientRect()
+          : undefined
+        : stage.getBoundingClientRect();
+      const mayAnimate = followInput();
       // The Dock's `bottom` transition rides the reader's toolbar; the switch
       // itself lands at once, then moves only by the FLIP below.
       stage.style.transition = "none";
@@ -128,8 +179,20 @@ function Stage(props: {
           },
           { transformOrigin: "top left", transform: "none" },
         ],
-        { duration: FLIP_MS, easing: FLIP_EASING },
+        opening
+          ? { duration: PEEK_GROW_MS, easing: PEEK_EASING }
+          : { duration: FLIP_MS, easing: FLIP_EASING },
       );
+    }),
+  );
+
+  // A focused strip button or player leaves with the stage, dropping focus to
+  // the page. Once whatever replaced it (a Peek's origin, a reader) has
+  // settled, hand focus back unless something has already taken it (#134).
+  onCleanup(() =>
+    queueMicrotask(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body) props.onLeave();
     }),
   );
 
@@ -162,25 +225,30 @@ function Stage(props: {
   return (
     <Portal>
       {/* Peeked, this layer is the dialog. It contains the stage, so the
-          player sits inside the modal and Shift+Tab out of it lands here. */}
+          player sits inside the modal and Shift+Tab out of it stays in the dialog. */}
       <div ref={layer} class="video-layer">
         {/* The scrim outlives its Peek, so it can fade out under the stage
             as the stage moves to the Dock. */}
         <div
           class="video-scrim"
           aria-hidden="true"
-          onClick={() => closePeek?.()}
+          onClick={() => leavePeek?.({ flip: false })}
         />
         <Show when={!docked()}>
           <VideoPeek
             item={props.item}
             layer={() => layer}
-            provideClose={(close) => {
-              closePeek = close;
+            provideLeave={(leave) => {
+              leavePeek = leave;
             }}
             stage={() => stage}
             state={state}
-            onDismiss={() => props.dock.dismissPeek()}
+            onDismiss={() => {
+              // Before the Peek unmounts: its cleanup's focus flushes styles,
+              // and would land its scrim under a key open's policy (#135).
+              followInput();
+              props.dock.dismissPeek();
+            }}
             onFlip={props.onFlip}
             onToggle={() => player?.toggle()}
           />
@@ -190,29 +258,49 @@ function Stage(props: {
           class="video-stage"
           classList={{ "is-covered": docked() && props.covered }}
         >
-          {/* Grid and reader treat Enter as a command; these buttons keep it. */}
+          {/* The strip shows in both modes, a sibling of the player so the
+              iframe host never moves (ADR 0003): Flip and Close Peeked,
+              Expand and Close Docked. Grid and reader treat Enter as a
+              command; these buttons keep it. */}
           <div
             class="video-dock-strip"
-            hidden={!docked()}
             on:keydown={(event) => {
               if (event.key === "Enter" || event.key === " ")
                 event.stopPropagation();
             }}
           >
-            <span class="video-dock-title">{props.item.title}</span>
-            <button
-              type="button"
-              class="video-dock-action"
-              aria-label="Expand video"
-              onClick={props.onExpand}
+            <span class="video-dock-title" title={props.item.title}>
+              {props.item.title}
+            </span>
+            <Show
+              when={docked()}
+              fallback={
+                <button
+                  type="button"
+                  class="video-dock-action"
+                  aria-label="Flip to reader"
+                  onClick={() => leavePeek?.({ flip: true })}
+                >
+                  <Icon name="newspaper" size={15} />
+                </button>
+              }
             >
-              <Icon name="expand" size={15} />
-            </button>
+              <button
+                type="button"
+                class="video-dock-action"
+                aria-label="Expand video"
+                onClick={props.onExpand}
+              >
+                <Icon name="expand" size={15} />
+              </button>
+            </Show>
             <button
               type="button"
               class="video-dock-action"
-              aria-label="Close video"
-              onClick={() => props.dock.close()}
+              aria-label={docked() ? "Close video" : "Close Peek"}
+              onClick={() =>
+                docked() ? closeDock() : leavePeek?.({ flip: false })
+              }
             >
               <Icon name="close" size={15} />
             </button>

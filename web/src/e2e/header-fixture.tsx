@@ -259,7 +259,7 @@ function GridHeaderFixture() {
 
 function ReaderFixture() {
   const [open, setOpen] = createSignal(true);
-  // The image lightbox follows the app's motion policy, as under App.
+  // The reader's Peek follows the app's motion policy, as under App.
   const inputModality = createInputModality();
   onCleanup(() => inputModality.dispose());
   if (parameters.has("lightbox")) pushOverlay("reader", () => setOpen(false));
@@ -321,6 +321,7 @@ function ReaderFixture() {
         loadBody={(url, signal) => new APIClient().body(url, signal)}
         item={readerItem()}
         active={true}
+        focusKey={0}
         archive={false}
         hearted={readerItem().hearted}
         linkActionActive={false}

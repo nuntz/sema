@@ -64,7 +64,11 @@ import { isVideoItem } from "../video-item";
 import { compactExpiry, ExpiryPill } from "./ExpiryPill";
 import { emptyState } from "./empty-state";
 import { frontPageSequence } from "./front-page";
-import { gridLightboxLead, loadGridLightboxImages } from "./grid-lightbox";
+import {
+  gridLightboxLead,
+  hasPeekBody,
+  loadGridLightboxImages,
+} from "./grid-lightbox";
 import {
   GridPixelRatioContext,
   gridImageLookahead,
@@ -249,7 +253,11 @@ function GridContent(props: GridProps) {
         cell ??
         undefined);
     if (isVideoItem(item)) {
-      if (props.actions.onVideoPeek) props.actions.onVideoPeek(item);
+      if (props.actions.onVideoPeek)
+        props.actions.onVideoPeek(
+          item,
+          cell?.querySelector<HTMLElement>("img") ?? imageOrigin,
+        );
       else openPrimary(item);
       return;
     }
@@ -257,11 +265,25 @@ function GridContent(props: GridProps) {
       item,
       cell?.querySelector("img") ?? new Image(),
     );
-    if (lead) setLightbox({ item, images: [lead], index: 0 });
-    const images = await loadGridLightboxImages(item, lead, request.signal);
+    // An Item with only a body opens the Peek at once, loading, rather than
+    // waiting for the body (#131).
+    if (lead || hasPeekBody(item))
+      setLightbox({ item, images: lead ? [lead] : [], index: 0 });
+    const { images, failed } = await loadGridLightboxImages(
+      item,
+      lead,
+      request.signal,
+    );
     if (request.signal.aborted || imageRequest !== request || !peekActive())
       return;
-    if (images.length) setLightbox({ item, images, index: 0 });
+    if (images.length) {
+      setLightbox({ item, images, index: 0 });
+      return;
+    }
+    if (lightbox()) closePeek();
+    // A body that failed may still hold images, so it says what happened.
+    if (failed) props.actions.onToast("error", "Images could not be loaded.");
+    else props.actions.onToast("info", "No images in this Item");
   };
   const [sheetItem, setSheetItem] = createSignal<Item>();
   const [sheetStory, setSheetStory] = createSignal<Story>();
@@ -1774,6 +1796,8 @@ function GridContent(props: GridProps) {
           <Lightbox
             images={state().images}
             initialIndex={state().index}
+            title={state().item.title}
+            origin={imageOrigin}
             mayAnimate={props.peekMayAnimate}
             onClose={closePeek}
             onOpenReader={

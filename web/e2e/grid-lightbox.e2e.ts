@@ -4,10 +4,17 @@ import {
   animationTimeline,
   startedAnimations,
 } from "./animations";
+import { tabTo } from "./focus";
 import { clickCellTitle, openGrid } from "./grid-fixture";
 import { openReader } from "./reader";
-import { activateStandalone, rootTint, simulateStatusBar } from "./standalone";
-import { expect, type Locator, test } from "./test";
+import {
+  activateStandalone,
+  rootTint,
+  simulateSafeArea,
+  simulateStatusBar,
+} from "./standalone";
+import { expect, type Locator, type Page, test } from "./test";
+import { landscapePhone, line, touchGesture } from "./touch";
 import { stubYouTube } from "./youtube-stub";
 
 // Play sits on the photo above the title (#95): on the photo, centred
@@ -89,6 +96,102 @@ test("grid peek grows, navigates, and restores focus without marking read", asyn
   expect(mutations).toEqual([]);
 });
 
+test("Enter and Space press the focused Peek control, and v opens the original", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  const { cell } = await openGrid(page);
+  const opened: string[] = [];
+  context.on("page", (popup) => opened.push(popup.url()));
+  await page.keyboard.press("i");
+  const overlay = page.locator(".lb-overlay");
+  await expect(page.locator(".lb-counter")).toHaveText("1 / 3");
+  const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });
+  await expect(zoomIn).toBeVisible();
+  await tabTo(page, zoomIn);
+  await page.keyboard.press("Enter");
+  await expect(overlay).toHaveAttribute("data-zoom", "");
+  await expect(
+    page.getByRole("button", { name: "Zoom out", exact: true }),
+  ).toBeFocused();
+
+  // v opens the original, as it does in the grid. Its page arriving also
+  // proves Enter opened none: the context reports pages in order.
+  const popup = context.waitForEvent("page");
+  await page.keyboard.press("v");
+  await (await popup).waitForURL(/\/lightbox-images\/1\.svg$/);
+  expect(opened).toHaveLength(1);
+  await expect(overlay).toBeVisible();
+
+  const close = page.getByRole("button", {
+    name: "Close Peek",
+    exact: true,
+  });
+  await tabTo(page, close);
+  await page.keyboard.press("Space");
+  await expect(overlay).toHaveCount(0);
+  await expect(cell.locator(".cell-main")).toBeFocused();
+  expect(opened).toHaveLength(1);
+});
+
+test("Enter and Space press a clamped caption, which is a control too", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await openGrid(page, "body", false, "M", {
+    body: `<figure><img src="/media/e2e/lightbox-images/1.svg" width="1600" height="1000" alt=""><figcaption>${"A long caption that runs past two lines, ".repeat(7)}and ends here.</figcaption></figure>`,
+  });
+  await page.keyboard.press("i");
+  const caption = page.locator("#lb-caption");
+  await expect(caption).toHaveAttribute("aria-expanded", "false");
+  await tabTo(page, caption);
+  await page.keyboard.press("Enter");
+  await expect(caption).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Space");
+  await expect(caption).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".lb-overlay")).toBeVisible();
+  await expect(caption).toBeFocused();
+});
+
+test("Escape closes the ? card first and leaves the Peek on its image", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await openGrid(page);
+  await page.keyboard.press("i");
+  const overlay = page.locator(".lb-overlay");
+  await expect(page.locator(".lb-counter")).toHaveText("1 / 3");
+  await page.keyboard.press("j");
+  await expect(page.locator(".lb-counter")).toHaveText("2 / 3");
+  const original = page.getByRole("button", {
+    name: "Open original image",
+    exact: true,
+  });
+  await tabTo(page, original);
+  await page.keyboard.press("?");
+  const card = page.getByRole("region", { name: "Image keyboard help" });
+  await expect(card).toBeVisible();
+  await expect(card).not.toContainText("Reader keys");
+  await expect(
+    card.locator("div", { hasText: "Open image original" }).locator("kbd"),
+  ).toHaveText("v");
+  await expect(
+    card.getByRole("button", {
+      name: "Close image keyboard help",
+      exact: true,
+    }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  await expect(page.locator(".lb-counter")).toHaveText("2 / 3");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(overlay).not.toHaveAttribute("data-closing", "");
+  await expect(original).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(overlay).toHaveCount(0);
+});
+
 test("video without a body has no image action", async ({ page }) => {
   await openGrid(page, "video");
   await page.keyboard.press("i");
@@ -136,7 +239,7 @@ for (const method of ["key", "button"]) {
     if (method === "key") await page.keyboard.press("o");
     else
       await page
-        .getByRole("button", { name: "Open in reader", exact: true })
+        .getByRole("button", { name: "Flip to reader", exact: true })
         .click();
     await expect(page.locator(".lb-overlay")).toHaveCount(0);
     await expect(openReader(page)).toBeVisible();
@@ -245,12 +348,51 @@ test("the image Peek moves for a pointer, not a key", async ({ page }) => {
 
   await hold(true);
   await watchClose();
-  await page
-    .getByRole("button", { name: "Close lightbox", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Close Peek", exact: true }).click();
   await expect.poll(lingered).toBe(true);
   await hold(false);
   await expect(overlay).toHaveCount(0);
+});
+
+// `z` zooms in place for a key, and a pointer's zoom keeps its transition
+// (#135). The timeline is held, so a transition a key started would hold the
+// frame at its fitted size, and stay listed, for as long as the polls run.
+test("a key zooms the Peek in place, and a pointer's zoom moves", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await openGrid(page);
+  const hold = await animationTimeline(page);
+  const overlay = page.locator(".lb-overlay");
+  const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });
+  const zoomOut = page.getByRole("button", { name: "Zoom out", exact: true });
+  // The frame's painted width: the lead's natural 1600px once zoomed to 1:1.
+  const paintedWidth = () =>
+    page
+      .locator(".lb-frame")
+      .evaluate((element) => Math.round(element.getBoundingClientRect().width));
+  // Only the sharp image's fade as it loads, which is no motion of the Peek's.
+  const started = () => startedAnimations(overlay, { except: [".lb-sharp"] });
+
+  await page.keyboard.press("i");
+  await expect(zoomIn).toBeVisible();
+  await hold(true);
+  await page.keyboard.press("z");
+  await expect(zoomOut).toBeVisible();
+  await expect(page.locator(".lb-ratio")).toHaveText("1:1");
+  await expect.poll(paintedWidth).toBe(1600);
+  await expect.poll(started).toEqual([]);
+  await page.keyboard.press("z");
+  await expect(zoomIn).toBeVisible();
+  await expect.poll(paintedWidth).toBeLessThan(1280);
+  await expect.poll(started).toEqual([]);
+
+  await zoomIn.click();
+  await expect(zoomOut).toBeVisible();
+  await expect.poll(started).toContain("transition:transform on .lb-frame");
+  await expect.poll(paintedWidth).toBeLessThan(1280);
+  await hold(false);
+  await expect.poll(paintedWidth).toBe(1600);
 });
 
 // A Flip's reader takes the Peek's place: it doesn't slide in from the side,
@@ -265,11 +407,48 @@ test.describe("on a touch screen", () => {
     await page.keyboard.press("i");
     await expect(page.locator(".lb-overlay")).toBeVisible();
     await page
-      .getByRole("button", { name: "Open in reader", exact: true })
+      .getByRole("button", { name: "Flip to reader", exact: true })
       .tap();
     await expect(openReader(page)).toBeVisible();
     await expect(openReader(page)).toHaveCSS("animation-name", "none");
   });
+});
+
+// The grid Peek names itself by its Item and image, names the Lead Image by
+// the Item's title, and says Peek and Flip, never lightbox (#132).
+test("the grid Peek's accessible names", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await openGrid(page);
+  await page.keyboard.press("i");
+  const dialog = page.getByRole("dialog");
+  await expect(page.locator(".lb-counter")).toHaveText("1 / 3");
+  await expect(dialog).toMatchAriaSnapshot(`
+    - dialog "Image article, image 1 of 3":
+      - img "Image article"
+      - button "Previous image" [disabled]
+      - button "Next image"
+      - banner:
+        - text: 1 / 3
+        - button "Open original image"
+        - button "Flip to reader"
+        - button "Close Peek"
+  `);
+  await expect(dialog.getByRole("button", { name: /zone/ })).toHaveCount(0);
+  await page.keyboard.press("j");
+  await expect(dialog).toMatchAriaSnapshot(`
+    - dialog "Image article, image 2 of 3":
+      - img "Second"
+  `);
+  await expect(dialog).toHaveAccessibleDescription("Second");
+  await page.keyboard.press("?");
+  await expect(
+    page.getByRole("region", { name: "Image keyboard help" }),
+  ).toMatchAriaSnapshot(`
+    - region "Image keyboard help":
+      - text: IMAGE · 2 OF 3
+      - button "Close image keyboard help"
+      - text: ← / k · → / j Previous / next image Escape / i Close Peek z Toggle fit / 1:1 Home / End First / last image v Open image original Tab / Shift+Tab Cycle Peek controls ? Show / hide this card o Flip to reader
+  `);
 });
 
 test("reader lightbox does not offer or respond to the reader flip", async ({
@@ -278,12 +457,12 @@ test("reader lightbox does not offer or respond to the reader flip", async ({
   await page.goto("/e2e/header-fixture.html?view=reader&lightbox=1");
   await page.locator(".lb-openable").first().click();
   await expect(
-    page.getByRole("button", { name: "Open in reader", exact: true }),
+    page.getByRole("button", { name: "Flip to reader", exact: true }),
   ).toHaveCount(0);
   await page.keyboard.press("o");
   await expect(page.locator(".lb-overlay")).toBeVisible();
   await page.keyboard.press("?");
-  await expect(page.locator(".lb-help")).not.toContainText("Open in reader");
+  await expect(page.locator(".lb-help")).not.toContainText("Flip to reader");
 });
 
 test("closing a peek aborts its pending body and a late response cannot reopen it", async ({
@@ -307,6 +486,157 @@ test("closing a peek aborts its pending body and a late response cannot reopen i
   await page.keyboard.press("Escape");
   await aborted;
   release();
+  await expect(page.locator(".lb-overlay")).toHaveCount(0);
+  await expect(cell.locator(".cell-main")).toBeFocused();
+  expect(mutations).toEqual([]);
+});
+
+// An Item without stored variants has no sharper copy to fetch, so its lead
+// opens as it is (#131): `media_variants: []` once opened every grid lead
+// blurred under a progress bar. Both mark the frame in the render that opens
+// it, so a record of every node the Peek adds sees them even if they leave.
+test("a lead without variants opens with no progress and no soft copy", async ({
+  page,
+}) => {
+  await openGrid(page, "image", false, "M", {
+    lead: { media_url: "/media/e2e/lightbox-images/1.svg", media_variants: [] },
+  });
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { seen: string[] }).seen = seen;
+    new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes)
+          if (node instanceof Element)
+            for (const element of [node, ...node.querySelectorAll("*")])
+              for (const name of ["lb-progress", "lb-soft", "lb-sharp"])
+                if (element.classList.contains(name)) seen.push(name);
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await page.keyboard.press("i");
+  const image = page.locator(".lb-image").first();
+  await expect(image).toHaveAttribute("src", /1.svg$/);
+  await expect
+    .poll(() =>
+      image.evaluate((element) => (element as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  // The body's set lands after the lead's own load would have settled.
+  await expect(page.locator(".lb-counter")).toHaveText("1 / 3");
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { seen: string[] }).seen),
+    )
+    .toEqual([]);
+  await expect(image).not.toHaveClass(/lb-soft/);
+});
+
+// A grid lead that failed to load opens as the failure state, with or without
+// variants to try, at a phone and a desktop width (#131). A failure in the
+// middle of a set is the reader's, covered in lightbox.e2e.ts.
+for (const variants of [false, true])
+  for (const width of [390, 1280])
+    test(`a lead that fails to load opens as the failure state: variants ${variants}, ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.route("**/media/e2e/missing/**", (route) =>
+        route.fulfill({ status: 404, body: "" }),
+      );
+      const { cell } = await openGrid(page, "image", false, "M", {
+        lead: {
+          media_url: "/media/e2e/missing/lead.jpg",
+          media_variants: variants
+            ? [
+                {
+                  url: "/media/e2e/missing/lead-640.jpg",
+                  width: 640,
+                  height: 400,
+                },
+                {
+                  url: "/media/e2e/missing/lead-1600.jpg",
+                  width: 1600,
+                  height: 1000,
+                },
+              ]
+            : [],
+        },
+      });
+      await expect(cell).toHaveClass(/media-failed/);
+      await page.keyboard.press("i");
+      const failure = page.locator(".lb-failure");
+      await expect(failure).toContainText("Image could not be loaded.");
+      await expect(
+        failure.getByRole("button", { name: "Open original" }),
+      ).toBeVisible();
+      await expect(page.locator(".lb-image, .lb-progress")).toHaveCount(0);
+    });
+
+// `i` on an Item with only a body opens the Peek at once, loading on an empty
+// frame, rather than waiting for the body (#131).
+test("an Item with only a body shows the Peek before its body arrives", async ({
+  page,
+}) => {
+  await openGrid(page, "body");
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/archive/peek.html", async (route) => {
+    await pending;
+    await route.fallback();
+  });
+  const requested = page.waitForRequest("**/archive/peek.html");
+  await page.keyboard.press("i");
+  await requested;
+  await expect(page.locator(".lb-overlay")).toBeVisible();
+  await expect(page.locator(".lb-frame .lb-progress")).toHaveCount(1);
+  await expect(page.locator(".lb-image")).toHaveCount(0);
+  await expect(page.locator(".lb-close")).toBeFocused();
+  // The ? card counts no images until the set arrives.
+  await page.keyboard.press("?");
+  const card = page.getByRole("region", { name: "Image keyboard help" });
+  await expect(card.locator("header")).toHaveText("IMAGE · LOADING");
+  release();
+  await expect(card.locator("header")).toHaveText("IMAGE · 1 OF 2");
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  await expect(page.locator(".lb-counter")).toHaveText("1 / 2");
+  await expect(page.locator(".lb-image").first()).toHaveAttribute(
+    "src",
+    /2.svg$/,
+  );
+  await expect(page.locator(".lb-progress")).toHaveCount(0);
+});
+
+// A body with no image to show closes the Peek it opened and says so (#131).
+test("an Item with only a body and no images shows the toast and no Peek", async ({
+  page,
+}) => {
+  const { cell, mutations } = await openGrid(page, "body", false, "M", {
+    body: "<p>Only words</p>",
+  });
+  await page.keyboard.press("i");
+  await expect(page.locator(".link-toast")).toHaveText(
+    "No images in this Item",
+  );
+  await expect(page.locator(".lb-overlay")).toHaveCount(0);
+  await expect(cell.locator(".cell-main")).toBeFocused();
+  expect(mutations).toEqual([]);
+});
+
+// A body that fails to load says so, rather than that it has no images.
+test("an Item with only a body that fails to load says its images could not be loaded", async ({
+  page,
+}) => {
+  const { cell, mutations } = await openGrid(page, "body");
+  await page.route("**/archive/peek.html", (route) =>
+    route.fulfill({ status: 500, body: "" }),
+  );
+  await page.keyboard.press("i");
+  await expect(page.locator(".link-toast")).toHaveText(
+    "Images could not be loaded.",
+  );
   await expect(page.locator(".lb-overlay")).toHaveCount(0);
   await expect(cell.locator(".cell-main")).toBeFocused();
   expect(mutations).toEqual([]);
@@ -375,7 +705,7 @@ for (const method of ["Escape", "i", "button", "Back"]) {
     else if (method === "Back") await page.goBack();
     else
       await page
-        .getByRole("button", { name: "Close lightbox", exact: true })
+        .getByRole("button", { name: "Close Peek", exact: true })
         .click();
     await expect(page.locator(".lb-overlay")).toHaveCount(0);
     await expect(page.locator(".scope-cell__title")).toHaveText("#design");
@@ -449,12 +779,7 @@ test("desktop Peek pill reveals on hover and keyboard focus", async ({
   await page.mouse.move(0, 0);
   await cell.locator(".cell-main").focus();
   // The Feed shortcut in the cell copy precedes the per-cell actions.
-  for (let step = 0; step < 6; step++) {
-    await page.keyboard.press("Tab");
-    if (await pill.evaluate((button) => button === document.activeElement))
-      break;
-  }
-  await expect(pill).toBeFocused();
+  await tabTo(page, pill, 6);
   await expect(pill).toHaveCSS("opacity", "1");
   await page.keyboard.press("Enter");
   await expect(page.locator(".lb-overlay")).toBeVisible();
@@ -613,7 +938,7 @@ for (const entry of ["glyph", "key", "sheet", "story"]) {
 test("Video Item main button opens the Poster; Play failure stays in the frame", async ({
   page,
 }) => {
-  await stubYouTube(page, true);
+  await stubYouTube(page, { failure: "refused" });
   const { cell } = await openGrid(page, "youtube");
   await clickCellTitle(cell);
   await expect(page.locator(".video-media-card")).toBeVisible();
@@ -622,10 +947,11 @@ test("Video Item main button opens the Poster; Play failure stays in the frame",
   await expect(page.locator(".video-failure")).toContainText(
     "Plays on YouTube only",
   );
-  await expect(page.locator(".video-failure a")).toHaveAttribute(
-    "href",
-    "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-  );
+  await expect(
+    page
+      .locator(".video-failure")
+      .getByRole("link", { name: "Open on YouTube", exact: true }),
+  ).toHaveAttribute("href", "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await expect(page.locator(".video-media-band")).toHaveCount(0);
   expect(page.context().pages()).toHaveLength(1);
 });
@@ -642,8 +968,11 @@ for (const key of ["Escape", "i"]) {
     await expect(player).toHaveAttribute("data-state", "1");
     const original = await player.elementHandle();
     await player.focus();
+    // Shift+Tab out of the player stays in the Peek, on its strip (#133).
     await page.keyboard.press("Shift+Tab");
-    await expect(page.locator(".video-peek")).toBeFocused();
+    await expect(
+      page.getByRole("button", { name: "Close Peek" }),
+    ).toBeFocused();
     await page.keyboard.press(key);
     await expect(page.locator(".video-peek")).toHaveCount(0);
     await expect(page.locator('.video-stage[data-mode="dock"]')).toBeVisible();
@@ -662,7 +991,7 @@ for (const control of ["Seek", "Pause"]) {
     test(`${key} works in Video Peek after seeking or pausing with ${control}`, async ({
       page,
     }) => {
-      await stubYouTube(page, false, true);
+      await stubYouTube(page, { controls: true });
       const { cell } = await openGrid(page, "youtube");
       await page.keyboard.press("i");
       await page
@@ -693,7 +1022,7 @@ test("Escape closes Video Peek after leaving other YouTube controls", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await stubYouTube(page, false, true);
+  await stubYouTube(page, { controls: true });
   await openGrid(page, "youtube");
   await page.keyboard.press("i");
   await page
@@ -942,7 +1271,8 @@ test("installed phone peeks tint the status bar from the grid", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: "light" });
   await stubYouTube(page);
-  const scrim = ["rgb(12, 13, 15)", "rgb(12, 13, 15)"];
+  // The light theme takes the dark scrim and tints (the Dark Frame Rule, #129).
+  const scrim = ["rgb(6, 7, 8)", "rgb(6, 7, 8)"];
 
   await openGrid(page, "youtube");
   await simulateStatusBar(page, 47);
@@ -960,9 +1290,92 @@ test("installed phone peeks tint the status bar from the grid", async ({
   await activateStandalone(page);
   await page.keyboard.press("i");
   await expect(page.locator(".lb-overlay")).toBeVisible();
-  expect(await rootTint(page)).toEqual(["rgb(8, 9, 10)", "rgb(8, 9, 10)"]);
+  expect(await rootTint(page)).toEqual(["rgb(6, 7, 8)", "rgb(6, 7, 8)"]);
   await expect(page.locator(".lb-overlay")).toHaveAttribute("data-idle", "", {
     timeout: 4000,
   });
   expect(await rootTint(page)).toEqual(scrim);
+});
+
+// A phone on its side is wider than the phone edge, so it gets the desktop
+// Peek's layout, but it is still a touch screen: touch, not width, decides
+// the gestures (#127).
+test.describe("on a phone in landscape", () => {
+  test.use({ viewport: landscapePhone, hasTouch: true });
+  const middle = { x: landscapePhone.width / 2, y: landscapePhone.height / 2 };
+
+  async function openPeek(page: Page) {
+    await openGrid(page);
+    await page.keyboard.press("i");
+    await expect(page.locator(".lb-counter")).toHaveText("1 / 3");
+  }
+
+  test("a swipe moves to the next image", async ({ page }) => {
+    await openPeek(page);
+    await touchGesture(page, [
+      line(
+        { x: middle.x + 240, y: middle.y },
+        { x: middle.x - 240, y: middle.y },
+      ),
+    ]);
+    await expect(page.locator(".lb-counter")).toHaveText("2 / 3");
+  });
+
+  test("a pinch zooms", async ({ page }) => {
+    await openPeek(page);
+    const overlay = page.locator(".lb-overlay");
+    await expect(overlay).not.toHaveAttribute("data-zoom");
+    await touchGesture(page, [
+      line(
+        { x: middle.x - 35, y: middle.y },
+        { x: middle.x - 70, y: middle.y },
+      ),
+      line(
+        { x: middle.x + 35, y: middle.y },
+        { x: middle.x + 70, y: middle.y },
+      ),
+    ]);
+    await expect(overlay).toHaveAttribute("data-zoom", "");
+  });
+
+  test("a drag down closes the Peek", async ({ page }) => {
+    await openPeek(page);
+    await touchGesture(page, [
+      line({ x: middle.x, y: 100 }, { x: middle.x, y: 260 }),
+    ]);
+    await expect(page.locator(".lb-overlay")).toHaveCount(0);
+  });
+
+  // The installed app on its side: 47px notch and corner insets either side,
+  // under the phone layout just below its edge and the desktop one past it.
+  for (const width of [phoneViewportMaxWidth - 1, landscapePhone.width]) {
+    test(`at ${width}px every Peek control lies inside the side safe area`, async ({
+      page,
+    }) => {
+      const inset = 47;
+      await page.setViewportSize({ width, height: landscapePhone.height });
+      await openPeek(page);
+      await simulateSafeArea(page, { left: inset, right: inset });
+      const overlay = page.locator(".lb-overlay");
+      await animationsFinished(overlay, { subtree: true });
+      await expect
+        .poll(() =>
+          overlay.evaluate((dialog, inset) => {
+            const outside: string[] = [];
+            for (const control of dialog.querySelectorAll<HTMLElement>(
+              "button, .lb-counter, .lb-caption p",
+            )) {
+              const box = control.getBoundingClientRect();
+              if (!box.width || !box.height) continue;
+              if (box.left < inset || box.right > innerWidth - inset)
+                outside.push(
+                  `${control.getAttribute("aria-label") ?? control.className} ${Math.round(box.left)}–${Math.round(box.right)}`,
+                );
+            }
+            return outside;
+          }, inset),
+        )
+        .toEqual([]);
+    });
+  }
 });

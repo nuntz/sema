@@ -3,6 +3,7 @@ import type { Item } from "../types";
 import { gridLightboxLead, loadGridLightboxImages } from "./grid-lightbox";
 
 const item = {
+  title: "Harbour at dawn",
   media_url: "https://sema.test/media/lead.jpg",
   media_w: 800,
   media_h: 600,
@@ -46,9 +47,13 @@ it("builds the stored lead with dimensions and variants", () => {
     width: 800,
     height: 600,
     variants: item.media_variants,
-    alt: "",
+    alt: "Harbour at dawn",
     caption: "",
   });
+  // The cell's own alt, when it has one, says more than the title.
+  expect(
+    gridLightboxLead(item, { ...element, alt: "Boats at anchor" })?.alt,
+  ).toBe("Boats at anchor");
   for (const change of [
     { media_url: undefined },
     { media_type: "video" },
@@ -71,7 +76,8 @@ it("loads body images in order, filtering external images and duplicates", async
   vi.stubGlobal("fetch", fetcher);
   const signal = new AbortController().signal;
   const lead = gridLightboxLead(item, image(item.media_url ?? ""));
-  const images = await loadGridLightboxImages(item, lead, signal);
+  const { images, failed } = await loadGridLightboxImages(item, lead, signal);
+  expect(failed).toBe(false);
   expect(images.map((member) => member.src)).toEqual([
     item.media_url,
     "https://sema.test/media/a.jpg",
@@ -85,23 +91,45 @@ it("loads body images in order, filtering external images and duplicates", async
     credentials: "same-origin",
     signal,
   });
-  expect(await loadGridLightboxImages(item, undefined, signal)).toHaveLength(3);
+  expect(
+    (await loadGridLightboxImages(item, undefined, signal)).images,
+  ).toHaveLength(3);
 });
 
-it("silently retains the lead after failed or aborted fetches", async () => {
+it("retains the lead after a failed fetch, and says the fetch failed", async () => {
   const lead = gridLightboxLead(item, image(item.media_url ?? ""));
-  const controller = new AbortController();
-  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
-  expect(await loadGridLightboxImages(item, lead, controller.signal)).toEqual([
-    lead,
-  ]);
+  const signal = new AbortController().signal;
+  for (const fetcher of [
+    vi.fn().mockRejectedValue(new Error("offline")),
+    vi.fn().mockResolvedValue(new Response("", { status: 500 })),
+  ]) {
+    vi.stubGlobal("fetch", fetcher);
+    expect(await loadGridLightboxImages(item, lead, signal)).toEqual({
+      images: [lead],
+      failed: true,
+    });
+    // With no lead the set is empty, and still says the fetch failed rather
+    // than that the body has no images.
+    expect(await loadGridLightboxImages(item, undefined, signal)).toEqual({
+      images: [],
+      failed: true,
+    });
+  }
+});
+
+it("an empty body is no failure", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockResolvedValue(new Response("", { status: 500 })),
+    vi.fn().mockResolvedValue(new Response("<p>Only words</p>")),
   );
-  expect(await loadGridLightboxImages(item, lead, controller.signal)).toEqual([
-    lead,
-  ]);
+  expect(
+    await loadGridLightboxImages(item, undefined, new AbortController().signal),
+  ).toEqual({ images: [], failed: false });
+});
+
+it("an aborted fetch retains the lead and is no failure", async () => {
+  const lead = gridLightboxLead(item, image(item.media_url ?? ""));
+  const controller = new AbortController();
   vi.stubGlobal(
     "fetch",
     vi.fn().mockImplementation(() => {
@@ -109,12 +137,14 @@ it("silently retains the lead after failed or aborted fetches", async () => {
       return Promise.resolve(new Response('<img src="/media/late.jpg">'));
     }),
   );
-  expect(await loadGridLightboxImages(item, lead, controller.signal)).toEqual([
-    lead,
-  ]);
-  expect(await loadGridLightboxImages(item, lead, controller.signal)).toEqual([
-    lead,
-  ]);
+  expect(await loadGridLightboxImages(item, lead, controller.signal)).toEqual({
+    images: [lead],
+    failed: false,
+  });
+  expect(await loadGridLightboxImages(item, lead, controller.signal)).toEqual({
+    images: [lead],
+    failed: false,
+  });
 });
 
 it("keeps the lead when its grid thumbnail is smaller than the reader cutoff", async () => {
@@ -131,7 +161,7 @@ it("keeps the lead when its grid thumbnail is smaller than the reader cutoff", a
         new Response('<img src="/media/lead.jpg"><img src="/media/body.jpg">'),
       ),
   );
-  const images = await loadGridLightboxImages(
+  const { images } = await loadGridLightboxImages(
     item,
     lead,
     new AbortController().signal,

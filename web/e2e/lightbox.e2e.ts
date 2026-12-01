@@ -4,6 +4,7 @@ import {
   animationTimeline,
   startedAnimations,
 } from "./animations";
+import { tabTo } from "./focus";
 import { openReader } from "./reader";
 import { activateStandalone, rootTint, simulateStatusBar } from "./standalone";
 import { expect, type Page, test } from "./test";
@@ -27,19 +28,8 @@ for (const width of [1280, 390]) {
       await expect(
         page.getByRole("button", { name: "Previous image", exact: true }),
       ).toHaveAttribute("aria-disabled", "true");
-    for (const key of [
-      "n",
-      "p",
-      "Space",
-      "PageDown",
-      "PageUp",
-      "v",
-      "+",
-      "-",
-      "f",
-      "r",
-      "c",
-    ])
+    // Space and Enter press the focused control, and v opens the original.
+    for (const key of ["n", "p", "PageDown", "PageUp", "+", "-", "f", "r", "c"])
       await page.keyboard.press(key);
     await expect(page.locator(".lb-counter")).toHaveText("1 / 3");
     await page.keyboard.press("j");
@@ -84,16 +74,14 @@ for (const width of [1280, 390]) {
   });
 }
 
-// The reader's image lightbox follows the Peek's policy (input-modality.ts):
+// The reader's Peek follows the grid Peek's policy (input-modality.ts):
 // a pointer grows it from its image and shrinks it back, a key opens and
 // closes it in place. Written like grid-lightbox's `the image Peek moves for
 // a pointer, not a key`: each step holds the animation timeline, so its polls
 // read the first frame of whatever it started, and a close is read in the
-// microtask after the task that closed it, where a lightbox leaving in place
+// microtask after the task that closed it, where a Peek leaving in place
 // has already unmounted and one that animates is still waiting out its shrink.
-test("the reader's image lightbox moves for a pointer, not a key", async ({
-  page,
-}) => {
+test("the reader's Peek moves for a pointer, not a key", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 844 });
   await page.goto("/e2e/header-fixture.html?view=reader&lightbox=1");
   const hold = await animationTimeline(page);
@@ -165,7 +153,7 @@ test("the reader's image lightbox moves for a pointer, not a key", async ({
   await expect.poll(offFinal).toEqual([0, 0, 0, 0]);
   await expect.poll(opacity).toBe("1");
   // Only the sharp image's fade as it loads, which is no motion of the
-  // lightbox's.
+  // Peek's.
   await expect
     .poll(() => startedAnimations(overlay, { except: [".lb-sharp"] }))
     .toEqual([]);
@@ -194,13 +182,45 @@ test("the reader's image lightbox moves for a pointer, not a key", async ({
 
   await hold(true);
   await watchClose();
-  await page
-    .getByRole("button", { name: "Close lightbox", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Close Peek", exact: true }).click();
   await expect.poll(lingered).toBe(true);
   await hold(false);
   await expect(overlay).toHaveCount(0);
   await expect(origin).toBeFocused();
+});
+
+// The reader's Peek names itself by the Item and image too, and a caption
+// describes the image rather than naming the Peek (#132).
+test("the reader's Peek's accessible names", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await page.route("**/reader-body.html", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<img src="/media/e2e/lightbox-images/1.svg" width="1600" height="1000" alt=""><figure><img src="/media/e2e/lightbox-images/2.svg" width="1600" height="1000" alt="A cable ship"><figcaption>The repair ship at anchor</figcaption></figure>',
+    }),
+  );
+  await page.goto("/e2e/header-fixture.html?view=reader&lightbox=1");
+  await page.locator(".lb-openable").first().click();
+  const dialog = page.getByRole("dialog", { name: /image 1 of 2/ });
+  await expect(dialog).toMatchAriaSnapshot(`
+    - dialog "Undersea cable repairs are taking three times longer than a decade ago, image 1 of 2":
+      - button "Previous image" [disabled]
+      - button "Next image"
+      - banner:
+        - text: 1 / 2
+        - button "Open original image"
+        - button "Close Peek"
+  `);
+  await expect(dialog.getByRole("button", { name: /zone|reader/ })).toHaveCount(
+    0,
+  );
+  await page.keyboard.press("j");
+  const second = page.getByRole("dialog", { name: /image 2 of 2/ });
+  await expect(second).toMatchAriaSnapshot(`
+    - dialog "Undersea cable repairs are taking three times longer than a decade ago, image 2 of 2":
+      - img "A cable ship"
+  `);
+  await expect(second).toHaveAccessibleDescription("The repair ship at anchor");
 });
 
 test("desktop zoom, help, body failure and inline keyboard entry", async ({
@@ -223,9 +243,15 @@ test("desktop zoom, help, body failure and inline keyboard entry", async ({
   await page.keyboard.press("j");
   await expect(overlay).not.toHaveAttribute("data-zoom", "");
   await page.keyboard.press("?");
-  await expect(page.locator(".lb-help")).toContainText(
-    "Reader keys are suspended",
-  );
+  const card = page.getByRole("region", { name: "Image keyboard help" });
+  await expect(card).toBeVisible();
+  await expect(
+    card.locator("div", { hasText: "Open image original" }).locator("kbd"),
+  ).toHaveText("v");
+  await expect(card).not.toContainText("Reader keys");
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  await expect(overlay).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(overlay).toHaveCount(0);
   await expect(origin).toBeFocused();
@@ -236,6 +262,31 @@ test("desktop zoom, help, body failure and inline keyboard entry", async ({
     "Image could not be loaded",
   );
   await expect(page.locator(".lb-failure button")).toHaveText("Open original");
+});
+
+test("Enter presses the focused control in the reader's Peek", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await page.goto("/e2e/header-fixture.html?view=reader&lightbox=1");
+  const opened: string[] = [];
+  context.on("page", (popup) => opened.push(popup.url()));
+  const origin = page.locator(".lb-openable").first();
+  await origin.scrollIntoViewIfNeeded();
+  await origin.focus();
+  await origin.press("Enter");
+  const overlay = page.locator(".lb-overlay");
+  const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });
+  await expect(zoomIn).toBeVisible();
+  await tabTo(page, zoomIn);
+  await page.keyboard.press("Enter");
+  await expect(overlay).toHaveAttribute("data-zoom", "");
+  // A page v opens arrives after any Enter opened, so none came before it.
+  const popup = context.waitForEvent("page");
+  await page.keyboard.press("v");
+  await (await popup).waitForURL(/\/lightbox-images\/1\.svg$/);
+  expect(opened).toHaveLength(1);
 });
 
 test("phone paging flips the counter mid-swipe and downward drag dismisses", async ({
@@ -368,8 +419,10 @@ test("phone pinch and double tap zoom while navigation stays suspended", async (
   await expect(page.locator(".lb-counter")).toHaveText("1 / 3 · 2.0×");
   await page.keyboard.press("j");
   await expect(page.locator(".lb-counter")).toHaveText("2 / 3");
+  // A double-tap fills the upright screen's height with a 16:10 image, 3.9×,
+  // since that is more than 2× (#130).
   await page.mouse.dblclick(195, 420);
-  await expect(page.locator(".lb-counter")).toHaveText("2 / 3 · 2.0×");
+  await expect(page.locator(".lb-counter")).toHaveText("2 / 3 · 3.9×");
 });
 
 test("single-image reduced-motion view omits navigation and returns focus", async ({
@@ -694,6 +747,39 @@ for (const width of [390, 1280]) {
         height: 44,
       });
     }
+    // The scrim and the `?` card are the same dark in either theme: the paper
+    // never shows through, and the card's close keeps its glyph (#129).
+    await page.keyboard.press("?");
+    await expect(page.locator(".lb-help")).toBeVisible();
+    const frame = () =>
+      page.evaluate(() => {
+        const colour = (
+          selector: string,
+          property: "backgroundColor" | "color",
+        ) => {
+          const element = document.querySelector(selector);
+          return element ? getComputedStyle(element)[property] : "";
+        };
+        return {
+          scrim: colour(".lb-scrim", "backgroundColor"),
+          card: colour(".lb-help", "backgroundColor"),
+          text: colour(".lb-help", "color"),
+          close: colour(".lb-help header button", "backgroundColor"),
+          glyph: colour(".lb-help header button svg", "color"),
+          barGlyph: colour(".lb-actions .lb-close svg", "color"),
+        };
+      });
+    const dark = {
+      scrim: "rgba(6, 7, 8, 0.94)",
+      card: "rgb(23, 24, 26)",
+      text: "rgb(244, 242, 238)",
+      close: "rgba(23, 24, 26, 0.72)",
+      glyph: "rgb(168, 174, 182)",
+      barGlyph: "rgb(168, 174, 182)",
+    };
+    expect(await frame()).toEqual(dark);
+    await page.emulateMedia({ colorScheme: "dark" });
+    expect(await frame()).toEqual(dark);
   });
 }
 
@@ -707,8 +793,9 @@ test("installed phone lightbox clears the edge blur and tints the status bar", a
   await activateStandalone(page);
   await page.locator(".lb-openable").first().click();
   const overlay = page.locator(".lb-overlay");
-  const bar = ["rgb(8, 9, 10)", "rgb(8, 9, 10)"];
-  const scrim = ["rgb(34, 35, 36)", "rgb(34, 35, 36)"];
+  // The light theme takes the dark scrim and tints (the Dark Frame Rule, #129).
+  const bar = ["rgb(6, 7, 8)", "rgb(6, 7, 8)"];
+  const scrim = ["rgb(6, 7, 8)", "rgb(6, 7, 8)"];
 
   // Controls sit below the strongest part of the blur, which takes the bar's colour.
   await expect

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildLightboxSet,
   fittedRect,
+  hasVariants,
   type LightboxImage,
   originalSource,
 } from "./lightbox-set";
@@ -242,6 +243,14 @@ describe("lightbox set", () => {
     expect(result[1].caption).toBe("Caption");
     expect(result[0].variants).toBe(lead.variants);
   });
+  it("captions a body image by its alt when it has no figcaption, but never a lead", () => {
+    const lead = member("https://sema.test/media/lead.jpg");
+    const result = buildLightboxSet(
+      body(member(undefined, { caption: " " })),
+      lead,
+    );
+    expect(result.map((image) => image.caption)).toEqual(["", "Description"]);
+  });
   it("deduplicates lead and body sources", () => {
     const lead = member();
     expect(buildLightboxSet(body(member(), member()), lead)).toEqual([lead]);
@@ -324,5 +333,63 @@ describe("fixed image geometry", () => {
     Object.assign(broken.element, { naturalWidth: 100, naturalHeight: 900 });
     expect(rect).toEqual({ width: 350, height: 87.5, left: 20, top: 378.25 });
     expect(originalSource(broken)).toBe(broken.src);
+  });
+  it("frames a set that has not arrived at 16:9", () => {
+    expect(fittedRect(undefined, 1280, 900)).toEqual({
+      width: 1240,
+      height: 697.5,
+      left: 20,
+      top: 101.25,
+    });
+  });
+  it("never scales an image above its natural size (#130)", () => {
+    const centred = { width: 40, height: 40, left: 620, top: 430 };
+    expect(
+      fittedRect(member(undefined, { width: 40, height: 40 }), 1280, 900),
+    ).toEqual(centred);
+    expect(
+      fittedRect(
+        member(undefined, { naturalWidth: 40, naturalHeight: 40 }),
+        1280,
+        900,
+      ),
+    ).toEqual(centred);
+  });
+  it("takes an undeclared lead's size from its largest variant, not its thumbnail", () => {
+    const lead = {
+      ...member("https://sema.test/media/a", {
+        naturalWidth: 640,
+        naturalHeight: 320,
+      }),
+      variants: [
+        { url: "small", width: 640, height: 320 },
+        { url: "large", width: 2400, height: 1200 },
+      ],
+    };
+    expect(fittedRect(lead, 1280, 900)).toEqual({
+      width: expect.closeTo(1240),
+      height: expect.closeTo(620),
+      left: expect.closeTo(20),
+      top: expect.closeTo(140),
+    });
+  });
+  it("fits between the bars it is given, 20px clear of each", () => {
+    const image = member(undefined, { width: 1600, height: 1200 });
+    expect(fittedRect(image, 1280, 900, { top: 64, bottom: 122 })).toEqual({
+      width: expect.closeTo(898.67),
+      height: 674,
+      left: expect.closeTo(190.67),
+      top: 84,
+    });
+  });
+  it("treats an empty variant list as no variants (#131)", () => {
+    expect(hasVariants({ ...member(), variants: [] })).toBe(false);
+    expect(hasVariants(member())).toBe(false);
+    expect(
+      hasVariants({
+        ...member(),
+        variants: [{ url: "large", width: 2400, height: 1200 }],
+      }),
+    ).toBe(true);
   });
 });

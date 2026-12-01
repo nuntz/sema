@@ -3,8 +3,20 @@ import { lightboxBindings } from "./lightbox-keys";
 
 const groups = [
   {
-    title: "Lightbox",
+    title: "Peek",
     bindings: lightboxBindings,
+  },
+  {
+    title: "Video",
+    bindings: [
+      ["o", "Flip the video Peek to its reader"],
+      [
+        "Space",
+        "Pause / resume the video Peek · the reader's video while it's in view",
+      ],
+      ["d", "Expand the Dock"],
+      ["Shift+D", "Close the Dock"],
+    ],
   },
   {
     title: "Navigation",
@@ -16,7 +28,7 @@ const groups = [
       ["Space / PageDown", "Page down"],
       ["Shift+Space / PageUp", "Page up"],
       ["Home / g → g", "Return to top"],
-      ["End / Shift+g", "Go to caught-up card"],
+      ["End / Shift+G", "Go to caught-up card"],
     ],
   },
   {
@@ -29,7 +41,7 @@ const groups = [
       ["g → r", "Open Archive"],
       ["g → s", "Open / close Feeds & settings"],
       ["a", "Toggle unread only"],
-      ["Shift+a", "Toggle Archive"],
+      ["Shift+A", "Toggle Archive"],
       ["t", "Toggle Front Page / Latest"],
     ],
   },
@@ -39,16 +51,15 @@ const groups = [
       ["+ / .", "Boost / undo boost"],
       ["− / ,", "Bury / undo bury"],
       ["f", "Keep / unkeep"],
-      ["Shift+k", "Keep / unkeep in reader"],
+      ["Shift+K", "Keep / unkeep in reader"],
       ["m", "Toggle read for the item or story (grid)"],
       ["Shift+F10 / Menu", "More actions for the item or story (grid)"],
-      ["Shift+m", "Mark read from here on Front Page; below here in Latest"],
+      ["Shift+M", "Mark read from here on Front Page; below here in Latest"],
       ["u", "Undo last read batch / grid clear"],
       ["c", "Copy or share original"],
       ["s", "Send (set up in Feeds & settings)"],
       ["v", "Open original"],
       ["i", "Toggle Peek in grid · Play in reader"],
-      ["Space", "Pause / resume video in Peek · in reader while it's in view"],
       ["r", "Show related coverage"],
     ],
   },
@@ -117,8 +128,7 @@ export function KeyboardMap(props: {
         </header>
         <p class="keys-note">
           Press sequences one key at a time: g → t means g, then t. Shortcuts
-          pause while typing. Reader keys are suspended while the lightbox is
-          open.
+          pause while typing. Reader keys are suspended while a Peek is open.
         </p>
         <label class="keys-preference">
           <input

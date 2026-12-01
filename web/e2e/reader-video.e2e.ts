@@ -1,3 +1,4 @@
+import type { VideoFailure } from "../src/youtube-player";
 import { animationsFinished } from "./animations";
 import { openReader } from "./reader";
 import { expect, type Page, test } from "./test";
@@ -68,7 +69,7 @@ test("Reddit YouTube link replaces destination card and leaves description unpar
 test("reader dwell continues after iframe blur and pauses on player pause", async ({
   page,
 }) => {
-  await stubYouTube(page, false, true);
+  await stubYouTube(page, { controls: true });
   await page.clock.install();
   await page.goto("/e2e/header-fixture.html?view=reader&media=video");
   await page.keyboard.press("i");
@@ -97,7 +98,7 @@ test("reader dwell continues after iframe blur and pauses on player pause", asyn
 test("Escape closes the reader after using the player's own controls", async ({
   page,
 }) => {
-  await stubYouTube(page, false, true);
+  await stubYouTube(page, { controls: true });
   await page.goto(
     "/e2e/header-fixture.html?view=reader&media=video&lightbox=1",
   );
@@ -120,7 +121,7 @@ test("Escape closes the reader after using the player's own controls", async ({
 test("Tab moves past the reader player instead of looping back into it", async ({
   page,
 }) => {
-  await stubYouTube(page, false, true);
+  await stubYouTube(page, { controls: true });
   await page.goto("/e2e/header-fixture.html?view=reader&media=video");
   await page.keyboard.press("i");
   const player = page.locator(".video-embed iframe");
@@ -149,7 +150,7 @@ test("Tab moves past the reader player instead of looping back into it", async (
 test("failed embed loading shows Open without restoring the Poster", async ({
   page,
 }) => {
-  await stubYouTube(page, true);
+  await stubYouTube(page, { failure: "refused" });
   await page.goto("/e2e/header-fixture.html?view=reader&media=video");
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(page.locator(".video-failure")).toContainText(
@@ -159,11 +160,45 @@ test("failed embed loading shows Open without restoring the Poster", async ({
   await expect(page.locator("body")).toHaveAttribute("data-plays", "1");
 });
 
+// Each failure says why the video can't play, with the same way out (#132).
+for (const failure of ["refused", "offline", "timeout"] as const) {
+  test(`a video that can't play says why: ${failure}`, async ({
+    page,
+    context,
+  }) => {
+    await stubYouTube(page, {
+      failure: failure === "offline" ? undefined : failure,
+    });
+    if (failure === "timeout") await page.clock.install();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/e2e/header-fixture.html?view=reader&media=video");
+    if (failure === "offline") await context.setOffline(true);
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    if (failure === "timeout") {
+      await expect(page.locator(".video-embed iframe")).toHaveCount(1);
+      await page.clock.runFor(15_000);
+    }
+    const message = {
+      refused: "Plays on YouTube only",
+      offline: "Offline: the video can't load",
+      timeout: "YouTube didn't respond",
+    }[failure];
+    const status = page.getByRole("status").filter({ hasText: message });
+    await expect(status).toHaveText(`${message}Open on YouTube`);
+    await expect(
+      status.getByRole("link", { name: "Open on YouTube", exact: true }),
+    ).toHaveAttribute("href", "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  });
+}
+
 const extractedVideo = (id: string, title: string) =>
   `<a class="media-card" href="https://www.youtube.com/watch?v=${id}" title="${title}" target="_blank"><span class="media-card-thumbnail"><img src="/media/e2e/reader-media/0.svg" alt="" loading="lazy"><span class="video-card-play" aria-hidden="true"></span></span><span class="video-provider-strip"><b>YOUTUBE</b><i></i><span>www.youtube.com/watch?v=${id}</span><strong>Watch<span class="media-card-open"></span></strong></span></a>`;
 
-async function openArticleWithVideos(page: Page, failure = false) {
-  await stubYouTube(page, failure, true);
+async function openArticleWithVideos(
+  page: Page,
+  failure?: Exclude<VideoFailure, "offline">,
+) {
+  await stubYouTube(page, { failure, controls: true });
   await page.route("**/e2e/reader-body.html", (route) =>
     route.fulfill({
       contentType: "text/html",
@@ -270,7 +305,7 @@ test("article videos share reader dwell while any video keeps playing", async ({
 test("article video failures retain Open without navigating away", async ({
   page,
 }) => {
-  await openArticleWithVideos(page, true);
+  await openArticleWithVideos(page, "refused");
   await page
     .getByRole("button", { name: "Play Project breakdown", exact: true })
     .click();
@@ -287,7 +322,7 @@ test("article video failures retain Open without navigating away", async ({
   const popup = page.waitForEvent("popup");
   await page
     .locator(".reader-video .video-failure")
-    .getByRole("link", { name: "Open" })
+    .getByRole("link", { name: "Open on YouTube", exact: true })
     .click();
   await expect(await popup).toHaveURL(
     "https://www.youtube.com/watch?v=dQw4w9WgXcQ",

@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import type { VideoFailure } from "../src/youtube-player";
 
 /**
  * Append every state the player reports from now on to its `data-state-log`,
@@ -40,32 +41,47 @@ export async function seekPlayer(player: Locator, seconds: number) {
  * Playing is reported 400ms after the app's playVideo, as a real player
  * buffers first, so a test that acts before its player plays, such as Escape
  * on a Peek that can only Dock a live video, fails on every run rather than
- * on a busy CI runner (#68).
+ * on a busy CI runner (#68). A pause, from the app or the player's own Pause,
+ * cancels a play still pending, as a real player stays paused, so a test that
+ * pauses right after opening its player doesn't see it start playing 400ms
+ * later. `failure` names the VideoFailure the player causes: "refused"
+ * refuses the embed (onError 150), and "timeout" never answers, as a player
+ * YouTube doesn't serve; "offline" is the context's, not the player's.
+ * `controls` adds Seek, Pause and Mute buttons inside the player.
  */
 export async function stubYouTube(
   page: Page,
-  failure = false,
-  controls = false,
+  {
+    failure,
+    controls = false,
+  }: {
+    failure?: Exclude<VideoFailure, "offline">;
+    controls?: boolean;
+  } = {},
 ) {
   await page.route("https://www.youtube-nocookie.com/embed/*", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: `${controls ? '<button onclick="seek()">Seek</button><button onclick="state(2)">Pause</button><button>Mute</button>' : ""}<script>
+      body: `${controls ? '<button onclick="seek()">Seek</button><button onclick="pause()">Pause</button><button>Mute</button>' : ""}<script>
       const params = new URLSearchParams(location.search);
       const origin = params.get('origin');
       let seconds = Number(params.get('start')) || 87;
       const send = message => parent.postMessage(JSON.stringify(message), origin);
       const state = playerState => send({event:'infoDelivery', info:{playerState, currentTime:seconds}});
-      const seek = () => { state(3); setTimeout(() => state(1), 20); };
+      let plays = [];
+      const play = delay => plays.push(setTimeout(() => state(1), delay));
+      const pause = () => { plays.forEach(clearTimeout); plays = []; state(2); };
+      const seek = () => { state(3); play(20); };
       addEventListener('message', event => {
         if (event.source !== parent || event.origin !== origin) return;
         let message; try { message = JSON.parse(event.data); } catch { return; }
         if (message.event === 'listening') {
-          if (${failure}) send({event:'onError', info:150});
+          if (${failure === "timeout"}) return;
+          if (${failure === "refused"}) send({event:'onError', info:150});
           else { send({event:'onReady'}); state(-1); }
         } else if (message.event === 'command') {
-          if (message.func === 'playVideo') setTimeout(() => state(1), 400);
-          if (message.func === 'pauseVideo') state(2);
+          if (message.func === 'playVideo') play(400);
+          if (message.func === 'pauseVideo') pause();
           if (message.func === 'seekTo') { seconds = message.args[0]; seek(); }
         }
       });

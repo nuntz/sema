@@ -3,10 +3,17 @@ import { expect, type Page } from "@playwright/test";
 // Chromium has no status bar or standalone mode: override the real env() inset
 // and switch on the production standalone rules through CSSOM.
 export async function simulateStatusBar(page: Page, top: number, bottom = 0) {
+  await simulateSafeArea(page, { top, bottom });
+}
+
+/** Overrides every env() safe-area inset at once; a side left out is 0. A
+ * phone in landscape has side insets, for its notch and rounded corners. */
+export async function simulateSafeArea(
+  page: Page,
+  insets: { top?: number; bottom?: number; left?: number; right?: number },
+) {
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Emulation.setSafeAreaInsetsOverride", {
-    insets: { top, bottom },
-  });
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
 }
 
 export async function activateStandalone(page: Page) {

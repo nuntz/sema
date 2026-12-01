@@ -162,7 +162,7 @@ A surface opened over the grid or reader that owns the keyboard and the back but
 _Avoid_: Modal, dialog, sheet, popup, panel
 
 **Peek**:
-An Overlay that shows an Item's images, or Plays a Video Item, over the grid without marking the Item Read. A Peek on a Story acts on the Lead.
+An Overlay that shows an Item's images over the grid or its reader, or Plays a Video Item over the grid, without marking the Item Read. Only a Peek over the grid can Flip. A Peek on a Story acts on the Lead.
 _Avoid_: Lightbox, preview, image viewer, gallery, player overlay
 
 **Flip**:

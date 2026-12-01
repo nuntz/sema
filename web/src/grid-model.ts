@@ -52,8 +52,9 @@ export interface GridActions {
   onOpen(item: Item): void;
   /** Flips the Peek into this Item's reader, which takes the Peek's place. */
   onFlip(item: Item): void;
-  /** Peeks a Video Item on the shared stage, Expanding it if it is Docked. */
-  onVideoPeek?(item: Item): void;
+  /** Peeks a Video Item on the shared stage, Expanding it if it is Docked.
+   * A new Peek grows from `origin`, its cell's image, for a pointer (#135). */
+  onVideoPeek?(item: Item, origin: HTMLElement | undefined): void;
   onOpenStoryLead(story: Story): void;
   onExternalOpen(item: Item): void;
   onDiscussion(item: Item): void;
@@ -71,4 +72,6 @@ export interface GridActions {
   onExpandStory(storyID: string): void;
   onToggleOrder(): void;
   onUndo(): void;
+  /** Says what came of a grid action, such as a Peek with no images to show. */
+  onToast(kind: "success" | "info" | "error", message: string): void;
 }

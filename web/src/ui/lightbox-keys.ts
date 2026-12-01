@@ -1,10 +1,10 @@
 export const lightboxBindings = [
   ["← / k · → / j", "Previous / next image"],
-  ["Escape / i", "Close lightbox"],
+  ["Escape / i", "Close Peek"],
   ["z", "Toggle fit / 1:1"],
   ["Home / End", "First / last image"],
-  ["Enter", "Open image original"],
-  ["Tab / Shift+Tab", "Cycle lightbox controls"],
+  ["v", "Open image original"],
+  ["Tab / Shift+Tab", "Cycle Peek controls"],
   ["?", "Show / hide this card"],
 ];
 export function lightboxCommand(key: string) {
@@ -26,8 +26,12 @@ export function lightboxCommand(key: string) {
       return "zoom";
     case "o":
       return "reader";
-    case "Enter":
+    case "v":
       return "original";
+    // The focused control takes these, as any button does.
+    case "Enter":
+    case " ":
+      return "press";
     case "?":
       return "help";
     case "Tab":
