@@ -257,6 +257,9 @@ test.describe("desktop's Signal hint floats in the stack (#140)", () => {
   test("the hint is gone after 6s", async ({ page }) => {
     await page.clock.install();
     await openGrid(page);
+    // Frozen from here, so only runFor moves the hint's 6s, however long
+    // the page takes to show it under load.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
     await page.locator('[data-item-id="peek"] .cell-main').focus();
     await page.keyboard.press("+");
     const hint = page.locator(".signal-hint");
