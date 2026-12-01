@@ -49,12 +49,11 @@ for (const width of widths)
     let before = "";
     await expect
       .poll(async () => {
-        const read = JSON.stringify(await box(cell));
-        const settled = read === before;
-        before = read;
-        return settled;
+        const last = before;
+        before = JSON.stringify(await box(cell));
+        return before === last ? "settled" : `${last}, then ${before}`;
       })
-      .toBe(true);
+      .toBe("settled");
     await windowReturn(page);
     await expect(notice(page)).toBeVisible();
     await animationsFinished(notice(page));

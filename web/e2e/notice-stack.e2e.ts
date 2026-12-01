@@ -267,13 +267,14 @@ test.describe("desktop's Signal hint floats in the stack (#140)", () => {
     let before: Awaited<ReturnType<typeof cell.boundingBox>> = null;
     await expect
       .poll(async () => {
-        const last = before;
+        const last = JSON.stringify(before);
         before = await cell.boundingBox();
-        return (
-          before !== null && JSON.stringify(before) === JSON.stringify(last)
-        );
+        const read = JSON.stringify(before);
+        return before !== null && read === last
+          ? "settled"
+          : `${last}, then ${read}`;
       })
-      .toBe(true);
+      .toBe("settled");
     await cell.locator(".cell-main").focus();
     await page.keyboard.press("+");
     await expect(page.locator(".notice-stack .signal-hint")).toHaveText(
