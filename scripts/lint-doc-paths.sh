@@ -2,7 +2,8 @@
 # Fails when a tracked Markdown file names, in backticks, a repo path that doesn't exist, so a doc
 # can't keep pointing at a file a change deleted or renamed. It checks paths under the top-level
 # source directories, and bare file names (`foo_test.go`) anywhere in the tree. Gitignored paths
-# (web/.env.local) and Go symbols (internal/connector.Connector) are not files and pass.
+# (web/.env.local, web/node_modules) and Go symbols (internal/connector.Connector) are not files
+# and pass.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -17,7 +18,10 @@ while IFS= read -r doc; do
       '' | *[\<\>\*\{\}\$@:]*) continue ;;
       cmd/* | internal/* | web/* | infra/* | docs/* | scripts/* | .github/*)
         [[ -e "$ref" ]] && continue
+        # A directory-only pattern (web/node_modules/) matches a missing path only with its
+        # slash: without it, a fresh checkout such as CI's failed what passed locally.
         git check-ignore -q "$ref" && continue
+        git check-ignore -q "$ref/" && continue
         # A Go symbol: an existing package directory followed by .Identifier.
         [[ "$ref" =~ ^(.+)\.[A-Z][A-Za-z0-9_]*$ && -d "${BASH_REMATCH[1]}" ]] && continue
         ;;
