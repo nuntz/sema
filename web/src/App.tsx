@@ -654,6 +654,12 @@ export function App(props: {
   const announcedUpdateBuilds = new Set<string>();
   const [updateState, setUpdateState] = createSignal<UpdateState>();
   let updateNotice: ReturnType<typeof createUpdateNotice> | undefined;
+  // Dismiss removes the notice's button and Reload disables it, so focus
+  // goes to the Cursor's cell, or the first cell, rather than <body>.
+  const focusGridAfterUpdateNotice = () => {
+    if (!focusedID()) setFocusedID(gridIDs()[0] ?? "");
+    setCursorFocusVersion((value) => value + 1);
+  };
   onMount(() => {
     updateNotice = createUpdateNotice({
       currentBuild: __SEMA_BUILD__,
@@ -1946,8 +1952,14 @@ export function App(props: {
             <UpdateNotice
               state={updateState() as UpdateState}
               announcedBuilds={announcedUpdateBuilds}
-              onReload={() => void updateNotice?.reload()}
-              onDismiss={() => updateNotice?.dismiss()}
+              onReload={() => {
+                void updateNotice?.reload();
+                focusGridAfterUpdateNotice();
+              }}
+              onDismiss={() => {
+                updateNotice?.dismiss();
+                focusGridAfterUpdateNotice();
+              }}
             />
           </Show>
           <Show when={filterOpen()}>

@@ -64,7 +64,7 @@ it("ignores the same build and announces a new build once", async () => {
   expect(t.changed).toHaveBeenCalledTimes(1);
   expect(t.fetch).toHaveBeenCalledWith("/version.json", { cache: "no-store" });
 });
-it("persists per-build dismissals and resurfaces a newer build", async () => {
+it("persists per-build dismissals and shows a newer build", async () => {
   const t = setup();
   await t.notice.onReturn();
   t.notice.dismiss();
@@ -78,7 +78,11 @@ it("persists per-build dismissals and resurfaces a newer build", async () => {
   t.version("newer");
   await vi.advanceTimersByTimeAsync(60_000);
   await t.notice.onReturn();
-  expect(t.notice.state).toMatchObject({ available: true, resurfaced: true });
+  expect(t.notice.state.available).toBe(true);
+  // A build after a dismissed one says when it was deployed, like any other.
+  expect(updateMeta(t.notice.state, Date.now())).toBe(
+    "deployed 0 min ago · newer",
+  );
   t.notice.dismiss();
   t.version("next");
   await vi.advanceTimersByTimeAsync(60_000);
@@ -156,7 +160,4 @@ it("formats deployment metadata", async () => {
   expect(updateMeta(t.notice.state, Date.now() + 3_600_000)).toMatch(
     /^deployed at \d\d:\d\d · next$/,
   );
-  expect(
-    updateMeta({ ...t.notice.state, resurfaced: true }, Date.now()),
-  ).toMatch(/^second deploy · \d\d:\d\d$/);
 });
