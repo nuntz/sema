@@ -4,6 +4,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   For,
   on,
   onCleanup,
@@ -50,6 +51,7 @@ import { normalizeSearchResponse, SEARCH_DEBOUNCE_MS } from "./search";
 import { sendFailureToast, sendToast } from "./send-action";
 import { nextSignalNotice, type SignalNotice } from "./signal-feedback";
 import type { ThemeController } from "./theme";
+import { createToasts } from "./toasts";
 import type {
   Feed,
   GridScope,
@@ -121,11 +123,6 @@ import {
 } from "./viewport";
 import { listenForWindowReturn } from "./window-activity";
 
-type Toast = {
-  id: number;
-  kind: "success" | "info" | "error";
-  message: string;
-};
 type HeaderMenu = "overflow";
 /** A failed grid load and how to retry it (#94). */
 type LoadFailure = { retry(): void; startup?: boolean };
@@ -178,7 +175,7 @@ export function App(props: {
     readCharacterShortcuts(),
   );
   const [linkActionID, setLinkActionID] = createSignal("");
-  const [toast, setToast] = createSignal<Toast>();
+  const toasts = createToasts();
   const [view, setView] = createSignal<"grid" | "feeds">("grid");
   const [focusFeedSearch, setFocusFeedSearch] = createSignal(false);
   const [searchQuery, setSearchQuery] = createSignal("");
@@ -218,8 +215,6 @@ export function App(props: {
   let feedsGridDirty = false;
   let feedFilterRefresh: Promise<void> | undefined;
   let linkActionTimer: number | undefined;
-  let toastTimer: number | undefined;
-  let toastID = 0;
   let searchInput!: HTMLInputElement;
   const pendingEvents = new Map<string, BehaviourEvent>();
   const heartsInFlight = new Set<string>();
@@ -397,10 +392,13 @@ export function App(props: {
     </Show>
   );
 
-  const showToast = (kind: Toast["kind"], message: string) => {
-    window.clearTimeout(toastTimer);
-    setToast({ id: ++toastID, kind, message });
-    toastTimer = window.setTimeout(() => setToast(), 2_320);
+  const showToast = toasts.show;
+  // A toast dismissed from the keyboard hands focus back to where the keys
+  // act, rather than to the page.
+  const dismissToast = () => {
+    const focused = document.activeElement?.closest(".link-toast");
+    toasts.dismiss();
+    if (focused) returnFocusFromDock();
   };
 
   const copyLink = async (item: Item) => {
@@ -425,9 +423,13 @@ export function App(props: {
     }
   };
 
+  // A Send says it is working at once, and its result replaces that in
+  // place; the inline attempt can take up to 10s (#139).
   const sendItem = async (item: Item) => {
-    const label = sendLabel();
-    if (!label || sendingID()) return;
+    if (!sendLabel()) return;
+    showToast("progress", "Sending");
+    // One Send at a time; a second press shows the first is still going.
+    if (sendingID()) return;
     setSendingID(item.item_id);
     try {
       const toast = sendToast(await api.send(item.item_id));
@@ -436,9 +438,13 @@ export function App(props: {
       if (caught instanceof UnauthorizedError) return handleError(caught);
       const toast = sendFailureToast(caught);
       // The Destination was removed or disabled elsewhere.
-      if (caught instanceof APIError && caught.status === 409)
+      if (caught instanceof APIError && caught.status === 409) {
         setSendLabel(null);
-      showToast(toast.kind, toast.message);
+        showToast(toast.kind, toast.message, {
+          label: "Open",
+          run: () => openFeedsAndSettings(),
+        });
+      } else showToast(toast.kind, toast.message);
     } finally {
       setSendingID("");
     }
@@ -786,7 +792,7 @@ export function App(props: {
       document.removeEventListener("visibilitychange", onPollVisibility);
       session.dispose();
       window.clearTimeout(linkActionTimer);
-      window.clearTimeout(toastTimer);
+      toasts.dispose();
       readState.dispose();
       dock.close(); // Queues the Dock's dwell before the final flush.
       void flushPending(true);
@@ -1168,8 +1174,8 @@ export function App(props: {
     else markOpened(video.item, { archive: video.archive });
   };
 
-  // When the Dock goes and takes focus with it, focus returns to where the
-  // keys act: the open reader, else the Cursor's cell (#134).
+  // When the Dock or a toast goes and takes focus with it, focus returns to
+  // where the keys act: the open reader, else the Cursor's cell (#134).
   const returnFocusFromDock = () => {
     const owner = keyboard().owner;
     if (owner === "reader") setReaderFocusVersion((value) => value + 1);
@@ -1494,7 +1500,7 @@ export function App(props: {
               onToast={showToast}
             />
             <NoticeStack mayAnimate={inputModality.movesOccasionalSurface}>
-              <ToastMember toast={toast()} />
+              <ToastMember toasts={toasts} onDismiss={dismissToast} />
             </NoticeStack>
             <Show when={keysOpen()}>
               <KeyboardMap
@@ -2100,7 +2106,9 @@ export function App(props: {
                 onRetry={() => {
                   api
                     .retryItem(item().item_id)
-                    .then(() => showToast("success", "Extraction queued"))
+                    .then(() =>
+                      showToast("success", "Reading the Original again"),
+                    )
                     .catch(handleError);
                 }}
                 storySources={readerStorySources()}
@@ -2172,7 +2180,7 @@ export function App(props: {
                 />
               )}
             </NoticeMember>
-            <ToastMember toast={toast()} />
+            <ToastMember toasts={toasts} onDismiss={dismissToast} />
             <NoticeMember
               name="undo"
               value={finishUndo()}
@@ -2251,12 +2259,17 @@ export function App(props: {
 }
 
 /** The toast's slot in the notice stack. A toast that follows another
- * replaces it in place; errors speak from the assertive region. */
-function ToastMember(props: { toast?: Toast }) {
+ * replaces it in place; errors speak from the assertive region, and wait to be
+ * read: hovering or focusing one holds it, and its × dismisses it (#139). */
+function ToastMember(props: {
+  toasts: ReturnType<typeof createToasts>;
+  onDismiss(): void;
+}) {
+  const messageID = createUniqueId();
   return (
     <NoticeMember
       name="toast"
-      value={props.toast}
+      value={props.toasts.toast()}
       announce={(toast) => toast.message}
       assertive={(toast) => toast.kind === "error"}
     >
@@ -2265,16 +2278,50 @@ function ToastMember(props: { toast?: Toast }) {
           class="link-toast"
           classList={{
             error: toast().kind === "error",
-            info: toast().kind === "info",
+            info: toast().kind === "info" || toast().kind === "progress",
+          }}
+          onPointerEnter={() => props.toasts.hold("hover", true)}
+          onPointerLeave={() => props.toasts.hold("hover", false)}
+          onFocusIn={() => props.toasts.hold("focus", true)}
+          onFocusOut={(event) => {
+            if (
+              !event.relatedTarget ||
+              !event.currentTarget.contains(event.relatedTarget as Node)
+            )
+              props.toasts.hold("focus", false);
           }}
         >
-          <Show when={toast().kind !== "info"}>
-            <Icon
-              name={toast().kind === "error" ? "close" : "check"}
-              class="toast-icon"
-            />
+          <Show when={toast().kind === "success"}>
+            <Icon name="check" class="toast-icon" />
           </Show>
-          <span>{toast().message}</span>
+          <span id={messageID} class="link-toast__message">
+            {toast().message}
+          </span>
+          <Show when={toast().action}>
+            {(action) => (
+              <button
+                type="button"
+                class="link-toast__action"
+                aria-describedby={messageID}
+                onClick={() => {
+                  props.toasts.dismiss();
+                  action().run();
+                }}
+              >
+                {action().label}
+              </button>
+            )}
+          </Show>
+          <Show when={toast().kind === "error"}>
+            <button
+              type="button"
+              class="link-toast__dismiss"
+              aria-label="Dismiss"
+              onClick={props.onDismiss}
+            >
+              <Icon name="close" />
+            </button>
+          </Show>
         </div>
       )}
     </NoticeMember>
