@@ -1944,6 +1944,7 @@ export function App(props: {
                   model={gridModel()}
                   sendLabel={sendLabel() ?? undefined}
                   peekMayAnimate={inputModality.movesOccasionalSurface}
+                  sheetMayAnimate={inputModality.movesOccasionalSurface}
                   pendingNewCount={pendingNew().length}
                   layout={{
                     scrollTarget: scrollTarget(),
@@ -2073,6 +2074,7 @@ export function App(props: {
                 enteredInPlace={readerEnteredInPlace()}
                 leavesInPlace={readerLeavesInPlace()}
                 lightboxMayAnimate={inputModality.movesOccasionalSurface}
+                sheetMayAnimate={inputModality.movesOccasionalSurface}
                 onClose={closeReader}
                 onReveal={(progress, dragging) => {
                   setReaderReveal(progress);

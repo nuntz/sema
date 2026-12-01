@@ -20,6 +20,13 @@ describe("bottom-sheet drag", () => {
     expect(shouldDismissSheet(touchDrag(), 140, 60, 400)).toBe(true);
   });
 
+  // A flick a phone reads as a throw, about 0.11 px/ms, dismisses; a slower
+  // short drag springs back.
+  it("dismisses a flick of 0.12 px/ms and keeps a drag of 0.1 px/ms", () => {
+    expect(shouldDismissSheet(touchDrag(), 136, 300, 400)).toBe(true);
+    expect(shouldDismissSheet(touchDrag(), 130, 300, 400)).toBe(false);
+  });
+
   it("rubber-bands upward movement and caps it at 24px", () => {
     expect(sheetDragOffset(touchDrag(), 50)).toBe(-10);
     expect(sheetDragOffset(touchDrag(), -100)).toBe(-24);
