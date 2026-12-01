@@ -18,8 +18,6 @@
   --signal-action-border: rgba(255,255,255,.13);
   --signal-action-active-border: rgba(255,255,255,.22);
   --signal-kept-fg: var(--media-fg-primary);
-
-  --upd-strip: #14161a;
   --accent-hover: #e6ff6f;
   --upd-button-bg: transparent;
   --upd-button-ink: var(--accent-loud);
@@ -423,8 +421,6 @@
   --signal-action-border: var(--line-hairline);
   --signal-action-active-border: var(--line-rule);
   --signal-kept-fg: var(--keep);
-
-  --upd-strip: #e3e0d9;
   --accent-hover: #e6ff6f;
   --upd-button-bg: var(--accent-loud);
   --upd-button-ink: var(--accent-ink);
@@ -639,8 +635,6 @@
   --signal-action-border: var(--line-hairline);
   --signal-action-active-border: var(--line-rule);
   --signal-kept-fg: var(--keep);
-
-    --upd-strip: #e3e0d9;
     --accent-hover: #e6ff6f;
     --upd-button-bg: var(--accent-loud);
     --upd-button-ink: var(--accent-ink);
@@ -2807,26 +2801,43 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 :where(.mobile-refined-grid) .empty-key { display: none; }
 
 
+/* The update notice floats under the header, or under the Tag strip while
+   the strip shows, so it never moves the grid (#142). It reports on the app,
+   not on the user's action, so it is no member of the bottom notice stack. */
 .update-notice {
-  flex: 0 0 30px;
-  height: 30px;
+  position: absolute;
+  top: calc(var(--header-h) + var(--safe-top) + 8px);
+  right: 16px;
+  z-index: 24;
+  max-width: calc(100% - 32px);
+  height: 44px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 20px;
-  background: var(--upd-strip);
-  box-shadow: inset 0 -1px 0 var(--line-rule);
+  padding: 0 7px 0 14px;
+  border: 1px solid var(--line-rule);
+  border-radius: 11px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-toast);
   color: var(--fg-secondary);
-  font: 12.5px "IBM Plex Mono", monospace;
+  font: 12.5px/1.2 "IBM Plex Mono", monospace;
+  white-space: nowrap;
   animation: update-enter 160ms ease-out;
+  transition: translate 160ms ease-out;
 }
+.app-shell:has(> .tag-strip:not(.tag-strip--collapsed)) > .update-notice { translate: 0 var(--tag-strip-h); }
 .update-dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--accent-loud); }
+.update-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.update-copy > span { overflow: hidden; text-overflow: ellipsis; }
 .update-meta { color: var(--fg-quaternary); font-size: 11.5px; }
-.update-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.update-reload { height: 22px; border: 0; border-radius: 6px; padding: 0 8px; background: var(--upd-button-bg); color: var(--upd-button-ink); font: 500 12px "IBM Plex Mono", monospace; letter-spacing: .04em; display: flex; align-items: center; gap: 6px; }
+.update-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; padding-left: 8px; }
+.update-actions button { position: relative; flex: none; }
+.update-actions button::after { content: ""; position: absolute; inset: -7px 0; }
+.update-reload { height: 30px; border: 0; border-radius: 7px; padding: 0 10px; background: var(--upd-button-bg); color: var(--upd-button-ink); font: 500 12px "IBM Plex Mono", monospace; letter-spacing: .04em; display: flex; align-items: center; gap: 6px; }
 .update-reload:hover { color: var(--upd-button-hover); }
 .update-reload:disabled { opacity: .62; cursor: default; }
-.update-dismiss { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fg-secondary); }
+.update-dismiss { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--fg-secondary); }
+.update-actions .update-dismiss::after { inset: -7px; }
 .update-actions button:focus-visible { outline: 2px solid var(--fg-primary); outline-offset: 2px; }
 .update-dots { display: flex; gap: 3px; }
 .update-dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: update-pulse 1.2s infinite; }
@@ -2835,11 +2846,11 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 @keyframes update-enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes update-pulse { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
 @media (max-width: 723px) {
-  .update-notice { padding: 0 12px; }
+  .update-notice { right: 12px; max-width: calc(100% - 24px); }
   .update-meta { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .update-notice { animation-name: update-fade; }
+  .update-notice { animation-name: update-fade; transition: none; }
   .update-dots i { animation: none; opacity: .6; }
 }
 @keyframes update-fade { from { opacity: 0; } to { opacity: 1; } }
