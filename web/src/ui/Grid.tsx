@@ -1142,7 +1142,8 @@ function GridContent(props: GridProps) {
         goHome();
         break;
       case "undo":
-        if (!props.model.archive) props.actions.onUndo();
+        // What it undoes, in the live grid or the Archive, is App's (#141).
+        props.actions.onUndo();
         break;
       case "copy":
         if (item) props.actions.onCopy(item);

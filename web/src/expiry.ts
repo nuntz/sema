@@ -7,6 +7,15 @@ export function hoursLeft(published: string, now: number): number {
   return 168 - (now - Date.parse(published)) / HOUR;
 }
 
+/** Whether `item`'s Live Window has ended. A Kept Item survives it, but once
+ * Unkept it Expires at once (GLOSSARY: Expire). */
+export function pastLiveWindow(
+  item: Pick<Item, "published_ts">,
+  now: number,
+): boolean {
+  return hoursLeft(item.published_ts, now) <= 0;
+}
+
 export function expiryState(
   hours: number,
 ): "none" | "soon" | "today" | "imminent" {

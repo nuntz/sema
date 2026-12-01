@@ -140,7 +140,6 @@
   --accent-wash-14: rgba(214, 242, 75, 0.14);
   --accent-wash-15: rgba(214, 242, 75, 0.15);
   --accent-wash-18: rgba(214, 242, 75, 0.18);
-  --accent-wash-22: rgba(214, 242, 75, 0.22);
   --accent-wash-28: rgba(214, 242, 75, 0.28);
   --accent-wash-30: rgba(214, 242, 75, 0.3);
   --accent-wash-45: rgba(214, 242, 75, 0.45);
@@ -155,11 +154,9 @@
   --shadow-toast: 0 8px 24px rgba(0, 0, 0, 0.45);
   --shadow-finish-toast: 0 6px 22px rgba(0, 0, 0, 0.4);
   --shadow-dialog: 0 24px 70px rgba(0, 0, 0, 0.55);
-  --shadow-confirm: 0 18px 44px rgba(0, 0, 0, 0.55);
   --shadow-keys: 0 24px 80px rgba(0, 0, 0, 0.5);
   --sheet-scrim: rgba(6, 7, 9, 0.46);
   --modal-scrim: rgba(4, 5, 6, 0.76);
-  --confirm-scrim: rgba(6, 7, 9, 0.62);
   --drawer-scrim: rgba(0, 0, 0, 0.46);
   --add-feed-scrim: rgba(0, 0, 0, 0.62);
   --disabled-opacity: 0.38;
@@ -494,7 +491,6 @@
   --accent-wash-14: rgba(95, 122, 12, 0.14);
   --accent-wash-15: rgba(95, 122, 12, 0.15);
   --accent-wash-18: rgba(95, 122, 12, 0.18);
-  --accent-wash-22: rgba(95, 122, 12, 0.22);
   --accent-wash-28: rgba(95, 122, 12, 0.28);
   --accent-wash-30: rgba(95, 122, 12, 0.3);
   --accent-wash-45: rgba(95, 122, 12, 0.45);
@@ -509,11 +505,9 @@
   --shadow-toast: 0 8px 24px rgba(28, 26, 22, 0.15), 0 1px 2px rgba(28, 26, 22, 0.1);
   --shadow-finish-toast: 0 6px 22px rgba(28, 26, 22, 0.14), 0 1px 2px rgba(28, 26, 22, 0.1);
   --shadow-dialog: 0 24px 70px rgba(28, 26, 22, 0.2), 0 1px 3px rgba(28, 26, 22, 0.12);
-  --shadow-confirm: 0 18px 44px rgba(28, 26, 22, 0.2), 0 1px 3px rgba(28, 26, 22, 0.12);
   --shadow-keys: 0 24px 80px rgba(28, 26, 22, 0.2), 0 1px 3px rgba(28, 26, 22, 0.12);
   --sheet-scrim: rgba(28, 26, 22, 0.34);
   --modal-scrim: rgba(28, 26, 22, 0.42);
-  --confirm-scrim: rgba(28, 26, 22, 0.38);
   --drawer-scrim: rgba(28, 26, 22, 0.34);
   --add-feed-scrim: rgba(28, 26, 22, 0.38);
   --disabled-opacity: 1;
@@ -708,7 +702,6 @@
     --accent-wash-14: rgba(95, 122, 12, 0.14);
     --accent-wash-15: rgba(95, 122, 12, 0.15);
     --accent-wash-18: rgba(95, 122, 12, 0.18);
-    --accent-wash-22: rgba(95, 122, 12, 0.22);
     --accent-wash-28: rgba(95, 122, 12, 0.28);
     --accent-wash-30: rgba(95, 122, 12, 0.3);
     --accent-wash-45: rgba(95, 122, 12, 0.45);
@@ -723,11 +716,9 @@
     --shadow-toast: 0 8px 24px rgba(28, 26, 22, 0.15), 0 1px 2px rgba(28, 26, 22, 0.1);
     --shadow-finish-toast: 0 6px 22px rgba(28, 26, 22, 0.14), 0 1px 2px rgba(28, 26, 22, 0.1);
     --shadow-dialog: 0 24px 70px rgba(28, 26, 22, 0.2), 0 1px 3px rgba(28, 26, 22, 0.12);
-    --shadow-confirm: 0 18px 44px rgba(28, 26, 22, 0.2), 0 1px 3px rgba(28, 26, 22, 0.12);
     --shadow-keys: 0 24px 80px rgba(28, 26, 22, 0.2), 0 1px 3px rgba(28, 26, 22, 0.12);
     --sheet-scrim: rgba(28, 26, 22, 0.34);
     --modal-scrim: rgba(28, 26, 22, 0.42);
-    --confirm-scrim: rgba(28, 26, 22, 0.38);
     --drawer-scrim: rgba(28, 26, 22, 0.34);
     --add-feed-scrim: rgba(28, 26, 22, 0.38);
     --disabled-opacity: 1;
@@ -1270,9 +1261,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 }
 .action-sheet-layer { position: fixed; inset: 0; z-index: 120; display: flex; align-items: flex-end; justify-content: center; background: transparent; }
 .related-layer { position: fixed; inset: 0; z-index: 140; display: flex; justify-content: flex-end; background: transparent; }
-.sheet-scrim-visual, .confirm-scrim-visual { position: absolute; inset: 0; pointer-events: none; transition: opacity 180ms ease-out; }
+.sheet-scrim-visual { position: absolute; inset: 0; pointer-events: none; transition: opacity 180ms ease-out; }
 .sheet-scrim-visual { background: var(--sheet-scrim); animation: sheet-scrim-in 180ms ease-out; }
-.confirm-scrim-visual { background: var(--confirm-scrim); animation: confirm-scrim-in 120ms ease-out; }
 .related-panel { position: relative; z-index: 1; width: min(var(--drawer-w), 100%); height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--control-wash-strong); background: var(--surface-page); box-shadow: var(--shadow-related); animation: related-in 200ms ease-out; transition: transform 180ms ease-out; }
 @keyframes related-in { from { transform: translateX(100%); } }
 .related-grabber { display: none; }
@@ -1308,7 +1298,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .related-empty { margin-top: 0; }
 .action-sheet { position: relative; z-index: 1; width: min(480px, 100%); max-height: 80vh; padding: 7px 16px max(12px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; border: 1px solid var(--control-wash-strong); border-bottom: 0; border-radius: 14px 14px 0 0; background: var(--panel); box-shadow: var(--shadow-action-sheet); animation: sheet-in 180ms ease-out; transition: transform 180ms ease-out; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .sheet-handle { position: relative; width: 44px; height: 44px; margin: -7px auto -26px; display: block; flex: none; }
-.sheet-handle::after, .related-grabber::after, .confirm-grabber::after { content: ""; position: absolute; top: 7px; left: 5px; width: 34px; height: 4px; border-radius: 2px; background: var(--line-handle); }
+.sheet-handle::after, .related-grabber::after { content: ""; position: absolute; top: 7px; left: 5px; width: 34px; height: 4px; border-radius: 2px; background: var(--line-handle); }
 .sheet-dragging { transition: none !important; }
 /* The scrim follows the finger with the panel, rather than trailing it by its transition (#143). */
 :has(> .sheet-dragging) > .sheet-scrim-visual { transition: none; }
@@ -1650,7 +1640,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .link-toast__dismiss::after { inset: calc((100% - var(--touch-min)) / 2); }
 }
 
-.finish-undo-toast { position: relative; height: var(--undo-h); padding: 0 8px 0 16px; display: flex; align-items: center; gap: 14px; overflow: hidden; border: 1px solid var(--finish-toast-border); border-radius: 10px; background: var(--finish-toast-bg); box-shadow: var(--shadow-finish-toast); color: var(--fg-tertiary); font: 400 var(--type-sm)/1 "Instrument Sans", sans-serif; }
+/* It grows to fit its message, as the toast does (#141). */
+.finish-undo-toast { position: relative; min-height: var(--undo-h); padding: 6px 8px 6px 16px; display: flex; align-items: center; gap: 14px; overflow: hidden; border: 1px solid var(--finish-toast-border); border-radius: 10px; background: var(--finish-toast-bg); box-shadow: var(--shadow-finish-toast); color: var(--fg-tertiary); font: 400 var(--type-sm)/1 "Instrument Sans", sans-serif; }
 .finish-undo-toast strong { color: var(--fg-primary); font-weight: 500; }
 .finish-undo-toast button { height: 28px; padding: 0 10px; border-radius: 6px; background: var(--finish-toast-action); color: var(--fg-primary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 /* On desktop the key that undoes shows beside Undo. */
@@ -1661,18 +1652,6 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 @keyframes finish-undo-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
 .modal-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: calc(20px + var(--safe-top)) 20px 20px; background: var(--modal-scrim); backdrop-filter: blur(4px); }
-.confirm-scrim { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 20px; background: transparent; }
-.confirm-card { position: relative; z-index: 1; width: min(352px, 100%); padding: 22px 22px 18px; border: 1px solid var(--control-wash-strong); border-radius: 10px; background: var(--surface-2); box-shadow: var(--shadow-confirm); animation: confirm-card-in 140ms ease-out; transition: transform 180ms ease-out; }
-.confirm-grabber { display: none; }
-.confirm-card h2 { margin: 0 0 7px; color: var(--fg-primary); font: 400 var(--type-xl)/1.2 "Newsreader", Georgia, serif; }
-.confirm-card p { margin: 0 0 20px; color: var(--fg-tertiary); font: 400 var(--type-sm)/1.5 "Instrument Sans", sans-serif; }
-.confirm-card > div { display: flex; justify-content: flex-end; gap: 9px; }
-.confirm-card button { height: 34px; padding: 0 12px; border-radius: 7px; background: transparent; color: var(--fg-tertiary); font-size: var(--type-xs); }
-.confirm-card button:hover { background: var(--control-wash); }
-.confirm-card button.remove { border: 1px solid var(--line-prominent); color: var(--fg-primary); }
-.confirm-card button.remove:focus-visible { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash-22); background: var(--control-wash-medium); }
-@keyframes confirm-scrim-in { from { opacity: 0; } }
-@keyframes confirm-card-in { from { opacity: 0; transform: translateY(4px); } }
 .keys-card { max-height: calc(100dvh + var(--viewport-gap) - 40px - var(--safe-top)); overflow: auto; width: min(860px, 100%); padding: 24px 26px 26px; border: 1px solid var(--control-wash-strong); border-radius: 8px; background: var(--raised); box-shadow: var(--shadow-keys); }
 .keys-card header { margin-bottom: 18px; display: flex; align-items: baseline; justify-content: space-between; }
 .keys-card h2 { margin: 0; color: var(--fg-primary); font: 400 var(--type-xl)/1 "Newsreader", Georgia, serif; }
@@ -2019,11 +1998,6 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .archive-empty, .grid-state { min-height: calc(100vh - var(--hdr-h-compact) - var(--safe-top)); }
   .archive-empty h1, .grid-state h1 { font-size: var(--type-xl); }
   .archive-empty p, .grid-state p { font-size: var(--type-sm); }
-  .confirm-scrim { align-items: end; padding: 14px; }
-  .confirm-card { width: 100%; padding: 22px 18px 18px; border-radius: 12px; }
-  .confirm-grabber { position: relative; width: 44px; height: 44px; margin: -22px auto -11px; display: block; }
-  .confirm-card > div { flex-direction: column-reverse; }
-  .confirm-card button { width: 100%; height: 44px; }
   .feed-row { grid-template-columns: 1fr auto auto; gap: 8px; }
   .feed-row > span:nth-child(2), .feed-row > span:nth-child(3) { display: none; }
 }
@@ -2056,7 +2030,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .finish-card--all-read .finish-card__copy p { padding-left: 0; }
   .finish-card__mark { margin-bottom: 11px; }
   .finish-card__hint { display: none; }
-  .finish-undo-toast > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  /* A narrow phone wraps the message rather than cutting it: past the Live
+     Window it says the Item Expires when the toast closes (#141). */
+  .finish-undo-toast > span { min-width: 0; line-height: 1.3; }
   .finish-undo-toast button { height: 32px; }
 }
 
@@ -3129,5 +3105,5 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 @media (display-mode: standalone) {
   :root { --viewport-gap: calc(100lvh - 100dvh); }
   html, body, #root { height: 100lvh; }
-  :is(.action-sheet-layer, .related-layer, .reader, .lb-overlay, .modal-backdrop, .confirm-scrim, .feed-drawer-layer, .add-feed-layer) { bottom: auto; height: 100lvh; }
+  :is(.action-sheet-layer, .related-layer, .reader, .lb-overlay, .modal-backdrop, .feed-drawer-layer, .add-feed-layer) { bottom: auto; height: 100lvh; }
 }

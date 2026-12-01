@@ -248,14 +248,14 @@ The exact contracts, with their e2e coverage, are in `CODING_STANDARDS.md` under
 
 ## Elevation & Depth
 
-Surfaces lie flat on the sheet; only what floats above it casts a shadow. In the dark theme cells and controls have no shadow at all (`--shadow-raised: none`), and depth comes from the tonal steps from Darkroom up to Selected plus 1px hairlines. The light theme gives raised controls a single hairline shadow so white reads against Proof Paper. Real shadows are deep and soft, and belong only to things over the grid: menus and popovers (6–10px offsets), toasts, the action sheet (−18px, upward; the reader's More sheet has none, like the bars it opens from), the Feeds drawer and Related panel (−18px, sideways), and dialogs (18–24px). Each comes with its own scrim, from 46% for sheets to 76% for modals.
+Surfaces lie flat on the sheet; only what floats above it casts a shadow. In the dark theme cells and controls have no shadow at all (`--shadow-raised: none`), and depth comes from the tonal steps from Darkroom up to Selected plus 1px hairlines. The light theme gives raised controls a single hairline shadow so white reads against Proof Paper. Real shadows are deep and soft, and belong only to things over the grid: menus and popovers (6–10px offsets), toasts, the action sheet (−18px, upward; the reader's More sheet has none, like the bars it opens from), the Feeds drawer and Related panel (−18px, sideways), and dialogs (24px). Each comes with its own scrim, from 46% for sheets to 76% for modals.
 
 ### Shadow Vocabulary
 - **Raised** (`--shadow-raised`): none on dark; `0 1px 2px` at 7% on paper. Used for segmented controls and raised controls.
 - **Menu / Popover** (`--shadow-menu`, `--shadow-popover`): `0 6–10px 18–24px` at 45% black.
 - **Sheet** (`--shadow-action-sheet`): `0 -18px 50px` at 42%. The phone action sheet rises from the bottom.
 - **Drawer** (`--shadow-drawer`): `-18px 0 50px` at 45%. The Feeds drawer comes in from the right.
-- **Dialog** (`--shadow-dialog`, `--shadow-confirm`): `0 18–24px 44–70px` at 55%.
+- **Dialog** (`--shadow-dialog`): `0 24px 70px` at 55%.
 
 ### Named Rules
 **The Flat Sheet Rule.** Nothing that lives in the grid or the header casts a shadow at rest. A shadow means the thing is floating above the sheet and will go away.
@@ -306,7 +306,6 @@ A 7px Marker Lime circle. It enters in 100ms and leaves with a 140ms scale-and-f
 ### Overlays
 - **Action sheet** (phone): rises from the bottom on the panel surface, with 14px top corners, a 34×4px grabber and 48px rows. Scrim at 46%. The reader's More sheet shares the phone bars' material instead: translucent page, 7px top corners and no shadow, so it reads as the toolbar opening rather than a card over it.
 - **Feeds drawer:** 420px wide, entering from the right, with a 46% scrim.
-- **Confirm card:** 352px wide with a 10px radius on a raised panel.
 - **Bottom notice stack:** what reports on the user's own actions sits in fixed slots from the bottom edge up, 8px apart: the page loader, the Undo toast, the toast, then the Signal hint. It clears the home indicator, and the "N new" pill and a phone's Dock sit above it. One live region speaks for it. A member fades and rises in over 140ms for touch or a pointer and fades out over 180ms ease-out; for a key it appears and leaves in place.
 - **Update notice:** a 44px card on the raised surface with the toast shadow, floating 8px under the header (under the Tag strip while it shows) at the grid's right inset. It never moves the grid. It is no member of the notice stack, since it reports on the app rather than the user's action. Reload and × take 44px targets.
 - **Peek:** a media surface. Its bars, controls and caption stay dark in both themes. An image never shows above its natural size, and on a desktop it sits between the top bar and the strip or caption. A long caption shows two lines until a tap or click opens the rest.

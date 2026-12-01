@@ -13,7 +13,6 @@ import {
   untrack,
 } from "solid-js";
 import { APIError, type AppAPI, UnauthorizedError } from "./api/client";
-import { completeArchiveRemoval, shouldConfirmArchiveRemoval } from "./archive";
 import {
   type BehaviourEvent,
   linkBehaviourEvent,
@@ -29,6 +28,7 @@ import {
 import { Tooltip } from "./components/Tooltip";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { storyCursorID } from "./cursor";
+import { pastLiveWindow } from "./expiry";
 import { feedbackPatch } from "./feedback";
 import { createGridModel } from "./grid-model";
 import {
@@ -37,7 +37,7 @@ import {
   scopeMatchesFeeds,
 } from "./grid-scope";
 import { createInputModality } from "./input-modality";
-import { createItemSession } from "./item-session";
+import { createItemSession, mapSearchItems } from "./item-session";
 import { ITEM_WINDOWS, type ItemWindow, scopeSummary } from "./item-view";
 import {
   copyOriginalLink,
@@ -61,7 +61,6 @@ import type {
   SearchResponse,
   Story,
 } from "./types";
-import { ConfirmRemove } from "./ui/ConfirmRemove";
 import { Feeds } from "./ui/Feeds";
 import { FilterSheet } from "./ui/FilterSheet";
 import {
@@ -112,6 +111,7 @@ import {
   updateToolbarCollapse,
 } from "./ui/toolbar-collapse";
 import { VideoStage } from "./ui/VideoStage";
+import { createUnkeepHold } from "./unkeep-hold";
 import { createUnreadCounts } from "./unread-counts";
 import { createUpdateNotice, type UpdateState } from "./update-notice";
 import { createVideoDock, expandTarget } from "./video-dock";
@@ -125,6 +125,11 @@ import { listenForWindowReturn } from "./window-activity";
 type HeaderMenu = "overflow";
 /** A failed grid load and how to retry it (#94). */
 type LoadFailure = { retry(): void; startup?: boolean };
+/** Where a held Unkeep's Item stood in the Archive grid, for its Undo. */
+type ArchivePlace = { version: number; gridIndex: number; itemIndex: number };
+/** An Unkeep held until its Undo ends (#141). `expires`: past its Live Window,
+ * so the Item Expires once the request is sent. */
+type HeldUnkeep = { item: Item; expires: boolean; place?: ArchivePlace };
 const READER_EXIT_MS = 220;
 
 export function App(props: {
@@ -168,7 +173,6 @@ export function App(props: {
   const [readerLeavesInPlace, setReaderLeavesInPlace] = createSignal(false);
   const inputModality = createInputModality();
   onCleanup(() => inputModality.dispose());
-  const [confirmRemove, setConfirmRemove] = createSignal<Item>();
   const [keysOpen, setKeysOpen] = createSignal(false);
   const [characterShortcuts, setCharacterShortcuts] = createSignal(
     readCharacterShortcuts(),
@@ -208,6 +212,7 @@ export function App(props: {
       Boolean(headerMenu()) || tagFilterOpen(),
       readerID() && view() === "grid" ? "reader" : "grid",
     );
+  let disposed = false;
   let feedsGridDirty = false;
   let feedFilterRefresh: Promise<void> | undefined;
   let linkActionTimer: number | undefined;
@@ -221,7 +226,10 @@ export function App(props: {
     },
     beforeReload: () => {
       setLoadFailure((current) => (current?.startup ? current : undefined));
+      // A reload ends the Undo: a clear's becomes final, and a held Unkeep is
+      // sent, or the reloaded grid would list its Item as Kept.
       discardFinishUndo();
+      void unkeeps.release();
       setExpandedStoryIDs(new Set<string>());
     },
     pagingBlocked: () =>
@@ -576,7 +584,7 @@ export function App(props: {
         .search(query, searchScope)
         .then((result) => {
           if (version !== searchVersion) return;
-          const normalized = normalizeSearchResponse(result);
+          const normalized = withHeldUnkeep(normalizeSearchResponse(result));
           setSearchResponse(normalized);
           const first = [
             ...normalized.matches.window,
@@ -669,7 +677,11 @@ export function App(props: {
       reload: () => location.reload(),
     });
     bootstrap();
-    const flush = () => void flushPending(true);
+    // Hidden, the page may never return: what waits is sent to outlive it.
+    const flush = () => {
+      void flushPending(true);
+      void unkeeps.release(true);
+    };
     const stopWindowReturn = listenForWindowReturn(flush, () => {
       void pollNew();
       void updateNotice?.onReturn();
@@ -709,14 +721,12 @@ export function App(props: {
         !event.altKey &&
         (event.metaKey || event.ctrlKey) &&
         event.key.toLowerCase() === "z" &&
-        finishUndo() &&
+        (unkeeps.held() || finishUndo()) &&
         view() === "grid" &&
-        mode() === "live" &&
-        unreadOnly() &&
         allowsAppShortcut("undo", keyboard())
       ) {
         event.preventDefault();
-        undoLast();
+        undoLatest();
         return;
       }
       if (
@@ -798,6 +808,9 @@ export function App(props: {
       readState.dispose();
       dock.close(); // Queues the Dock's dwell before the final flush.
       void flushPending(true);
+      void unkeeps.release(true);
+      disposed = true;
+      unkeeps.dispose();
     });
   });
 
@@ -886,7 +899,8 @@ export function App(props: {
     api
       .similar(item.item_id)
       .then((result) => {
-        if (version === relatedVersion) setRelatedItems(result.items ?? []);
+        if (version === relatedVersion)
+          setRelatedItems(withHeldUnkeepItems(result.items ?? []));
       })
       .catch((caught) => {
         if (version === relatedVersion) handleError(caught);
@@ -962,12 +976,6 @@ export function App(props: {
     pushOverlay("reader", () => beginReaderClose(false));
   };
 
-  const closeConfirmRemove = () => {
-    if (!confirmRemove()) return;
-    closeOverlay("confirm-remove");
-    setConfirmRemove();
-  };
-
   createEffect(() => {
     // Navigation retires the Signal hint; reader actions share the lifetime gate.
     view();
@@ -1013,6 +1021,16 @@ export function App(props: {
     if (item) setSignal(item, 0);
   };
 
+  // The Kept count the server reports, less a held Unkeep it hasn't heard of.
+  const acceptHeartCount = (count: number) => {
+    const shown = Math.max(0, count - (unkeeps.held() ? 1 : 0));
+    setHeartCount(shown);
+    setProfile((current) =>
+      current ? { ...current, heart_count: shown } : current,
+    );
+  };
+
+  // Keep, and Unkeep outside the Archive, which a Keep can reverse.
   const performHeart = async (item: Item) => {
     if (heartsInFlight.has(item.item_id)) return;
     heartsInFlight.add(item.item_id);
@@ -1024,31 +1042,7 @@ export function App(props: {
     );
     try {
       const result = await api.heart(item.item_id, next);
-      setHeartCount(result.heart_count);
-      setProfile((current) =>
-        current ? { ...current, heart_count: result.heart_count } : current,
-      );
-      if (mode() === "archive" && !next) {
-        const remainingIDs = gridIDs().filter((id) => id !== item.item_id);
-        setItems((current) =>
-          current.filter((candidate) => candidate.item_id !== item.item_id),
-        );
-        setGridIDs(remainingIDs);
-        if (readerID() === item.item_id) closeReader();
-        setFocusedID((current) =>
-          current === item.item_id ? (remainingIDs[0] ?? "") : current,
-        );
-        setLayoutVersion((value) => value + 1);
-        showToast("success", "Removed from archive");
-      }
-      if (item.archived && !next) {
-        setSearchResponse((current) =>
-          current ? removeSearchItem(current, item.item_id) : current,
-        );
-        setRelatedItems((current) =>
-          current.filter((candidate) => candidate.item_id !== item.item_id),
-        );
-      }
+      acceptHeartCount(result.heart_count);
     } catch (caught) {
       replaceItem(item.item_id, { hearted: previous, signal: item.signal });
       if (caught instanceof UnauthorizedError) props.signOut();
@@ -1062,19 +1056,160 @@ export function App(props: {
     }
   };
 
+  // Takes an Unkept Item out of the Archive grid, the Cursor moving to the
+  // cell that takes its place, and says where it stood.
+  const leaveArchiveGrid = (itemID: string): ArchivePlace | undefined => {
+    if (mode() !== "archive") return undefined;
+    const gridIndex = gridIDs().indexOf(itemID);
+    const itemIndex = items().findIndex(
+      (candidate) => candidate.item_id === itemID,
+    );
+    if (gridIndex < 0 && itemIndex < 0) return undefined;
+    const remainingIDs = gridIDs().filter((id) => id !== itemID);
+    setItems((current) =>
+      current.filter((candidate) => candidate.item_id !== itemID),
+    );
+    setGridIDs(remainingIDs);
+    setLayoutVersion((value) => value + 1);
+    if (focusedID() === itemID) {
+      setFocusedID(
+        remainingIDs[Math.min(gridIndex, remainingIDs.length - 1)] ?? "",
+      );
+      if (keyboard().owner === "grid")
+        setCursorFocusVersion((value) => value + 1);
+    }
+    return { version: session.version, gridIndex, itemIndex };
+  };
+
+  // Puts an Item back where it stood in the Archive grid, unless the grid has
+  // reloaded since; `focus` puts the Cursor and focus on it.
+  const returnToArchiveGrid = (
+    item: Item,
+    place: ArchivePlace | undefined,
+    focus: boolean,
+  ) => {
+    if (!place || place.version !== session.version || mode() !== "archive")
+      return false;
+    const id = item.item_id;
+    setItems((current) =>
+      current.some((candidate) => candidate.item_id === id)
+        ? current
+        : insertAt(current, place.itemIndex, item),
+    );
+    setGridIDs((current) =>
+      current.includes(id) ? current : insertAt(current, place.gridIndex, id),
+    );
+    setLayoutVersion((value) => value + 1);
+    if (focus) {
+      setFocusedID(id);
+      setCursorFocusVersion((value) => value + 1);
+    }
+    return true;
+  };
+
+  const sendUnkeep = async (
+    { item, place }: HeldUnkeep,
+    keepalive: boolean,
+  ) => {
+    heartsInFlight.add(item.item_id);
+    try {
+      const result = await api.heart(item.item_id, false, keepalive);
+      if (disposed) return;
+      acceptHeartCount(result.heart_count);
+      // A grid that reloaded while it was sent may list the Item again.
+      leaveArchiveGrid(item.item_id);
+      setSearchResponse((current) =>
+        current ? removeSearchItem(current, item.item_id) : current,
+      );
+      setRelatedItems((current) =>
+        current.filter((candidate) => candidate.item_id !== item.item_id),
+      );
+    } catch (caught) {
+      if (disposed) return;
+      replaceItem(item.item_id, { hearted: true, signal: item.signal });
+      setHeartCount((count) => count + 1);
+      returnToArchiveGrid(item, place, false);
+      if (caught instanceof UnauthorizedError) props.signOut();
+      else showToast("error", `Couldn't Unkeep ${item.title}`);
+    } finally {
+      heartsInFlight.delete(item.item_id);
+    }
+  };
+  const unkeeps = createUnkeepHold<HeldUnkeep>(sendUnkeep);
+
+  // Unkeep from the Archive, or of an Item it holds, is optimistic, and its
+  // request waits for the Undo to end (#141). The latest of a clear or an
+  // Unkeep holds the one Undo, so a clear's becomes final.
+  const holdUnkeep = (item: Item) => {
+    discardFinishUndo();
+    replaceItem(item.item_id, feedbackPatch(item, "unkeep") ?? {});
+    setHeartCount((count) => Math.max(0, count - 1));
+    unkeeps.hold({
+      item,
+      expires: pastLiveWindow(item, Date.now()),
+      place: leaveArchiveGrid(item.item_id),
+    });
+  };
+
+  // Cancels the held Unkeep: the Item is Kept again, back in its place in the
+  // Archive with the Cursor and focus on it.
+  const undoUnkeep = () => {
+    const held = unkeeps.undo();
+    if (!held) return false;
+    const { item } = held;
+    const focusInToast = document.activeElement?.closest(".finish-undo-toast");
+    replaceItem(item.item_id, { hearted: true, signal: item.signal });
+    setHeartCount((count) => count + 1);
+    const grid = keyboard().owner === "grid";
+    const restored = returnToArchiveGrid(item, held.place, grid);
+    if (!(restored && grid) && focusInToast) returnFocusFromDock();
+    return true;
+  };
+
+  // u, Ctrl+Z and the toast's Undo undo what the Undo toast shows; with no
+  // toast, u undoes the live grid's last read batch.
+  const undoLatest = () => {
+    if (undoUnkeep()) return;
+    if (mode() === "live") undoLast();
+  };
+
   const toggleHeart = (item: Item) => {
-    if (
-      shouldConfirmArchiveRemoval(
-        mode() === "archive" || item.archived === true,
-        item.hearted,
-      )
-    ) {
-      if (!confirmRemove())
-        pushOverlay("confirm-remove", () => setConfirmRemove());
-      setConfirmRemove(item);
+    // Keeping the Item whose Unkeep is held is its Undo.
+    if (unkeeps.held()?.item.item_id === item.item_id) {
+      undoUnkeep();
+      return;
+    }
+    if (item.hearted && (mode() === "archive" || item.archived === true)) {
+      holdUnkeep(item);
       return;
     }
     void performHeart(item);
+  };
+
+  // A Search or Related answer that arrives while an Unkeep is held still has
+  // its Item Kept; it shows as not Kept until the Undo ends.
+  const withHeldUnkeep = (response: SearchResponse) => {
+    const held = unkeeps.held()?.item;
+    return held
+      ? mapSearchItems(
+          response,
+          held.item_id,
+          feedbackPatch(held, "unkeep") ?? {},
+        )
+      : response;
+  };
+  const withHeldUnkeepItems = (list: Item[]) => {
+    const held = unkeeps.held()?.item;
+    if (!held) return list;
+    const patch = feedbackPatch(held, "unkeep");
+    return list.map((item) =>
+      item.item_id === held.item_id ? { ...item, ...patch } : item,
+    );
+  };
+
+  // Those who leave send what they Unkept, then sign out.
+  const signOut = () => {
+    void unkeeps.release().finally(props.signOut);
   };
 
   const queueEvent = (itemID: string, event: BehaviourEvent) => {
@@ -1349,7 +1484,6 @@ export function App(props: {
     if (view() === "feeds") closeOverlay("feeds");
     setView("grid");
     closeReader();
-    closeConfirmRemove();
     await reload(order(), unreadOnly(), next);
   };
 
@@ -1496,7 +1630,7 @@ export function App(props: {
               onKeys={openKeys}
               characterShortcuts={characterShortcuts()}
               onCharacterShortcuts={changeCharacterShortcuts}
-              onSignOut={props.signOut}
+              onSignOut={signOut}
               onFeedsChanged={noteFeedsChanged}
               onSendLabel={setSendLabel}
               onToast={showToast}
@@ -2009,11 +2143,15 @@ export function App(props: {
                         return next;
                       }),
                     onToggleOrder: toggleOrder,
-                    onUndo: undoLast,
+                    onUndo: undoLatest,
                     onToast: showToast,
                   }}
                   onPassed={readState.onPassed}
-                  onFinishAndClear={() => finishAndClear()}
+                  onFinishAndClear={() => {
+                    // The clear takes the Undo, so a held Unkeep is sent.
+                    void unkeeps.release();
+                    finishAndClear();
+                  }}
                   onReachedEnd={loadMore}
                   active={keyboard().owner === "grid"}
                   onHomeReady={(action) => {
@@ -2155,16 +2293,6 @@ export function App(props: {
               onCharacterShortcuts={changeCharacterShortcuts}
             />
           </Show>
-          <Show when={confirmRemove()}>
-            {(item) => (
-              <ConfirmRemove
-                onCancel={closeConfirmRemove}
-                onConfirm={() =>
-                  completeArchiveRemoval(item, closeConfirmRemove, performHeart)
-                }
-              />
-            )}
-          </Show>
           <NoticeStack mayAnimate={inputModality.movesOccasionalSurface}>
             <NoticeMember
               name="hint"
@@ -2178,56 +2306,53 @@ export function App(props: {
             <ToastMember toasts={toasts} onDismiss={dismissToast} />
             <NoticeMember
               name="undo"
-              value={finishUndo()}
-              announce={finishUndoMessage}
+              value={unkeeps.held() ?? finishUndo()}
+              announce={undoMessage}
             >
-              {(operation) => (
-                <div
-                  class="finish-undo-toast"
-                  onPointerEnter={() => {
-                    readState.pauseUndo("hover", true);
-                  }}
-                  onPointerLeave={() => {
-                    readState.pauseUndo("hover", false);
-                  }}
-                  onFocusIn={() => {
-                    readState.pauseUndo("focus", true);
-                  }}
-                  onFocusOut={(event) => {
-                    if (
-                      !event.relatedTarget ||
-                      !event.currentTarget.contains(event.relatedTarget as Node)
-                    ) {
-                      readState.pauseUndo("focus", false);
-                    }
-                  }}
-                >
-                  <span>
-                    <Show
-                      when={operation().count > 0}
-                      fallback={<strong>Grid cleared</strong>}
-                    >
-                      Marked {operation().count} read{" "}
-                      <strong>· grid cleared</strong>
-                    </Show>
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Undo"
-                    aria-keyshortcuts={characterShortcuts() ? "u" : undefined}
-                    onClick={undoLast}
+              {(operation) => {
+                // The toast's 8s belong to what it shows.
+                const pause = (reason: "hover" | "focus", on: boolean) => {
+                  if ("item" in operation()) unkeeps.pause(reason, on);
+                  else readState.pauseUndo(reason, on);
+                };
+                return (
+                  <div
+                    class="finish-undo-toast"
+                    onPointerEnter={() => pause("hover", true)}
+                    onPointerLeave={() => pause("hover", false)}
+                    onFocusIn={() => pause("focus", true)}
+                    onFocusOut={(event) => {
+                      if (
+                        !event.relatedTarget ||
+                        !event.currentTarget.contains(
+                          event.relatedTarget as Node,
+                        )
+                      )
+                        pause("focus", false);
+                    }}
                   >
-                    Undo
-                    <Show when={characterShortcuts()}>
-                      <kbd>u</kbd>
+                    <span>{undoText(operation())}</span>
+                    <button
+                      type="button"
+                      aria-label="Undo"
+                      aria-keyshortcuts={characterShortcuts() ? "u" : undefined}
+                      onClick={undoLatest}
+                    >
+                      Undo
+                      <Show when={characterShortcuts()}>
+                        <kbd>u</kbd>
+                      </Show>
+                    </button>
+                    {/* Keyed, so each clear or Unkeep drains its own 8s. */}
+                    <Show when={operation()} keyed>
+                      <i
+                        class="finish-undo-toast__progress"
+                        aria-hidden="true"
+                      />
                     </Show>
-                  </button>
-                  {/* Keyed, so each clear drains its own 8s. */}
-                  <Show when={operation()} keyed>
-                    <i class="finish-undo-toast__progress" aria-hidden="true" />
-                  </Show>
-                </div>
-              )}
+                  </div>
+                );
+              }}
             </NoticeMember>
             <NoticeMember
               name="loader"
@@ -2323,11 +2448,40 @@ function ToastMember(props: {
   );
 }
 
-/** What the clear's Undo toast says, for the stack's live region. */
-function finishUndoMessage(operation: { count: number }) {
+/** What the Undo toast holds: a clear, or an Unkeep (#141). */
+type UndoOperation = HeldUnkeep | { count: number };
+
+/** What the Undo toast says, for the stack's live region. */
+function undoMessage(operation: UndoOperation) {
+  if ("item" in operation)
+    return operation.expires ? "Unkept · Expires when this closes" : "Unkept";
   return operation.count > 0
     ? `Marked ${operation.count} read · grid cleared`
     : "Grid cleared";
+}
+
+/** The Undo toast's message. Past its Live Window an Unkept Item Expires
+ * once the toast closes, so the toast says so. */
+function undoText(operation: UndoOperation) {
+  if ("item" in operation)
+    return operation.expires ? (
+      <>
+        Unkept <strong>· Expires when this closes</strong>
+      </>
+    ) : (
+      <strong>Unkept</strong>
+    );
+  return operation.count > 0 ? (
+    <>
+      Marked {operation.count} read <strong>· grid cleared</strong>
+    </>
+  ) : (
+    <strong>Grid cleared</strong>
+  );
+}
+
+function insertAt<T>(list: T[], index: number, value: T): T[] {
+  return [...list.slice(0, index), value, ...list.slice(index)];
 }
 
 function removeSearchItem(
