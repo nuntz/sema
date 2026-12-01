@@ -2,16 +2,18 @@ import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import type { SignalNotice } from "../signal-feedback";
 
 /** Whether the current notice's 6s are up; each new notice restarts them. */
-export function createSignalHintExpiry(notice: () => SignalNotice | undefined) {
-  const [expired, setExpired] = createSignal(false);
+export function createSignalHintTimeout(
+  notice: () => SignalNotice | undefined,
+) {
+  const [timedOut, setTimedOut] = createSignal(false);
   createEffect(() => {
     const current = notice();
-    setExpired(false);
+    setTimedOut(false);
     if (!current) return;
-    const timer = window.setTimeout(() => setExpired(true), 6000);
+    const timer = window.setTimeout(() => setTimedOut(true), 6000);
     onCleanup(() => window.clearTimeout(timer));
   });
-  return expired;
+  return timedOut;
 }
 
 /** The Signal hint. It floats in the notice stack at every width, whose live

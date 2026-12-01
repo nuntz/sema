@@ -162,7 +162,11 @@ for (const { window, published, copy } of [
       await expect(page.locator(".grid-cell")).toHaveCount(2);
       // The Cursor moves on to the cell that takes its place.
       await expect(cellControl(page, "three")).toBeFocused();
-      expect(await heartRequests(page)).toEqual([]);
+      // Most of the Undo later, still showing, an Unkeep sent at once or on
+      // any timer short of the Undo's would be in the log.
+      await page.clock.runFor(7_000);
+      await expect(undoToast(page)).toBeVisible();
+      await expect.poll(() => heartRequests(page)).toEqual([]);
     });
 
     for (const key of ["u", "Control+z"]) {
@@ -184,7 +188,7 @@ for (const { window, published, copy } of [
             .getByRole("button", { name: "Keep", exact: true }),
         ).toHaveAttribute("aria-pressed", "true");
         await page.clock.runFor(10_000);
-        expect(await heartRequests(page)).toEqual([]);
+        await expect.poll(() => heartRequests(page)).toEqual([]);
       });
     }
 
@@ -193,14 +197,16 @@ for (const { window, published, copy } of [
       await press(page, "f");
       await expect(undoToast(page)).toBeVisible();
       await page.clock.runFor(7_000);
-      expect(await heartRequests(page)).toEqual([]);
+      await expect.poll(() => heartRequests(page)).toEqual([]);
       await page.clock.runFor(1_500);
       await expect(undoToast(page)).toHaveCount(0);
       await expect
         .poll(() => heartRequests(page))
         .toEqual([{ id: "two", hearted: false, keepalive: false }]);
       await page.clock.runFor(10_000);
-      expect(await heartRequests(page)).toHaveLength(1);
+      await expect
+        .poll(() => heartRequests(page))
+        .toEqual([{ id: "two", hearted: false, keepalive: false }]);
       await expect(page.locator('[data-item-id="two"]')).toHaveCount(0);
     });
 
@@ -262,7 +268,7 @@ test("Unkeep from the reader gives the same Undo", async ({ page }) => {
   await expect(undoToast(page)).toHaveCount(0);
   await expect(readerKeep(page)).toHaveAttribute("aria-pressed", "true");
   await expect(openReader(page)).toBeVisible();
-  expect(await heartRequests(page)).toEqual([]);
+  await expect.poll(() => heartRequests(page)).toEqual([]);
 });
 
 test("Unkeep from Search gives the same Undo", async ({ page }) => {
@@ -286,7 +292,7 @@ test("Unkeep from Search gives the same Undo", async ({ page }) => {
   await page.clock.runFor(10_000);
   await expect(undoToast(page)).toHaveCount(0);
   await expect(keep).toHaveClass(/selected/);
-  expect(await heartRequests(page)).toEqual([]);
+  await expect.poll(() => heartRequests(page)).toEqual([]);
 });
 
 test("a 320px phone shows the past-window copy whole", async ({ page }) => {

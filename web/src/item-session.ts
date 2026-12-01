@@ -491,11 +491,19 @@ export function mapSearchItems(
   itemID: string,
   patch: Partial<Item>,
 ): SearchResponse {
-  response = normalizeSearchResponse(response);
-  const map = (items: Item[]) =>
+  return mapSearchLists(response, (items) =>
     items.map((item) =>
       item.item_id === itemID ? { ...item, ...patch } : item,
-    );
+    ),
+  );
+}
+
+/** A Search answer with `map` applied to each of its lists. */
+export function mapSearchLists(
+  response: SearchResponse,
+  map: (items: Item[]) => Item[],
+): SearchResponse {
+  response = normalizeSearchResponse(response);
   return {
     ...response,
     matches: {

@@ -27,6 +27,7 @@ import {
 } from "./components/ThemeToggle";
 import { Tooltip } from "./components/Tooltip";
 import { UpdateNotice } from "./components/UpdateNotice";
+import type { PauseReason } from "./countdown";
 import { storyCursorID } from "./cursor";
 import { pastLiveWindow } from "./expiry";
 import { feedbackPatch } from "./feedback";
@@ -37,7 +38,7 @@ import {
   scopeMatchesFeeds,
 } from "./grid-scope";
 import { createInputModality } from "./input-modality";
-import { createItemSession, mapSearchItems } from "./item-session";
+import { createItemSession, mapSearchLists } from "./item-session";
 import { ITEM_WINDOWS, type ItemWindow, scopeSummary } from "./item-view";
 import {
   copyOriginalLink,
@@ -85,12 +86,12 @@ import {
   readCharacterShortcuts,
   scopeShortcuts,
 } from "./ui/keyboard";
-import { NoticeMember, NoticeStack } from "./ui/NoticeStack";
+import { NoticeMember, NoticeStack, pauseWhileHeld } from "./ui/NoticeStack";
 import { closeOverlay, keyOwnership, pushOverlay } from "./ui/overlay-history";
 import { Reader } from "./ui/Reader";
 import { RelatedPanel } from "./ui/RelatedPanel";
 import { SearchResults } from "./ui/SearchResults";
-import { createSignalHintExpiry, SignalHint } from "./ui/SignalHint";
+import { createSignalHintTimeout, SignalHint } from "./ui/SignalHint";
 import { createSegmentGroup } from "./ui/segment-group";
 import { otherSources } from "./ui/story-layout";
 import {
@@ -190,6 +191,16 @@ export function App(props: {
   const [filterOpen, setFilterOpen] = createSignal(false);
   const [scopeCollapse, setScopeCollapse] = createSignal(
     initialToolbarCollapseState(),
+  );
+  // The update notice follows the Tag strip; whether it slides is settled by
+  // the input behind each collapse or return.
+  const [updateNoticeSlides, setUpdateNoticeSlides] = createSignal(true);
+  createEffect(
+    on(
+      () => scopeCollapse().collapsed,
+      () => setUpdateNoticeSlides(inputModality.movesOccasionalSurface()),
+      { defer: true },
+    ),
   );
   const [headerMenu, setHeaderMenu] = createSignal<HeaderMenu>();
   let moreButton: HTMLButtonElement | undefined;
@@ -396,13 +407,12 @@ export function App(props: {
     </Show>
   );
 
-  const showToast = toasts.show;
   // A toast dismissed from the keyboard hands focus back to where the keys
   // act, rather than to the page.
   const dismissToast = () => {
     const focused = document.activeElement?.closest(".link-toast");
     toasts.dismiss();
-    if (focused) returnFocusFromDock();
+    if (focused) returnFocusToKeys();
   };
 
   const copyLink = async (item: Item) => {
@@ -415,7 +425,10 @@ export function App(props: {
       window.clearTimeout(linkActionTimer);
       setLinkActionID(item.item_id);
       linkActionTimer = window.setTimeout(() => setLinkActionID(""), 900);
-      showToast("success", action === "shared" ? "Link shared" : "Link copied");
+      toasts.show(
+        "success",
+        action === "shared" ? "Link shared" : "Link copied",
+      );
       if (recordBehaviour) queueEvent(item.item_id, linkBehaviourEvent());
     } catch (caught) {
       if (isCancelledShare(caught)) return;
@@ -423,7 +436,7 @@ export function App(props: {
         caught instanceof LinkActionFailure && caught.action === "shared"
           ? "Couldn't share"
           : "Couldn't copy";
-      showToast("error", message);
+      toasts.show("error", message);
     }
   };
 
@@ -431,24 +444,24 @@ export function App(props: {
   // place; the inline attempt can take up to 10s (#139).
   const sendItem = async (item: Item) => {
     if (!sendLabel()) return;
-    showToast("progress", "Sending");
+    toasts.show("progress", "Sending");
     // One Send at a time; a second press shows the first is still going.
     if (sendingID()) return;
     setSendingID(item.item_id);
     try {
       const toast = sendToast(await api.send(item.item_id));
-      showToast(toast.kind, toast.message);
+      toasts.show(toast.kind, toast.message);
     } catch (caught) {
       if (caught instanceof UnauthorizedError) return handleError(caught);
       const toast = sendFailureToast(caught);
       // The Destination was removed or disabled elsewhere.
       if (caught instanceof APIError && caught.status === 409) {
         setSendLabel(null);
-        showToast(toast.kind, toast.message, {
+        toasts.show(toast.kind, toast.message, {
           label: "Open",
           run: () => openFeedsAndSettings(),
         });
-      } else showToast(toast.kind, toast.message);
+      } else toasts.show(toast.kind, toast.message);
     } finally {
       setSendingID("");
     }
@@ -584,7 +597,7 @@ export function App(props: {
         .search(query, searchScope)
         .then((result) => {
           if (version !== searchVersion) return;
-          const normalized = withHeldUnkeep(normalizeSearchResponse(result));
+          const normalized = mapSearchLists(result, withHeldUnkeep);
           setSearchResponse(normalized);
           const first = [
             ...normalized.matches.window,
@@ -900,7 +913,7 @@ export function App(props: {
       .similar(item.item_id)
       .then((result) => {
         if (version === relatedVersion)
-          setRelatedItems(withHeldUnkeepItems(result.items ?? []));
+          setRelatedItems(withHeldUnkeep(result.items ?? []));
       })
       .catch((caught) => {
         if (version === relatedVersion) handleError(caught);
@@ -1011,7 +1024,7 @@ export function App(props: {
   // The Signal hint shows on the live grid only.
   const hintPlace = () =>
     view() === "grid" && mode() !== "archive" && !readerID() && !searchActive();
-  const hintExpired = createSignalHintExpiry(signalNotice);
+  const hintTimedOut = createSignalHintTimeout(signalNotice);
   const undoSignalNotice = (notice: SignalNotice) => {
     const item =
       items().find((candidate) => candidate.item_id === notice.itemID) ??
@@ -1022,7 +1035,7 @@ export function App(props: {
   };
 
   // The Kept count the server reports, less a held Unkeep it hasn't heard of.
-  const acceptHeartCount = (count: number) => {
+  const acceptKeptCount = (count: number) => {
     const shown = Math.max(0, count - (unkeeps.held() ? 1 : 0));
     setHeartCount(shown);
     setProfile((current) =>
@@ -1042,12 +1055,12 @@ export function App(props: {
     );
     try {
       const result = await api.heart(item.item_id, next);
-      acceptHeartCount(result.heart_count);
+      acceptKeptCount(result.heart_count);
     } catch (caught) {
       replaceItem(item.item_id, { hearted: previous, signal: item.signal });
       if (caught instanceof UnauthorizedError) props.signOut();
       else
-        showToast(
+        toasts.show(
           "error",
           next ? "Couldn’t keep this item" : "Couldn’t remove this item",
         );
@@ -1115,7 +1128,7 @@ export function App(props: {
     try {
       const result = await api.heart(item.item_id, false, keepalive);
       if (disposed) return;
-      acceptHeartCount(result.heart_count);
+      acceptKeptCount(result.heart_count);
       // A grid that reloaded while it was sent may list the Item again.
       leaveArchiveGrid(item.item_id);
       setSearchResponse((current) =>
@@ -1130,7 +1143,7 @@ export function App(props: {
       setHeartCount((count) => count + 1);
       returnToArchiveGrid(item, place, false);
       if (caught instanceof UnauthorizedError) props.signOut();
-      else showToast("error", `Couldn't Unkeep ${item.title}`);
+      else toasts.show("error", `Couldn't Unkeep ${item.title}`);
     } finally {
       heartsInFlight.delete(item.item_id);
     }
@@ -1162,7 +1175,7 @@ export function App(props: {
     setHeartCount((count) => count + 1);
     const grid = keyboard().owner === "grid";
     const restored = returnToArchiveGrid(item, held.place, grid);
-    if (!(restored && grid) && focusInToast) returnFocusFromDock();
+    if (!(restored && grid) && focusInToast) returnFocusToKeys();
     return true;
   };
 
@@ -1188,17 +1201,7 @@ export function App(props: {
 
   // A Search or Related answer that arrives while an Unkeep is held still has
   // its Item Kept; it shows as not Kept until the Undo ends.
-  const withHeldUnkeep = (response: SearchResponse) => {
-    const held = unkeeps.held()?.item;
-    return held
-      ? mapSearchItems(
-          response,
-          held.item_id,
-          feedbackPatch(held, "unkeep") ?? {},
-        )
-      : response;
-  };
-  const withHeldUnkeepItems = (list: Item[]) => {
+  const withHeldUnkeep = (list: Item[]) => {
     const held = unkeeps.held()?.item;
     if (!held) return list;
     const patch = feedbackPatch(held, "unkeep");
@@ -1311,9 +1314,9 @@ export function App(props: {
     else markOpened(video.item, { archive: video.archive });
   };
 
-  // When the Dock or a toast goes and takes focus with it, focus returns to
+  // When the Dock or a notice goes and takes focus with it, focus returns to
   // where the keys act: the open reader, else the Cursor's cell (#134).
-  const returnFocusFromDock = () => {
+  const returnFocusToKeys = () => {
     const owner = keyboard().owner;
     if (owner === "reader") setReaderFocusVersion((value) => value + 1);
     else if (owner === "grid") setCursorFocusVersion((value) => value + 1);
@@ -1633,7 +1636,7 @@ export function App(props: {
               onSignOut={signOut}
               onFeedsChanged={noteFeedsChanged}
               onSendLabel={setSendLabel}
-              onToast={showToast}
+              onToast={toasts.show}
             />
             <NoticeStack mayAnimate={inputModality.movesOccasionalSurface}>
               <ToastMember toasts={toasts} onDismiss={dismissToast} />
@@ -1951,6 +1954,7 @@ export function App(props: {
           >
             <UpdateNotice
               state={updateState() as UpdateState}
+              slides={updateNoticeSlides()}
               announcedBuilds={announcedUpdateBuilds}
               onReload={() => {
                 void updateNotice?.reload();
@@ -2144,7 +2148,7 @@ export function App(props: {
                       }),
                     onToggleOrder: toggleOrder,
                     onUndo: undoLatest,
-                    onToast: showToast,
+                    onToast: toasts.show,
                   }}
                   onPassed={readState.onPassed}
                   onFinishAndClear={() => {
@@ -2248,7 +2252,7 @@ export function App(props: {
                   api
                     .retryItem(item().item_id)
                     .then(() =>
-                      showToast("success", "Reading the Original again"),
+                      toasts.show("success", "Reading the Original again"),
                     )
                     .catch(handleError);
                 }}
@@ -2296,7 +2300,9 @@ export function App(props: {
           <NoticeStack mayAnimate={inputModality.movesOccasionalSurface}>
             <NoticeMember
               name="hint"
-              value={hintPlace() && !hintExpired() ? signalNotice() : undefined}
+              value={
+                hintPlace() && !hintTimedOut() ? signalNotice() : undefined
+              }
               announce={(notice) => notice.text}
             >
               {(notice) => (
@@ -2307,31 +2313,17 @@ export function App(props: {
             <NoticeMember
               name="undo"
               value={unkeeps.held() ?? finishUndo()}
-              announce={undoMessage}
+              announce={(operation) => undoMessage(undoCopy(operation))}
             >
               {(operation) => {
                 // The toast's 8s belong to what it shows.
-                const pause = (reason: "hover" | "focus", on: boolean) => {
-                  if ("item" in operation()) unkeeps.pause(reason, on);
+                const pause = (reason: PauseReason, on: boolean) => {
+                  if (isUnkeep(operation())) unkeeps.pause(reason, on);
                   else readState.pauseUndo(reason, on);
                 };
                 return (
-                  <div
-                    class="finish-undo-toast"
-                    onPointerEnter={() => pause("hover", true)}
-                    onPointerLeave={() => pause("hover", false)}
-                    onFocusIn={() => pause("focus", true)}
-                    onFocusOut={(event) => {
-                      if (
-                        !event.relatedTarget ||
-                        !event.currentTarget.contains(
-                          event.relatedTarget as Node,
-                        )
-                      )
-                        pause("focus", false);
-                    }}
-                  >
-                    <span>{undoText(operation())}</span>
+                  <div class="finish-undo-toast" {...pauseWhileHeld(pause)}>
+                    <span>{undoText(undoCopy(operation()))}</span>
                     <button
                       type="button"
                       aria-label="Undo"
@@ -2370,7 +2362,7 @@ export function App(props: {
         mayAnimate={inputModality.movesOccasionalSurface}
         origin={() => videoOrigin}
         onExpand={expandDock}
-        onLeave={returnFocusFromDock}
+        onLeave={returnFocusToKeys}
         onFlip={flipVideo}
         onOriginal={recordClickThrough}
       />
@@ -2400,16 +2392,7 @@ function ToastMember(props: {
             error: toast().kind === "error",
             info: toast().kind === "info" || toast().kind === "progress",
           }}
-          onPointerEnter={() => props.toasts.hold("hover", true)}
-          onPointerLeave={() => props.toasts.hold("hover", false)}
-          onFocusIn={() => props.toasts.hold("focus", true)}
-          onFocusOut={(event) => {
-            if (
-              !event.relatedTarget ||
-              !event.currentTarget.contains(event.relatedTarget as Node)
-            )
-              props.toasts.hold("focus", false);
-          }}
+          {...pauseWhileHeld(props.toasts.hold)}
         >
           <Show when={toast().kind === "success"}>
             <Icon name="check" class="toast-icon" />
@@ -2451,32 +2434,39 @@ function ToastMember(props: {
 /** What the Undo toast holds: a clear, or an Unkeep (#141). */
 type UndoOperation = HeldUnkeep | { count: number };
 
-/** What the Undo toast says, for the stack's live region. */
-function undoMessage(operation: UndoOperation) {
-  if ("item" in operation)
-    return operation.expires ? "Unkept · Expires when this closes" : "Unkept";
+const isUnkeep = (operation: UndoOperation): operation is HeldUnkeep =>
+  "item" in operation;
+
+/** What the Undo toast says: what happened, then what follows from it, if
+ * anything. Past its Live Window an Unkept Item Expires once the toast
+ * closes, so the toast says so. */
+function undoCopy(operation: UndoOperation): {
+  done: string;
+  detail?: string;
+} {
+  if (isUnkeep(operation))
+    return operation.expires
+      ? { done: "Unkept", detail: "Expires when this closes" }
+      : { done: "Unkept" };
   return operation.count > 0
-    ? `Marked ${operation.count} read · grid cleared`
-    : "Grid cleared";
+    ? { done: `Marked ${operation.count} read`, detail: "grid cleared" }
+    : { done: "Grid cleared" };
 }
 
-/** The Undo toast's message. Past its Live Window an Unkept Item Expires
- * once the toast closes, so the toast says so. */
-function undoText(operation: UndoOperation) {
-  if ("item" in operation)
-    return operation.expires ? (
-      <>
-        Unkept <strong>· Expires when this closes</strong>
-      </>
-    ) : (
-      <strong>Unkept</strong>
-    );
-  return operation.count > 0 ? (
+/** The Undo toast's copy as the stack's live region speaks it. */
+function undoMessage({ done, detail }: ReturnType<typeof undoCopy>) {
+  return detail ? `${done} · ${detail}` : done;
+}
+
+/** The Undo toast's copy as it shows: the detail in bold, or else what
+ * happened. */
+function undoText({ done, detail }: ReturnType<typeof undoCopy>) {
+  return detail ? (
     <>
-      Marked {operation.count} read <strong>· grid cleared</strong>
+      {done} <strong>· {detail}</strong>
     </>
   ) : (
-    <strong>Grid cleared</strong>
+    <strong>{done}</strong>
   );
 }
 
@@ -2488,20 +2478,9 @@ function removeSearchItem(
   response: SearchResponse,
   itemID: string,
 ): SearchResponse {
-  response = normalizeSearchResponse(response);
-  const filter = (items: Item[]) =>
-    items.filter((item) => item.item_id !== itemID);
-  return {
-    ...response,
-    matches: {
-      window: filter(response.matches.window),
-      archive: filter(response.matches.archive),
-    },
-    related: {
-      window: filter(response.related.window),
-      archive: filter(response.related.archive),
-    },
-  };
+  return mapSearchLists(response, (items) =>
+    items.filter((item) => item.item_id !== itemID),
+  );
 }
 
 function LoadError(props: { name: string; onRetry(): void }) {

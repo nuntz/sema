@@ -1,12 +1,17 @@
-import { compactHeaderMaxWidth } from "../src/viewport";
-import { animationsFinished } from "./animations";
+import { compactHeaderMaxWidth, phoneViewportMaxWidth } from "../src/viewport";
+import {
+  animationsFinished,
+  animationTimeline,
+  startedAnimations,
+} from "./animations";
 import { textContrast } from "./contrast";
 import { openGrid } from "./grid-fixture";
 import { box } from "./grid-header";
 import { expect, type Page, test } from "./test";
 
 // The update notice (#142): a floating card under the header, or under the
-// Tag strip below 860px, that never moves the grid.
+// Tag strip below 860px, that never pushes the grid, and from 860px never
+// covers a cell.
 
 const notice = (page: Page) => page.locator(".update-notice");
 
@@ -30,7 +35,14 @@ async function windowReturn(page: Page) {
   await checked;
 }
 
-const widths = [390, compactHeaderMaxWidth - 1, compactHeaderMaxWidth, 1280];
+const widths = [
+  390,
+  phoneViewportMaxWidth - 1,
+  phoneViewportMaxWidth,
+  compactHeaderMaxWidth - 1,
+  compactHeaderMaxWidth,
+  1280,
+];
 
 for (const width of widths)
   test(`the card shows on top and leaves the grid in place at ${width}px`, async ({
@@ -44,12 +56,11 @@ for (const width of widths)
     let before = "";
     await expect
       .poll(async () => {
-        const read = JSON.stringify(await box(cell));
-        const settled = read === before;
-        before = read;
-        return settled;
+        const last = before;
+        before = JSON.stringify(await box(cell));
+        return before === last ? "settled" : `${last}, then ${before}`;
       })
-      .toBe(true);
+      .toBe("settled");
     await windowReturn(page);
     await expect(notice(page)).toBeVisible();
     await animationsFinished(notice(page));
@@ -184,3 +195,30 @@ test("the meta line reads at 4.5:1 in the light theme", async ({ page }) => {
   await animationsFinished(notice(page));
   await expect.poll(() => textContrast(meta)).toBeGreaterThanOrEqual(4.5);
 });
+
+// The card follows the Tag strip as it collapses and returns, sliding with it
+// for a pointer and in place for a key (input-modality.ts).
+for (const input of ["key", "pointer"] as const)
+  test(`the card follows the Tag strip for a ${input}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await deploy(page, "next");
+    await openGrid(page);
+    await windowReturn(page);
+    await expect(notice(page)).toBeVisible();
+    await animationsFinished(notice(page));
+    if (input === "key") await page.keyboard.press("Shift");
+    else await notice(page).locator(".update-copy").click();
+    const hold = await animationTimeline(page);
+    await hold(true);
+    await page.locator(".grid-scroll").evaluate((element) => {
+      element.scrollTop = 200;
+    });
+    await expect(page.locator(".tag-strip")).toHaveClass(
+      /tag-strip--collapsed/,
+    );
+    await expect
+      .poll(() => startedAnimations(notice(page)))
+      .toEqual(
+        input === "key" ? [] : ["transition:translate on .update-notice"],
+      );
+  });

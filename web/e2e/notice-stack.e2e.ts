@@ -1,4 +1,4 @@
-import { phoneViewportMaxWidth } from "../src/viewport";
+import { compactHeaderMaxWidth, phoneViewportMaxWidth } from "../src/viewport";
 import {
   animationsFinished,
   animationTimeline,
@@ -72,6 +72,36 @@ test.describe("the stack moves only for touch and pointer", () => {
         "transition:transform on .notice-stack__member.notice-stack__member--toast",
       ]);
   });
+
+  test("a tapped toast dismissed by a key leaves in place", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await openGrid(page, "image", false, "M", { sendLabel: "Reading list" });
+    await page.route("**/api/items/peek/send", (route) =>
+      route.fulfill({ status: 409, json: { error: "no destination" } }),
+    );
+    // Frozen from here, so a timer can neither end the error nor finish
+    // its exit: an exit that ran would stay listed.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+    await page.keyboard.press("Shift+F10");
+    const row = page
+      .locator(".action-sheet-layer")
+      .getByRole("button", { name: "Reading list", exact: true });
+    await expect(row).toBeVisible();
+    await row.tap();
+    const toast = page.locator(".link-toast");
+    await expect(toast).toContainText("Set up Send in Feeds & settings");
+    await animationsFinished(page.locator(".notice-stack"), { subtree: true });
+    const hold = await animationTimeline(page);
+    await hold(true);
+    await toast.getByRole("button", { name: "Dismiss" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(toast).toHaveCount(0);
+    await expect
+      .poll(() => startedAnimations(page.locator(".notice-stack")))
+      .toEqual([]);
+  });
 });
 
 /** Answers the next poll with one new Item, so the "1 new" pill shows. */
@@ -111,6 +141,8 @@ test.describe("the stack's members, the pill and the Dock never meet", () => {
     390,
     phoneViewportMaxWidth - 1,
     phoneViewportMaxWidth,
+    compactHeaderMaxWidth - 1,
+    compactHeaderMaxWidth,
     1280,
   ])
     for (const inset of [0, 34])
@@ -127,16 +159,15 @@ test.describe("the stack's members, the pill and the Dock never meet", () => {
           await simulateSafeArea(page, { bottom: inset });
           await activateStandalone(page);
         }
-        const dock = page.locator('.video-stage[data-mode="dock"]');
-        if (width === 390) {
-          await page.keyboard.press("i");
-          await expect(page.locator(".video-stage iframe")).toHaveAttribute(
-            "data-state",
-            "1",
-          );
-          await page.keyboard.press("Escape");
-          await expect(dock).toBeVisible();
-        }
+        await page.keyboard.press("i");
+        await expect(page.locator(".video-stage iframe")).toHaveAttribute(
+          "data-state",
+          "1",
+        );
+        await page.keyboard.press("Escape");
+        await expect(
+          page.locator('.video-stage[data-mode="dock"]'),
+        ).toBeVisible();
         await arrive(page);
         // Frozen from here, so no member's timer ends it mid-check.
         await page.clock.pauseAt(
@@ -157,7 +188,7 @@ test.describe("the stack's members, the pill and the Dock never meet", () => {
           ".link-toast",
           ".finish-undo-toast",
           ".new-items-pill",
-          ...(width === 390 ? ['.video-stage[data-mode="dock"]'] : []),
+          '.video-stage[data-mode="dock"]',
         ];
         await expect
           .poll(() =>
@@ -196,9 +227,6 @@ test.describe("the stack's members, the pill and the Dock never meet", () => {
             ),
           )
           .toEqual([]);
-        await page.screenshot({
-          path: `/tmp/sema-notice-stack-${width}-${inset}.png`,
-        });
       });
 });
 
@@ -239,13 +267,14 @@ test.describe("desktop's Signal hint floats in the stack (#140)", () => {
     let before: Awaited<ReturnType<typeof cell.boundingBox>> = null;
     await expect
       .poll(async () => {
-        const last = before;
+        const last = JSON.stringify(before);
         before = await cell.boundingBox();
-        return (
-          before !== null && JSON.stringify(before) === JSON.stringify(last)
-        );
+        const read = JSON.stringify(before);
+        return before !== null && read === last
+          ? "settled"
+          : `${last}, then ${read}`;
       })
-      .toBe(true);
+      .toBe("settled");
     await cell.locator(".cell-main").focus();
     await page.keyboard.press("+");
     await expect(page.locator(".notice-stack .signal-hint")).toHaveText(
