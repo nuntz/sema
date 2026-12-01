@@ -101,6 +101,8 @@ interface ReaderProps {
   leavesInPlace: boolean;
   /** Whether the reader's Peek opening or closing now may move (input-modality.ts). */
   lightboxMayAnimate(): boolean;
+  /** Whether the More sheet may slide in as it opens (input-modality.ts). */
+  sheetMayAnimate(): boolean;
   onClose(): void;
   onReveal(progress: number, dragging: boolean): void;
   onHome(): void;
@@ -1832,6 +1834,8 @@ export function Reader(props: ReaderProps) {
           <div
             class="action-sheet-layer reader-action-sheet-layer"
             role="presentation"
+            // Decided as it mounts, so the skipped entrance never restarts.
+            data-instant={untrack(props.sheetMayAnimate) ? undefined : ""}
             onPointerDown={(event) => {
               if (event.target === event.currentTarget) closeSheet();
             }}

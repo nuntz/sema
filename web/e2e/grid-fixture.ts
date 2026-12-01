@@ -30,6 +30,8 @@ export async function openGrid(
     body?: string;
     /** The Feed's name, in place of "Daily". */
     feedTitle?: string;
+    /** The Send action's label, as the user named their Destination. */
+    sendLabel?: string;
     read?: boolean;
     external?: boolean;
     order?: string;
@@ -91,6 +93,7 @@ export async function openGrid(
             tag_pref: tag ? "design" : "",
             heart_count: 0,
           },
+          send_label: options.sendLabel,
           heart_count: 0,
           signal_count: 0,
           model: {

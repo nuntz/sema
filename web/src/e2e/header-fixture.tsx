@@ -331,6 +331,7 @@ function ReaderFixture() {
         enteredInPlace={false}
         leavesInPlace={false}
         lightboxMayAnimate={inputModality.movesOccasionalSurface}
+        sheetMayAnimate={inputModality.movesOccasionalSurface}
         onClose={() => {
           if (parameters.has("lightbox")) setOpen(false);
         }}
