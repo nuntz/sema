@@ -54,6 +54,10 @@ import (
 // DefaultImageSearchFloor must match defaultImageSearchFloor in infra/main.go.
 const DefaultImageSearchFloor = 25
 
+// textSimilarityFloor is the least text similarity Similar and Search's Near
+// Matches show (#149).
+const textSimilarityFloor = 40
+
 type queueAPI interface {
 	SendMessageBatch(context.Context, *sqs.SendMessageBatchInput, ...func(*sqs.Options)) (*sqs.SendMessageBatchOutput, error)
 }
@@ -113,6 +117,8 @@ type fusedMatch struct {
 	bestRank    int
 }
 
+// fuseMatches ranks text and image matches together, dropping text matches
+// below textSimilarityFloor and image matches below imageFloor.
 func fuseMatches(textMatches, imageMatches []vectorstore.Match, imageFloor, limit int) []fusedMatch {
 	if limit <= 0 {
 		return []fusedMatch{}
@@ -138,7 +144,7 @@ func fuseMatches(textMatches, imageMatches []vectorstore.Match, imageFloor, limi
 			fused.bestRank = min(fused.bestRank, rank)
 		}
 	}
-	add(textMatches, "text", 0)
+	add(textMatches, "text", textSimilarityFloor)
 	add(imageMatches, "image", imageFloor)
 	result := make([]fusedMatch, 0, len(byKey))
 	for _, match := range byKey {
@@ -647,7 +653,7 @@ func matchesWithoutItem(matches []vectorstore.Match, itemID string) []vectorstor
 func similarMatches(matches []vectorstore.Match, self string, limit int) []vectorstore.Match {
 	filtered := make([]vectorstore.Match, 0, limit)
 	for _, match := range matches {
-		if match.Key == self || match.Similarity < 40 {
+		if match.Key == self || match.Similarity < textSimilarityFloor {
 			continue
 		}
 		filtered = append(filtered, match)

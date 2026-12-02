@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/nuntz/sema/internal/domain"
+	"github.com/nuntz/sema/internal/vectorstore"
 )
 
 // searchMatches runs GET /api/search for q over rows, which every term
@@ -99,5 +101,64 @@ func TestSearchExcerptIsAWindowAroundTheFirstMatchedWord(t *testing.T) {
 				t.Fatalf("excerpt is %d runes, want at most %d: %q", length, excerptMaxRunes+2, excerpt)
 			}
 		})
+	}
+}
+
+type searchImageEmbedder struct{}
+
+func (searchImageEmbedder) EmbedImage(context.Context, []byte) ([]float32, error) {
+	return []float32{1}, nil
+}
+func (searchImageEmbedder) EmbedText(context.Context, string) ([]float32, error) {
+	return []float32{1}, nil
+}
+
+// fixedMatches answers every query with its matches.
+type fixedMatches struct {
+	vectorstore.Store
+	matches []vectorstore.Match
+}
+
+func (f fixedMatches) Query(context.Context, string, []float32, int, int64) ([]vectorstore.Match, error) {
+	return f.matches, nil
+}
+
+// Near Matches keep Similar's text floor of 40; the image floor stays 25
+// (#149, D6).
+func TestNearMatchesUseSimilarsTextFloor(t *testing.T) {
+	rows := map[string]domain.Item{}
+	for _, id := range []string{"text-39", "text-40", "image-24", "image-25"} {
+		rows[id] = liveSearchRow(id, id, "")
+	}
+	db := &fakeAPIStore{resolve: func(_ context.Context, _ string, ids []string, _ map[string]bool) ([]domain.Item, error) {
+		items := []domain.Item{}
+		for _, id := range ids {
+			items = append(items, rows[id])
+		}
+		return items, nil
+	}}
+	s := &server{
+		store: db, snapshotStore: withFeeds([]domain.Feed{{FeedID: "news"}}),
+		embedder: searchEmbedder{}, vectors: fixedMatches{matches: []vectorstore.Match{{Key: "text-40", Similarity: 40}, {Key: "text-39", Similarity: 39}}},
+		imageEmbedder: searchImageEmbedder{}, imageVectors: fixedMatches{matches: []vectorstore.Match{{Key: "image-25", Similarity: 25}, {Key: "image-24", Similarity: 24}}},
+		imageSearchFloor: DefaultImageSearchFloor, emit: func(map[string]float64, map[string]string) {},
+	}
+	got := s.getSearch(context.Background(), s.requestSnapshot("user"), map[string]string{"q": "topic"})
+	if got.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", got.StatusCode, got.Body)
+	}
+	var body struct {
+		Related searchGroup `json:"related"`
+	}
+	if err := json.Unmarshal([]byte(got.Body), &body); err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{}
+	for _, item := range body.Related.Window {
+		ids = append(ids, item.ItemID)
+	}
+	slices.Sort(ids)
+	if want := []string{"image-25", "text-40"}; !slices.Equal(ids, want) {
+		t.Fatalf("Near Matches = %v, want %v", ids, want)
 	}
 }
