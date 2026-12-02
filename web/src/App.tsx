@@ -627,15 +627,25 @@ export function App(props: {
     searchInput?.blur();
   };
 
+  // Escape and Back leave Search for the grid's Cursor, where the keys act
+  // again (#148).
+  const leaveSearch = () => {
+    clearSearch();
+    if (!focusedID()) setFocusedID(gridIDs()[0] ?? "");
+    setCursorFocusVersion((value) => value + 1);
+  };
+
+  // Search is an Overlay at every width while it is open: it owns the keys
+  // and Back, or the hidden grid's would act under it (#148).
   let searchInHistory = false;
   createEffect(() => {
-    const open = phoneHeader() && searchOpen();
+    const open = searchOpen();
     if (open === searchInHistory) return;
     searchInHistory = open;
     if (open)
       pushOverlay("search", () => {
         searchInHistory = false;
-        clearSearch();
+        leaveSearch();
       });
     else closeOverlay("search");
   });
@@ -1867,7 +1877,7 @@ export function App(props: {
                         if (event.key === "Escape") {
                           event.preventDefault();
                           event.stopPropagation();
-                          clearSearch();
+                          leaveSearch();
                         }
                       }}
                     />
@@ -2202,7 +2212,7 @@ export function App(props: {
               onHeart={toggleHeart}
               onCopy={copyLink}
               onRelated={openRelated}
-              onEscape={clearSearch}
+              onEscape={leaveSearch}
             />
           </Show>
           <Show when={selected()}>

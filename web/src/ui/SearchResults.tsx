@@ -49,15 +49,17 @@ export function SearchResults(props: SearchResultsProps) {
     ),
   );
 
-  const move = (delta: number) => {
+  // From the input, ArrowDown steps into the results at the first (#148).
+  const move = (delta: number, fromInput = false) => {
     const items = linear();
     if (items.length === 0) return;
     const current = Math.max(
       0,
       items.findIndex(({ item }) => item.item_id === props.focusedID),
     );
-    const next =
-      items[Math.max(0, Math.min(items.length - 1, current + delta))];
+    const next = fromInput
+      ? items[0]
+      : items[Math.max(0, Math.min(items.length - 1, current + delta))];
     props.onFocus(next.item.item_id);
     requestAnimationFrame(() => {
       scroller
@@ -83,10 +85,10 @@ export function SearchResults(props: SearchResultsProps) {
       event.key === "ArrowDown" ||
       (!targetIsInput && event.key === "j")
     ) {
-      move(1);
+      move(1, targetIsInput);
     } else if (
-      event.key === "ArrowUp" ||
-      (!targetIsInput && event.key === "k")
+      !targetIsInput &&
+      (event.key === "ArrowUp" || event.key === "k")
     ) {
       move(-1);
     } else if (
