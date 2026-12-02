@@ -197,6 +197,10 @@ type Item struct {
 	Archived          bool           `dynamodbav:"-" json:"archived,omitempty"`
 	Similarity        *int           `dynamodbav:"-" json:"similarity,omitempty"`
 	MatchSource       string         `dynamodbav:"-" json:"match_source,omitempty"`
+	// Excerpt is set on a Search Match whose query words are in the summary
+	// rather than the title: a window of the summary around the first such
+	// word (#149). It is an API field only; Send never carries it.
+	Excerpt string `dynamodbav:"-" json:"excerpt,omitempty"`
 }
 
 type Cluster struct {

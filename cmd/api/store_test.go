@@ -19,6 +19,7 @@ type fakeAPIStore struct {
 	feed           func(ctx context.Context, userID, feedID string) (domain.Feed, error)
 	feedItemCounts func(ctx context.Context, userID string, window domain.FetchWindow, snapshot map[string]bool) (map[string]domain.FeedItemCount, error)
 	itemsForFeeds  func(ctx context.Context, userID string, order domain.Order, encodedCursor string, limit int, includeRead, fillFilteredPage bool, allowedFeedIDs, excludeItemIDs map[string]bool, window domain.FetchWindow, snapshot map[string]bool) ([]domain.Item, string, *domain.Item, error)
+	cluster        func(ctx context.Context, userID, clusterID string) (domain.Cluster, error)
 	clusters       func(ctx context.Context, userID string) ([]domain.Cluster, error)
 	searchItems    func(ctx context.Context, userID, prefix string, terms []string, limit int, allowedFeedIDs map[string]bool) ([]domain.Item, error)
 	resolve        func(ctx context.Context, userID string, ids []string, snapshot map[string]bool) ([]domain.Item, error)
@@ -62,6 +63,12 @@ func (f *fakeAPIStore) ItemsForFeeds(ctx context.Context, userID string, order d
 		return nil, "", nil, nil
 	}
 	return f.itemsForFeeds(ctx, userID, order, encodedCursor, limit, includeRead, fillFilteredPage, allowedFeedIDs, excludeItemIDs, window, snapshot)
+}
+func (f *fakeAPIStore) Cluster(ctx context.Context, userID, clusterID string) (domain.Cluster, error) {
+	if f.cluster == nil {
+		return domain.Cluster{}, store.ErrNotFound
+	}
+	return f.cluster(ctx, userID, clusterID)
 }
 func (f *fakeAPIStore) Clusters(ctx context.Context, userID string) ([]domain.Cluster, error) {
 	if f.clusters == nil {
