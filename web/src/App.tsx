@@ -165,6 +165,8 @@ export function App(props: {
   const [readerDragging, setReaderDragging] = createSignal(false);
   // Bumped to hand focus to the Cursor's cell, as the reader closes.
   const [cursorFocusVersion, setCursorFocusVersion] = createSignal(0);
+  // Bumped to hand focus to the Cursor's cell without scrolling the grid, as
+  // Search closes (#148).
   const [cursorFocusInPlaceVersion, setCursorFocusInPlaceVersion] =
     createSignal(0);
   // Bumped to hand focus to the open reader's article.
@@ -958,10 +960,10 @@ export function App(props: {
 
   // Closing the reader onto the grid puts the Cursor, and focus, on the cell
   // of the last Item it showed, so j and k carry on from there (#117). An
-  // Overlay still open under it, such as Search or Related, keeps focus.
+  // Overlay still open under it keeps focus: over Search, on the result the
+  // reader showed, with the results' scroll as it was (#148).
   const returnCursorFromReader = () => {
     const overlays = keyOwnership().overlays;
-    // Over Search, focus goes back to the result the reader showed (#148).
     if (overlays.at(-1) === "search") {
       if (searchItems().some((item) => item.item_id === readerID()))
         setSearchFocusedID(readerID());
