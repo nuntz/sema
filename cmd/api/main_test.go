@@ -31,7 +31,7 @@ func TestSimilarMatchesExcludeSelfWeakAndRespectLimit(t *testing.T) {
 		{Key: "weak", Similarity: 39},
 		{Key: "one", Similarity: 91},
 		{Key: "two", Similarity: 78},
-	}, "self", 1)
+	}, map[string]bool{"self": true}, 1)
 	if len(got) != 1 || got[0].Key != "one" {
 		t.Fatalf("similar matches = %#v", got)
 	}
