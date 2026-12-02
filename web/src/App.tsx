@@ -165,6 +165,10 @@ export function App(props: {
   const [readerDragging, setReaderDragging] = createSignal(false);
   // Bumped to hand focus to the Cursor's cell, as the reader closes.
   const [cursorFocusVersion, setCursorFocusVersion] = createSignal(0);
+  // Bumped to hand focus to the Cursor's cell without scrolling the grid, as
+  // Search closes (#148).
+  const [cursorFocusInPlaceVersion, setCursorFocusInPlaceVersion] =
+    createSignal(0);
   // Bumped to hand focus to the open reader's article.
   const [readerFocusVersion, setReaderFocusVersion] = createSignal(0);
   // How the reader came in and how it leaves, each settled once at its
@@ -186,6 +190,7 @@ export function App(props: {
   const [searchLoading, setSearchLoading] = createSignal(false);
   const [searchFocused, setSearchFocused] = createSignal(false);
   const [searchFocusedID, setSearchFocusedID] = createSignal("");
+  const [searchFocusVersion, setSearchFocusVersion] = createSignal(0);
   const [relatedLoading, setRelatedLoading] = createSignal(false);
   const [readerArchive, setReaderArchive] = createSignal(false);
   const [filterOpen, setFilterOpen] = createSignal(false);
@@ -627,15 +632,25 @@ export function App(props: {
     searchInput?.blur();
   };
 
+  // Escape and Back leave Search for the grid's Cursor, where the keys act
+  // again, with the grid's scroll kept as the user left it (#148).
+  const leaveSearch = () => {
+    clearSearch();
+    if (!focusedID()) setFocusedID(gridIDs()[0] ?? "");
+    setCursorFocusInPlaceVersion((value) => value + 1);
+  };
+
+  // Search is an Overlay at every width while it is open: it owns the keys
+  // and Back, or the hidden grid's would act under it (#148).
   let searchInHistory = false;
   createEffect(() => {
-    const open = phoneHeader() && searchOpen();
+    const open = searchOpen();
     if (open === searchInHistory) return;
     searchInHistory = open;
     if (open)
       pushOverlay("search", () => {
         searchInHistory = false;
-        clearSearch();
+        leaveSearch();
       });
     else closeOverlay("search");
   });
@@ -945,9 +960,16 @@ export function App(props: {
 
   // Closing the reader onto the grid puts the Cursor, and focus, on the cell
   // of the last Item it showed, so j and k carry on from there (#117). An
-  // Overlay still open under it, such as Search or Related, keeps focus.
+  // Overlay still open under it keeps focus: over Search, on the result the
+  // reader showed, with the results' scroll as it was (#148).
   const returnCursorFromReader = () => {
-    if (keyOwnership().overlays.length > 0) return;
+    const overlays = keyOwnership().overlays;
+    if (overlays.at(-1) === "search") {
+      if (searchItems().some((item) => item.item_id === readerID()))
+        setSearchFocusedID(readerID());
+      setSearchFocusVersion((value) => value + 1);
+    }
+    if (overlays.length > 0) return;
     // A Headline the grid doesn't list returns to its Story's cell (#123).
     const entry = readerGridPlace().cell;
     if (!entry) return;
@@ -1867,7 +1889,7 @@ export function App(props: {
                         if (event.key === "Escape") {
                           event.preventDefault();
                           event.stopPropagation();
-                          clearSearch();
+                          leaveSearch();
                         }
                       }}
                     />
@@ -2103,6 +2125,7 @@ export function App(props: {
                     focusedID: focusedID(),
                     scrollToTopKey: scrollTopVersion(),
                     cursorFocusKey: cursorFocusVersion(),
+                    cursorFocusInPlaceKey: cursorFocusInPlaceVersion(),
                     initialScrollTop: session.scrollTop,
                     layoutKey: layoutVersion(),
                   }}
@@ -2192,6 +2215,7 @@ export function App(props: {
               response={searchResponse()}
               loading={searchLoading()}
               focusedID={searchFocusedID()}
+              focusKey={searchFocusVersion()}
               active={keyboard().owner === "search"}
               linkActionID={linkActionID()}
               onFocus={setSearchFocusedID}
@@ -2202,7 +2226,7 @@ export function App(props: {
               onHeart={toggleHeart}
               onCopy={copyLink}
               onRelated={openRelated}
-              onEscape={clearSearch}
+              onEscape={leaveSearch}
             />
           </Show>
           <Show when={selected()}>

@@ -1,4 +1,13 @@
-import { createMemo, For, onCleanup, onMount, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  For,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  untrack,
+} from "solid-js";
 import { Icon } from "../components/Icon";
 import { feedName } from "../grid-display";
 import {
@@ -25,6 +34,9 @@ interface SearchResultsProps {
   response?: SearchResponse;
   loading: boolean;
   focusedID: string;
+  /** A change moves focus to the focused result without scrolling, as the
+   * reader opened from it closes (#148). */
+  focusKey: number;
   active: boolean;
   linkActionID: string;
   onFocus(id: string): void;
@@ -49,28 +61,25 @@ export function SearchResults(props: SearchResultsProps) {
     ),
   );
 
-  const move = (delta: number) => {
+  // From the input, ArrowDown steps into the results at the first (#148).
+  const move = (delta: number, fromInput = false) => {
     const items = linear();
     if (items.length === 0) return;
     const current = Math.max(
       0,
       items.findIndex(({ item }) => item.item_id === props.focusedID),
     );
-    const next =
-      items[Math.max(0, Math.min(items.length - 1, current + delta))];
+    const next = fromInput
+      ? items[0]
+      : items[Math.max(0, Math.min(items.length - 1, current + delta))];
     props.onFocus(next.item.item_id);
-    requestAnimationFrame(() => {
-      scroller
-        .querySelector<HTMLElement>(
-          `[data-search-id="${CSS.escape(next.item.item_id)}"]`,
-        )
-        ?.focus({ preventScroll: true });
-      scroller
-        .querySelector<HTMLElement>(
-          `[data-search-id="${CSS.escape(next.item.item_id)}"]`,
-        )
-        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    });
+    // Focus moves at once, so a key pressed straight after ArrowDown in the
+    // input reaches the results rather than the query (#148).
+    const cell = scroller.querySelector<HTMLElement>(
+      `[data-search-id="${CSS.escape(next.item.item_id)}"]`,
+    );
+    cell?.focus({ preventScroll: true });
+    cell?.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
 
   const onKey = (event: KeyboardEvent) => {
@@ -83,10 +92,10 @@ export function SearchResults(props: SearchResultsProps) {
       event.key === "ArrowDown" ||
       (!targetIsInput && event.key === "j")
     ) {
-      move(1);
+      move(1, targetIsInput);
     } else if (
-      event.key === "ArrowUp" ||
-      (!targetIsInput && event.key === "k")
+      !targetIsInput &&
+      (event.key === "ArrowUp" || event.key === "k")
     ) {
       move(-1);
     } else if (
@@ -115,6 +124,21 @@ export function SearchResults(props: SearchResultsProps) {
     }
     event.preventDefault();
   };
+
+  createEffect(
+    on(
+      () => props.focusKey,
+      () => {
+        const id = untrack(() => props.focusedID);
+        requestAnimationFrame(() =>
+          scroller
+            .querySelector<HTMLElement>(`[data-search-id="${CSS.escape(id)}"]`)
+            ?.focus({ preventScroll: true }),
+        );
+      },
+      { defer: true },
+    ),
+  );
 
   onMount(() => window.addEventListener("keydown", onKey));
   onCleanup(() => window.removeEventListener("keydown", onKey));

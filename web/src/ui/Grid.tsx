@@ -113,6 +113,9 @@ interface GridProps {
     scrollToTopKey: number;
     /** A change moves focus to the Cursor's cell (`focusedID`), scrolling it into view. */
     cursorFocusKey: number;
+    /** A change moves focus to the Cursor's cell without scrolling the grid, as
+     * leaving Search does: the grid stays where the user left it (#148). */
+    cursorFocusInPlaceKey: number;
     scrollTarget: number;
     initialScrollTop?: number;
     focusedID: string;
@@ -767,6 +770,18 @@ function GridContent(props: GridProps) {
     currentCursorFocusKey = nextKey;
     const id = untrack(() => props.layout.focusedID);
     if (id) focusElement(id);
+  });
+
+  let currentCursorFocusInPlaceKey = props.layout.cursorFocusInPlaceKey;
+  createEffect(() => {
+    const nextKey = props.layout.cursorFocusInPlaceKey;
+    if (nextKey === currentCursorFocusInPlaceKey) return;
+    currentCursorFocusInPlaceKey = nextKey;
+    const id = untrack(() => props.layout.focusedID);
+    if (id)
+      requestAnimationFrame(() =>
+        focusControl(id)?.focus({ preventScroll: true }),
+      );
   });
 
   createEffect(() => {
