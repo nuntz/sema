@@ -1,7 +1,10 @@
 import { phoneViewportMaxWidth, smallPhoneMaxWidth } from "../src/viewport";
+import { animationsFinished } from "./animations";
+import { openGrid } from "./grid-fixture";
 import { stubGridAPI } from "./grid-header";
 import { openReader } from "./reader";
 import { expect, type Locator, type Page, test } from "./test";
+import { logPlayerStates, seekPlayer, stubYouTube } from "./youtube-stub";
 
 // Search is an Overlay at every width while it is open: it owns the keyboard
 // and Back (PRODUCT's Operating Context, #147 D1, #148). Before, from 431px
@@ -239,5 +242,63 @@ for (const { width, touch } of [
         await expectBackAtCursor(page, cursorID);
         await expect.poll(() => scrollTop(gridScroller)).toBe(300);
       });
+  });
+}
+
+// The Dock is not an Overlay and stays beside Search: a Docked video keeps
+// playing, in its place, while Search opens and closes over the grid (#147
+// D16, #148).
+for (const width of [390, 1280]) {
+  test(`a Docked video keeps playing in place through Search at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await stubYouTube(page);
+    await openGrid(page, "youtube");
+    // Registered after openGrid's own stub, so it answers first.
+    await page.route(
+      (url) => url.pathname === "/api/search",
+      (route) =>
+        route.fulfill({
+          json: {
+            matches: { window: results.slice(0, 4), archive: [] },
+            related: { window: [], archive: [] },
+            semantic_available: true,
+          },
+        }),
+    );
+    const docked = page.locator('.video-stage[data-mode="dock"]');
+    const player = page.locator(".video-stage iframe");
+    await page.keyboard.press("i");
+    await expect(player).toHaveAttribute("data-state", "1");
+    await page.keyboard.press("Escape");
+    await expect(docked).toBeVisible();
+    await animationsFinished(docked);
+    const place = () =>
+      docked.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return [box.x, box.y, box.width, box.height].map(Math.round);
+      });
+    const docksAt = await place();
+    const original = await player.elementHandle();
+    await logPlayerStates(player);
+
+    await page.keyboard.press("/");
+    await page.keyboard.type("topic");
+    await expect(page.locator(".search-results [data-search-id]")).toHaveCount(
+      4,
+    );
+    await expect(docked).not.toHaveClass(/is-covered/);
+    await expect.poll(place).toEqual(docksAt);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".search-results")).toHaveCount(0);
+    await expect(docked).not.toHaveClass(/is-covered/);
+    await expect.poll(place).toEqual(docksAt);
+    await expect
+      .poll(() => player.evaluate((el, previous) => el === previous, original))
+      .toBe(true);
+    // A pause while Search was open logs 2 before the seek's buffering (3).
+    await seekPlayer(player, 30);
+    await expect(player).toHaveAttribute("data-state-log", /^3,1(,|$)/);
   });
 }
