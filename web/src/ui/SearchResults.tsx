@@ -1,4 +1,13 @@
-import { createMemo, For, onCleanup, onMount, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  For,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  untrack,
+} from "solid-js";
 import { Icon } from "../components/Icon";
 import { feedName } from "../grid-display";
 import {
@@ -25,6 +34,9 @@ interface SearchResultsProps {
   response?: SearchResponse;
   loading: boolean;
   focusedID: string;
+  /** A change moves focus to the focused result without scrolling, as the
+   * reader opened from it closes (#148). */
+  focusKey: number;
   active: boolean;
   linkActionID: string;
   onFocus(id: string): void;
@@ -117,6 +129,21 @@ export function SearchResults(props: SearchResultsProps) {
     }
     event.preventDefault();
   };
+
+  createEffect(
+    on(
+      () => props.focusKey,
+      () => {
+        const id = untrack(() => props.focusedID);
+        requestAnimationFrame(() =>
+          scroller
+            .querySelector<HTMLElement>(`[data-search-id="${CSS.escape(id)}"]`)
+            ?.focus({ preventScroll: true }),
+        );
+      },
+      { defer: true },
+    ),
+  );
 
   onMount(() => window.addEventListener("keydown", onKey));
   onCleanup(() => window.removeEventListener("keydown", onKey));

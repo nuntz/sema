@@ -1,7 +1,7 @@
 import { phoneViewportMaxWidth, smallPhoneMaxWidth } from "../src/viewport";
 import { stubGridAPI } from "./grid-header";
 import { openReader } from "./reader";
-import { expect, type Page, test } from "./test";
+import { expect, type Locator, type Page, test } from "./test";
 
 // Search is an Overlay at every width while it is open: it owns the keyboard
 // and Back (PRODUCT's Operating Context, #147 D1, #148). Before, from 431px
@@ -38,10 +38,10 @@ const item = (id: string, title: string) => ({
   hearted: false,
 });
 
-const grid = Array.from({ length: 30 }, (_, index) =>
+const grid = Array.from({ length: 60 }, (_, index) =>
   item(`grid-${index}`, `Grid item ${index}`),
 );
-const results = Array.from({ length: 16 }, (_, index) =>
+const results = Array.from({ length: 90 }, (_, index) =>
   item(`result-${index}`, `Result ${index}`),
 );
 
@@ -179,5 +179,65 @@ for (const width of widths) {
           await page.keyboard.press("/");
           await expect(searchInput(page)).toHaveValue("");
         });
+  });
+}
+
+const scrollTop = (scroller: Locator) =>
+  scroller.evaluate((element) => element.scrollTop);
+
+// Back from a result's reader returns to the same place in the results, and
+// leaving Search leaves the grid where it was (#147 D12, #148).
+for (const { width, touch } of [
+  { width: 390, touch: true },
+  { width: 1280, touch: false },
+]) {
+  test.describe(`at ${width}px with ${touch ? "touch" : "a mouse"}`, () => {
+    test.use({ viewport: { width, height: 800 }, hasTouch: touch });
+
+    test("Back from a result's reader restores the results' scroll and focus", async ({
+      page,
+    }) => {
+      await openSearchApp(page);
+      await search(page);
+      const scroller = page.locator(".search-results");
+      await scroller.evaluate((element) => {
+        element.scrollTop = 300;
+      });
+      await expect.poll(() => scrollTop(scroller)).toBe(300);
+      // The first result whole in view at that scroll.
+      const id = await scroller.evaluate((element) => {
+        const top = element.getBoundingClientRect().top;
+        return (
+          [...element.querySelectorAll<HTMLElement>("[data-search-id]")].find(
+            (cell) => cell.getBoundingClientRect().top >= top,
+          )?.dataset.searchId ?? ""
+        );
+      });
+      const opened = results.find((candidate) => candidate.item_id === id);
+      if (!opened) throw new Error("no result in view");
+      const main = result(page, id).locator(".cell-main");
+      if (touch) await main.tap();
+      else await main.click();
+      await expect(openReader(page).locator("h1")).toHaveText(opened.title);
+      await page.goBack();
+      await expect(page.locator(".reader")).toHaveCount(0);
+      await expect(result(page, id)).toBeFocused();
+      await expect.poll(() => scrollTop(scroller)).toBe(300);
+    });
+
+    for (const leave of ["Escape", "Back"] as const)
+      test(`${leave} from Search keeps the grid's scroll`, async ({ page }) => {
+        const { cursorID } = await openSearchApp(page);
+        const gridScroller = page.locator(".grid-scroll");
+        await gridScroller.evaluate((element) => {
+          element.scrollTop = 300;
+        });
+        await expect.poll(() => scrollTop(gridScroller)).toBe(300);
+        await search(page);
+        if (leave === "Escape") await page.keyboard.press("Escape");
+        else await page.goBack();
+        await expectBackAtCursor(page, cursorID);
+        await expect.poll(() => scrollTop(gridScroller)).toBe(300);
+      });
   });
 }
