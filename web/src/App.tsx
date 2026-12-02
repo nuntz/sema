@@ -201,6 +201,8 @@ export function App(props: {
   const [searchFocusedID, setSearchFocusedID] = createSignal("");
   const [searchFocusVersion, setSearchFocusVersion] = createSignal(0);
   const [similarLoading, setSimilarLoading] = createSignal(false);
+  // The last Similar request failed (#147 D8).
+  const [similarFailed, setSimilarFailed] = createSignal(false);
   // The action sheet a long press opens on a result or Similar cell (#151).
   const [matchSheet, setMatchSheet] = createSignal<{
     item: Item;
@@ -944,6 +946,7 @@ export function App(props: {
     const version = ++similarVersion;
     setSimilarSource(item);
     setSimilarItems([]);
+    setSimilarFailed(false);
     setSimilarLoading(true);
     api
       .similar(item.item_id)
@@ -952,7 +955,8 @@ export function App(props: {
           setSimilarItems(withHeldUnkeep(result.items ?? []));
       })
       .catch((caught) => {
-        if (version === similarVersion) handleError(caught);
+        if (version === similarVersion)
+          handleError(caught, () => setSimilarFailed(true));
       })
       .finally(() => {
         if (version === similarVersion) setSimilarLoading(false);
@@ -965,6 +969,7 @@ export function App(props: {
     setSimilarLeaving(false);
     setSimilarSource();
     setSimilarItems([]);
+    setSimilarFailed(false);
     setSimilarLoading(false);
   };
 
@@ -2369,6 +2374,8 @@ export function App(props: {
                 source={source()}
                 items={similarItems()}
                 loading={similarLoading()}
+                failed={similarFailed()}
+                onRetry={() => loadSimilar(source())}
                 active={keyboard().owner === "similar" && !similarLeaving()}
                 linkActionID={linkActionID()}
                 mayAnimate={inputModality.movesOccasionalSurface}

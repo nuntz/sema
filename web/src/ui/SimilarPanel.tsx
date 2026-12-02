@@ -29,6 +29,10 @@ export function SimilarPanel(props: {
   source: Item;
   items: Item[];
   loading: boolean;
+  /** The last request failed: Similar says so in place, with Retry, rather
+   * than as an empty list or a toast (#147 D8). */
+  failed: boolean;
+  onRetry(): void;
   active: boolean;
   linkActionID: string;
   /** Whether opening now may move (input-modality.ts), asked once as it
@@ -262,40 +266,60 @@ export function SimilarPanel(props: {
             }
           >
             <Show
-              when={props.items.length > 0}
+              when={!props.failed}
               fallback={
-                <div class="similar-empty">
-                  <h3>Nothing close yet.</h3>
-                  <p>
-                    Sema needs a few more items in this topic before it can find
-                    neighbours.
-                  </p>
+                <div class="similar-failure" role="alert">
+                  <h3>Couldn't load Similar Items.</h3>
+                  <button
+                    type="button"
+                    class="grid-state-primary"
+                    onClick={() => {
+                      // Focus stays in Similar as the button goes.
+                      panel.focus({ preventScroll: true });
+                      props.onRetry();
+                    }}
+                  >
+                    Retry
+                  </button>
                 </div>
               }
             >
-              <div class="similar-grid">
-                <For each={props.items}>
-                  {(item) => (
-                    <MatchCell
-                      surface="similar"
-                      item={item}
-                      reason={true}
-                      sizes={`${phoneViewportQuery} calc((100vw - 36px) / 2), 192px`}
-                      focused={item.item_id === focusedID()}
-                      linkActionActive={props.linkActionID === item.item_id}
-                      onFocus={() => setFocusedID(item.item_id)}
-                      onOpen={() => props.onOpen(item)}
-                      onExternalOpen={() => props.onExternalOpen(item)}
-                      onDiscussion={() => props.onDiscussion(item)}
-                      onSignal={(value) => props.onSignal(item, value)}
-                      onHeart={() => props.onHeart(item)}
-                      onCopy={() => props.onCopy(item)}
-                      onSimilar={() => props.onWalk(item)}
-                      onLongPress={(cell) => props.onLongPress(item, cell)}
-                    />
-                  )}
-                </For>
-              </div>
+              <Show
+                when={props.items.length > 0}
+                fallback={
+                  <div class="similar-empty">
+                    <h3>Nothing close yet.</h3>
+                    <p>
+                      Sema needs a few more Items on this topic before it can
+                      find Similar Items.
+                    </p>
+                  </div>
+                }
+              >
+                <div class="similar-grid">
+                  <For each={props.items}>
+                    {(item) => (
+                      <MatchCell
+                        surface="similar"
+                        item={item}
+                        reason={true}
+                        sizes={`${phoneViewportQuery} calc((100vw - 36px) / 2), 192px`}
+                        focused={item.item_id === focusedID()}
+                        linkActionActive={props.linkActionID === item.item_id}
+                        onFocus={() => setFocusedID(item.item_id)}
+                        onOpen={() => props.onOpen(item)}
+                        onExternalOpen={() => props.onExternalOpen(item)}
+                        onDiscussion={() => props.onDiscussion(item)}
+                        onSignal={(value) => props.onSignal(item, value)}
+                        onHeart={() => props.onHeart(item)}
+                        onCopy={() => props.onCopy(item)}
+                        onSimilar={() => props.onWalk(item)}
+                        onLongPress={(cell) => props.onLongPress(item, cell)}
+                      />
+                    )}
+                  </For>
+                </div>
+              </Show>
             </Show>
           </Show>
         </div>
