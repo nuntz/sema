@@ -285,6 +285,36 @@ test.describe("a walk through Similar", () => {
   });
 });
 
+// A focused button in a Similar cell keeps Enter for itself, and Enter on the
+// cell opens its reader. Before, Similar's keys opened the focused cell's
+// reader from its Boost too (#153).
+test.describe("Enter in Similar", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("on a cell's focused Boost presses it, and on the cell opens its reader", async ({
+    page,
+  }) => {
+    const { cursorID, cursorTitle } = await openApp(page);
+    await page.keyboard.press("r");
+    await expect(similarTo(page, cursorTitle)).toBeVisible();
+    const boost = similarCell(page, `${cursorID}-near-0`).getByRole("button", {
+      name: "Boost",
+      exact: true,
+    });
+    await boost.focus();
+    await page.keyboard.press("Enter");
+    await expect(boost).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".reader")).toHaveCount(0);
+
+    await page.keyboard.press("ArrowRight");
+    await expect(similarCell(page, `${cursorID}-near-1`)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(openReader(page).locator("h1")).toHaveText(
+      `Near ${cursorID} 1`,
+    );
+  });
+});
+
 /** Records, from now on, every animation and transition started on Similar or
  * inside it, by `element.animate` or by CSS, each as "what on which element";
  * the unread dots' fade aside.

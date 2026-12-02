@@ -13,7 +13,7 @@ import { SIMILAR_FAILED, similarAnnouncement } from "../search";
 import type { SignalValue } from "../signal-feedback";
 import type { Item } from "../types";
 import { phoneViewportQuery } from "../viewport";
-import { isEditingTarget } from "./keyboard";
+import { controlKeepsKey, isEditingTarget } from "./keyboard";
 import { MatchCell } from "./MatchCell";
 import { focusMatchCell, openMatchByKey, stepMatch } from "./match-keys";
 import { PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
@@ -130,6 +130,8 @@ export function Similar(props: {
     )
       return;
     if (!props.active || event.metaKey || event.ctrlKey || event.altKey) return;
+    // Close and a cell's own buttons keep Enter; only the cell opens by it.
+    if (controlKeepsKey(event)) return;
     const item = props.items.find(
       (candidate) => candidate.item_id === focusedID(),
     );

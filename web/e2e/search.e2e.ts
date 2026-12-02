@@ -185,6 +185,29 @@ for (const width of widths) {
   });
 }
 
+// A focused button in a result keeps Enter for itself: Search's keys once
+// opened the result's reader instead (#153).
+test.describe("at 1280px", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("Enter on a result's focused Boost presses it and opens no reader", async ({
+    page,
+  }) => {
+    await openSearchApp(page);
+    await search(page);
+    await page.keyboard.press("ArrowDown");
+    await expect(result(page, "result-0")).toBeFocused();
+    const boost = result(page, "result-0").getByRole("button", {
+      name: "Boost",
+      exact: true,
+    });
+    await boost.focus();
+    await page.keyboard.press("Enter");
+    await expect(boost).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".reader")).toHaveCount(0);
+  });
+});
+
 const scrollTop = (scroller: Locator) =>
   scroller.evaluate((element) => element.scrollTop);
 

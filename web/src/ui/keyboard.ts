@@ -156,6 +156,23 @@ export const isVideoToggleKey = (
   !event.altKey &&
   !isFocusedControl(event.target);
 
+/** Whether a focused control keeps Space or Enter for itself, wherever it
+ * sits: a header's, a Tag strip's or a cell's own buttons alike. Only a cell's
+ * open target hands them to the surface around it, as the grid's, Search's
+ * and Similar's cells do. */
+export const controlKeepsKey = (
+  event: Pick<KeyboardEvent, "key" | "target">,
+): boolean => {
+  if (event.key !== " " && event.key !== "Enter") return false;
+  const control =
+    event.target instanceof Element
+      ? event.target.closest("button, a, summary")
+      : null;
+  return (
+    !!control && !control.matches(".cell-main, .story-lead, .story-headline")
+  );
+};
+
 export function isEditingTarget(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&

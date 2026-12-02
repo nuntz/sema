@@ -19,7 +19,7 @@ import {
 } from "../search";
 import type { SignalValue } from "../signal-feedback";
 import type { Item, SearchResponse } from "../types";
-import { isEditingTarget } from "./keyboard";
+import { controlKeepsKey, isEditingTarget } from "./keyboard";
 import { MatchCell } from "./MatchCell";
 import { focusMatchCell, openMatchByKey, stepMatch } from "./match-keys";
 
@@ -74,6 +74,8 @@ export function SearchResults(props: SearchResultsProps) {
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing) return;
     if (!props.active || event.metaKey || event.ctrlKey || event.altKey) return;
+    // Retry and a cell's own buttons keep Enter; only the cell opens by it.
+    if (controlKeepsKey(event)) return;
     const targetIsInput = isEditingTarget(event.target);
     const current = () =>
       linear().find(({ item }) => item.item_id === props.focusedID);

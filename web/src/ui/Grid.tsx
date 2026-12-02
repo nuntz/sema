@@ -74,7 +74,7 @@ import {
   gridImageLookahead,
   ImageLoadingEnabledContext,
 } from "./image-loading";
-import { gridCommand, isEditingTarget } from "./keyboard";
+import { controlKeepsKey, gridCommand, isEditingTarget } from "./keyboard";
 import { Lightbox } from "./Lightbox";
 import type { LightboxImage } from "./lightbox-set";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
@@ -982,16 +982,7 @@ function GridContent(props: GridProps) {
     // The sheet's own Escape closes it.
     if (sheetItem()) return;
     if (!props.active || event.metaKey || event.ctrlKey || event.altKey) return;
-    // A focused control keeps Space and Enter for itself, wherever it sits:
-    // the header's, the Tag strip's and a cell's own buttons alike. Only a
-    // cell's open target hands them to the grid.
-    const control = (event.target as HTMLElement).closest("button, a, summary");
-    if (
-      (event.key === " " || event.key === "Enter") &&
-      control &&
-      !control.matches(".cell-main, .story-lead, .story-headline")
-    )
-      return;
+    if (controlKeepsKey(event)) return;
     const item = focused();
     if (
       event.key === "ContextMenu" ||

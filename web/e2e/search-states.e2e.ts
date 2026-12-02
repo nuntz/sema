@@ -204,6 +204,26 @@ for (const width of [390, 1280]) {
       expect(calls).toBe(2);
     });
 
+    // Retry keeps Enter for itself: Search's keys once cancelled it (#153).
+    test("Enter on a failed Search's focused Retry retries", async ({
+      page,
+    }) => {
+      let calls = 0;
+      await openApp(page, {
+        search: (query, route) =>
+          ++calls === 1
+            ? route.fulfill({ status: 500, json: { error: "boom" } })
+            : route.fulfill({ json: answer(query) }),
+      });
+      await search(page, "topic");
+      const retry = results(page).getByRole("button", { name: "Retry" });
+      await retry.focus();
+      await page.keyboard.press("Enter");
+      await expect(resultCells(page)).toHaveCount(4);
+      await expect(searchStatus(page)).toHaveText("4 Items found");
+      expect(calls).toBe(2);
+    });
+
     test("a held first answer shows both groups' placeholders, then the answer", async ({
       page,
     }) => {
