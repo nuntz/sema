@@ -4,8 +4,8 @@ export const SEARCH_DEBOUNCE_MS = 300;
 
 export type SearchSection = {
   key: string;
-  label: string;
-  suffix: string;
+  /** The group's header, in the glossary's words (#147 D14). */
+  heading: string;
   archive: boolean;
   /** Near Matches, which say why they are there rather than show words. */
   near: boolean;
@@ -36,32 +36,28 @@ export function visibleSearchSections(
   return [
     {
       key: "matches-window",
-      label: "Matches",
-      suffix: "This week",
+      heading: "Matches · Live",
       archive: false,
       near: false,
       items: normalized.matches.window,
     },
     {
       key: "matches-archive",
-      label: "Matches",
-      suffix: "Archive",
+      heading: "Matches · Archive",
       archive: true,
       near: false,
       items: normalized.matches.archive,
     },
     {
-      key: "related-window",
-      label: "Related",
-      suffix: "This week",
+      key: "near-window",
+      heading: "Near matches · Live",
       archive: false,
       near: true,
       items: normalized.related.window,
     },
     {
-      key: "related-archive",
-      label: "Related",
-      suffix: "Archive",
+      key: "near-archive",
+      heading: "Near matches · Archive",
       archive: true,
       near: true,
       items: normalized.related.archive,
@@ -69,8 +65,52 @@ export function visibleSearchSections(
   ].filter((section) => section.items.length > 0);
 }
 
+/** The longest query the empty state quotes whole (#147 D15). */
+const QUOTED_QUERY_MAX = 40;
+
+/** The empty state's heading: the query, cut at a word with "…" past 40
+ * characters, and the Scope by its chip label (#147 D15). */
 export function searchEmptyLabel(query: string, scopeLabel = ""): string {
-  return `No matches for “${query}”${scopeLabel ? ` in ${scopeLabel}` : ""}.`;
+  const chars = [...query];
+  let quoted = query;
+  if (chars.length > QUOTED_QUERY_MAX) {
+    // The character after the 40th tells whether the 40th ends a word.
+    const head = chars.slice(0, QUOTED_QUERY_MAX + 1).join("");
+    const space = head.search(/\s\S*$/);
+    quoted =
+      space > 0
+        ? `${head.slice(0, space).trimEnd()}…`
+        : `${chars.slice(0, QUOTED_QUERY_MAX).join("")}…`;
+  }
+  return `Nothing found for “${quoted}”${scopeLabel ? ` in ${scopeLabel}` : ""}.`;
+}
+
+/** What the empty state says about how Search looked (#147 D15). */
+export function searchEmptyHint(semantic: boolean): string {
+  return semantic
+    ? "Search looks for these words, and for Items close in meaning or picture. Try fewer words, or describe the topic."
+    : "Meaning search is unavailable right now, so Search looked for these words only.";
+}
+
+export const SEARCH_FAILED = "Search didn't go through.";
+
+/** What Search's polite live region says: nothing while an answer is on its
+ * way, so each arrival is spoken, then the count, "Nothing found" or the
+ * failure (#147 D13). */
+export function searchAnnouncement(state: {
+  loading: boolean;
+  failed: boolean;
+  response?: SearchResponse;
+}): string {
+  if (state.loading) return "";
+  if (state.failed) return SEARCH_FAILED;
+  if (!state.response) return "";
+  const count = visibleSearchSections(state.response).reduce(
+    (total, section) => total + section.items.length,
+    0,
+  );
+  if (count === 0) return "Nothing found";
+  return `${count} ${count === 1 ? "Item" : "Items"} found`;
 }
 
 /** Why a Near Match or Similar Item is there, in the words a cell shows in

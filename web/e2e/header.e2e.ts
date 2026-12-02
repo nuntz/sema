@@ -1908,7 +1908,7 @@ for (const touch of [false, true]) {
           .getByRole("button", { name: "Search", exact: true })
           .click();
         await expect(
-          header.getByRole("searchbox", { name: "Search window and archive" }),
+          header.getByRole("searchbox", { name: "Search live and Kept Items" }),
         ).toBeFocused();
         await expect.poll(() => headerRow(page)).toEqual(clear);
       });

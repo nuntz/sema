@@ -194,10 +194,15 @@ export function App(props: {
   const [focusFeedSearch, setFocusFeedSearch] = createSignal(false);
   const [searchQuery, setSearchQuery] = createSignal("");
   const [searchLoading, setSearchLoading] = createSignal(false);
+  // The last Search request failed, and Retry asks again (#147 D8).
+  const [searchFailed, setSearchFailed] = createSignal(false);
+  const [searchRetry, setSearchRetry] = createSignal(0);
   const [searchFocused, setSearchFocused] = createSignal(false);
   const [searchFocusedID, setSearchFocusedID] = createSignal("");
   const [searchFocusVersion, setSearchFocusVersion] = createSignal(0);
   const [similarLoading, setSimilarLoading] = createSignal(false);
+  // The last Similar request failed (#147 D8).
+  const [similarFailed, setSimilarFailed] = createSignal(false);
   // The action sheet a long press opens on a result or Similar cell (#151).
   const [matchSheet, setMatchSheet] = createSignal<{
     item: Item;
@@ -595,11 +600,13 @@ export function App(props: {
   createEffect(() => {
     const query = searchQuery().trim();
     const searchScope = scope();
+    searchRetry();
     const scopeChanged =
       searchScope?.kind !== previousSearchScope?.kind ||
       searchScope?.value !== previousSearchScope?.value;
     previousSearchScope = searchScope;
     const version = ++searchVersion;
+    setSearchFailed(false);
     if ([...query].length < 2) {
       setSearchResponse();
       setSearchFocusedID("");
@@ -627,7 +634,12 @@ export function App(props: {
           setSearchFocusedID(first?.item_id ?? "");
         })
         .catch((caught) => {
-          if (version === searchVersion) handleError(caught);
+          if (version !== searchVersion) return;
+          handleError(caught, () => {
+            setSearchResponse();
+            setSearchFocusedID("");
+            setSearchFailed(true);
+          });
         })
         .finally(() => {
           if (version === searchVersion) setSearchLoading(false);
@@ -934,6 +946,7 @@ export function App(props: {
     const version = ++similarVersion;
     setSimilarSource(item);
     setSimilarItems([]);
+    setSimilarFailed(false);
     setSimilarLoading(true);
     api
       .similar(item.item_id)
@@ -942,7 +955,8 @@ export function App(props: {
           setSimilarItems(withHeldUnkeep(result.items ?? []));
       })
       .catch((caught) => {
-        if (version === similarVersion) handleError(caught);
+        if (version === similarVersion)
+          handleError(caught, () => setSimilarFailed(true));
       })
       .finally(() => {
         if (version === similarVersion) setSimilarLoading(false);
@@ -955,6 +969,7 @@ export function App(props: {
     setSimilarLeaving(false);
     setSimilarSource();
     setSimilarItems([]);
+    setSimilarFailed(false);
     setSimilarLoading(false);
   };
 
@@ -1935,7 +1950,7 @@ export function App(props: {
                       type="search"
                       value={searchQuery()}
                       placeholder="Search or describe a topic"
-                      aria-label="Search window and archive"
+                      aria-label="Search live and Kept Items"
                       onFocus={() => setSearchFocused(true)}
                       onBlur={() => setSearchFocused(false)}
                       onInput={(event) =>
@@ -2270,6 +2285,8 @@ export function App(props: {
               query={searchQuery().trim()}
               response={searchResponse()}
               loading={searchLoading()}
+              failed={searchFailed()}
+              onRetry={() => setSearchRetry((value) => value + 1)}
               focusedID={searchFocusedID()}
               focusKey={searchFocusVersion()}
               active={keyboard().owner === "search"}
@@ -2357,6 +2374,8 @@ export function App(props: {
                 source={source()}
                 items={similarItems()}
                 loading={similarLoading()}
+                failed={similarFailed()}
+                onRetry={() => loadSimilar(source())}
                 active={keyboard().owner === "similar" && !similarLeaving()}
                 linkActionID={linkActionID()}
                 mayAnimate={inputModality.movesOccasionalSurface}

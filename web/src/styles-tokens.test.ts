@@ -179,7 +179,7 @@ describe("styles.css tokens", () => {
 describe("styles.css grid edge", () => {
   const gridCell =
     /\.(?:grid-row|grid-cell|cell-[\w-]+|reddit-cell|story-[\w-]+|signal-mobile-chip|kept-marker|refined-grid|mobile-refined-grid|end-of-feed|scope-cell)\b/;
-  // Search results and the Related panel share cell classes and follow the
+  // Search results and Similar share cell classes and follow the
   // viewport; the finish card's narrow layout is a known viewport rule.
   const viewportScoped = /\.(?:search-results|similar-panel)\b/;
   const allowed = new Set([
