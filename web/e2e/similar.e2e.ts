@@ -565,6 +565,36 @@ for (const viewport of [{ width: 390, height: 844 }, landscapePhone])
       });
   });
 
+// Under touch the cells' action rows are hidden, so the last of them is no
+// stop: before, Tab from the last cell left Similar, and Shift+Tab from Close
+// focused nothing (#153).
+for (const viewport of [{ width: 390, height: 844 }, landscapePhone])
+  test.describe(`Similar's Tab under touch at ${viewport.width}×${viewport.height}`, () => {
+    test.use({ hasTouch: true, viewport });
+
+    test("wraps between Close and the last cell's open target", async ({
+      page,
+    }) => {
+      const { cursorID, cursorTitle } = await openApp(page);
+      await page.keyboard.press("r");
+      const dialog = similarTo(page, cursorTitle);
+      await expect(dialog.locator("[data-similar-id]")).toHaveCount(3);
+      const lastCell = similarCell(page, `${cursorID}-near-2`);
+      await expect(
+        lastCell.getByRole("button", { name: "Copy link" }),
+      ).toBeHidden();
+      const close = dialog.getByRole("button", { name: "Close Similar" });
+      const lastOpen = lastCell.locator(".cell-main");
+
+      await lastOpen.focus();
+      await page.keyboard.press("Tab");
+      await expect(close).toBeFocused();
+      await close.focus();
+      await page.keyboard.press("Shift+Tab");
+      await expect(lastOpen).toBeFocused();
+    });
+  });
+
 test("in the installed app, Similar's last row clears the home indicator", async ({
   page,
 }) => {

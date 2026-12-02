@@ -1,5 +1,6 @@
 /** What Tab stops at inside a sheet or Overlay: its enabled buttons and its
- * links, such as an external Item's Open and a Reddit Item's discussion. */
+ * links, such as an external Item's Open and a Reddit Item's discussion, that
+ * render; a Similar cell's action row, hidden under touch, holds none. */
 const tabStops = "button:not(:disabled), a[href]";
 
 /** Keeps Tab inside an open sheet: Tab from its last stop wraps to its first,
@@ -10,7 +11,9 @@ export function keepTabInside(
   event: KeyboardEvent,
 ) {
   if (event.key !== "Tab" || !panel) return;
-  const stops = Array.from(panel.querySelectorAll<HTMLElement>(tabStops));
+  const stops = Array.from(
+    panel.querySelectorAll<HTMLElement>(tabStops),
+  ).filter((stop) => stop.getClientRects().length > 0);
   const first = stops[0],
     last = stops.at(-1);
   const active = document.activeElement;
