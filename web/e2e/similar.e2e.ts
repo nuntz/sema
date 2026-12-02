@@ -5,6 +5,7 @@ import {
 } from "./animations";
 import { stubGridAPI } from "./grid-header";
 import { openReader } from "./reader";
+import { activateStandalone, simulateSafeArea } from "./standalone";
 import { expect, type Locator, type Page, test } from "./test";
 import { landscapePhone } from "./touch";
 
@@ -442,3 +443,31 @@ for (const viewport of [{ width: 390, height: 844 }, landscapePhone])
         await expect(cellControl(page, cursorID)).toBeFocused();
       });
   });
+
+test("in the installed app, Similar's last row clears the home indicator", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { cursorTitle } = await openApp(page, 16);
+  await simulateSafeArea(page, { top: 47, bottom: 34 });
+  await activateStandalone(page);
+  await page.keyboard.press("r");
+  const dialog = similarTo(page, cursorTitle);
+  await expect(dialog.locator("[data-similar-id]")).toHaveCount(16);
+  await animationsFinished(layer(page), { subtree: true });
+  // Scrolled to its end, the last row lies above the bottom inset, and the
+  // list is long enough to scroll.
+  await expect
+    .poll(() =>
+      dialog.evaluate((element) => {
+        const body = element.querySelector<HTMLElement>(".similar-body");
+        const last = element.querySelector("[data-similar-id]:last-of-type");
+        if (!body || !last) return "missing the body or its last cell";
+        if (body.scrollHeight <= body.clientHeight) return "doesn't scroll";
+        body.scrollTop = body.scrollHeight;
+        const gap = window.innerHeight - last.getBoundingClientRect().bottom;
+        return gap >= 34 ? "clear" : `${gap}px above the screen's foot`;
+      }),
+    )
+    .toBe("clear");
+});

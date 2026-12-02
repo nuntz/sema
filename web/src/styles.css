@@ -1291,7 +1291,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .similar-panel > header small { display: block; margin-bottom: 6px; color: var(--fg-quaternary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; letter-spacing: .06em; }
 .similar-panel > header h2 { margin: 0; overflow: hidden; color: var(--fg-primary); font: 400 var(--type-lg)/1.2 "Newsreader", Georgia, serif; white-space: nowrap; text-overflow: ellipsis; }
 .similar-panel > header > button { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 6px; background: transparent; }
-.similar-body { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
+/* The last row clears the home indicator, as the action sheet's does (#151). */
+.similar-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 14px max(14px, env(safe-area-inset-bottom)); }
 .similar-grid, .similar-placeholders { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .similar-placeholders i { width: auto; height: 92px; }
 .similar-empty { margin-top: 0; }
