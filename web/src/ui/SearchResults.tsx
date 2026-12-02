@@ -8,25 +8,15 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { Icon } from "../components/Icon";
-import { feedName } from "../grid-display";
-import {
-  externalHost,
-  isRedditItem,
-  isRedditLink,
-  redditPrimaryRoute,
-} from "../reddit-item";
+import { redditPrimaryRoute } from "../reddit-item";
 import {
   type SearchSection,
   searchEmptyLabel,
   visibleSearchSections,
 } from "../search";
 import type { Item, SearchResponse } from "../types";
-import { phoneViewportQuery } from "../viewport";
-import { relativeTime } from "./Grid";
 import { isEditingTarget } from "./keyboard";
-import { ResponsiveImage } from "./ResponsiveImage";
-import { SourceBadge } from "./SourceBadge";
+import { MatchCell, resultImageSizes } from "./MatchCell";
 
 interface SearchResultsProps {
   query: string;
@@ -171,9 +161,13 @@ export function SearchResults(props: SearchResultsProps) {
               <div class="search-cell-grid">
                 <For each={section.items}>
                   {(item) => (
-                    <ResultCell
+                    <MatchCell
+                      surface="result"
                       item={item}
                       archive={section.archive}
+                      reason={section.near}
+                      query={section.near ? undefined : props.query}
+                      sizes={resultImageSizes}
                       focused={item.item_id === props.focusedID}
                       linkActionActive={item.item_id === props.linkActionID}
                       onFocus={() => props.onFocus(item.item_id)}
@@ -183,7 +177,7 @@ export function SearchResults(props: SearchResultsProps) {
                       onSignal={(value) => props.onSignal(item, value)}
                       onHeart={() => props.onHeart(item)}
                       onCopy={() => props.onCopy(item)}
-                      onRelated={() => props.onRelated(item)}
+                      onSimilar={() => props.onRelated(item)}
                     />
                   )}
                 </For>
@@ -212,209 +206,6 @@ export function SearchResults(props: SearchResultsProps) {
       </Show>
     </section>
   );
-}
-
-function ResultCell(props: {
-  item: Item;
-  archive: boolean;
-  focused: boolean;
-  linkActionActive: boolean;
-  onFocus(): void;
-  onOpen(): void;
-  onExternalOpen(): void;
-  onDiscussion(): void;
-  onSignal(value: -1 | 0 | 1): void;
-  onHeart(): void;
-  onCopy(): void;
-  onRelated(): void;
-}) {
-  const primaryRoute = () => redditPrimaryRoute(props.item);
-  return (
-    <article
-      class="grid-cell result-cell size-m"
-      classList={{
-        focused: props.focused,
-        "archive-cell": props.archive,
-        "text-cell": !props.item.media_url,
-        "video-cell": props.item.media_type === "video",
-        "reddit-cell": isRedditItem(props.item),
-        [`reddit-${props.item.post_type ?? "unknown"}`]: isRedditItem(
-          props.item,
-        ),
-      }}
-      tabindex="-1"
-      data-search-id={props.item.item_id}
-      onFocus={props.onFocus}
-      onMouseEnter={props.onFocus}
-    >
-      <Show when={props.item.media_url}>
-        <ResponsiveImage
-          item={props.item}
-          sizes={`${phoneViewportQuery} calc((100vw - 36px) / 2), 240px`}
-          alt=""
-        />
-      </Show>
-      <Show
-        when={
-          props.item.media_type === "video" ||
-          (isRedditItem(props.item) &&
-            !!props.item.media_url &&
-            !!props.item.external_url)
-        }
-      >
-        <span class="video-play" aria-hidden="true">
-          <Icon
-            name={
-              props.item.media_type === "video" ||
-              props.item.post_type === "video"
-                ? "play"
-                : "open-original"
-            }
-            size={14}
-            filled={props.item.post_type === "video"}
-          />
-        </span>
-      </Show>
-      <div class="cell-scrim" />
-      <div class="cell-corner">
-        <Show
-          when={props.archive}
-          fallback={
-            props.item.similarity !== undefined ? (
-              <span class="similarity">
-                <Show when={isImageMatch(props.item)}>
-                  <Icon name="image-match" size={12} />
-                </Show>
-                ≈{props.item.similarity}
-              </span>
-            ) : (
-              <span class="cell-age">
-                {relativeTime(props.item.published_ts)}
-              </span>
-            )
-          }
-        >
-          <span class="kept-marker">
-            <Icon name="keep" size={14} filled={true} />
-          </span>
-        </Show>
-      </div>
-      <div class="cell-actions">
-        <button
-          type="button"
-          classList={{ selected: props.item.signal === 1 }}
-          aria-label="Boost"
-          onClick={() => props.onSignal(props.item.signal === 1 ? 0 : 1)}
-        >
-          <Icon name="boost" size={14} />
-        </button>
-        <button
-          type="button"
-          classList={{ selected: props.item.signal === -1 }}
-          aria-label="Bury"
-          onClick={() => props.onSignal(props.item.signal === -1 ? 0 : -1)}
-        >
-          <Icon name="bury" size={14} />
-        </button>
-        <button
-          type="button"
-          classList={{ selected: props.item.hearted }}
-          aria-label="Keep"
-          onClick={props.onHeart}
-        >
-          <Icon name="keep" size={14} filled={props.item.hearted} />
-        </button>
-        <button type="button" aria-label="Similar" onClick={props.onRelated}>
-          <Icon name="search" size={14} />
-        </button>
-        <button
-          type="button"
-          classList={{ activated: props.linkActionActive }}
-          aria-label="Copy link"
-          onClick={props.onCopy}
-        >
-          <Icon
-            name={props.linkActionActive ? "check" : "copy-link"}
-            size={14}
-          />
-        </button>
-      </div>
-      <Show
-        when={primaryRoute().kind === "external" && props.item.external_url}
-        fallback={
-          <button type="button" class="cell-main" onClick={props.onOpen}>
-            <ResultCopy item={props.item} archive={props.archive} />
-          </button>
-        }
-      >
-        <a
-          class="cell-main"
-          href={props.item.external_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={props.onExternalOpen}
-        >
-          <ResultCopy item={props.item} archive={props.archive} />
-        </a>
-      </Show>
-      <Show when={isRedditItem(props.item)}>
-        <a
-          class="reddit-discussion"
-          href={props.item.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Discussion on Reddit"
-          data-tooltip="Discussion on Reddit"
-          onClick={(event) => {
-            event.stopPropagation();
-            props.onDiscussion();
-          }}
-        >
-          <Icon name="discussion" size={13} />
-        </a>
-      </Show>
-    </article>
-  );
-}
-
-function ResultCopy(props: { item: Item; archive: boolean }) {
-  return (
-    <div class="cell-copy">
-      <h2>{props.item.title}</h2>
-      <Show when={isRedditLink(props.item)}>
-        <div class="reddit-domain">{externalHost(props.item.external_url)}</div>
-      </Show>
-      <Show when={props.item.summary && !isRedditItem(props.item)}>
-        <p>{props.item.summary}</p>
-      </Show>
-      <div class="cell-meta">
-        <SourceBadge
-          connector={props.item.connector}
-          imageURL={props.item.favicon_url}
-          title={props.item.feed_title}
-          size={16}
-        />
-        <span>
-          {feedName(props.item)} ·{" "}
-          {props.archive
-            ? `kept ${relativeTime(props.item.hearted_ts || props.item.published_ts)}`
-            : relativeTime(props.item.published_ts)}
-        </span>
-        <Show when={props.archive && props.item.similarity !== undefined}>
-          <em>
-            <Show when={isImageMatch(props.item)}>
-              <Icon name="image-match" size={12} />
-            </Show>
-            ≈{props.item.similarity}
-          </em>
-        </Show>
-      </div>
-    </div>
-  );
-}
-
-function isImageMatch(item: Item): boolean {
-  return item.match_source === "image" || item.match_source === "both";
 }
 
 function SearchEmpty(props: {

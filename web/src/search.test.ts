@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  excerptMarks,
+  matchReason,
   normalizeSearchResponse,
   SEARCH_DEBOUNCE_MS,
   searchEmptyLabel,
@@ -65,4 +67,52 @@ it("acknowledges the scope using its chip label", () => {
   expect(searchEmptyLabel("x", "My Feed")).toBe(
     "No matches for “x” in My Feed.",
   );
+});
+
+// A Near Match or Similar cell says why it is there in words, not a score
+// (#147 D4, #150).
+describe("matchReason", () => {
+  it("names the channel that found the Item", () => {
+    expect(matchReason("text")).toBe("meaning");
+    expect(matchReason("image")).toBe("picture");
+    expect(matchReason("both")).toBe("meaning · picture");
+  });
+
+  it("says nothing without a channel", () => {
+    expect(matchReason(undefined)).toBe("");
+  });
+});
+
+// A Match's excerpt marks the query's words, which Search matches by
+// lower-cased substring (#147 D5, #150).
+describe("excerptMarks", () => {
+  it("marks every occurrence of each query word, in any case", () => {
+    expect(
+      excerptMarks(
+        "…a Glacier melts; glaciers retreat and ice thins…",
+        "ice glacier",
+      ),
+    ).toEqual([
+      { text: "…a ", marked: false },
+      { text: "Glacier", marked: true },
+      { text: " melts; ", marked: false },
+      { text: "glacier", marked: true },
+      { text: "s retreat and ", marked: false },
+      { text: "ice", marked: true },
+      { text: " thins…", marked: false },
+    ]);
+  });
+
+  it("joins words that overlap into one mark", () => {
+    expect(excerptMarks("Snowpack", "snow wpa")).toEqual([
+      { text: "Snowpa", marked: true },
+      { text: "ck", marked: false },
+    ]);
+  });
+
+  it("leaves the text whole when no word is in it", () => {
+    expect(excerptMarks("A quiet summary", "glacier")).toEqual([
+      { text: "A quiet summary", marked: false },
+    ]);
+  });
 });
