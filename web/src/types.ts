@@ -119,8 +119,11 @@ export interface Item {
   hearted: boolean;
   archived?: boolean;
   hearted_ts?: string;
-  similarity?: number;
   match_source?: "text" | "image" | "both";
+  // On a Search Match whose query words are in the summary rather than the
+  // title: a window of the summary around the first such word, with "…" where
+  // it is cut (#149).
+  excerpt?: string;
 }
 
 export interface Story {

@@ -179,9 +179,9 @@ describe("styles.css tokens", () => {
 describe("styles.css grid edge", () => {
   const gridCell =
     /\.(?:grid-row|grid-cell|cell-[\w-]+|reddit-cell|story-[\w-]+|signal-mobile-chip|kept-marker|refined-grid|mobile-refined-grid|end-of-feed|scope-cell)\b/;
-  // Search results and the Related panel share cell classes and follow the
+  // Search results and Similar share cell classes and follow the
   // viewport; the finish card's narrow layout is a known viewport rule.
-  const viewportScoped = /\.(?:search-results|related-panel)\b/;
+  const viewportScoped = /\.(?:search-results|similar-overlay)\b/;
   const allowed = new Set([
     "(max-width: 520px) .end-of-feed.finish-card > div",
     "(max-width: 520px) .end-of-feed.finish-card button",
@@ -250,7 +250,7 @@ describe("styles.css viewport phone edge", () => {
   });
 
   // TypeScript's media queries and sizes= hints build their widths from
-  // viewport.ts, so a literal width here is a stray edge, as RelatedPanel's
+  // viewport.ts, so a literal width here is a stray edge, as SimilarPanel's
   // and ConfirmRemove's 700px were (#86).
   it("builds TypeScript's media queries from viewport.ts", () => {
     const literal = sourceFiles(srcDir)

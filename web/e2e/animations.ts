@@ -41,13 +41,19 @@ export async function animationsFinished(
  * skipped, as in `animationsFinished`. Poll for the list the step settles on:
  * a timer the page runs, such as the Lightbox's idle dimming after 3s, adds
  * its own transitions to a poll that runs that long. `durations` adds each
- * one's duration, as `… for 220ms`, for a step that checks a surface's timing. */
+ * one's duration, as `… for 220ms`, for a step that checks a surface's timing,
+ * and `frames` names a property whose keyframes it adds, as
+ * `… transform translateY(100%) → none`, for one that checks a direction. */
 export function startedAnimations(
   locator: Locator,
-  { except = [] as string[], durations = false } = {},
+  {
+    except = [] as string[],
+    durations = false,
+    frames = undefined as string | undefined,
+  } = {},
 ) {
   return locator.evaluate(
-    (element, { except, durations }) => {
+    (element, { except, durations, frames }) => {
       const describe = (animation: Animation) => {
         if (animation instanceof CSSAnimation) return animation.animationName;
         if (animation instanceof CSSTransition)
@@ -67,14 +73,20 @@ export function startedAnimations(
             if (!target || except.some((selector) => target.matches(selector)))
               return [];
             const duration = animation.effect?.getTiming().duration;
+            const moves = frames
+              ? ` ${frames} ${(animation.effect as KeyframeEffect)
+                  .getKeyframes()
+                  .map((frame) => String(frame[frames]))
+                  .join(" → ")}`
+              : "";
             return [
-              `${describe(animation)} on .${[...target.classList].join(".")}${durations ? ` for ${duration}ms` : ""}`,
+              `${describe(animation)} on .${[...target.classList].join(".")}${durations ? ` for ${duration}ms` : ""}${moves}`,
             ];
           })
           .sort()
       );
     },
-    { except, durations },
+    { except, durations, frames },
   );
 }
 

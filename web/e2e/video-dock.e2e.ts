@@ -666,6 +666,45 @@ test("other Overlays cover the Dock, leaving it dimmed and inert", async ({
   await expect(docked(page)).not.toHaveClass(/is-covered/);
 });
 
+// The Dock stays under Similar, which covers it as every sheet and drawer
+// does, and Similar coming and going leaves it playing in its place (#147
+// D16, #151).
+for (const width of [390, 1280])
+  test(`Similar opens and closes over the Dock at ${width}px, which keeps playing in place`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await stubYouTube(page);
+    await openGrid(page, "youtube");
+    await dockFromPeek(page);
+    await animationsFinished(docked(page));
+    const original = await player(page).elementHandle();
+    const place = () =>
+      docked(page).evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        return [rect.x, rect.y, rect.width, rect.height].map(Math.round);
+      });
+    const before = await place();
+
+    await page.keyboard.press("r");
+    const similar = page.getByRole("dialog", {
+      name: "Similar to Image article",
+    });
+    await expect(similar).toBeVisible();
+    await expect(docked(page)).toHaveClass(/is-covered/);
+    await similar.getByRole("button", { name: "Close Similar" }).click();
+    await expect(similar).toHaveCount(0);
+    await expect(docked(page)).not.toHaveClass(/is-covered/);
+
+    await expect
+      .poll(() =>
+        player(page).evaluate((el, previous) => el === previous, original),
+      )
+      .toBe(true);
+    await expect(player(page)).toHaveAttribute("data-state", "1");
+    await expect.poll(place).toEqual(before);
+  });
+
 test("Docked playback earns dwell from zero after a Peek", async ({ page }) => {
   await page.clock.install();
   await stubYouTube(page);

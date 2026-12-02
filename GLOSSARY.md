@@ -155,6 +155,16 @@ The Item or Story the grid's keys act on. Hovering a cell moves the Cursor there
 Its **Cursor ID** is the Item ID, or `story:<id>` for a Story (`web/src/cursor.ts`); the grid also mounts its cells by Cursor ID (#82).
 _Avoid_: Focus, selection, highlight, active cell
 
+### Search
+
+**Match**:
+An Item whose title or summary contains every word of the query.
+_Avoid_: Hit, result (for this group)
+
+**Near Match**:
+An Item Search finds by the meaning of the query, or by a picture the query describes, without its words.
+_Avoid_: Related, semantic result, fuzzy match
+
 ### Overlays
 
 **Overlay**:
@@ -164,6 +174,10 @@ _Avoid_: Modal, dialog, sheet, popup, panel
 **Peek**:
 An Overlay that shows an Item's images over the grid or its reader, or Plays a Video Item over the grid, without marking the Item Read. Only a Peek over the grid can Flip. A Peek on a Story acts on the Lead.
 _Avoid_: Lightbox, preview, image viewer, gallery, player overlay
+
+**Similar**:
+An Overlay listing the Items closest to one Item in meaning or image, live or Kept, leaving out that Item's own Story. Opening one of them leaves it.
+_Avoid_: Related, related items, related coverage, neighbours, panel
 
 **Flip**:
 Leaving a Peek for the reader of the same Item. Flipping a playing Video Item keeps its playback position.

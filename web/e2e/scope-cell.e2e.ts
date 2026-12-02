@@ -127,7 +127,7 @@ async function openGrid(page: Page, empty = false, tag = false) {
 }
 
 test.use({ timezoneId: "America/Vancouver" });
-test("Escape closes related items before clearing the tag filter", async ({
+test("Escape closes Similar before clearing the tag filter", async ({
   page,
 }) => {
   await openGrid(page, false, true);

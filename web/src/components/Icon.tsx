@@ -3,6 +3,7 @@ import ArrowDown from "lucide-solid/icons/arrow-down";
 import ArrowLeft from "lucide-solid/icons/arrow-left";
 import ArrowUp from "lucide-solid/icons/arrow-up";
 import ArrowUpDown from "lucide-solid/icons/arrow-up-down";
+import Blend from "lucide-solid/icons/blend";
 import Check from "lucide-solid/icons/check";
 import ChevronDown from "lucide-solid/icons/chevron-down";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
@@ -168,6 +169,8 @@ const glyphs = {
   "sema-mark": SemaMark,
   send: Send,
   settings: Settings,
+  // Two shapes that overlap: never Search's magnifier, a Story's layers or Copy link (#151).
+  similar: Blend,
   sort: ArrowUpDown,
   stack: Layers,
   "status-broken": Unplug,

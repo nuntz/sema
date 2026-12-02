@@ -54,6 +54,10 @@ import (
 // DefaultImageSearchFloor must match defaultImageSearchFloor in infra/main.go.
 const DefaultImageSearchFloor = 25
 
+// textSimilarityFloor is the least text similarity Similar and Search's Near
+// Matches show (#149).
+const textSimilarityFloor = 40
+
 type queueAPI interface {
 	SendMessageBatch(context.Context, *sqs.SendMessageBatchInput, ...func(*sqs.Options)) (*sqs.SendMessageBatchOutput, error)
 }
@@ -113,6 +117,8 @@ type fusedMatch struct {
 	bestRank    int
 }
 
+// fuseMatches ranks text and image matches together, dropping text matches
+// below textSimilarityFloor and image matches below imageFloor.
 func fuseMatches(textMatches, imageMatches []vectorstore.Match, imageFloor, limit int) []fusedMatch {
 	if limit <= 0 {
 		return []fusedMatch{}
@@ -138,7 +144,7 @@ func fuseMatches(textMatches, imageMatches []vectorstore.Match, imageFloor, limi
 			fused.bestRank = min(fused.bestRank, rank)
 		}
 	}
-	add(textMatches, "text", 0)
+	add(textMatches, "text", textSimilarityFloor)
 	add(imageMatches, "image", imageFloor)
 	result := make([]fusedMatch, 0, len(byKey))
 	for _, match := range byKey {
@@ -419,6 +425,9 @@ func (s *server) getSearch(ctx context.Context, user *requestsnapshot.Snapshot, 
 		return s.failure("search archive", err)
 	}
 	for _, items := range [][]domain.Item{window, archive} {
+		for index := range items {
+			items[index].Excerpt = matchExcerpt(items[index].Title, items[index].Summary, terms)
+		}
 		if err := s.applyFeedPresentation(ctx, user, items); err != nil {
 			return s.failure("apply search feed presentation", err)
 		}
@@ -577,25 +586,39 @@ func (s *server) getSimilar(ctx context.Context, user *requestsnapshot.Snapshot,
 		}
 		return s.failure("load item vector", err)
 	}
-	matches, err := s.vectors.Query(ctx, userID, vector, limit+1, time.Now().Unix())
+	read, _, err := user.ReadMarkers(ctx)
+	if err != nil {
+		return s.failure("load read markers", err)
+	}
+	source, err := s.store.Item(ctx, userID, itemID)
+	if errors.Is(err, store.ErrNotFound) {
+		source, err = s.store.ArchiveItem(ctx, userID, itemID)
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		source, err = domain.Item{ItemID: itemID}, nil
+	}
+	if err != nil {
+		return s.failure("load similar source item", err)
+	}
+	exclude, err := s.ownStoryMembers(ctx, userID, source, read)
+	if err != nil {
+		return s.failure("load similar source story", err)
+	}
+	exclude[itemID] = true
+	// Ask for enough candidates to fill the limit once the excluded are gone.
+	candidates := min(100, limit+len(exclude))
+	matches, err := s.vectors.Query(ctx, userID, vector, candidates, time.Now().Unix())
 	if err != nil {
 		return s.failure("query similar items", err)
 	}
-	textMatches := similarMatches(matches, itemID, limit)
+	textMatches := similarMatches(matches, exclude, limit)
 	imageMatches := []vectorstore.Match{}
-	if s.imageVectors != nil {
-		item, imageErr := s.store.Item(ctx, userID, itemID)
-		if errors.Is(imageErr, store.ErrNotFound) {
-			item, imageErr = s.store.ArchiveItem(ctx, userID, itemID)
-		}
-		if imageErr == nil && len(item.ImageVector) > 0 {
-			imageMatches, imageErr = s.imageVectors.Query(ctx, userID, score.DecodeVector(item.ImageVector), limit+1, time.Now().Unix())
-			if imageErr == nil {
-				imageMatches = matchesWithoutItem(imageMatches, itemID)
-			}
-		}
-		if imageErr != nil && !errors.Is(imageErr, store.ErrNotFound) {
-			slog.WarnContext(ctx, "image similarity query failed", "user", userID, "item_id", itemID, "error", imageErr)
+	if s.imageVectors != nil && len(source.ImageVector) > 0 {
+		imageMatches, err = s.imageVectors.Query(ctx, userID, score.DecodeVector(source.ImageVector), candidates, time.Now().Unix())
+		if err == nil {
+			imageMatches = matchesWithout(imageMatches, exclude)
+		} else {
+			slog.WarnContext(ctx, "image similarity query failed", "user", userID, "item_id", itemID, "error", err)
 			imageMatches = nil
 		}
 	}
@@ -603,10 +626,6 @@ func (s *server) getSimilar(ctx context.Context, user *requestsnapshot.Snapshot,
 	ids := make([]string, len(fused))
 	for index := range fused {
 		ids[index] = fused[index].Key
-	}
-	read, _, err := user.ReadMarkers(ctx)
-	if err != nil {
-		return s.failure("load read markers", err)
 	}
 	items, err := s.store.ResolveItemIDs(ctx, userID, ids, read)
 	if err != nil {
@@ -631,20 +650,53 @@ func (s *server) getSimilar(ctx context.Context, user *requestsnapshot.Snapshot,
 	return response(http.StatusOK, map[string]any{"items": items})
 }
 
-func matchesWithoutItem(matches []vectorstore.Match, itemID string) []vectorstore.Match {
+// ownStoryMembers returns the IDs of the Members of item's Story, which the
+// reader lists as "Also covered by", so Similar can leave them out (#149). A
+// Cluster whose live Members come from one Source is no Story, and gives
+// none.
+func (s *server) ownStoryMembers(ctx context.Context, userID string, item domain.Item, read map[string]bool) (map[string]bool, error) {
+	ids := map[string]bool{}
+	if item.StoryID == "" {
+		return ids, nil
+	}
+	cluster, err := s.store.Cluster(ctx, userID, item.StoryID)
+	if errors.Is(err, store.ErrNotFound) {
+		return ids, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	resolved, err := s.store.ResolveItemIDs(ctx, userID, cluster.MemberIDs, read)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]domain.Item, len(resolved))
+	for _, member := range resolved {
+		byID[member.ItemID] = member
+	}
+	if !storycluster.IsStory(storycluster.LiveMembers(cluster, byID, time.Now().Unix())) {
+		return ids, nil
+	}
+	for _, id := range cluster.MemberIDs {
+		ids[id] = true
+	}
+	return ids, nil
+}
+
+func matchesWithout(matches []vectorstore.Match, exclude map[string]bool) []vectorstore.Match {
 	filtered := make([]vectorstore.Match, 0, len(matches))
 	for _, match := range matches {
-		if match.Key != itemID {
+		if !exclude[match.Key] {
 			filtered = append(filtered, match)
 		}
 	}
 	return filtered
 }
 
-func similarMatches(matches []vectorstore.Match, self string, limit int) []vectorstore.Match {
+func similarMatches(matches []vectorstore.Match, exclude map[string]bool, limit int) []vectorstore.Match {
 	filtered := make([]vectorstore.Match, 0, limit)
 	for _, match := range matches {
-		if match.Key == self || match.Similarity < 40 {
+		if exclude[match.Key] || match.Similarity < textSimilarityFloor {
 			continue
 		}
 		filtered = append(filtered, match)

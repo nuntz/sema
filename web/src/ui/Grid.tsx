@@ -13,8 +13,7 @@ import {
   untrack,
   useContext,
 } from "solid-js";
-import { Portal } from "solid-js/web";
-import { clockNow, useClock } from "../clock";
+import { clockNow, relativeTime, useClock } from "../clock";
 import { Icon } from "../components/Icon";
 import { cursorID, isStoryCursorID, storyCursorID } from "../cursor";
 import { expirySentence, itemExpiryState } from "../expiry";
@@ -58,7 +57,6 @@ import { openLabel } from "../open-label";
 import { whyText } from "../ranking-display";
 import type { ReadGeometry } from "../read-state";
 import { externalHost, isRedditItem, redditPrimaryRoute } from "../reddit-item";
-import { relativeAge, relativeAgo } from "../relative-time";
 import { fullActionRowWidth } from "../signal-feedback";
 import type { Item, Story } from "../types";
 import { isVideoItem } from "../video-item";
@@ -70,12 +68,13 @@ import {
   hasPeekBody,
   loadGridLightboxImages,
 } from "./grid-lightbox";
+import { ItemSheet } from "./ItemSheet";
 import {
   GridPixelRatioContext,
   gridImageLookahead,
   ImageLoadingEnabledContext,
 } from "./image-loading";
-import { gridCommand, isEditingTarget } from "./keyboard";
+import { controlKeepsKey, gridCommand, isEditingTarget } from "./keyboard";
 import { Lightbox } from "./Lightbox";
 import type { LightboxImage } from "./lightbox-set";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
@@ -93,7 +92,6 @@ import {
 } from "./SignalState";
 import { SourceBadge } from "./SourceBadge";
 import { StoryCell } from "./StoryCell";
-import { keepTabInside } from "./sheet-focus";
 import { sheetHeadlineSlice } from "./story-layout";
 import { fitSummaryLines } from "./summary-fit";
 import {
@@ -103,7 +101,6 @@ import {
   longPressReady,
   moveLongPress,
 } from "./touch-gestures";
-import { useSheetDrag } from "./use-sheet-drag";
 
 interface GridProps {
   model: GridModel;
@@ -113,6 +110,9 @@ interface GridProps {
     scrollToTopKey: number;
     /** A change moves focus to the Cursor's cell (`focusedID`), scrolling it into view. */
     cursorFocusKey: number;
+    /** A change moves focus to the Cursor's cell without scrolling the grid, as
+     * leaving Search does: the grid stays where the user left it (#148). */
+    cursorFocusInPlaceKey: number;
     scrollTarget: number;
     initialScrollTop?: number;
     focusedID: string;
@@ -195,7 +195,6 @@ function GridContent(props: GridProps) {
   let longPressItem: Item | undefined;
   let longPressStory: Story | undefined;
   let suppressOpenID = "";
-  let sheetPanel!: HTMLElement;
   let pullStartY = 0;
   let pullWasReady = false;
   let refreshNoticeTimer: number | undefined;
@@ -494,37 +493,6 @@ function GridContent(props: GridProps) {
     action();
   };
 
-  const sheetDrag = useSheetDrag({
-    panel: () => sheetPanel,
-    onDismiss: closeSheet,
-    // The sheet scrolls in a short window, and its Story headlines scroll
-    // inside it: a drag waits until whichever holds the finger is at its top.
-    scrollTop: (target) =>
-      target instanceof Element
-        ? target.closest<HTMLElement>(".sheet-headlines")?.scrollTop ||
-          sheetPanel.scrollTop
-        : undefined,
-  });
-
-  // The sheet owns focus while open, as the reader's sheet does: its first
-  // row takes focus, Tab stays inside, and closing it, by a row, Escape, the
-  // scrim or a drag, returns focus to the Cursor's cell.
-  createEffect(
-    on(sheetItem, (item) => {
-      if (!item) return;
-      sheetPanel
-        .querySelector<HTMLButtonElement>("button:not(:disabled)")
-        ?.focus({ preventScroll: true });
-      const keydown = (event: KeyboardEvent) =>
-        keepTabInside(sheetPanel, event);
-      document.addEventListener("keydown", keydown, true);
-      onCleanup(() => {
-        document.removeEventListener("keydown", keydown, true);
-        focusControl(props.layout.focusedID)?.focus({ preventScroll: true });
-      });
-    }),
-  );
-
   const clearRefreshNotice = () => {
     window.clearTimeout(refreshNoticeTimer);
     setRefreshCount(0);
@@ -769,6 +737,18 @@ function GridContent(props: GridProps) {
     if (id) focusElement(id);
   });
 
+  let currentCursorFocusInPlaceKey = props.layout.cursorFocusInPlaceKey;
+  createEffect(() => {
+    const nextKey = props.layout.cursorFocusInPlaceKey;
+    if (nextKey === currentCursorFocusInPlaceKey) return;
+    currentCursorFocusInPlaceKey = nextKey;
+    const id = untrack(() => props.layout.focusedID);
+    if (id)
+      requestAnimationFrame(() =>
+        focusControl(id)?.focus({ preventScroll: true }),
+      );
+  });
+
   createEffect(() => {
     const viewport = viewportHeight();
     // A tall story lead must not hide an empty or incomplete grid page. The
@@ -999,23 +979,10 @@ function GridContent(props: GridProps) {
       return;
     if (event.key === "Escape") imageRequest?.abort();
     setKeyboardFocus(true);
-    if (sheetItem() && event.key === "Escape") {
-      closeSheet();
-      event.preventDefault();
-      return;
-    }
+    // The sheet's own Escape closes it.
     if (sheetItem()) return;
     if (!props.active || event.metaKey || event.ctrlKey || event.altKey) return;
-    // A focused control keeps Space and Enter for itself, wherever it sits:
-    // the header's, the Tag strip's and a cell's own buttons alike. Only a
-    // cell's open target hands them to the grid.
-    const control = (event.target as HTMLElement).closest("button, a, summary");
-    if (
-      (event.key === " " || event.key === "Enter") &&
-      control &&
-      !control.matches(".cell-main, .story-lead, .story-headline")
-    )
-      return;
+    if (controlKeepsKey(event)) return;
     const item = focused();
     if (
       event.key === "ContextMenu" ||
@@ -1159,8 +1126,8 @@ function GridContent(props: GridProps) {
       case "original":
         if (item) props.actions.onOriginal(item);
         break;
-      case "related":
-        if (item) props.actions.onRelated(item);
+      case "similar":
+        if (item) props.actions.onSimilar(item);
         break;
       case "order":
         if (!props.model.archive) props.actions.onToggleOrder();
@@ -1856,51 +1823,30 @@ function GridContent(props: GridProps) {
           />
         )}
       </Show>
-      <Portal>
-        <Show when={sheetItem()} keyed>
-          {(item) => (
-            <div
-              class="action-sheet-layer"
-              role="presentation"
-              // Decided as it mounts, so the skipped entrance never restarts.
-              data-instant={untrack(props.sheetMayAnimate) ? undefined : ""}
-              onPointerDown={(event) => {
-                if (event.target === event.currentTarget) closeSheet();
-              }}
-            >
-              <div
-                class="sheet-scrim-visual"
-                aria-hidden="true"
-                style={{ opacity: sheetDrag.scrimOpacity() }}
-              />
-              <section
-                ref={sheetPanel}
-                class="action-sheet refined-sheet"
-                classList={{ "sheet-dragging": sheetDrag.dragging() }}
-                role="dialog"
-                aria-modal="true"
-                aria-label={`Actions for ${item.title}`}
-                style={{ transform: `translateY(${sheetDrag.offset()}px)` }}
-                onPointerDown={sheetDrag.onPointerDown}
-                onPointerMove={sheetDrag.onPointerMove}
-                onPointerUp={sheetDrag.onPointerUp}
-                onPointerCancel={sheetDrag.onPointerCancel}
-              >
-                <i class="sheet-handle" aria-hidden="true" />
-                <header>
-                  <strong>{headlineText(item.title)}</strong>
-                  <span>
-                    <Show when={sheetStory()} keyed>
-                      {(story) => (
-                        <>
-                          {story.source_count}{" "}
-                          {story.source_count === 1 ? "source" : "sources"} ·{" "}
-                        </>
-                      )}
-                    </Show>
-                    {gridSourceName(item)} · {relativeTime(item.published_ts)}
-                  </span>
-                </header>
+      <Show when={sheetItem()} keyed>
+        {(item) => (
+          <ItemSheet
+            item={item}
+            eligible={props.model.cell(item)}
+            mayAnimate={props.sheetMayAnimate}
+            returnFocus={() => focusControl(props.layout.focusedID)}
+            onClose={closeSheet}
+            onSignal={(value) => props.actions.onSignal(item, value)}
+            onHeart={() => props.actions.onHeart(item)}
+            onSimilar={() => props.actions.onSimilar(item)}
+            onCopy={() => props.actions.onCopy(item)}
+            context={
+              <Show when={sheetStory()} keyed>
+                {(story) => (
+                  <>
+                    {story.source_count}{" "}
+                    {story.source_count === 1 ? "source" : "sources"} ·{" "}
+                  </>
+                )}
+              </Show>
+            }
+            lead={
+              <>
                 <Show when={sheetStory()} keyed>
                   {(story) => {
                     const headlines = sheetHeadlineSlice(story);
@@ -2024,114 +1970,39 @@ function GridContent(props: GridProps) {
                     Open discussion
                   </button>
                 </Show>
-                <button
-                  type="button"
-                  classList={{ selected: item.signal === 1 }}
-                  onClick={() =>
-                    runSheetAction(() =>
-                      requestAnimationFrame(() =>
-                        requestAnimationFrame(() =>
-                          props.actions.onSignal(
-                            item,
-                            item.signal === 1 ? 0 : 1,
-                          ),
-                        ),
-                      ),
-                    )
-                  }
-                >
-                  <Icon name="boost" size={20} />
-                  Boost
-                  <Show when={item.signal === 1}>
-                    <span class="sheet-signal-on">on</span>
-                  </Show>
-                </button>
+              </>
+            }
+            middle={
+              <Show when={!props.model.archive}>
                 <button
                   type="button"
                   onClick={() =>
-                    runSheetAction(() => props.actions.onRelated(item))
+                    runSheetAction(() => props.actions.onApplyFeed(item))
                   }
                 >
-                  <Icon name="search" size={20} />
-                  Similar
+                  <Icon name="scope-filter" size={20} />
+                  Show only {gridSourceName(item)}
                 </button>
-                <Show when={!props.model.archive}>
+              </Show>
+            }
+            tail={
+              <Show when={props.sendLabel}>
+                {(label) => (
                   <button
                     type="button"
                     onClick={() =>
-                      runSheetAction(() => props.actions.onApplyFeed(item))
+                      runSheetAction(() => props.actions.onSend?.(item))
                     }
                   >
-                    <Icon name="scope-filter" size={20} />
-                    Show only {gridSourceName(item)}
+                    <Icon name="send" size={20} />
+                    {label()}
                   </button>
-                </Show>
-                <button
-                  type="button"
-                  classList={{ selected: item.signal === -1 }}
-                  disabled={!props.model.cell(item).bury}
-                  aria-label={
-                    !props.model.cell(item).bury
-                      ? "Kept items can't be buried"
-                      : "Bury"
-                  }
-                  onClick={() =>
-                    runSheetAction(() =>
-                      requestAnimationFrame(() =>
-                        requestAnimationFrame(() => {
-                          if (props.model.cell(item).bury)
-                            props.actions.onSignal(
-                              item,
-                              item.signal === -1 ? 0 : -1,
-                            );
-                        }),
-                      ),
-                    )
-                  }
-                >
-                  <Icon name="bury" size={20} />
-                  Bury
-                  <Show when={item.signal === -1}>
-                    <span class="sheet-signal-on">on</span>
-                  </Show>
-                </button>
-                <button
-                  type="button"
-                  classList={{ selected: item.hearted }}
-                  onClick={() =>
-                    runSheetAction(() => props.actions.onHeart(item))
-                  }
-                >
-                  <Icon name="keep" size={20} filled={item.hearted} />
-                  {item.hearted ? "Kept" : "Keep"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    runSheetAction(() => props.actions.onCopy(item))
-                  }
-                >
-                  <Icon name="copy-link" size={20} />
-                  Copy link
-                </button>
-                <Show when={props.sendLabel}>
-                  {(label) => (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        runSheetAction(() => props.actions.onSend?.(item))
-                      }
-                    >
-                      <Icon name="send" size={20} />
-                      {label()}
-                    </button>
-                  )}
-                </Show>
-              </section>
-            </div>
-          )}
-        </Show>
-      </Portal>
+                )}
+              </Show>
+            }
+          />
+        )}
+      </Show>
     </div>
   );
 }
@@ -2347,14 +2218,6 @@ export function UnreadDot(props: { visible: boolean }) {
       <span class="unread-dot" classList={{ exiting: exiting() }} />
     </Show>
   );
-}
-
-export function relativeTime(value: string): string {
-  return relativeAge(value, clockNow());
-}
-
-export function relativeTimeAgo(value: string): string {
-  return relativeAgo(value, clockNow());
 }
 
 function publishedDate(value: string): string {

@@ -13,7 +13,7 @@ import {
 } from "solid-js";
 import { Portal, render } from "solid-js/web";
 import { isOlderThanThirtyDays } from "../archive";
-import { useClock } from "../clock";
+import { relativeTime, relativeTimeAgo, useClock } from "../clock";
 import { AppHeader } from "../components/AppHeader";
 import { Icon } from "../components/Icon";
 import { TooltipBubble } from "../components/Tooltip";
@@ -44,7 +44,6 @@ import {
   videoDwellActive,
 } from "../youtube-player";
 import { ExpiryPill } from "./ExpiryPill";
-import { relativeTime, relativeTimeAgo } from "./Grid";
 import {
   isEditingTarget,
   isFocusedControl,
@@ -116,7 +115,7 @@ interface ReaderProps {
   sending?: boolean;
   onSend?(): void;
   onOriginal(): void;
-  onRelated(): void;
+  onSimilar(): void;
   onApplyFeed(): void;
   onRetry(): void;
   /** One Member per other Source of the Front Page Story this Item belongs
@@ -513,6 +512,8 @@ export function Reader(props: ReaderProps) {
     );
   };
 
+  // Whether the press now ending began on the sheet's scrim.
+  let sheetScrimPressed = false;
   const closeSheet = () => {
     if (!sheetOpen()) return;
     closeOverlay("action-sheet");
@@ -1071,8 +1072,8 @@ export function Reader(props: ReaderProps) {
         props.onOriginal();
         window.open(props.item.url, "_blank", "noopener,noreferrer");
         break;
-      case "related":
-        props.onRelated();
+      case "similar":
+        props.onSimilar();
         break;
       default:
         return;
@@ -1369,9 +1370,9 @@ export function Reader(props: ReaderProps) {
             type="button"
             class="chrome-btn chrome-btn--quiet has-tooltip"
             aria-label="Similar"
-            onClick={props.onRelated}
+            onClick={props.onSimilar}
           >
-            <Icon name="search" />
+            <Icon name="similar" />
             <span class="chrome-btn__label">similar</span>
             <TooltipBubble name="Similar" shortcut="r" visualOnly />
           </button>
@@ -1447,9 +1448,9 @@ export function Reader(props: ReaderProps) {
               type="button"
               class="chrome-btn"
               role="menuitem"
-              onClick={() => runMenuAction(props.onRelated)}
+              onClick={() => runMenuAction(props.onSimilar)}
             >
-              <Icon name="search" />
+              <Icon name="similar" />
               <span>similar</span>
             </button>
             <a
@@ -1837,7 +1838,15 @@ export function Reader(props: ReaderProps) {
             // Decided as it mounts, so the skipped entrance never restarts.
             data-instant={untrack(props.sheetMayAnimate) ? undefined : ""}
             onPointerDown={(event) => {
-              if (event.target === event.currentTarget) closeSheet();
+              sheetScrimPressed = event.target === event.currentTarget;
+            }}
+            // Closing on the press handed the rest of the tap to whatever lay
+            // under the scrim, such as Back, which closed the reader (#147).
+            // A native listener, so iOS treats the layer as clickable.
+            on:click={(event) => {
+              if (sheetScrimPressed && event.target === event.currentTarget)
+                closeSheet();
+              sheetScrimPressed = false;
             }}
           >
             <div
@@ -1876,9 +1885,9 @@ export function Reader(props: ReaderProps) {
               </button>
               <button
                 type="button"
-                onClick={() => runSheetAction(props.onRelated)}
+                onClick={() => runSheetAction(props.onSimilar)}
               >
-                <Icon name="search" size={20} />
+                <Icon name="similar" size={20} />
                 Similar
               </button>
               <button

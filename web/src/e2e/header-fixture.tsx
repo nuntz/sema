@@ -365,7 +365,7 @@ function ReaderFixture() {
             Number(document.body.dataset.plays || 0) + 1,
           );
         }}
-        onRelated={() => undefined}
+        onSimilar={() => undefined}
         onApplyFeed={() => undefined}
         onRetry={() => {
           document.body.dataset.retries = String(

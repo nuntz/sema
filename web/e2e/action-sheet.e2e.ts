@@ -132,6 +132,62 @@ test("the grid's action sheet takes focus, keeps Tab and returns it to the cell"
   await expect(cell.locator(".cell-main")).toBeFocused();
 });
 
+// A tap on the scrim closes the sheet and nothing under it: closing on the
+// press handed the rest of the tap to the cell under the scrim, which opened
+// its reader (#147 S3).
+test.describe("the grid's action sheet under touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("a tap on the scrim over a cell closes the sheet and opens nothing", async ({
+    page,
+  }) => {
+    const { cell } = await openGrid(page);
+    await page.keyboard.press("Shift+F10");
+    const sheet = gridSheet(page);
+    await expect(sheet).toBeVisible();
+    const { x, y } = await centre(cell.locator(".cell-main"));
+    await page.touchscreen.tap(x, y);
+    await expect(sheet).toHaveCount(0);
+    // Focus back on the cell shows the tap has landed: had it opened the
+    // reader, focus would be there, and the cell Read.
+    await expect(cell.locator(".cell-main")).toBeFocused();
+    await expect(openReader(page)).toHaveCount(0);
+    await expect(cell.locator(".cell-main")).not.toHaveAttribute(
+      "aria-label",
+      /, read$/,
+    );
+  });
+});
+
+// The reader's More sheet closes the same way, so a tap on its scrim over the
+// reader's Back closes the sheet and leaves the reader open (#147 S3).
+test.describe("the reader's More sheet under touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("a tap on the scrim over Back closes the sheet and keeps the reader", async ({
+    page,
+  }) => {
+    await openGrid(page);
+    await page.keyboard.press("Enter");
+    const reader = openReader(page);
+    await expect(reader).toBeVisible();
+    const back = reader.getByRole("button", { name: "Back to grid" });
+    const { x, y } = await centre(back);
+    const more = reader
+      .locator(".reader-bottom-actions")
+      .getByRole("button", { name: "More actions" });
+    await more.tap();
+    const sheet = page.locator(".reader-action-sheet");
+    await expect(sheet).toBeVisible();
+    await page.touchscreen.tap(x, y);
+    await expect(sheet).toHaveCount(0);
+    // Focus back on More shows the tap has landed: had it reached Back, the
+    // reader would be closing.
+    await expect(more).toBeFocused();
+    await expect(openReader(page)).toBeVisible();
+  });
+});
+
 // Both sheets are occasional surfaces (input-modality.ts): a key opens them in
 // place, a finger slides them in. Each step holds the animation timeline, so a
 // poll reads the first frame of whatever the step started.

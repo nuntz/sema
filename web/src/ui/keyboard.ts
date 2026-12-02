@@ -21,7 +21,7 @@ export type GridCommand =
   | "original"
   | "image"
   | "order"
-  | "related"
+  | "similar"
   | "send";
 export type AppCommand =
   | "toggle-help"
@@ -42,7 +42,7 @@ export type ReaderCommand =
   | "heart"
   | "copy"
   | "original"
-  | "related"
+  | "similar"
   | "send";
 
 const gridBindings: Record<string, GridCommand> = {
@@ -74,7 +74,7 @@ const gridBindings: Record<string, GridCommand> = {
   i: "image",
   v: "original",
   t: "order",
-  r: "related",
+  r: "similar",
   s: "send",
 };
 
@@ -106,7 +106,7 @@ const readerBindings: Record<string, ReaderCommand> = {
   K: "heart",
   c: "copy",
   v: "original",
-  r: "related",
+  r: "similar",
   s: "send",
 };
 
@@ -156,6 +156,23 @@ export const isVideoToggleKey = (
   !event.altKey &&
   !isFocusedControl(event.target);
 
+/** Whether a focused control keeps Space or Enter for itself, wherever it
+ * sits: a header's, a Tag strip's or a cell's own buttons alike. Only a cell's
+ * open target hands them to the surface around it, as the grid's, Search's
+ * and Similar's cells do. */
+export const controlKeepsKey = (
+  event: Pick<KeyboardEvent, "key" | "target">,
+): boolean => {
+  if (event.key !== " " && event.key !== "Enter") return false;
+  const control =
+    event.target instanceof Element
+      ? event.target.closest("button, a, summary")
+      : null;
+  return (
+    !!control && !control.matches(".cell-main, .story-lead, .story-headline")
+  );
+};
+
 export function isEditingTarget(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&
@@ -186,7 +203,7 @@ const globalOwners: readonly KeyOwner[] = [
   "grid",
   "reader",
   "action-sheet",
-  "related",
+  "similar",
   "feeds",
   "keyboard-help",
   "search",
@@ -197,20 +214,20 @@ const gridBlockers: readonly OverlayKind[] = [
   "reader",
   "keyboard-help",
   "search",
-  "related",
+  "similar",
   "feeds",
 ];
 export const appShortcutPermissions = {
   "toggle-help": { owners: globalOwners, blocked: [] },
   "close-help": { owners: globalOwners, blocked: [] },
-  search: { owners: globalOwners, blocked: ["reader", "related"] },
+  search: { owners: globalOwners, blocked: ["reader", "similar"] },
   "go-prefix": {
     owners: ["grid", "feeds"],
     blocked: [
       "reader",
       "keyboard-help",
       "search",
-      "related",
+      "similar",
       "action-sheet",
       "feeds-dialog",
     ],

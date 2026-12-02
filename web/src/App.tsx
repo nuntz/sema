@@ -30,7 +30,7 @@ import { UpdateNotice } from "./components/UpdateNotice";
 import type { PauseReason } from "./countdown";
 import { storyCursorID } from "./cursor";
 import { pastLiveWindow } from "./expiry";
-import { feedbackPatch } from "./feedback";
+import { feedbackEligibility, feedbackPatch } from "./feedback";
 import { createGridModel } from "./grid-model";
 import {
   effectiveGridOrder,
@@ -40,6 +40,7 @@ import {
 import { createInputModality } from "./input-modality";
 import { createItemSession, mapSearchLists } from "./item-session";
 import { ITEM_WINDOWS, type ItemWindow, scopeSummary } from "./item-view";
+import { createLatestRequest } from "./latest-request";
 import {
   copyOriginalLink,
   isCancelledShare,
@@ -75,6 +76,7 @@ import {
 } from "./ui/front-page";
 import { Grid } from "./ui/Grid";
 import { HeaderSheet } from "./ui/HeaderSheet";
+import { ItemSheet } from "./ui/ItemSheet";
 import { KeyboardMap } from "./ui/KeyboardMap";
 import {
   allowsAppShortcut,
@@ -87,11 +89,16 @@ import {
   scopeShortcuts,
 } from "./ui/keyboard";
 import { NoticeMember, NoticeStack, pauseWhileHeld } from "./ui/NoticeStack";
-import { closeOverlay, keyOwnership, pushOverlay } from "./ui/overlay-history";
+import {
+  closeOverlay,
+  keyOwnership,
+  pushOverlay,
+  stackOverlay,
+} from "./ui/overlay-history";
 import { Reader } from "./ui/Reader";
-import { RelatedPanel } from "./ui/RelatedPanel";
 import { SearchResults } from "./ui/SearchResults";
 import { createSignalHintTimeout, SignalHint } from "./ui/SignalHint";
+import { Similar } from "./ui/Similar";
 import { createSegmentGroup } from "./ui/segment-group";
 import { otherSources } from "./ui/story-layout";
 import {
@@ -165,6 +172,10 @@ export function App(props: {
   const [readerDragging, setReaderDragging] = createSignal(false);
   // Bumped to hand focus to the Cursor's cell, as the reader closes.
   const [cursorFocusVersion, setCursorFocusVersion] = createSignal(0);
+  // Bumped to hand focus to the Cursor's cell without scrolling the grid, as
+  // Search closes (#148).
+  const [cursorFocusInPlaceVersion, setCursorFocusInPlaceVersion] =
+    createSignal(0);
   // Bumped to hand focus to the open reader's article.
   const [readerFocusVersion, setReaderFocusVersion] = createSignal(0);
   // How the reader came in and how it leaves, each settled once at its
@@ -183,10 +194,27 @@ export function App(props: {
   const [view, setView] = createSignal<"grid" | "feeds">("grid");
   const [focusFeedSearch, setFocusFeedSearch] = createSignal(false);
   const [searchQuery, setSearchQuery] = createSignal("");
-  const [searchLoading, setSearchLoading] = createSignal(false);
+  // Search's request in flight, which says whether it is loading or failed
+  // (#147 D8), and drops a late, older answer.
+  const searchRequest = createLatestRequest((caught, fail) =>
+    handleError(caught, fail),
+  );
+  const [searchRetry, setSearchRetry] = createSignal(0);
   const [searchFocused, setSearchFocused] = createSignal(false);
   const [searchFocusedID, setSearchFocusedID] = createSignal("");
-  const [relatedLoading, setRelatedLoading] = createSignal(false);
+  const [searchFocusVersion, setSearchFocusVersion] = createSignal(0);
+  // Similar's request in flight, as Search's.
+  const similarRequest = createLatestRequest((caught, fail) =>
+    handleError(caught, fail),
+  );
+  // The action sheet a long press opens on a result or Similar cell (#151).
+  const [matchSheet, setMatchSheet] = createSignal<{
+    item: Item;
+    archive: boolean;
+    cell: HTMLElement;
+  }>();
+  // Similar moving out after a pointer or a finger closed it (#147 D9).
+  const [similarLeaving, setSimilarLeaving] = createSignal(false);
   const [readerArchive, setReaderArchive] = createSignal(false);
   const [filterOpen, setFilterOpen] = createSignal(false);
   const [scopeCollapse, setScopeCollapse] = createSignal(
@@ -213,8 +241,6 @@ export function App(props: {
     createSignal<TagFilterOpenRequest>();
   const openTagPalette = (mode: TagFilterMode) =>
     setTagOpenRequest((current) => ({ id: (current?.id ?? 0) + 1, mode }));
-  let searchVersion = 0;
-  let relatedVersion = 0;
   let readerCloseTimer: number | undefined;
   const goSequence = createGoSequence();
   let gridHome: (() => void) | undefined;
@@ -270,10 +296,10 @@ export function App(props: {
     setReaderItem,
     searchResponse,
     setSearchResponse,
-    relatedSource,
-    setRelatedSource,
-    relatedItems,
-    setRelatedItems,
+    similarSource,
+    setSimilarSource,
+    similarItems,
+    setSimilarItems,
     focusedID,
     setFocusedID,
     order,
@@ -576,27 +602,26 @@ export function App(props: {
   createEffect(() => {
     const query = searchQuery().trim();
     const searchScope = scope();
+    searchRetry();
     const scopeChanged =
       searchScope?.kind !== previousSearchScope?.kind ||
       searchScope?.value !== previousSearchScope?.value;
     previousSearchScope = searchScope;
-    const version = ++searchVersion;
     if ([...query].length < 2) {
+      searchRequest.cancel();
       setSearchResponse();
       setSearchFocusedID("");
-      setSearchLoading(false);
       return;
     }
     if (scopeChanged) {
       setSearchResponse();
       setSearchFocusedID("");
     }
-    setSearchLoading(true);
+    const attempt = searchRequest.begin();
     const timer = window.setTimeout(() => {
-      api
-        .search(query, searchScope)
-        .then((result) => {
-          if (version !== searchVersion) return;
+      attempt.send(
+        api.search(query, searchScope),
+        (result) => {
           const normalized = mapSearchLists(result, withHeldUnkeep);
           setSearchResponse(normalized);
           const first = [
@@ -606,36 +631,44 @@ export function App(props: {
             ...normalized.related.archive,
           ][0];
           setSearchFocusedID(first?.item_id ?? "");
-        })
-        .catch((caught) => {
-          if (version === searchVersion) handleError(caught);
-        })
-        .finally(() => {
-          if (version === searchVersion) setSearchLoading(false);
-        });
+        },
+        () => {
+          setSearchResponse();
+          setSearchFocusedID("");
+        },
+      );
     }, SEARCH_DEBOUNCE_MS);
     onCleanup(() => window.clearTimeout(timer));
   });
 
   const clearSearch = () => {
-    searchVersion++;
+    searchRequest.cancel();
     setSearchQuery("");
     setSearchResponse();
-    setSearchLoading(false);
     setSearchFocusedID("");
     setSearchFocused(false);
     searchInput?.blur();
   };
 
+  // Escape and Back leave Search for the grid's Cursor, where the keys act
+  // again, with the grid's scroll kept as the user left it (#148).
+  const leaveSearch = () => {
+    clearSearch();
+    if (!focusedID()) setFocusedID(gridIDs()[0] ?? "");
+    setCursorFocusInPlaceVersion((value) => value + 1);
+  };
+
+  // Search is an Overlay at every width while it is open: it owns the keys
+  // and Back, or the hidden grid's would act under it (#148).
   let searchInHistory = false;
   createEffect(() => {
-    const open = phoneHeader() && searchOpen();
+    const open = searchOpen();
     if (open === searchInHistory) return;
     searchInHistory = open;
     if (open)
       pushOverlay("search", () => {
         searchInHistory = false;
-        clearSearch();
+        leaveSearch();
       });
     else closeOverlay("search");
   });
@@ -870,7 +903,7 @@ export function App(props: {
         items(),
         stories().flatMap((story) => story.items),
         searchItems(),
-        relatedItems(),
+        similarItems(),
       ],
       readerItem(),
     );
@@ -897,39 +930,71 @@ export function App(props: {
     readerPlace(frontPageFocusSequence(), readerID(), readerStory()?.story_id),
   );
 
-  const openRelated = (item: Item) => {
-    if (!relatedSource())
-      pushOverlay("related", () => {
-        relatedVersion++;
-        setRelatedSource();
-        setRelatedItems([]);
-        setRelatedLoading(false);
-      });
-    const version = ++relatedVersion;
-    setRelatedSource(item);
-    setRelatedItems([]);
-    setRelatedLoading(true);
-    api
-      .similar(item.item_id)
-      .then((result) => {
-        if (version === relatedVersion)
-          setRelatedItems(withHeldUnkeep(result.items ?? []));
-      })
-      .catch((caught) => {
-        if (version === relatedVersion) handleError(caught);
-      })
-      .finally(() => {
-        if (version === relatedVersion) setRelatedLoading(false);
-      });
+  // The sources a Similar walk came through, oldest first, each one a step
+  // Back returns to (#147 D10).
+  let similarTrail: Item[] = [];
+
+  const loadSimilar = (item: Item) => {
+    const attempt = similarRequest.begin();
+    setSimilarSource(item);
+    setSimilarItems([]);
+    attempt.send(api.similar(item.item_id), (result) =>
+      setSimilarItems(withHeldUnkeep(result.items ?? [])),
+    );
   };
 
-  const closeRelated = () => {
-    if (!relatedSource()) return;
-    closeOverlay("related");
-    relatedVersion++;
-    setRelatedSource();
-    setRelatedItems([]);
-    setRelatedLoading(false);
+  const endSimilar = () => {
+    similarRequest.cancel();
+    similarTrail = [];
+    setSimilarLeaving(false);
+    setSimilarSource();
+    setSimilarItems([]);
+  };
+
+  // Similar leaves in place for a key and moves out for a pointer or a
+  // finger, asking the input that closed it (#147 D9).
+  const leaveSimilar = (inPlace = !inputModality.movesOccasionalSurface()) => {
+    if (inPlace) endSimilar();
+    else {
+      // What shows stays as it moves out, and a late answer is dropped.
+      similarRequest.drop();
+      setSimilarLeaving(true);
+    }
+  };
+
+  // Opens Similar for `item`, or, with Similar open, walks to it: each walk is
+  // a history entry, so Back returns to the source before.
+  const openSimilar = (item: Item) => {
+    const source = similarSource();
+    if (!source || similarLeaving()) {
+      if (source) endSimilar();
+      pushOverlay("similar", () => leaveSimilar());
+    } else {
+      if (source.item_id === item.item_id) return;
+      similarTrail.push(source);
+      stackOverlay("similar", () => {
+        const previous = similarTrail.pop();
+        if (previous) loadSimilar(previous);
+      });
+    }
+    loadSimilar(item);
+  };
+
+  const openMatchSheet = (item: Item, archive: boolean, cell: HTMLElement) => {
+    if (!matchSheet()) pushOverlay("action-sheet", () => setMatchSheet());
+    setMatchSheet({ item, archive, cell });
+  };
+
+  const closeMatchSheet = () => {
+    if (!matchSheet()) return;
+    closeOverlay("action-sheet");
+    setMatchSheet();
+  };
+
+  const closeSimilar = (inPlace?: boolean) => {
+    if (!similarSource() || similarLeaving()) return;
+    closeOverlay("similar");
+    leaveSimilar(inPlace);
   };
 
   const finishReaderClose = () => {
@@ -945,9 +1010,16 @@ export function App(props: {
 
   // Closing the reader onto the grid puts the Cursor, and focus, on the cell
   // of the last Item it showed, so j and k carry on from there (#117). An
-  // Overlay still open under it, such as Search or Related, keeps focus.
+  // Overlay still open under it keeps focus: over Search, on the result the
+  // reader showed, with the results' scroll as it was (#148).
   const returnCursorFromReader = () => {
-    if (keyOwnership().overlays.length > 0) return;
+    const overlays = keyOwnership().overlays;
+    if (overlays.at(-1) === "search") {
+      if (searchItems().some((item) => item.item_id === readerID()))
+        setSearchFocusedID(readerID());
+      setSearchFocusVersion((value) => value + 1);
+    }
+    if (overlays.length > 0) return;
     // A Headline the grid doesn't list returns to its Story's cell (#123).
     const entry = readerGridPlace().cell;
     if (!entry) return;
@@ -1134,7 +1206,7 @@ export function App(props: {
       setSearchResponse((current) =>
         current ? removeSearchItem(current, item.item_id) : current,
       );
-      setRelatedItems((current) =>
+      setSimilarItems((current) =>
         current.filter((candidate) => candidate.item_id !== item.item_id),
       );
     } catch (caught) {
@@ -1199,7 +1271,7 @@ export function App(props: {
     void performHeart(item);
   };
 
-  // A Search or Related answer that arrives while an Unkeep is held still has
+  // A Search or Similar answer that arrives while an Unkeep is held still has
   // its Item Kept; it shows as not Kept until the Undo ends.
   const withHeldUnkeep = (list: Item[]) => {
     const held = unkeeps.held()?.item;
@@ -1437,7 +1509,7 @@ export function App(props: {
     const wasArchive = mode() === "archive";
     setHeaderMenu();
     closeKeys();
-    closeRelated();
+    closeSimilar(true);
     closeReader();
     setReaderArchive(false);
     clearSearch();
@@ -1456,7 +1528,7 @@ export function App(props: {
     clearGo();
     setHeaderMenu();
     closeKeys();
-    closeRelated();
+    closeSimilar(true);
     closeReader();
     clearSearch();
     if (view() !== "feeds")
@@ -1847,7 +1919,7 @@ export function App(props: {
                     }}
                   >
                     <Show
-                      when={!searchLoading()}
+                      when={!searchRequest.loading()}
                       fallback={<i class="search-ring" />}
                     >
                       <Icon name="search" size={14} />
@@ -1857,7 +1929,7 @@ export function App(props: {
                       type="search"
                       value={searchQuery()}
                       placeholder="Search or describe a topic"
-                      aria-label="Search window and archive"
+                      aria-label="Search live and Kept Items"
                       onFocus={() => setSearchFocused(true)}
                       onBlur={() => setSearchFocused(false)}
                       onInput={(event) =>
@@ -1867,7 +1939,7 @@ export function App(props: {
                         if (event.key === "Escape") {
                           event.preventDefault();
                           event.stopPropagation();
-                          clearSearch();
+                          leaveSearch();
                         }
                       }}
                     />
@@ -2025,7 +2097,7 @@ export function App(props: {
               pendingNew().length > 0 &&
               !searchActive() &&
               !readerID() &&
-              !relatedSource()
+              !similarSource()
             }
           >
             <button
@@ -2103,6 +2175,7 @@ export function App(props: {
                     focusedID: focusedID(),
                     scrollToTopKey: scrollTopVersion(),
                     cursorFocusKey: cursorFocusVersion(),
+                    cursorFocusInPlaceKey: cursorFocusInPlaceVersion(),
                     initialScrollTop: session.scrollTop,
                     layoutKey: layoutVersion(),
                   }}
@@ -2135,7 +2208,7 @@ export function App(props: {
                     onCopy: copyLink,
                     onSend: (item) => void sendItem(item),
                     onOriginal: openOriginal,
-                    onRelated: openRelated,
+                    onSimilar: openSimilar,
                     onApplyFeed: (item) => void applyFeed(item.feed_id),
                     onMarkBelow: markBelow,
                     onMarkStoryBelow: markStoryBelow,
@@ -2190,8 +2263,11 @@ export function App(props: {
               }
               query={searchQuery().trim()}
               response={searchResponse()}
-              loading={searchLoading()}
+              loading={searchRequest.loading()}
+              failed={searchRequest.failed()}
+              onRetry={() => setSearchRetry((value) => value + 1)}
               focusedID={searchFocusedID()}
+              focusKey={searchFocusVersion()}
               active={keyboard().owner === "search"}
               linkActionID={linkActionID()}
               onFocus={setSearchFocusedID}
@@ -2201,8 +2277,9 @@ export function App(props: {
               onSignal={setSignal}
               onHeart={toggleHeart}
               onCopy={copyLink}
-              onRelated={openRelated}
-              onEscape={clearSearch}
+              onSimilar={openSimilar}
+              onLongPress={openMatchSheet}
+              onEscape={leaveSearch}
             />
           </Show>
           <Show when={selected()}>
@@ -2214,9 +2291,11 @@ export function App(props: {
                 initialPlayback={videoPlayback()}
                 active={
                   keyboard().owner === "reader" ||
+                  // Its own sheet or menu, right over it; not a result's or
+                  // Similar cell's sheet over Similar over it (#151).
                   ((keyboard().owner === "action-sheet" ||
                     keyboard().owner === "reader-menu") &&
-                    keyboard().overlays.includes("reader"))
+                    keyboard().overlays.at(-2) === "reader")
                 }
                 archive={readerArchive()}
                 hearted={item().hearted}
@@ -2246,7 +2325,7 @@ export function App(props: {
                   !readerArchive() &&
                   queueEvent(item().item_id, { clicked_through: true })
                 }
-                onRelated={() => openRelated(item())}
+                onSimilar={() => openSimilar(item())}
                 onApplyFeed={() => void applyFeed(item().feed_id)}
                 onRetry={() => {
                   api
@@ -2268,18 +2347,24 @@ export function App(props: {
               />
             )}
           </Show>
-          <Show when={relatedSource()}>
+          <Show when={similarSource()}>
             {(source) => (
-              <RelatedPanel
+              <Similar
                 source={source()}
-                items={relatedItems()}
-                loading={relatedLoading()}
-                active={keyboard().owner === "related"}
+                items={similarItems()}
+                loading={similarRequest.loading()}
+                failed={similarRequest.failed()}
+                onRetry={() => loadSimilar(source())}
+                active={keyboard().owner === "similar" && !similarLeaving()}
                 linkActionID={linkActionID()}
-                onClose={closeRelated}
-                onWalk={openRelated}
+                mayAnimate={inputModality.movesOccasionalSurface}
+                leaving={similarLeaving()}
+                onLeft={endSimilar}
+                onClose={closeSimilar}
+                onWalk={openSimilar}
                 onOpen={(item) => {
-                  closeRelated();
+                  // The reader takes Similar's place at once.
+                  closeSimilar(true);
                   markOpened(item);
                 }}
                 onExternalOpen={openExternalItem}
@@ -2287,6 +2372,22 @@ export function App(props: {
                 onSignal={setSignal}
                 onHeart={toggleHeart}
                 onCopy={copyLink}
+                onLongPress={(item, cell) => openMatchSheet(item, false, cell)}
+              />
+            )}
+          </Show>
+          <Show when={matchSheet()} keyed>
+            {(sheet) => (
+              <ItemSheet
+                item={sheet.item}
+                eligible={feedbackEligibility(sheet.item, sheet.archive)}
+                returnFocus={() => sheet.cell}
+                mayAnimate={inputModality.movesOccasionalSurface}
+                onClose={closeMatchSheet}
+                onSignal={(value) => setSignal(sheet.item, value)}
+                onHeart={() => toggleHeart(sheet.item)}
+                onSimilar={() => openSimilar(sheet.item)}
+                onCopy={() => copyLink(sheet.item)}
               />
             )}
           </Show>

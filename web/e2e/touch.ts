@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { phoneViewportMaxWidth } from "../src/viewport";
 
 /** A phone turned on its side: a touch screen at or past the phone edge, so it
@@ -43,4 +43,26 @@ export function line(from: Point, to: Point, steps = 8): Point[] {
     x: from.x + ((to.x - from.x) * i) / steps,
     y: from.y + ((to.y - from.y) * i) / steps,
   }));
+}
+
+/** Holds a finger on `locator` until the action sheet named for `title`
+ * opens, then lifts it, and returns the sheet. */
+export async function longPress(page: Page, locator: Locator, title: string) {
+  const press = await locator.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height - 12 };
+  });
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [press],
+  });
+  const sheet = page.getByRole("dialog", { name: `Actions for ${title}` });
+  await expect(sheet).toBeVisible();
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await session.detach();
+  return sheet;
 }
