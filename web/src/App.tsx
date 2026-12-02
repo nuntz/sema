@@ -40,6 +40,7 @@ import {
 import { createInputModality } from "./input-modality";
 import { createItemSession, mapSearchLists } from "./item-session";
 import { ITEM_WINDOWS, type ItemWindow, scopeSummary } from "./item-view";
+import { createLatestRequest } from "./latest-request";
 import {
   copyOriginalLink,
   isCancelledShare,
@@ -193,16 +194,19 @@ export function App(props: {
   const [view, setView] = createSignal<"grid" | "feeds">("grid");
   const [focusFeedSearch, setFocusFeedSearch] = createSignal(false);
   const [searchQuery, setSearchQuery] = createSignal("");
-  const [searchLoading, setSearchLoading] = createSignal(false);
-  // The last Search request failed, and Retry asks again (#147 D8).
-  const [searchFailed, setSearchFailed] = createSignal(false);
+  // Search's request in flight, which says whether it is loading or failed
+  // (#147 D8), and drops a late, older answer.
+  const searchRequest = createLatestRequest((caught, fail) =>
+    handleError(caught, fail),
+  );
   const [searchRetry, setSearchRetry] = createSignal(0);
   const [searchFocused, setSearchFocused] = createSignal(false);
   const [searchFocusedID, setSearchFocusedID] = createSignal("");
   const [searchFocusVersion, setSearchFocusVersion] = createSignal(0);
-  const [similarLoading, setSimilarLoading] = createSignal(false);
-  // The last Similar request failed (#147 D8).
-  const [similarFailed, setSimilarFailed] = createSignal(false);
+  // Similar's request in flight, as Search's.
+  const similarRequest = createLatestRequest((caught, fail) =>
+    handleError(caught, fail),
+  );
   // The action sheet a long press opens on a result or Similar cell (#151).
   const [matchSheet, setMatchSheet] = createSignal<{
     item: Item;
@@ -237,8 +241,6 @@ export function App(props: {
     createSignal<TagFilterOpenRequest>();
   const openTagPalette = (mode: TagFilterMode) =>
     setTagOpenRequest((current) => ({ id: (current?.id ?? 0) + 1, mode }));
-  let searchVersion = 0;
-  let similarVersion = 0;
   let readerCloseTimer: number | undefined;
   const goSequence = createGoSequence();
   let gridHome: (() => void) | undefined;
@@ -605,24 +607,21 @@ export function App(props: {
       searchScope?.kind !== previousSearchScope?.kind ||
       searchScope?.value !== previousSearchScope?.value;
     previousSearchScope = searchScope;
-    const version = ++searchVersion;
-    setSearchFailed(false);
     if ([...query].length < 2) {
+      searchRequest.cancel();
       setSearchResponse();
       setSearchFocusedID("");
-      setSearchLoading(false);
       return;
     }
     if (scopeChanged) {
       setSearchResponse();
       setSearchFocusedID("");
     }
-    setSearchLoading(true);
+    const attempt = searchRequest.begin();
     const timer = window.setTimeout(() => {
-      api
-        .search(query, searchScope)
-        .then((result) => {
-          if (version !== searchVersion) return;
+      attempt.send(
+        api.search(query, searchScope),
+        (result) => {
           const normalized = mapSearchLists(result, withHeldUnkeep);
           setSearchResponse(normalized);
           const first = [
@@ -632,27 +631,20 @@ export function App(props: {
             ...normalized.related.archive,
           ][0];
           setSearchFocusedID(first?.item_id ?? "");
-        })
-        .catch((caught) => {
-          if (version !== searchVersion) return;
-          handleError(caught, () => {
-            setSearchResponse();
-            setSearchFocusedID("");
-            setSearchFailed(true);
-          });
-        })
-        .finally(() => {
-          if (version === searchVersion) setSearchLoading(false);
-        });
+        },
+        () => {
+          setSearchResponse();
+          setSearchFocusedID("");
+        },
+      );
     }, SEARCH_DEBOUNCE_MS);
     onCleanup(() => window.clearTimeout(timer));
   });
 
   const clearSearch = () => {
-    searchVersion++;
+    searchRequest.cancel();
     setSearchQuery("");
     setSearchResponse();
-    setSearchLoading(false);
     setSearchFocusedID("");
     setSearchFocused(false);
     searchInput?.blur();
@@ -943,34 +935,20 @@ export function App(props: {
   let similarTrail: Item[] = [];
 
   const loadSimilar = (item: Item) => {
-    const version = ++similarVersion;
+    const attempt = similarRequest.begin();
     setSimilarSource(item);
     setSimilarItems([]);
-    setSimilarFailed(false);
-    setSimilarLoading(true);
-    api
-      .similar(item.item_id)
-      .then((result) => {
-        if (version === similarVersion)
-          setSimilarItems(withHeldUnkeep(result.items ?? []));
-      })
-      .catch((caught) => {
-        if (version === similarVersion)
-          handleError(caught, () => setSimilarFailed(true));
-      })
-      .finally(() => {
-        if (version === similarVersion) setSimilarLoading(false);
-      });
+    attempt.send(api.similar(item.item_id), (result) =>
+      setSimilarItems(withHeldUnkeep(result.items ?? [])),
+    );
   };
 
   const endSimilar = () => {
-    similarVersion++;
+    similarRequest.cancel();
     similarTrail = [];
     setSimilarLeaving(false);
     setSimilarSource();
     setSimilarItems([]);
-    setSimilarFailed(false);
-    setSimilarLoading(false);
   };
 
   // Similar leaves in place for a key and moves out for a pointer or a
@@ -978,7 +956,8 @@ export function App(props: {
   const leaveSimilar = (inPlace = !inputModality.movesOccasionalSurface()) => {
     if (inPlace) endSimilar();
     else {
-      similarVersion++;
+      // What shows stays as it moves out, and a late answer is dropped.
+      similarRequest.drop();
       setSimilarLeaving(true);
     }
   };
@@ -1940,7 +1919,7 @@ export function App(props: {
                     }}
                   >
                     <Show
-                      when={!searchLoading()}
+                      when={!searchRequest.loading()}
                       fallback={<i class="search-ring" />}
                     >
                       <Icon name="search" size={14} />
@@ -2284,8 +2263,8 @@ export function App(props: {
               }
               query={searchQuery().trim()}
               response={searchResponse()}
-              loading={searchLoading()}
-              failed={searchFailed()}
+              loading={searchRequest.loading()}
+              failed={searchRequest.failed()}
               onRetry={() => setSearchRetry((value) => value + 1)}
               focusedID={searchFocusedID()}
               focusKey={searchFocusVersion()}
@@ -2373,8 +2352,8 @@ export function App(props: {
               <Similar
                 source={source()}
                 items={similarItems()}
-                loading={similarLoading()}
-                failed={similarFailed()}
+                loading={similarRequest.loading()}
+                failed={similarRequest.failed()}
                 onRetry={() => loadSimilar(source())}
                 active={keyboard().owner === "similar" && !similarLeaving()}
                 linkActionID={linkActionID()}
