@@ -7,6 +7,7 @@ import {
   searchAnnouncement,
   searchEmptyHint,
   searchEmptyLabel,
+  similarAnnouncement,
   visibleSearchSections,
 } from "./search";
 import type { Item, SearchResponse } from "./types";
@@ -231,5 +232,35 @@ describe("excerptMarks", () => {
     expect(excerptMarks("A quiet summary", "glacier")).toEqual([
       { text: "A quiet summary", marked: false },
     ]);
+  });
+});
+
+// Similar speaks through a polite live region as Search does (#147 D13).
+describe("similarAnnouncement", () => {
+  it("counts the Similar Items", () => {
+    expect(
+      similarAnnouncement({ loading: false, failed: false, count: 3 }),
+    ).toBe("3 Similar Items");
+    expect(
+      similarAnnouncement({ loading: false, failed: false, count: 1 }),
+    ).toBe("1 Similar Item");
+  });
+
+  it("says Nothing found for an empty answer", () => {
+    expect(
+      similarAnnouncement({ loading: false, failed: false, count: 0 }),
+    ).toBe("Nothing found");
+  });
+
+  it("says the failure", () => {
+    expect(
+      similarAnnouncement({ loading: false, failed: true, count: 0 }),
+    ).toBe("Couldn't load Similar Items.");
+  });
+
+  it("says nothing while loading", () => {
+    expect(
+      similarAnnouncement({ loading: true, failed: false, count: 3 }),
+    ).toBe("");
   });
 });

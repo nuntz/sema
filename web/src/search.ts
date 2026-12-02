@@ -113,6 +113,21 @@ export function searchAnnouncement(state: {
   return `${count} ${count === 1 ? "Item" : "Items"} found`;
 }
 
+export const SIMILAR_FAILED = "Couldn't load Similar Items.";
+
+/** What Similar's polite live region says as an answer arrives: the count,
+ * "Nothing found" or the failure, as Search's does (#147 D13). */
+export function similarAnnouncement(state: {
+  loading: boolean;
+  failed: boolean;
+  count: number;
+}): string {
+  if (state.loading) return "";
+  if (state.failed) return SIMILAR_FAILED;
+  if (state.count === 0) return "Nothing found";
+  return `${state.count} Similar ${state.count === 1 ? "Item" : "Items"}`;
+}
+
 /** Why a Near Match or Similar Item is there, in the words a cell shows in
  * place of a score: the two channels' scores can't be compared (#147 D4). */
 export function matchReason(source: Item["match_source"]): string {

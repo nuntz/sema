@@ -8,6 +8,7 @@ import {
   Show,
 } from "solid-js";
 import { Icon } from "../components/Icon";
+import { SIMILAR_FAILED, similarAnnouncement } from "../search";
 import type { SignalValue } from "../signal-feedback";
 import type { Item } from "../types";
 import { phoneViewportQuery } from "../viewport";
@@ -240,6 +241,13 @@ export function Similar(props: {
             <Icon name="close" />
           </button>
         </header>
+        <p class="sr-only" role="status" aria-live="polite">
+          {similarAnnouncement({
+            loading: props.loading,
+            failed: props.failed,
+            count: props.items.length,
+          })}
+        </p>
         <div class="similar-body" ref={body}>
           <Show
             when={!props.loading}
@@ -255,8 +263,8 @@ export function Similar(props: {
             <Show
               when={!props.failed}
               fallback={
-                <div class="similar-failure" role="alert">
-                  <h3>Couldn't load Similar Items.</h3>
+                <div class="similar-failure">
+                  <h3>{SIMILAR_FAILED}</h3>
                   <button
                     type="button"
                     class="grid-state-primary"
