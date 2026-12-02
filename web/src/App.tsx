@@ -87,7 +87,12 @@ import {
   scopeShortcuts,
 } from "./ui/keyboard";
 import { NoticeMember, NoticeStack, pauseWhileHeld } from "./ui/NoticeStack";
-import { closeOverlay, keyOwnership, pushOverlay } from "./ui/overlay-history";
+import {
+  closeOverlay,
+  keyOwnership,
+  pushOverlay,
+  stackOverlay,
+} from "./ui/overlay-history";
 import { Reader } from "./ui/Reader";
 import { SearchResults } from "./ui/SearchResults";
 import { createSignalHintTimeout, SignalHint } from "./ui/SignalHint";
@@ -912,14 +917,11 @@ export function App(props: {
     readerPlace(frontPageFocusSequence(), readerID(), readerStory()?.story_id),
   );
 
-  const openSimilar = (item: Item) => {
-    if (!similarSource())
-      pushOverlay("similar", () => {
-        similarVersion++;
-        setSimilarSource();
-        setSimilarItems([]);
-        setSimilarLoading(false);
-      });
+  // The sources a Similar walk came through, oldest first, each one a step
+  // Back returns to (#147 D10).
+  let similarTrail: Item[] = [];
+
+  const loadSimilar = (item: Item) => {
     const version = ++similarVersion;
     setSimilarSource(item);
     setSimilarItems([]);
@@ -938,13 +940,34 @@ export function App(props: {
       });
   };
 
-  const closeSimilar = () => {
-    if (!similarSource()) return;
-    closeOverlay("similar");
+  const endSimilar = () => {
     similarVersion++;
+    similarTrail = [];
     setSimilarSource();
     setSimilarItems([]);
     setSimilarLoading(false);
+  };
+
+  // Opens Similar for `item`, or, with Similar open, walks to it: each walk is
+  // a history entry, so Back returns to the source before.
+  const openSimilar = (item: Item) => {
+    const source = similarSource();
+    if (!source) pushOverlay("similar", endSimilar);
+    else {
+      if (source.item_id === item.item_id) return;
+      similarTrail.push(source);
+      stackOverlay("similar", () => {
+        const previous = similarTrail.pop();
+        if (previous) loadSimilar(previous);
+      });
+    }
+    loadSimilar(item);
+  };
+
+  const closeSimilar = () => {
+    if (!similarSource()) return;
+    closeOverlay("similar");
+    endSimilar();
   };
 
   const finishReaderClose = () => {

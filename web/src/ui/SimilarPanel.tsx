@@ -212,6 +212,7 @@ export function SimilarPanel(props: {
                       onSignal={(value) => props.onSignal(item, value)}
                       onHeart={() => props.onHeart(item)}
                       onCopy={() => props.onCopy(item)}
+                      onSimilar={() => props.onWalk(item)}
                     />
                   )}
                 </For>

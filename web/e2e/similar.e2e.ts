@@ -179,3 +179,54 @@ test.describe("Similar's focus", () => {
         await expect(origin).toBeFocused();
       });
 });
+
+test.describe("a walk through Similar", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("r and the Similar action each walk, Back steps back along the walk, and Escape closes it", async ({
+    page,
+  }) => {
+    const { similar, cursorID, cursorTitle } = await openApp(page);
+    const first = `${cursorID}-near-0`;
+    await page.keyboard.press("r");
+    await expect(similarTo(page, cursorTitle)).toBeVisible();
+    await expect(similarCell(page, first)).toBeVisible();
+
+    // r walks from the first cell, and its Similar action walks by pointer.
+    await page.keyboard.press("r");
+    await expect(similarTo(page, `Near ${cursorID} 0`)).toBeVisible();
+    const pointed = similarCell(page, `${first}-near-1`);
+    await pointed.hover();
+    await pointed.getByRole("button", { name: "Similar", exact: true }).click();
+    await expect(similarTo(page, `Near ${first} 1`)).toBeVisible();
+    await expect(similarCell(page, `${first}-near-1-near-0`)).toBeVisible();
+    // Off the cells, so the pointer puts Similar's focus on none of them.
+    await page.mouse.move(0, 0);
+
+    await page.goBack();
+    await expect(similarTo(page, `Near ${cursorID} 0`)).toBeVisible();
+    await expect(similarCell(page, `${first}-near-0`)).toBeVisible();
+    await page.goBack();
+    await expect(similarTo(page, cursorTitle)).toBeVisible();
+    await expect(similarCell(page, first)).toBeVisible();
+    expect(similar).toEqual([
+      cursorID,
+      first,
+      `${first}-near-1`,
+      first,
+      cursorID,
+    ]);
+
+    // Escape closes the whole walk at once, back to the grid's Cursor.
+    await page.keyboard.press("r");
+    await expect(similarTo(page, `Near ${cursorID} 0`)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(anySimilar(page)).toHaveCount(0);
+    await expect(cellControl(page, cursorID)).toBeFocused();
+    // Back now leaves nothing of Similar to step through.
+    await page.keyboard.press("r");
+    await expect(similarTo(page, cursorTitle)).toBeVisible();
+    await page.goBack();
+    await expect(anySimilar(page)).toHaveCount(0);
+  });
+});
