@@ -7,13 +7,11 @@ import {
   Show,
 } from "solid-js";
 import { Icon } from "../components/Icon";
-import { feedName } from "../grid-display";
-import { isRedditItem, redditPrimaryRoute } from "../reddit-item";
+import { redditPrimaryRoute } from "../reddit-item";
 import type { Item } from "../types";
 import { phoneViewportQuery } from "../viewport";
-import { relativeTime } from "./Grid";
 import { isEditingTarget } from "./keyboard";
-import { ResponsiveImage } from "./ResponsiveImage";
+import { MatchCell } from "./MatchCell";
 import { useSheetDrag } from "./use-sheet-drag";
 
 export function RelatedPanel(props: {
@@ -95,16 +93,6 @@ export function RelatedPanel(props: {
     event.preventDefault();
   };
 
-  const openPrimary = (item: Item) => {
-    const route = redditPrimaryRoute(item);
-    if (route.kind === "external") {
-      props.onExternalOpen(item);
-      window.open(route.url, "_blank", "noopener,noreferrer");
-      return;
-    }
-    props.onOpen(item);
-  };
-
   onMount(() => window.addEventListener("keydown", onKey));
   onCleanup(() => window.removeEventListener("keydown", onKey));
 
@@ -175,178 +163,21 @@ export function RelatedPanel(props: {
               <div class="related-grid">
                 <For each={props.items}>
                   {(item) => (
-                    <article
-                      class="related-cell"
-                      classList={{
-                        focused: item.item_id === focusedID(),
-                        kept: item.hearted,
-                        "reddit-cell": isRedditItem(item),
-                      }}
-                      tabindex="-1"
-                      data-related-id={item.item_id}
+                    <MatchCell
+                      surface="similar"
+                      item={item}
+                      reason={true}
+                      sizes={`${phoneViewportQuery} calc((100vw - 36px) / 2), 192px`}
+                      focused={item.item_id === focusedID()}
+                      linkActionActive={props.linkActionID === item.item_id}
                       onFocus={() => setFocusedID(item.item_id)}
-                      onMouseEnter={() => setFocusedID(item.item_id)}
-                      onClick={() => openPrimary(item)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          openPrimary(item);
-                        }
-                      }}
-                    >
-                      <Show when={item.media_url}>
-                        <ResponsiveImage
-                          item={item}
-                          sizes={`${phoneViewportQuery} calc((100vw - 36px) / 2), 192px`}
-                          alt=""
-                        />
-                      </Show>
-                      <Show
-                        when={
-                          item.media_type === "video" ||
-                          (isRedditItem(item) &&
-                            !!item.media_url &&
-                            !!item.external_url)
-                        }
-                      >
-                        <span class="related-video-play" aria-hidden="true">
-                          <Icon
-                            name={
-                              item.media_type === "video" ||
-                              item.post_type === "video"
-                                ? "play"
-                                : "open-original"
-                            }
-                            size={12}
-                            filled={item.post_type === "video"}
-                          />
-                        </span>
-                      </Show>
-                      <div class="related-cell-scrim" />
-                      <Show
-                        when={item.hearted}
-                        fallback={
-                          <span class="similarity">
-                            <Show when={isImageMatch(item)}>
-                              <Icon name="image-match" size={12} />
-                            </Show>
-                            ≈{item.similarity}
-                          </span>
-                        }
-                      >
-                        <span class="related-kept">
-                          <Icon name="keep" size={14} filled={true} />
-                        </span>
-                      </Show>
-                      <div class="related-actions">
-                        <button
-                          type="button"
-                          aria-label="Boost"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            props.onSignal(item, item.signal === 1 ? 0 : 1);
-                          }}
-                        >
-                          <Icon name="boost" size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="Bury"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            props.onSignal(item, item.signal === -1 ? 0 : -1);
-                          }}
-                        >
-                          <Icon name="bury" size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="Keep"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            props.onHeart(item);
-                          }}
-                        >
-                          <Icon name="keep" size={14} filled={item.hearted} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="Copy link"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            props.onCopy(item);
-                          }}
-                        >
-                          <Icon
-                            name={
-                              props.linkActionID === item.item_id
-                                ? "check"
-                                : "copy-link"
-                            }
-                            size={14}
-                          />
-                        </button>
-                      </div>
-                      <div class="related-copy">
-                        <Show
-                          when={
-                            redditPrimaryRoute(item).kind === "external" &&
-                            item.external_url
-                          }
-                          fallback={
-                            <button
-                              type="button"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                props.onOpen(item);
-                              }}
-                            >
-                              {item.title}
-                            </button>
-                          }
-                        >
-                          <a
-                            href={item.external_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              props.onExternalOpen(item);
-                            }}
-                          >
-                            {item.title}
-                          </a>
-                        </Show>
-                        <span>
-                          {feedName(item)} ·{" "}
-                          {item.hearted
-                            ? `kept ${relativeTime(item.hearted_ts || item.published_ts)} · `
-                            : relativeTime(item.published_ts)}
-                          <Show when={item.hearted}>
-                            <Show when={isImageMatch(item)}>
-                              <Icon name="image-match" size={12} />
-                            </Show>
-                            ≈{item.similarity}
-                          </Show>
-                        </span>
-                      </div>
-                      <Show when={isRedditItem(item)}>
-                        <a
-                          class="reddit-discussion"
-                          href={item.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label="Discussion on Reddit"
-                          data-tooltip="Discussion on Reddit"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            props.onDiscussion(item);
-                          }}
-                        >
-                          <Icon name="discussion" size={13} />
-                        </a>
-                      </Show>
-                    </article>
+                      onOpen={() => props.onOpen(item)}
+                      onExternalOpen={() => props.onExternalOpen(item)}
+                      onDiscussion={() => props.onDiscussion(item)}
+                      onSignal={(value) => props.onSignal(item, value)}
+                      onHeart={() => props.onHeart(item)}
+                      onCopy={() => props.onCopy(item)}
+                    />
                   )}
                 </For>
               </div>
@@ -356,8 +187,4 @@ export function RelatedPanel(props: {
       </aside>
     </div>
   );
-}
-
-function isImageMatch(item: Item): boolean {
-  return item.match_source === "image" || item.match_source === "both";
 }

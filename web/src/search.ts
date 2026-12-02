@@ -7,6 +7,8 @@ export type SearchSection = {
   label: string;
   suffix: string;
   archive: boolean;
+  /** Near Matches, which say why they are there rather than show words. */
+  near: boolean;
   items: Item[];
 };
 
@@ -37,6 +39,7 @@ export function visibleSearchSections(
       label: "Matches",
       suffix: "This week",
       archive: false,
+      near: false,
       items: normalized.matches.window,
     },
     {
@@ -44,6 +47,7 @@ export function visibleSearchSections(
       label: "Matches",
       suffix: "Archive",
       archive: true,
+      near: false,
       items: normalized.matches.archive,
     },
     {
@@ -51,6 +55,7 @@ export function visibleSearchSections(
       label: "Related",
       suffix: "This week",
       archive: false,
+      near: true,
       items: normalized.related.window,
     },
     {
@@ -58,6 +63,7 @@ export function visibleSearchSections(
       label: "Related",
       suffix: "Archive",
       archive: true,
+      near: true,
       items: normalized.related.archive,
     },
   ].filter((section) => section.items.length > 0);

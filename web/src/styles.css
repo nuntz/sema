@@ -239,8 +239,6 @@
   --media-line-heavy: rgba(255, 255, 255, 0.14);
   --media-control-wash: rgba(255, 255, 255, 0.1);
   --media-action-bg: rgba(12, 14, 17, 0.82);
-  --media-action-bg-strong: rgba(12, 14, 17, 0.84);
-  --media-action-bg-kept: rgba(12, 14, 17, 0.78);
   --media-control-hover: rgba(255, 255, 255, 0.14);
   --media-overlay-hover: rgba(6, 7, 9, 0.34);
   --media-overlay-label: rgba(6, 7, 9, 0.62);
@@ -261,7 +259,6 @@
   --scrim-title: linear-gradient(to top, rgba(6,7,9,.95), rgba(6,7,9,.7) 40%, rgba(6,7,9,0));
   /* Dense from the title's first line down, so it reads over a white photo. */
   --cell-scrim-title: linear-gradient(to top, rgba(6, 7, 9, 0.95), rgba(6, 7, 9, 0.8) calc(100% - var(--cell-scrim-pad-top)), rgba(6, 7, 9, 0));
-  --related-scrim: linear-gradient(to top, rgba(6,7,9,.95) 15%, rgba(6,7,9,.16));
   --tooltip-bg: #16191e;
   --tooltip-fg: #f4f2ee;
   --tooltip-muted: #8b8f96;
@@ -287,14 +284,6 @@
   --cell-label-bg: var(--media-overlay-label);
   --cell-label-fg: var(--media-fg-secondary);
   --kept-marker-fg: var(--keep);
-  --related-action-bg: var(--media-action-bg-strong);
-  --related-action-fg: var(--fg-tertiary);
-  --related-action-hover-fg: var(--fg-primary);
-  --related-label-bg: var(--media-overlay-label);
-  --related-label-fg: var(--media-fg-secondary);
-  --related-kept-bg: var(--media-action-bg-kept);
-  --related-kept-fg: var(--play-color);
-  --related-text-scrim: var(--related-scrim);
 
   --unread-dot: #d6f24b;
   --unread-dot-ring: none;
@@ -585,14 +574,6 @@
   --cell-label-bg: var(--surface-raised-hover);
   --cell-label-fg: var(--fg-secondary);
   --kept-marker-fg: var(--keep);
-  --related-action-bg: var(--surface-raised-hover);
-  --related-action-fg: var(--fg-secondary);
-  --related-action-hover-fg: var(--fg-primary);
-  --related-label-bg: var(--surface-raised-hover);
-  --related-label-fg: var(--fg-secondary);
-  --related-kept-bg: var(--surface-selected);
-  --related-kept-fg: var(--keep);
-  --related-text-scrim: none;
   --unread-dot: #d6f24b;
   --unread-dot-ring: 0 0 0 1.5px #14161a;
   --finish-card-bg: #ffffff;
@@ -796,14 +777,6 @@
     --cell-label-bg: var(--surface-raised-hover);
     --cell-label-fg: var(--fg-secondary);
     --kept-marker-fg: var(--keep);
-    --related-action-bg: var(--surface-raised-hover);
-    --related-action-fg: var(--fg-secondary);
-    --related-action-hover-fg: var(--fg-primary);
-    --related-label-bg: var(--surface-raised-hover);
-    --related-label-fg: var(--fg-secondary);
-    --related-kept-bg: var(--surface-selected);
-    --related-kept-fg: var(--keep);
-    --related-text-scrim: none;
     --unread-dot: #d6f24b;
     --unread-dot-ring: 0 0 0 1.5px #14161a;
     --finish-card-bg: #ffffff;
@@ -1060,17 +1033,51 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .search-section { margin-top: 26px; }
 .search-section > header { height: 14px; margin-bottom: 12px; display: flex; align-items: center; gap: 10px; color: var(--fg-tertiary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; letter-spacing: .1em; text-transform: uppercase; }
 .search-section > header i { height: 1px; flex: 1; background: var(--control-wash-strong); }
-.search-section > header small { color: var(--fg-quaternary); font: inherit; letter-spacing: 0; }
+.search-section > header small { color: var(--fg-tertiary); font: inherit; letter-spacing: 0; }
 .search-cell-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 8px; }
-.result-cell { width: auto; height: 96px; }
-.result-cell:nth-child(-n+2):last-child, .result-cell:first-child:nth-last-child(2) { max-width: 212px; }
-.result-cell .cell-copy { padding-top: 26px; }
-.result-cell .cell-copy h2 { -webkit-line-clamp: 2; }
-.result-cell .cell-copy p { display: none; }
-.result-cell .similarity, .related-cell .similarity { padding: 4px 7px; display: inline-flex; align-items: center; gap: 3px; border-radius: 4px; font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; }
-.result-cell .similarity { background: var(--media-overlay-label); color: var(--media-fg-secondary); }
-.related-cell .similarity { background: var(--related-label-bg); color: var(--related-label-fg); }
-.result-cell .cell-corner:has(.similarity) { pointer-events: none; }
+/* Result and Similar cells follow the grid-cell contract apart from their
+   size (#150). The top band sits in the cell's flow above the copy, so the
+   copy clears whatever the band holds and a band too full for its cell wraps
+   rather than covering the copy. The action row holds its place, its pressed
+   Boost, Bury and Keep showing as the cell's marks, and the rest under hover
+   and focus, as on the grid. */
+.match-cell { min-height: 96px; display: flex; flex-direction: column; }
+.related-cell { min-height: 92px; }
+.match-cell > img { position: absolute; inset: 0; }
+.match-cell > .cell-main { z-index: 4; }
+.match-cell:not(.text-cell) { --cell-label-bg: var(--media-overlay-label); --cell-label-fg: var(--media-fg-secondary); }
+.match-band { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--cell-action-gap); padding: var(--cell-inset) var(--cell-inset) 0; pointer-events: none; }
+.match-band > :not(.match-band-end), .match-band-end > :not(.video-play[data-place="photo"]) { position: relative; z-index: 5; }
+.match-band > .cell-actions { top: auto; left: auto; flex-wrap: wrap; opacity: 1; }
+.match-band-end { min-width: 0; max-width: 100%; margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--cell-action-gap); }
+/* It wraps in a cell too narrow for it, as "meaning · picture" is at 320px. */
+.match-reason { max-width: 100%; min-height: var(--cell-action-size); padding: 4px 7px; display: inline-flex; align-items: center; border-radius: 4px; text-align: right; background: var(--cell-label-bg); color: var(--cell-label-fg); font: 400 var(--type-xs)/1.3 "IBM Plex Mono", monospace; pointer-events: none; }
+.match-cell .signal-mobile-chip { width: var(--cell-action-size); height: var(--cell-action-size); display: none; place-items: center; border-radius: 6px; pointer-events: none; }
+.match-cell .signal-mobile-chip[data-action="boost"] { background: var(--accent-loud); color: var(--accent-ink); }
+.match-cell .signal-mobile-chip[data-action="bury"] { background: var(--cluster-pressed-down); border: 1px solid var(--signal-action-active-border); color: var(--signal-action-hover-fg); }
+.match-cell .signal-mobile-chip[data-action="keep"] { background: var(--cell-action-kept-bg); border: 1px solid var(--signal-action-border); color: var(--cell-action-kept-fg); }
+/* Above the grid's band Play, which sits top right of the cell. */
+.grid-cell.match-cell button.video-play[data-place="band"] { top: auto; right: auto; left: auto; width: var(--cell-action-size); height: var(--cell-action-size); border-radius: 6px; }
+.grid-cell.match-cell button.video-play[data-place="band"]::before { content: none; }
+.match-cell button.video-play { pointer-events: auto; }
+.match-cell button.video-play[data-place="photo"] { z-index: 5; }
+.match-cell .cell-copy { position: relative; inset: auto; z-index: 1; margin-top: auto; display: flex; flex-direction: column; padding: 24px 10px 9px; background: var(--scrim-title); }
+.match-cell.text-cell .cell-copy { flex: 1; margin-top: 0; padding-top: 5px; background: transparent; }
+.match-cell.text-cell .cell-meta { margin-top: auto; padding-top: 7px; }
+.match-cell .cell-copy h2 { -webkit-line-clamp: 2; }
+.related-cell .cell-copy h2 { font-size: var(--type-sm); line-height: 1.3; }
+.match-cell.text-cell[data-signal="-1"] .cell-copy :is(h2, p) { color: var(--signal-bury-ink); }
+.match-excerpt { -webkit-line-clamp: 2 !important; margin-top: 4px !important; line-height: 1.4 !important; }
+.match-excerpt mark { background: none; color: var(--fg-primary); font-weight: 600; }
+.match-cell:not(.text-cell) .match-excerpt mark { color: var(--media-fg-primary); }
+.match-cell .cell-meta { margin-top: 7px; }
+.match-cell .cell-meta > .cell-feed { flex: 0 1 auto; }
+/* Above the Reddit cell's stretching feed line. */
+.grid-cell.match-cell .cell-meta > span:is(.match-age, .refined-read-label, .unread-dot) { flex: none; }
+.match-cell .refined-read-label { display: inline-flex; align-items: center; gap: 4px; }
+.match-cell.reddit-cell .cell-copy { padding-right: 34px; }
+/* A Similar cell's feed line is narrow, so the check stands alone (#98). */
+.related-cell .refined-read-word { display: none; }
 .search-empty, .related-empty { margin-top: 26px; padding: 26px 24px; border: 1px solid var(--line-medium); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow-raised); }
 .search-empty h2, .related-empty h3 { margin: 0 0 7px; color: var(--fg-primary); font: 400 var(--type-lg)/1.3 "Newsreader", Georgia, serif; }
 .search-empty p, .related-empty p { margin: 0; color: var(--fg-tertiary); font: 400 var(--type-sm)/1.5 "Instrument Sans", sans-serif; }
@@ -1280,27 +1287,6 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .related-body { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
 .related-grid, .related-placeholders { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .related-placeholders i { width: auto; height: 92px; }
-.related-cell { position: relative; min-width: 0; height: 92px; overflow: hidden; border: 1px solid var(--hairline); border-radius: 6px; background: var(--surface); cursor: pointer; }
-.related-cell:hover { border-color: var(--line-heavy); }
-.related-cell.focused { border-color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.related-cell > img { width: 100%; height: 100%; display: block; object-fit: cover; }
-.related-video-play { position: absolute; top: 7px; left: 7px; z-index: 2; color: var(--play-color); filter: var(--play-shadow); pointer-events: none; }
-.related-video-play .icon { color: currentColor; stroke-width: var(--icon-stroke-filled); }
-.related-cell-scrim { position: absolute; inset: 0; background: var(--related-scrim); }
-.related-cell:not(:has(> img)) .related-cell-scrim { background: var(--related-text-scrim); }
-.related-cell > .similarity, .related-kept { position: absolute; top: 7px; right: 7px; z-index: 2; }
-.related-kept { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; background: var(--related-kept-bg); color: var(--related-kept-fg); }
-.related-kept .icon { color: currentColor; }
-.related-actions { position: absolute; top: 6px; left: 6px; z-index: 3; display: flex; gap: 3px; opacity: 0; }
-.related-cell:hover .related-actions, .related-cell.focused .related-actions { opacity: 1; }
-.related-actions button { width: 25px; height: 25px; padding: 0; display: grid; place-items: center; border-radius: 5px; background: var(--related-action-bg); color: var(--related-action-fg); }
-.related-actions button:hover { color: var(--related-action-hover-fg); }
-.related-actions button .icon { color: currentColor; }
-.related-copy { position: absolute; inset: auto 8px 7px; z-index: 2; min-width: 0; }
-.related-copy > button { max-width: 100%; padding: 0; overflow: hidden; display: block; background: transparent; color: var(--fg-primary); font: 500 var(--type-sm)/1.25 "Instrument Sans", sans-serif; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
-.related-copy > span { margin-top: 4px; overflow: hidden; display: flex; align-items: center; gap: 3px; color: var(--fg-quaternary); font: 400 var(--type-chip)/1 "IBM Plex Mono", monospace; white-space: nowrap; text-overflow: ellipsis; }
-.related-cell:has(> img) .related-copy > :is(button, a) { color: var(--media-fg-primary); }
-.related-cell:has(> img) .related-copy > span { color: var(--media-fg-secondary); }
 .related-empty { margin-top: 0; }
 .action-sheet { position: relative; z-index: 1; width: min(480px, 100%); max-height: 80vh; padding: 7px 16px max(12px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; border: 1px solid var(--control-wash-strong); border-bottom: 0; border-radius: 14px 14px 0 0; background: var(--panel); box-shadow: var(--shadow-action-sheet); animation: sheet-in 180ms ease-out; transition: transform 180ms ease-out; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .sheet-handle { position: relative; width: 44px; height: 44px; margin: -7px auto -26px; display: block; flex: none; }
@@ -1917,22 +1903,18 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   }
   .search-results { padding: 0 14px 34px; }
   .search-cell-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .result-cell { width: auto; max-width: none !important; }
   .related-layer { align-items: flex-end; }
   .related-panel { width: 100%; height: 76%; border: 1px solid var(--control-wash-strong); border-bottom: 0; border-radius: 14px 14px 0 0; animation-name: sheet-in; touch-action: pan-y; }
   .related-grabber { position: relative; width: 44px; height: 44px; margin: 0 auto -33px; display: block; flex: none; }
   .related-panel > header { min-height: 66px; padding-top: 8px; }
   :where(.search-results) .grid-cell { border-radius: 10px; }
-  :where(.search-results) .grid-cell .cell-corner { top: 8px; right: 8px; gap: 6px; }
-  :where(.search-results) .grid-cell .unread-dot { width: 8px; height: 8px; }
-  :where(.search-results) .cell-actions { display: none; }
-  :where(.search-results) .cell-actions button { width: 44px; height: 44px; }
-  :where(.search-results) .cell-actions .icon { width: var(--icon-20); height: var(--icon-20); stroke-width: var(--icon-stroke-20); }
-  :where(.search-results) .cell-actions .icon-fillable[data-on="true"] { stroke-width: var(--icon-stroke-filled); }
-  :where(.search-results) .cell-actions button.copy-link { display: none; }
+  /* A phone's results show the grid's phone chip for their marks; their
+     actions are the long-press sheet's. */
+  .search-results .match-cell .cell-actions { display: none; }
+  .search-results .match-cell .signal-mobile-chip { display: grid; }
+  .search-results .refined-read-word { display: none; }
   :where(.search-results) .cell-copy h2 { font-size: var(--type-md); -webkit-line-clamp: 3; }
   :where(.search-results) .cell-meta > span { font-size: var(--type-xs); }
-  :where(.search-results) .cell-age { display: block; }
 }
 /* The grid's phone CSS follows the grid's own edge (`phoneGridMaxWidth` in
    layout/justified.ts) through the class Grid sets, not the viewport (#85).
@@ -2395,14 +2377,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .reddit-discussion:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--accent-wash-50); color: var(--fg-primary); }
 .reddit-discussion::after { content: attr(data-tooltip); position: absolute; right: 0; bottom: calc(100% + 7px); height: 26px; padding: 0 9px; display: flex; align-items: center; border: 1px solid var(--tooltip-line); border-radius: 6px; background: var(--tooltip-bg); color: var(--tooltip-fg); font: 400 var(--type-chip)/1 "IBM Plex Mono", monospace; white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 90ms linear, visibility 0s linear 90ms; }
 .reddit-discussion:hover::after, .reddit-discussion:focus-visible::after { opacity: 1; visibility: visible; transition-delay: 400ms, 400ms; }
-.result-cell.reddit-cell .reddit-discussion { bottom: 8px; }
-.related-copy > a { max-width: 100%; padding: 0; overflow: hidden; display: block; color: var(--fg-primary); font: 500 var(--type-sm)/1.25 "Instrument Sans", sans-serif; white-space: nowrap; text-overflow: ellipsis; text-decoration: none; text-align: left; }
-.related-cell.reddit-cell .related-copy { right: 33px; }
-.related-cell.reddit-cell .reddit-discussion { right: 6px; bottom: 5px; }
-.related-cell:has(> img) .reddit-discussion { color: var(--media-fg-secondary); }
-.related-cell:has(> img) .reddit-discussion:hover { background: var(--media-control-hover); color: var(--media-fg-primary); }
-.related-cell:has(> img) .reddit-discussion:focus-visible { box-shadow: 0 0 0 2px var(--media-accent-wash); color: var(--media-fg-primary); }
-.related-cell:has(> img) .reddit-discussion .icon { color: currentColor; }
+.related-cell:not(.text-cell) .reddit-discussion { color: var(--media-fg-secondary); }
+.related-cell:not(.text-cell) .reddit-discussion:hover { background: var(--media-control-hover); color: var(--media-fg-primary); }
+.related-cell:not(.text-cell) .reddit-discussion:focus-visible { box-shadow: 0 0 0 2px var(--media-accent-wash); color: var(--media-fg-primary); }
+.related-cell:not(.text-cell) .reddit-discussion .icon { color: currentColor; }
 
 .reddit-media-card { margin: 2px 0 10px; display: block; overflow: hidden; border: 1px solid var(--line-medium); border-radius: var(--media-radius); background: var(--surface); box-shadow: var(--shadow-raised); color: inherit; text-decoration: none; }
 .reddit-image-card > a { color: inherit; text-decoration: none; }
