@@ -419,6 +419,9 @@ func (s *server) getSearch(ctx context.Context, user *requestsnapshot.Snapshot, 
 		return s.failure("search archive", err)
 	}
 	for _, items := range [][]domain.Item{window, archive} {
+		for index := range items {
+			items[index].Excerpt = matchExcerpt(items[index].Title, items[index].Summary, terms)
+		}
 		if err := s.applyFeedPresentation(ctx, user, items); err != nil {
 			return s.failure("apply search feed presentation", err)
 		}
