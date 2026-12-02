@@ -1935,7 +1935,7 @@ export function App(props: {
                       type="search"
                       value={searchQuery()}
                       placeholder="Search or describe a topic"
-                      aria-label="Search window and archive"
+                      aria-label="Search live and Kept Items"
                       onFocus={() => setSearchFocused(true)}
                       onBlur={() => setSearchFocused(false)}
                       onInput={(event) =>

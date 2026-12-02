@@ -11,6 +11,7 @@ import {
 import { redditPrimaryRoute } from "../reddit-item";
 import {
   type SearchSection,
+  searchEmptyHint,
   searchEmptyLabel,
   visibleSearchSections,
 } from "../search";
@@ -136,7 +137,6 @@ export function SearchResults(props: SearchResultsProps) {
   onCleanup(() => window.removeEventListener("keydown", onKey));
 
   const empty = () => !props.loading && sections().length === 0;
-  const quotedQuery = () => [...props.query].slice(0, 40).join("");
 
   return (
     <section class="search-results" ref={scroller} aria-label="Search results">
@@ -144,7 +144,7 @@ export function SearchResults(props: SearchResultsProps) {
         when={!empty()}
         fallback={
           <SearchEmpty
-            query={quotedQuery()}
+            query={props.query}
             scopeLabel={props.scopeLabel}
             semantic={props.response?.semantic_available !== false}
           />
@@ -154,9 +154,7 @@ export function SearchResults(props: SearchResultsProps) {
           {(section) => (
             <section class="search-section" data-section={section.key}>
               <header>
-                <span>
-                  {section.label} · {section.suffix}
-                </span>
+                <span>{section.heading}</span>
                 <i />
                 <small>{section.items.length}</small>
               </header>
@@ -221,11 +219,7 @@ function SearchEmpty(props: {
   return (
     <section class="search-empty">
       <h2>{searchEmptyLabel(props.query, props.scopeLabel)}</h2>
-      <p>
-        {props.semantic
-          ? "Related works from meaning rather than spelling — try a few words about the topic."
-          : "Meaning search is unavailable right now — literal matching only."}
-      </p>
+      <p>{searchEmptyHint(props.semantic)}</p>
     </section>
   );
 }

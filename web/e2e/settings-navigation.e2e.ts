@@ -732,7 +732,7 @@ test("grid page keys preserve partial rows without requiring grid focus", async 
   await page.getByRole("button", { name: "Search", exact: true }).focus();
   await page.keyboard.press("Space");
   await expect(
-    page.getByRole("searchbox", { name: "Search window and archive" }),
+    page.getByRole("searchbox", { name: "Search live and Kept Items" }),
   ).toBeVisible();
   expect(await scrollTop()).toBe(0);
 });
