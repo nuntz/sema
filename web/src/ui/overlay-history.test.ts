@@ -26,6 +26,11 @@ class FakeBrowser implements OverlayHistoryLike, PopStateSource {
     this.backs++;
   }
 
+  gone: number[] = [];
+  go(delta: number): void {
+    this.gone.push(delta);
+  }
+
   addEventListener(
     _type: "popstate",
     listener: (event: PopStateEvent) => void,
@@ -109,6 +114,48 @@ describe("overlay history", () => {
     expect(browser.pushes).toBe(1);
     browser.goTo(0);
     expect(closed).toEqual(["replacement"]);
+  });
+
+  it("stacks a walk of one kind, and Back steps back one at a time", () => {
+    const browser = new FakeBrowser();
+    const overlays = createOverlayHistory(browser, browser);
+    const closed: string[] = [];
+    overlays.pushOverlay("similar", () => closed.push("first"));
+    overlays.stackOverlay("similar", () => closed.push("second"));
+    overlays.stackOverlay("similar", () => closed.push("third"));
+    expect(browser.pushes).toBe(3);
+    expect(overlays.keyboard().overlays).toEqual([
+      "similar",
+      "similar",
+      "similar",
+    ]);
+
+    browser.goTo(2);
+    expect(closed).toEqual(["third"]);
+    browser.goTo(1);
+    expect(closed).toEqual(["third", "second"]);
+    expect(overlays.keyboard().owner).toBe("similar");
+    browser.goTo(0);
+    expect(closed).toEqual(["third", "second", "first"]);
+    expect(overlays.keyboard().owner).toBe("grid");
+  });
+
+  it("closes a whole walk in one step through history", () => {
+    const browser = new FakeBrowser();
+    const overlays = createOverlayHistory(browser, browser);
+    const closed: string[] = [];
+    overlays.pushOverlay("reader", () => closed.push("reader"));
+    overlays.pushOverlay("similar", () => closed.push("first"));
+    overlays.stackOverlay("similar", () => closed.push("second"));
+
+    overlays.closeOverlay("similar");
+    expect(browser.gone).toEqual([-2]);
+    expect(overlays.keyboard().owner).toBe("reader");
+    // The one popstate that answers the close fires no callback.
+    browser.goTo(1);
+    expect(closed).toEqual([]);
+    browser.goTo(0);
+    expect(closed).toEqual(["reader"]);
   });
 
   it("defers a replacement push until a programmatic pop settles", () => {
