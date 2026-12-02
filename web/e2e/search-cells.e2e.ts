@@ -368,14 +368,11 @@ const bandWidths: ({ viewport: number } | { results: number })[] = [
   { viewport: 960 },
   { viewport: 1440 },
 ];
-// Themes change colours, not the band's geometry, so hover and focus run in
-// one theme.
-const bandPasses = [
-  { pass: "at rest", theme: "light" },
-  { pass: "at rest", theme: "dark" },
-  { pass: "under hover", theme: "dark" },
-  { pass: "under focus", theme: "dark" },
-] as const;
+// Every pass in both themes, as the matrix asks (#147 S5): a theme's rules
+// can move a control, such as a border that only one theme draws.
+const bandPasses = (["at rest", "under hover", "under focus"] as const).flatMap(
+  (pass) => (["light", "dark"] as const).map((theme) => ({ pass, theme })),
+);
 
 for (const surface of ["result", "Similar"] as const)
   for (const { pass, theme } of bandPasses)

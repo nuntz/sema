@@ -59,13 +59,17 @@ const neighbours = (source: string, count: number) =>
 /** The live grid, with Search answering `results` and Similar answering
  * `count` neighbours of each source; each Similar request is recorded by its
  * source Item ID. The grid's Cursor starts off its first cell. */
-async function openApp(page: Page, count = 3) {
+async function openApp(page: Page, count = 3, stories: unknown[] = []) {
   const similar: string[] = [];
   await stubGridAPI(page, {
     feeds: () => feeds,
     counts: () => ({ review: { all: grid.length, unread: grid.length } }),
     items: () => grid,
     answer: async (_request, url, route) => {
+      if (url.pathname === "/api/stories") {
+        await route.fulfill({ json: { stories } });
+        return true;
+      }
       if (url.pathname === "/api/search") {
         await route.fulfill({
           json: {
@@ -187,26 +191,47 @@ test.describe("Similar's focus", () => {
       });
 });
 
-test("the Similar action draws its own icon, neither Search's magnifier nor Copy link", async ({
+test("the Similar action draws its own icon, not Search's magnifier, a Story's layers or Copy link", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await openApp(page);
+  // A Story on the grid shows its layers beside its Source count.
+  await openApp(page, 3, [
+    {
+      story_id: "story",
+      source_count: 2,
+      order_key: 0,
+      size: "L",
+      items: [item("story-0", "Story lead"), item("story-1", "Story member")],
+    },
+  ]);
+  const layers = page.locator(
+    '.grid-scroll [role="img"][aria-label="2 sources"]',
+  );
+  await expect(layers).toBeVisible();
   await page.keyboard.press("/");
   await page.keyboard.type("topic");
   const cell = page.locator('.search-results [data-search-id="result-0"]');
+  await expect(cell).toBeVisible();
+  const glyphs = {
+    similar: cell.getByRole("button", { name: "Similar", exact: true }),
+    copy: cell.getByRole("button", { name: "Copy link" }),
+    search: page.locator(".search-field"),
+    layers,
+  };
   const glyph = (locator: Locator) =>
     locator
       .locator("svg")
       .first()
       .evaluate((svg) => svg.innerHTML);
-  const similar = await glyph(
-    cell.getByRole("button", { name: "Similar", exact: true }),
-  );
-  const copy = await glyph(cell.getByRole("button", { name: "Copy link" }));
-  const search = await glyph(page.locator(".search-field"));
-  expect(similar).not.toBe(copy);
-  expect(similar).not.toBe(search);
+  for (const other of ["copy", "search", "layers"] as const)
+    await expect
+      .poll(async () =>
+        (await glyph(glyphs.similar)) === (await glyph(glyphs[other]))
+          ? `draws ${other}'s glyph`
+          : "its own",
+      )
+      .toBe("its own");
 });
 
 test.describe("a walk through Similar", () => {
