@@ -97,7 +97,7 @@ import {
 import { Reader } from "./ui/Reader";
 import { SearchResults } from "./ui/SearchResults";
 import { createSignalHintTimeout, SignalHint } from "./ui/SignalHint";
-import { SimilarPanel } from "./ui/SimilarPanel";
+import { Similar } from "./ui/Similar";
 import { createSegmentGroup } from "./ui/segment-group";
 import { otherSources } from "./ui/story-layout";
 import {
@@ -2370,7 +2370,7 @@ export function App(props: {
           </Show>
           <Show when={similarSource()}>
             {(source) => (
-              <SimilarPanel
+              <Similar
                 source={source()}
                 items={similarItems()}
                 loading={similarLoading()}

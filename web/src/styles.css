@@ -1284,23 +1284,23 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .similar-layer { position: fixed; inset: 0; z-index: 140; display: flex; justify-content: flex-end; background: transparent; }
 .sheet-scrim-visual { position: absolute; inset: 0; pointer-events: none; transition: opacity 180ms ease-out; }
 .sheet-scrim-visual { background: var(--sheet-scrim); animation: sheet-scrim-in 180ms ease-out; }
-.similar-panel { position: relative; z-index: 1; width: min(var(--drawer-w), 100%); height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--control-wash-strong); background: var(--surface-page); box-shadow: var(--shadow-similar); transition: transform 180ms ease-out; }
+.similar-overlay { position: relative; z-index: 1; width: min(var(--drawer-w), 100%); height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--control-wash-strong); background: var(--surface-page); box-shadow: var(--shadow-similar); transition: transform 180ms ease-out; }
 /* Similar takes focus as it opens and on each walk; the dialog itself draws no ring. */
-.similar-panel:focus { outline: none; }
+.similar-overlay:focus { outline: none; }
 /* A result's or Similar cell's sheet opens over Similar (#151). */
 .item-sheet-layer { z-index: 150; }
-/* Similar's entrance and exit are SimilarPanel's own element.animate, which a key skips (#151). */
+/* Similar's entrance and exit are Similar's own element.animate (Similar.tsx), which a key skips (#151). */
 .similar-layer > .sheet-scrim-visual { animation: none; }
 .similar-layer[data-leaving] { pointer-events: none; }
 .similar-grabber { position: relative; width: 44px; height: 44px; margin: 0 auto -33px; display: none; flex: none; }
 /* A finger drags Similar down by its grabber and header, at any width; its body keeps its pan (#151, as #110's sheets). */
 @media (pointer: coarse) { .similar-grabber { display: block; } }
-.similar-panel > :is(.similar-grabber, header) { touch-action: none; }
-.similar-panel > header { min-height: calc(72px + var(--safe-top)); padding: calc(13px + var(--safe-top)) 15px 12px 18px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--hairline); }
-.similar-panel > header > div { min-width: 0; flex: 1; }
-.similar-panel > header small { display: block; margin-bottom: 6px; color: var(--fg-quaternary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; letter-spacing: .06em; }
-.similar-panel > header h2 { margin: 0; overflow: hidden; color: var(--fg-primary); font: 400 var(--type-lg)/1.2 "Newsreader", Georgia, serif; white-space: nowrap; text-overflow: ellipsis; }
-.similar-panel > header > button { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 6px; background: transparent; }
+.similar-overlay > :is(.similar-grabber, header) { touch-action: none; }
+.similar-overlay > header { min-height: calc(72px + var(--safe-top)); padding: calc(13px + var(--safe-top)) 15px 12px 18px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--hairline); }
+.similar-overlay > header > div { min-width: 0; flex: 1; }
+.similar-overlay > header small { display: block; margin-bottom: 6px; color: var(--fg-quaternary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; letter-spacing: .06em; }
+.similar-overlay > header h2 { margin: 0; overflow: hidden; color: var(--fg-primary); font: 400 var(--type-lg)/1.2 "Newsreader", Georgia, serif; white-space: nowrap; text-overflow: ellipsis; }
+.similar-overlay > header > button { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 6px; background: transparent; }
 /* The last row clears the home indicator, as the action sheet's does (#151). */
 .similar-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 14px max(14px, env(safe-area-inset-bottom)); }
 .similar-grid, .similar-placeholders { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -1922,9 +1922,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .search-results { padding: 0 14px 34px; }
   .search-cell-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .similar-layer { align-items: flex-end; }
-  .similar-panel { width: 100%; height: 76%; border: 1px solid var(--control-wash-strong); border-bottom: 0; border-radius: 14px 14px 0 0; }
+  .similar-overlay { width: 100%; height: 76%; border: 1px solid var(--control-wash-strong); border-bottom: 0; border-radius: 14px 14px 0 0; }
   .similar-grabber { display: block; }
-  .similar-panel > header { min-height: 66px; padding-top: 8px; }
+  .similar-overlay > header { min-height: 66px; padding-top: 8px; }
   :where(.search-results) .grid-cell { border-radius: 10px; }
   /* A phone's results show the grid's phone chip for their marks; their
      actions are the long-press sheet's. */
@@ -2454,10 +2454,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .mute-row input:checked + i::after { transform: translateX(16px); }
   .video-media-band { max-height: 250px; }
   .video-provider-strip { padding: 0 10px; gap: 8px; }
-  :where(.search-results, .similar-panel) .reddit-cell .reddit-discussion { width: 28px; height: 28px; right: 6px; bottom: 6px; }
-  :where(.search-results, .similar-panel) .reddit-cell .reddit-discussion .icon { width: 15px; height: 15px; }
-  :where(.search-results, .similar-panel) .reddit-cell .cell-copy { padding-right: 42px; }
-  :where(.search-results, .similar-panel) .reddit-domain { display: none; }
+  :where(.search-results, .similar-overlay) .reddit-cell .reddit-discussion { width: 28px; height: 28px; right: 6px; bottom: 6px; }
+  :where(.search-results, .similar-overlay) .reddit-cell .reddit-discussion .icon { width: 15px; height: 15px; }
+  :where(.search-results, .similar-overlay) .reddit-cell .cell-copy { padding-right: 42px; }
+  :where(.search-results, .similar-overlay) .reddit-domain { display: none; }
   .reddit-provider-strip { padding: 0 10px; gap: 8px; }
   .reddit-source-line > span { text-overflow: ellipsis; }
 }

@@ -181,7 +181,7 @@ describe("styles.css grid edge", () => {
     /\.(?:grid-row|grid-cell|cell-[\w-]+|reddit-cell|story-[\w-]+|signal-mobile-chip|kept-marker|refined-grid|mobile-refined-grid|end-of-feed|scope-cell)\b/;
   // Search results and Similar share cell classes and follow the
   // viewport; the finish card's narrow layout is a known viewport rule.
-  const viewportScoped = /\.(?:search-results|similar-panel)\b/;
+  const viewportScoped = /\.(?:search-results|similar-overlay)\b/;
   const allowed = new Set([
     "(max-width: 520px) .end-of-feed.finish-card > div",
     "(max-width: 520px) .end-of-feed.finish-card button",

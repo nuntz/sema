@@ -26,7 +26,7 @@ import { useSheetDrag } from "./use-sheet-drag";
  * It moves like the Peek (D9): it enters and leaves in 180ms when
  * `mayAnimate` allows as it opens, and when App sets `leaving`, and otherwise
  * appears and goes in place. */
-export function SimilarPanel(props: {
+export function Similar(props: {
   source: Item;
   items: Item[];
   loading: boolean;
@@ -56,7 +56,7 @@ export function SimilarPanel(props: {
   onLongPress(item: Item, cell: HTMLElement): void;
 }) {
   let body!: HTMLDivElement;
-  let panel!: HTMLElement;
+  let overlay!: HTMLElement;
   let scrim!: HTMLDivElement;
   let scrimPressed = false;
   let entrance: Animation[] = [];
@@ -75,7 +75,7 @@ export function SimilarPanel(props: {
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
       ? [{ opacity: 1 }, { opacity: 0 }]
       : [
-          { transform: getComputedStyle(panel).transform },
+          { transform: getComputedStyle(overlay).transform },
           {
             transform: window.matchMedia(phoneViewportQuery).matches
               ? "translateY(100%)"
@@ -84,12 +84,12 @@ export function SimilarPanel(props: {
         ];
   const [focusedID, setFocusedID] = createSignal("");
   const sheetDrag = useSheetDrag({
-    panel: () => panel,
+    panel: () => overlay,
     onDismiss: () => props.onClose(true),
     // The cells scroll; Similar drags only by its grabber and header.
     handle: (target) =>
       target instanceof Element &&
-      target.closest(".similar-grabber, .similar-panel > header") !== null,
+      target.closest(".similar-grabber, .similar-overlay > header") !== null,
   });
 
   createEffect(() => {
@@ -102,7 +102,7 @@ export function SimilarPanel(props: {
   // the cell that had it leaves with the old list.
   createEffect(() => {
     props.source.item_id;
-    panel.focus({ preventScroll: true });
+    overlay.focus({ preventScroll: true });
   });
 
   const move = (delta: number) => {
@@ -139,7 +139,7 @@ export function SimilarPanel(props: {
   };
 
   const keepTab = (event: KeyboardEvent) => {
-    if (props.active) keepTabInside(panel, event);
+    if (props.active) keepTabInside(overlay, event);
   };
 
   onMount(() => {
@@ -148,7 +148,7 @@ export function SimilarPanel(props: {
     if (!props.mayAnimate()) return;
     const timing = { duration: PEEK_GROW_MS, easing: PEEK_EASING };
     entrance = [
-      panel.animate(away().reverse(), timing),
+      overlay.animate(away().reverse(), timing),
       scrim.animate([{ opacity: 0 }, { opacity: 1 }], timing),
     ];
   });
@@ -162,7 +162,7 @@ export function SimilarPanel(props: {
   });
 
   createEffect(() => {
-    panel.inert = props.leaving;
+    overlay.inert = props.leaving;
   });
 
   createEffect(
@@ -181,7 +181,7 @@ export function SimilarPanel(props: {
           easing: PEEK_EASING,
           fill: "forwards" as const,
         };
-        exit = panel.animate(frames, timing);
+        exit = overlay.animate(frames, timing);
         scrim.animate([{ opacity: scrimFrom }, { opacity: 0 }], timing);
         exit.finished.then(props.onLeft, () => undefined);
       },
@@ -213,8 +213,8 @@ export function SimilarPanel(props: {
         style={{ opacity: sheetDrag.scrimOpacity() }}
       />
       <aside
-        ref={panel}
-        class="similar-panel"
+        ref={overlay}
+        class="similar-overlay"
         classList={{ "sheet-dragging": sheetDrag.dragging() }}
         style={{ transform: `translateY(${sheetDrag.offset()}px)` }}
         role="dialog"
@@ -262,7 +262,7 @@ export function SimilarPanel(props: {
                     class="grid-state-primary"
                     onClick={() => {
                       // Focus stays in Similar as the button goes.
-                      panel.focus({ preventScroll: true });
+                      overlay.focus({ preventScroll: true });
                       props.onRetry();
                     }}
                   >

@@ -302,7 +302,7 @@ const similarMotion = (page: Page) =>
   startedAnimations(layer(page), { durations: true, except: [".unread-dot"] });
 const moves180ms = [
   "animate() on .sheet-scrim-visual for 180ms",
-  "animate() on .similar-panel for 180ms",
+  "animate() on .similar-overlay for 180ms",
 ];
 
 // Similar is an occasional surface (input-modality.ts, #147 D9): it opens
@@ -434,7 +434,7 @@ async function dragDown(
 
 // Similar drags down by its grabber and header, as the header's sheets do,
 // while its cells keep their vertical pan (#147 D11). Before, pan-y on the
-// whole panel let the browser cancel the drag to pan.
+// whole of Similar let the browser cancel the drag to pan.
 for (const viewport of [{ width: 390, height: 844 }, landscapePhone])
   test.describe(`Similar under touch at ${viewport.width}×${viewport.height}`, () => {
     test.use({ hasTouch: true, viewport });
