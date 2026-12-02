@@ -9,7 +9,6 @@ import {
   Switch,
   untrack,
 } from "solid-js";
-import { redditPrimaryRoute } from "../reddit-item";
 import {
   SEARCH_FAILED,
   type SearchSection,
@@ -18,9 +17,11 @@ import {
   searchEmptyLabel,
   visibleSearchSections,
 } from "../search";
+import type { SignalValue } from "../signal-feedback";
 import type { Item, SearchResponse } from "../types";
 import { isEditingTarget } from "./keyboard";
-import { MatchCell, resultImageSizes } from "./MatchCell";
+import { MatchCell } from "./MatchCell";
+import { focusMatchCell, openMatchByKey, stepMatch } from "./match-keys";
 
 interface SearchResultsProps {
   query: string;
@@ -41,7 +42,7 @@ interface SearchResultsProps {
   onOpen(item: Item, archive: boolean): void;
   onExternalOpen(item: Item): void;
   onDiscussion(item: Item): void;
-  onSignal(item: Item, value: -1 | 0 | 1): void;
+  onSignal(item: Item, value: SignalValue): void;
   onHeart(item: Item): void;
   onCopy(item: Item): void;
   onSimilar(item: Item): void;
@@ -63,29 +64,19 @@ export function SearchResults(props: SearchResultsProps) {
 
   // From the input, ArrowDown steps into the results at the first (#148).
   const move = (delta: number, fromInput = false) => {
-    const items = linear();
-    if (items.length === 0) return;
-    const current = Math.max(
-      0,
-      items.findIndex(({ item }) => item.item_id === props.focusedID),
-    );
-    const next = fromInput
-      ? items[0]
-      : items[Math.max(0, Math.min(items.length - 1, current + delta))];
-    props.onFocus(next.item.item_id);
-    // Focus moves at once, so a key pressed straight after ArrowDown in the
-    // input reaches the results rather than the query (#148).
-    const cell = scroller.querySelector<HTMLElement>(
-      `[data-search-id="${CSS.escape(next.item.item_id)}"]`,
-    );
-    cell?.focus({ preventScroll: true });
-    cell?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const ids = linear().map(({ item }) => item.item_id);
+    const next = fromInput ? ids[0] : stepMatch(ids, props.focusedID, delta);
+    if (next === undefined) return;
+    props.onFocus(next);
+    focusMatchCell(scroller, "data-search-id", next);
   };
 
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing) return;
     if (!props.active || event.metaKey || event.ctrlKey || event.altKey) return;
     const targetIsInput = isEditingTarget(event.target);
+    const current = () =>
+      linear().find(({ item }) => item.item_id === props.focusedID);
     if (event.key === "Escape") {
       props.onEscape();
     } else if (
@@ -104,21 +95,15 @@ export function SearchResults(props: SearchResultsProps) {
     ) {
       move(event.key === "ArrowRight" ? 1 : -1);
     } else if (!targetIsInput && event.key === "Enter") {
-      const current = linear().find(
-        ({ item }) => item.item_id === props.focusedID,
-      );
-      if (current) {
-        const route = redditPrimaryRoute(current.item);
-        if (route.kind === "external") {
-          props.onExternalOpen(current.item);
-          window.open(route.url, "_blank", "noopener,noreferrer");
-        } else props.onOpen(current.item, current.archive);
-      }
+      const found = current();
+      if (found)
+        openMatchByKey(found.item, {
+          onExternalOpen: props.onExternalOpen,
+          onOpen: (item) => props.onOpen(item, found.archive),
+        });
     } else if (!targetIsInput && event.key === "r") {
-      const current = linear().find(
-        ({ item }) => item.item_id === props.focusedID,
-      );
-      if (current) props.onSimilar(current.item);
+      const found = current();
+      if (found) props.onSimilar(found.item);
     } else {
       return;
     }
@@ -180,7 +165,6 @@ export function SearchResults(props: SearchResultsProps) {
                           archive={section.archive}
                           reason={section.near}
                           query={section.near ? undefined : props.query}
-                          sizes={resultImageSizes}
                           focused={item.item_id === props.focusedID}
                           linkActionActive={item.item_id === props.linkActionID}
                           onFocus={() => props.onFocus(item.item_id)}

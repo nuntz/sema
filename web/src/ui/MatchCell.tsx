@@ -1,5 +1,7 @@
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
-import { Icon } from "../components/Icon";
+import { relativeTime } from "../clock";
+import { Icon, type IconName } from "../components/Icon";
+import { feedbackEligibility } from "../feedback";
 import { gridSourceName, headlineText } from "../grid-display";
 import { openLabel } from "../open-label";
 import {
@@ -9,11 +11,13 @@ import {
   redditPrimaryRoute,
 } from "../reddit-item";
 import { excerptMarks, matchReason } from "../search";
+import type { SignalValue } from "../signal-feedback";
 import type { Item } from "../types";
 import { isVideoItem } from "../video-item";
 import { phoneViewportQuery } from "../viewport";
-import { relativeTime, UnreadDot } from "./Grid";
+import { UnreadDot } from "./Grid";
 import { ResponsiveImage } from "./ResponsiveImage";
+import { KeptMarker, SignalMarker } from "./SignalState";
 import { SourceBadge } from "./SourceBadge";
 import {
   beginLongPress,
@@ -26,33 +30,34 @@ import {
 /** A result or Similar cell. It follows the grid-cell contract apart from its
  * size (#147 D3): its Signal and Kept marks, the Read look, a video's Play and
  * the feed line are the grid's, and it says why it is there in words rather
- * than a score (D4, D5; #150).
+ * than a score (D4, D5; #150). Its Signal follows the grid's rules: a Kept
+ * Item can't be Buried, and an Archive cell shows no Signal, only its Kept
+ * marker.
  *
  * Its top band sits in the cell's flow above the copy, so the copy's clearance
  * is the band's height, whatever the band holds, and a band too full for its
  * cell wraps rather than covering the copy. */
 export function MatchCell(props: {
-  /** Which surface it is on; names its ID attribute and its class. */
+  /** Which surface it is on; names its ID attribute, its class and its
+   * photo's `sizes` hint. */
   surface: "result" | "similar";
   item: Item;
   /** In a Search Archive section, whose Items are Kept. */
-  archive?: boolean;
+  archive: boolean;
   /** Shows why a Near Match or Similar Item is there. */
-  reason?: boolean;
-  /** Marks a Match's excerpt by the query's words; without it, no excerpt. */
-  query?: string;
+  reason: boolean;
+  /** Marks a Match's excerpt by the query's words; `undefined` shows none. */
+  query: string | undefined;
   focused: boolean;
   linkActionActive: boolean;
-  /** The `sizes` hint for the cell's photo. */
-  sizes: string;
   onFocus(): void;
   onOpen(): void;
   onExternalOpen(): void;
   onDiscussion(): void;
-  onSignal(value: -1 | 0 | 1): void;
+  onSignal(value: SignalValue): void;
   onHeart(): void;
   onCopy(): void;
-  onSimilar?(): void;
+  onSimilar(): void;
   /** A finger held on the cell (#147 D11): its parent opens the action sheet
    * that stands in for the action row under touch, returning focus to
    * `cell`. */
@@ -106,27 +111,27 @@ export function MatchCell(props: {
   const external = () =>
     primaryRoute().kind === "external" && !!item().external_url;
   const unread = () => !props.archive && !item().read;
+  const eligible = () => feedbackEligibility(item(), props.archive);
+  // An Archive cell shows, and speaks, no Signal, as the grid's does.
+  const signal = (): SignalValue => (eligible().signal ? item().signal : 0);
   const label = () =>
     openLabel({
       title: headlineText(item().title),
       host: external() ? externalHost(item().external_url) : undefined,
-      signal: item().signal,
+      signal: signal(),
       kept: item().hearted,
       unread: unread(),
       read: item().read && !props.archive,
     });
-  // A phone's results, and every result and Similar cell under touch (#151),
-  // hide the action row, whose pressed buttons are the marks elsewhere, so
-  // they show the grid's phone chip instead. A Kept Item
-  // is Boosted, so its chip is the Kept one (#84).
-  const chip = (): "keep" | "boost" | "bury" | undefined =>
-    item().hearted
-      ? "keep"
-      : item().signal === 1
-        ? "boost"
-        : item().signal === -1
-          ? "bury"
-          : undefined;
+  const actions = matchActions({
+    item,
+    eligible,
+    linkActionActive: () => props.linkActionActive,
+    onSignal: (value) => props.onSignal(value),
+    onHeart: () => props.onHeart(),
+    onSimilar: () => props.onSimilar(),
+    onCopy: () => props.onCopy(),
+  });
   const reason = () => (props.reason ? matchReason(item().match_source) : "");
   const excerpt = () =>
     props.query !== undefined && item().excerpt
@@ -152,7 +157,7 @@ export function MatchCell(props: {
       }}
       tabindex="-1"
       {...ids()}
-      data-signal={item().signal}
+      data-signal={signal()}
       data-kept={item().hearted ? "" : undefined}
       data-read={item().read && !props.archive ? "" : undefined}
       onFocus={props.onFocus}
@@ -173,7 +178,11 @@ export function MatchCell(props: {
       }}
     >
       <Show when={item().media_url}>
-        <ResponsiveImage item={item()} sizes={props.sizes} alt="" />
+        <ResponsiveImage
+          item={item()}
+          sizes={matchImageSizes[props.surface]}
+          alt=""
+        />
       </Show>
       <div class="cell-scrim" />
       <Show
@@ -199,86 +208,39 @@ export function MatchCell(props: {
         </a>
       </Show>
       <div class="match-band">
-        <Show when={chip()}>
-          {(action) => (
-            <span
-              class="signal-mobile-chip"
-              data-action={action()}
-              aria-hidden="true"
-            >
-              <Icon
-                name={action()}
-                size={14}
-                filled={action() === "keep" ? true : undefined}
-              />
-            </span>
-          )}
+        {/* A phone's results, and every result and Similar cell under touch
+            (#151), hide the action row, whose pressed buttons are the marks
+            elsewhere, so they show the grid's phone chip, or an Archive
+            cell's lone Kept marker, instead. */}
+        <Show when={!props.archive} fallback={<KeptMarker />}>
+          <SignalMarker value={signal()} kept={item().hearted} />
         </Show>
         <div class="cell-actions signal-actions">
-          <For
-            each={
-              [
-                "boost",
-                "bury",
-                "keep",
-                ...(props.onSimilar ? (["similar"] as const) : []),
-                "copy-link",
-              ] as const
-            }
-          >
-            {(action) => {
-              const pressed = () =>
-                action === "boost"
-                  ? item().signal === 1
-                  : action === "bury"
-                    ? item().signal === -1
-                    : action === "keep"
-                      ? item().hearted
-                      : undefined;
-              return (
-                <button
-                  type="button"
-                  class={action === "keep" ? "heart" : action}
-                  classList={{
-                    selected: !!pressed(),
-                    activated: action === "copy-link" && props.linkActionActive,
-                  }}
-                  aria-label={
-                    action === "boost"
-                      ? "Boost"
-                      : action === "bury"
-                        ? "Bury"
-                        : action === "keep"
-                          ? "Keep"
-                          : action === "similar"
-                            ? "Similar"
-                            : "Copy link"
-                  }
-                  aria-pressed={pressed()}
-                  onPointerDown={stop}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    if (action === "boost")
-                      props.onSignal(item().signal === 1 ? 0 : 1);
-                    else if (action === "bury")
-                      props.onSignal(item().signal === -1 ? 0 : -1);
-                    else if (action === "keep") props.onHeart();
-                    else if (action === "similar") props.onSimilar?.();
-                    else props.onCopy();
-                  }}
-                >
-                  <Icon
-                    name={
-                      action === "copy-link" && props.linkActionActive
-                        ? "check"
-                        : action
-                    }
-                    size={14}
-                    filled={action === "keep" ? item().hearted : undefined}
-                  />
-                </button>
-              );
-            }}
+          <For each={actions()}>
+            {(action) => (
+              <button
+                type="button"
+                class={action.class}
+                classList={{
+                  selected: !!action.pressed?.(),
+                  activated: !!action.activated?.(),
+                }}
+                aria-label={action.label()}
+                aria-pressed={action.pressed?.()}
+                disabled={action.disabled?.()}
+                onPointerDown={stop}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  action.run();
+                }}
+              >
+                <Icon
+                  name={action.icon()}
+                  size={14}
+                  filled={action.filled?.()}
+                />
+              </button>
+            )}
           </For>
         </div>
         <Show when={reason() || isVideoItem(item())}>
@@ -413,5 +375,83 @@ function MatchPlay(props: { label: string; onPlay(): void }) {
   );
 }
 
-/** The `sizes` hint for a result's photo. */
-export const resultImageSizes = `${phoneViewportQuery} calc((100vw - 36px) / 2), 240px`;
+// A phone lays results and Similar cells two-up across the screen less their
+// 12px edges and 8px gap, and desktop gives each its own column.
+const phoneColumn = `${phoneViewportQuery} calc((100vw - 36px) / 2)`;
+/** The `sizes` hint for a result's or Similar cell's photo. */
+const matchImageSizes = {
+  result: `${phoneColumn}, 240px`,
+  similar: `${phoneColumn}, 192px`,
+} as const;
+
+type MatchAction = {
+  class: string;
+  icon(): IconName;
+  label(): string;
+  pressed?(): boolean;
+  disabled?(): boolean;
+  activated?(): boolean;
+  filled?(): boolean;
+  run(): void;
+};
+
+/** A result or Similar cell's action row: Boost and Bury where the Item may
+ * take a Signal, its Bury disabled while it is Kept, as the grid's are (#147),
+ * then Keep, Similar and Copy link. */
+function matchActions(cell: {
+  item(): Item;
+  eligible(): { signal: boolean; bury: boolean };
+  linkActionActive(): boolean;
+  onSignal(value: SignalValue): void;
+  onHeart(): void;
+  onSimilar(): void;
+  onCopy(): void;
+}) {
+  const signal: MatchAction[] = [
+    {
+      class: "boost",
+      icon: () => "boost",
+      label: () => "Boost",
+      pressed: () => cell.item().signal === 1,
+      run: () => cell.onSignal(cell.item().signal === 1 ? 0 : 1),
+    },
+    {
+      class: "bury",
+      icon: () => "bury",
+      label: () =>
+        cell.eligible().bury ? "Bury" : "Kept items can't be buried",
+      pressed: () => cell.item().signal === -1,
+      disabled: () => !cell.eligible().bury,
+      run: () => {
+        if (cell.eligible().bury)
+          cell.onSignal(cell.item().signal === -1 ? 0 : -1);
+      },
+    },
+  ];
+  const rest: MatchAction[] = [
+    {
+      class: "heart",
+      icon: () => "keep",
+      // One name; `aria-pressed` says whether it is Kept.
+      label: () => "Keep",
+      pressed: () => cell.item().hearted,
+      filled: () => cell.item().hearted,
+      run: cell.onHeart,
+    },
+    {
+      class: "similar",
+      icon: () => "similar",
+      label: () => "Similar",
+      run: cell.onSimilar,
+    },
+    {
+      class: "copy-link",
+      icon: () => (cell.linkActionActive() ? "check" : "copy-link"),
+      label: () => "Copy link",
+      activated: cell.linkActionActive,
+      run: cell.onCopy,
+    },
+  ];
+  const all = [...signal, ...rest];
+  return () => (cell.eligible().signal ? all : rest);
+}

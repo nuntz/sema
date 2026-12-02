@@ -6,7 +6,7 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
-import { clockNow, useClock } from "../clock";
+import { clockNow, relativeTime, useClock } from "../clock";
 import { Icon } from "../components/Icon";
 import { storyCursorID } from "../cursor";
 import { expirySentence, itemExpiryState } from "../expiry";
@@ -28,7 +28,7 @@ import { externalHost, redditPrimaryRoute } from "../reddit-item";
 import { fullActionRowWidth, type SignalValue } from "../signal-feedback";
 import type { Item, Story } from "../types";
 import { compactExpiry, ExpiryPill } from "./ExpiryPill";
-import { CellCopy, FittedSummary, relativeTime, UnreadDot } from "./Grid";
+import { CellCopy, FittedSummary, UnreadDot } from "./Grid";
 import { PeekPill } from "./PeekPill";
 import { RelatedCoverage } from "./RelatedCoverage";
 import { ResponsiveImage } from "./ResponsiveImage";

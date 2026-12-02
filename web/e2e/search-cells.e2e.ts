@@ -3,6 +3,7 @@ import { textContrast } from "./contrast";
 import { stubGridAPI } from "./grid-header";
 import { openReader } from "./reader";
 import { expect, type Locator, type Page, test } from "./test";
+import { longPress } from "./touch";
 
 // Result and Similar cells follow the grid-cell contract apart from their
 // size (#147 D3), and say why they are there in words rather than ≈NN, a
@@ -50,6 +51,8 @@ const keptReddit = {
   feed_title: "r/photography",
   post_type: "link",
   external_url: "https://example.org/story",
+  // Kept, so Boosted: an Archive result still shows no Signal.
+  signal: 1,
   hearted: true,
   hearted_ts: "2026-09-01T00:00:00Z",
   ...photo,
@@ -278,6 +281,12 @@ function matchCellProblems(root: Element, arg?: unknown): string[] {
           report(
             `hides ${button.getAttribute("aria-label")} under ${only.state}`,
           );
+    // An Archive cell shows no Signal, only its Kept marks (#147 S2).
+    if (cell.classList.contains("archive-cell"))
+      for (const b of band.filter((b) =>
+        b.matches(".boost, .bury, .signal-mobile-chip"),
+      ))
+        report(`shows ${name(b)} in the Archive`);
     const signal = Number(cell.dataset.signal);
     if (
       signal &&
@@ -583,6 +592,51 @@ test.describe("at 1280px", () => {
     ).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("a Kept Item's Bury is disabled, as on the grid, and an Archive result shows no Signal", async ({
+    page,
+  }) => {
+    const writes = await openSearch(page);
+    const keptBury = (cell: Locator) =>
+      cell.getByRole("button", { name: "Kept items can't be buried" });
+    const kept = resultCell(page, "match-image-kept");
+    await kept.hover();
+    await expect(keptBury(kept)).toBeDisabled();
+    await keptBury(kept).click({ force: true });
+
+    // The Archive's Kept Item, Boosted as every Kept Item is, shows its
+    // Keep alone, and its Open label speaks no Signal.
+    const archived = resultCell(page, "kept-reddit");
+    await archived.hover();
+    await expect(
+      archived.getByRole("button", { name: "Keep", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(archived.locator(".cell-actions button")).toHaveCount(3);
+    await expect(
+      archived.locator(".cell-actions :is(.boost, .bury)"),
+    ).toHaveCount(0);
+    await expect(archived.locator(".cell-main")).toHaveAttribute(
+      "aria-label",
+      `Open Kept Reddit ${long}, kept`,
+    );
+
+    await openSimilar(page);
+    const similarKept = similarCell(page, "similar-text-kept");
+    await similarKept.hover();
+    await expect(keptBury(similarKept)).toBeDisabled();
+    await keptBury(similarKept).click({ force: true });
+    // A Boost after the disabled Bury presses still writes, so the Bury's
+    // silence is its own.
+    const plain = similarCell(page, "similar-text-plain");
+    await plain.hover();
+    await plain.getByRole("button", { name: "Boost", exact: true }).click();
+    await expect
+      .poll(() => writes.filter((write) => write.includes("/signal")))
+      .toHaveLength(1);
+    expect(writes.filter((write) => write.includes("/signal"))[0]).toContain(
+      "similar-text-plain",
+    );
+  });
+
   test("a feed name keeps its own direction on the feed line", async ({
     page,
   }) => {
@@ -644,4 +698,36 @@ test.describe("at 1280px", () => {
       const full = await cellWidth("match-image-plain");
       await expect.poll(() => cellWidth("kept-reddit")).toBe(full);
     });
+});
+
+// Under touch a long press opens the grid's action sheet, which follows the
+// grid's rules: a Kept Item can't be Buried, and an Archive Item shows no
+// Signal (#147 S1, S2).
+test.describe("a long press at 390px", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("on a Kept result disables Bury, and on an Archive result offers no Signal", async ({
+    page,
+  }) => {
+    await openSearch(page);
+    const kept = resultCell(page, "match-text-kept");
+    await kept.scrollIntoViewIfNeeded();
+    let sheet = await longPress(page, kept, `text kept ${long}`);
+    await expect(
+      sheet.getByRole("button", { name: "Kept items can't be buried" }),
+    ).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+
+    const archived = resultCell(page, "kept-reddit");
+    await archived.scrollIntoViewIfNeeded();
+    await expect(archived.locator(".kept-marker")).toBeVisible();
+    await expect(archived.locator(".signal-mobile-chip")).toHaveCount(0);
+    sheet = await longPress(page, archived, `Kept Reddit ${long}`);
+    await expect(sheet.getByRole("button")).toHaveText([
+      "Similar",
+      "Kept",
+      "Copy link",
+    ]);
+  });
 });

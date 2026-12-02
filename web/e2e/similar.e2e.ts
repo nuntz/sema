@@ -7,7 +7,7 @@ import { stubGridAPI } from "./grid-header";
 import { openReader } from "./reader";
 import { activateStandalone, simulateSafeArea } from "./standalone";
 import { expect, type Locator, type Page, test } from "./test";
-import { landscapePhone } from "./touch";
+import { landscapePhone, longPress } from "./touch";
 
 // Similar is a full Overlay (#147 D9–D11, #151): it takes focus and keeps
 // Tab, returns focus to where it opened from however it closes, and each walk
@@ -494,29 +494,8 @@ test("in the installed app, Similar's last row clears the home indicator", async
     .toBe("clear");
 });
 
-/** Holds a finger on `locator` until the action sheet named for `title`
- * opens, then lifts it, and returns the sheet. */
-async function longPress(page: Page, locator: Locator, title: string) {
-  const press = await locator.evaluate((element) => {
-    const rect = element.getBoundingClientRect();
-    return { x: rect.x + rect.width / 2, y: rect.y + rect.height - 12 };
-  });
-  const session = await page.context().newCDPSession(page);
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [press],
-  });
-  const sheet = page.getByRole("dialog", { name: `Actions for ${title}` });
-  await expect(sheet).toBeVisible();
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  });
-  await session.detach();
-  return sheet;
-}
-
-const sheetRows = ["Boost", "Bury", "Keep", "Similar", "Copy link"];
+// The grid's sheet, in its order, without the rows only a grid cell has.
+const sheetRows = ["Boost", "Similar", "Bury", "Keep", "Copy link"];
 
 // Touch drops the hover action rows of result and Similar cells, and a long
 // press opens the grid's action sheet in their place (#147 D11).

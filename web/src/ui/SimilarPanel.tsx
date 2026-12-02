@@ -8,11 +8,12 @@ import {
   Show,
 } from "solid-js";
 import { Icon } from "../components/Icon";
-import { redditPrimaryRoute } from "../reddit-item";
+import type { SignalValue } from "../signal-feedback";
 import type { Item } from "../types";
 import { phoneViewportQuery } from "../viewport";
 import { isEditingTarget } from "./keyboard";
 import { MatchCell } from "./MatchCell";
+import { focusMatchCell, openMatchByKey, stepMatch } from "./match-keys";
 import { PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
 import { keepTabInside } from "./sheet-focus";
 import { useSheetDrag } from "./use-sheet-drag";
@@ -48,7 +49,7 @@ export function SimilarPanel(props: {
   onOpen(item: Item): void;
   onExternalOpen(item: Item): void;
   onDiscussion(item: Item): void;
-  onSignal(item: Item, value: -1 | 0 | 1): void;
+  onSignal(item: Item, value: SignalValue): void;
   onHeart(item: Item): void;
   onCopy(item: Item): void;
   /** A long press on a cell, under touch. */
@@ -105,23 +106,14 @@ export function SimilarPanel(props: {
   });
 
   const move = (delta: number) => {
-    if (props.items.length === 0) return;
-    const current = Math.max(
-      0,
-      props.items.findIndex((item) => item.item_id === focusedID()),
+    const next = stepMatch(
+      props.items.map((item) => item.item_id),
+      focusedID(),
+      delta,
     );
-    const next =
-      props.items[
-        Math.max(0, Math.min(props.items.length - 1, current + delta))
-      ];
-    setFocusedID(next.item_id);
-    requestAnimationFrame(() =>
-      body
-        .querySelector<HTMLElement>(
-          `[data-similar-id="${CSS.escape(next.item_id)}"]`,
-        )
-        ?.focus({ preventScroll: true }),
-    );
+    if (next === undefined) return;
+    setFocusedID(next);
+    focusMatchCell(body, "data-similar-id", next);
   };
 
   const onKey = (event: KeyboardEvent) => {
@@ -141,13 +133,8 @@ export function SimilarPanel(props: {
     else if (event.key === "ArrowDown") move(2);
     else if (event.key === "ArrowUp") move(-2);
     else if (event.key === "r" && item) props.onWalk(item);
-    else if (event.key === "Enter" && item) {
-      const route = redditPrimaryRoute(item);
-      if (route.kind === "external") {
-        props.onExternalOpen(item);
-        window.open(route.url, "_blank", "noopener,noreferrer");
-      } else props.onOpen(item);
-    } else return;
+    else if (event.key === "Enter" && item) openMatchByKey(item, props);
+    else return;
     event.preventDefault();
   };
 
@@ -302,8 +289,9 @@ export function SimilarPanel(props: {
                       <MatchCell
                         surface="similar"
                         item={item}
+                        archive={false}
                         reason={true}
-                        sizes={`${phoneViewportQuery} calc((100vw - 36px) / 2), 192px`}
+                        query={undefined}
                         focused={item.item_id === focusedID()}
                         linkActionActive={props.linkActionID === item.item_id}
                         onFocus={() => setFocusedID(item.item_id)}

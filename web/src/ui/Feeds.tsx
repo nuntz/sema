@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 import { APIError, type AppAPI } from "../api/client";
 import { archiveSize } from "../archive";
+import { relativeTime, relativeTimeAgo } from "../clock";
 import { AppMark } from "../components/AppMark";
 import { Icon, type IconName } from "../components/Icon";
 import {
@@ -37,7 +38,6 @@ import {
   feedFetchLabel,
   upsertFeed,
 } from "./feed-list";
-import { relativeTime, relativeTimeAgo } from "./Grid";
 import { closeOverlay, pushOverlay } from "./overlay-history";
 import { type BadgeSize, SourceBadge } from "./SourceBadge";
 import { displayFeedTitle as displayTitle } from "./tag-options";

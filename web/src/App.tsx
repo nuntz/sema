@@ -30,7 +30,7 @@ import { UpdateNotice } from "./components/UpdateNotice";
 import type { PauseReason } from "./countdown";
 import { storyCursorID } from "./cursor";
 import { pastLiveWindow } from "./expiry";
-import { feedbackPatch } from "./feedback";
+import { feedbackEligibility, feedbackPatch } from "./feedback";
 import { createGridModel } from "./grid-model";
 import {
   effectiveGridOrder,
@@ -75,6 +75,7 @@ import {
 } from "./ui/front-page";
 import { Grid } from "./ui/Grid";
 import { HeaderSheet } from "./ui/HeaderSheet";
+import { ItemSheet } from "./ui/ItemSheet";
 import { KeyboardMap } from "./ui/KeyboardMap";
 import {
   allowsAppShortcut,
@@ -86,7 +87,6 @@ import {
   readCharacterShortcuts,
   scopeShortcuts,
 } from "./ui/keyboard";
-import { MatchSheet } from "./ui/MatchSheet";
 import { NoticeMember, NoticeStack, pauseWhileHeld } from "./ui/NoticeStack";
 import {
   closeOverlay,
@@ -2399,10 +2399,10 @@ export function App(props: {
           </Show>
           <Show when={matchSheet()} keyed>
             {(sheet) => (
-              <MatchSheet
+              <ItemSheet
                 item={sheet.item}
-                archive={sheet.archive}
-                returnFocus={sheet.cell}
+                eligible={feedbackEligibility(sheet.item, sheet.archive)}
+                returnFocus={() => sheet.cell}
                 mayAnimate={inputModality.movesOccasionalSurface}
                 onClose={closeMatchSheet}
                 onSignal={(value) => setSignal(sheet.item, value)}
