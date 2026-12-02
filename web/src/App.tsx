@@ -194,6 +194,9 @@ export function App(props: {
   const [focusFeedSearch, setFocusFeedSearch] = createSignal(false);
   const [searchQuery, setSearchQuery] = createSignal("");
   const [searchLoading, setSearchLoading] = createSignal(false);
+  // The last Search request failed, and Retry asks again (#147 D8).
+  const [searchFailed, setSearchFailed] = createSignal(false);
+  const [searchRetry, setSearchRetry] = createSignal(0);
   const [searchFocused, setSearchFocused] = createSignal(false);
   const [searchFocusedID, setSearchFocusedID] = createSignal("");
   const [searchFocusVersion, setSearchFocusVersion] = createSignal(0);
@@ -595,11 +598,13 @@ export function App(props: {
   createEffect(() => {
     const query = searchQuery().trim();
     const searchScope = scope();
+    searchRetry();
     const scopeChanged =
       searchScope?.kind !== previousSearchScope?.kind ||
       searchScope?.value !== previousSearchScope?.value;
     previousSearchScope = searchScope;
     const version = ++searchVersion;
+    setSearchFailed(false);
     if ([...query].length < 2) {
       setSearchResponse();
       setSearchFocusedID("");
@@ -627,7 +632,12 @@ export function App(props: {
           setSearchFocusedID(first?.item_id ?? "");
         })
         .catch((caught) => {
-          if (version === searchVersion) handleError(caught);
+          if (version !== searchVersion) return;
+          handleError(caught, () => {
+            setSearchResponse();
+            setSearchFocusedID("");
+            setSearchFailed(true);
+          });
         })
         .finally(() => {
           if (version === searchVersion) setSearchLoading(false);
@@ -2270,6 +2280,8 @@ export function App(props: {
               query={searchQuery().trim()}
               response={searchResponse()}
               loading={searchLoading()}
+              failed={searchFailed()}
+              onRetry={() => setSearchRetry((value) => value + 1)}
               focusedID={searchFocusedID()}
               focusKey={searchFocusVersion()}
               active={keyboard().owner === "search"}

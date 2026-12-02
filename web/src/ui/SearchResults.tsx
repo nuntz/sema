@@ -2,15 +2,18 @@ import {
   createEffect,
   createMemo,
   For,
+  Match,
   on,
   onCleanup,
   onMount,
-  Show,
+  Switch,
   untrack,
 } from "solid-js";
 import { redditPrimaryRoute } from "../reddit-item";
 import {
+  SEARCH_FAILED,
   type SearchSection,
+  searchAnnouncement,
   searchEmptyHint,
   searchEmptyLabel,
   visibleSearchSections,
@@ -24,6 +27,10 @@ interface SearchResultsProps {
   scopeLabel?: string;
   response?: SearchResponse;
   loading: boolean;
+  /** The last request failed: Search says so in place, with Retry, rather
+   * than as an empty answer or a toast (#147 D8). */
+  failed: boolean;
+  onRetry(): void;
   focusedID: string;
   /** A change moves focus to the focused result without scrolling, as the
    * reader opened from it closes (#148). */
@@ -136,77 +143,104 @@ export function SearchResults(props: SearchResultsProps) {
   onMount(() => window.addEventListener("keydown", onKey));
   onCleanup(() => window.removeEventListener("keydown", onKey));
 
-  const empty = () => !props.loading && sections().length === 0;
+  // The first load has nothing to show yet; a newer query keeps the old
+  // answer, dimmed, until its own arrives (#147 D13).
+  const firstLoad = () => props.loading && !props.response;
 
   return (
     <section class="search-results" ref={scroller} aria-label="Search results">
-      <Show
-        when={!empty()}
-        fallback={
-          <SearchEmpty
-            query={props.query}
-            scopeLabel={props.scopeLabel}
-            semantic={props.response?.semantic_available !== false}
-          />
-        }
+      <p class="sr-only" role="status" aria-live="polite">
+        {searchAnnouncement({
+          loading: props.loading,
+          failed: props.failed,
+          response: props.response,
+        })}
+      </p>
+      <div
+        class="search-answer"
+        classList={{ "search-stale": props.loading && !firstLoad() }}
+        aria-busy={props.loading || undefined}
       >
-        <For each={sections()}>
-          {(section) => (
-            <section class="search-section" data-section={section.key}>
-              <header>
-                <span>{section.heading}</span>
-                <i />
-                <small>{section.items.length}</small>
-              </header>
-              <div class="search-cell-grid">
-                <For each={section.items}>
-                  {(item) => (
-                    <MatchCell
-                      surface="result"
-                      item={item}
-                      archive={section.archive}
-                      reason={section.near}
-                      query={section.near ? undefined : props.query}
-                      sizes={resultImageSizes}
-                      focused={item.item_id === props.focusedID}
-                      linkActionActive={item.item_id === props.linkActionID}
-                      onFocus={() => props.onFocus(item.item_id)}
-                      onOpen={() => props.onOpen(item, section.archive)}
-                      onExternalOpen={() => props.onExternalOpen(item)}
-                      onDiscussion={() => props.onDiscussion(item)}
-                      onSignal={(value) => props.onSignal(item, value)}
-                      onHeart={() => props.onHeart(item)}
-                      onCopy={() => props.onCopy(item)}
-                      onSimilar={() => props.onSimilar(item)}
-                      onLongPress={(cell) =>
-                        props.onLongPress(item, section.archive, cell)
-                      }
-                    />
-                  )}
-                </For>
-              </div>
-            </section>
-          )}
-        </For>
-        <Show
-          when={
-            props.loading &&
-            sections().every((section) => !section.key.startsWith("related"))
+        <Switch
+          fallback={
+            <For each={sections()}>
+              {(section) => (
+                <section class="search-section" data-section={section.key}>
+                  <header>
+                    <span>{section.heading}</span>
+                    <i />
+                    <small>{section.items.length}</small>
+                  </header>
+                  <div class="search-cell-grid">
+                    <For each={section.items}>
+                      {(item) => (
+                        <MatchCell
+                          surface="result"
+                          item={item}
+                          archive={section.archive}
+                          reason={section.near}
+                          query={section.near ? undefined : props.query}
+                          sizes={resultImageSizes}
+                          focused={item.item_id === props.focusedID}
+                          linkActionActive={item.item_id === props.linkActionID}
+                          onFocus={() => props.onFocus(item.item_id)}
+                          onOpen={() => props.onOpen(item, section.archive)}
+                          onExternalOpen={() => props.onExternalOpen(item)}
+                          onDiscussion={() => props.onDiscussion(item)}
+                          onSignal={(value) => props.onSignal(item, value)}
+                          onHeart={() => props.onHeart(item)}
+                          onCopy={() => props.onCopy(item)}
+                          onSimilar={() => props.onSimilar(item)}
+                          onLongPress={(cell) =>
+                            props.onLongPress(item, section.archive, cell)
+                          }
+                        />
+                      )}
+                    </For>
+                  </div>
+                </section>
+              )}
+            </For>
           }
         >
-          <section class="search-section related-placeholder">
-            <header>
-              <span>Related</span>
-              <i />
-              <small />
-            </header>
-            <div>
-              <i />
-              <i />
-            </div>
-          </section>
-        </Show>
-      </Show>
+          <Match when={props.failed}>
+            <section class="search-failure">
+              <h2>{SEARCH_FAILED}</h2>
+              <button
+                type="button"
+                class="grid-state-primary"
+                onClick={() => props.onRetry()}
+              >
+                Retry
+              </button>
+            </section>
+          </Match>
+          <Match when={firstLoad()}>
+            <For each={["Matches", "Near matches"]}>
+              {(heading) => (
+                <section class="search-section search-placeholder">
+                  <header>
+                    <span>{heading}</span>
+                    <i />
+                    <small />
+                  </header>
+                  <div class="search-cell-grid" aria-hidden="true">
+                    <i />
+                    <i />
+                  </div>
+                </section>
+              )}
+            </For>
+          </Match>
+          <Match when={sections().length === 0}>
+            <SearchEmpty
+              query={props.query}
+              scopeLabel={props.scopeLabel}
+              semantic={props.response?.semantic_available !== false}
+            />
+          </Match>
+        </Switch>
+      </div>
     </section>
   );
 }
