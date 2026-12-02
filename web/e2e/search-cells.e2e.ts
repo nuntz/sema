@@ -370,12 +370,25 @@ const bandWidths: ({ viewport: number } | { results: number })[] = [
 ];
 // Every pass in both themes, as the matrix asks (#147 S5): a theme's rules
 // can move a control, such as a border that only one theme draws.
-const bandPasses = (["at rest", "under hover", "under focus"] as const).flatMap(
-  (pass) => (["light", "dark"] as const).map((theme) => ({ pass, theme })),
+// A hover or focus walk visits every cell, so each walks half of them, to
+// stay well inside its timeout on a busy machine.
+type BandPass = {
+  pass: "at rest" | "under hover" | "under focus";
+  theme: "light" | "dark";
+  half?: 1 | 2;
+};
+const bandPasses: BandPass[] = (
+  ["at rest", "under hover", "under focus"] as const
+).flatMap((pass) =>
+  (["light", "dark"] as const).flatMap((theme) =>
+    pass === "at rest"
+      ? [{ pass, theme }]
+      : ([1, 2] as const).map((half): BandPass => ({ pass, theme, half })),
+  ),
 );
 
 for (const surface of ["result", "Similar"] as const)
-  for (const { pass, theme } of bandPasses)
+  for (const { pass, theme, half } of bandPasses)
     for (const width of bandWidths) {
       // Similar's width follows the viewport alone.
       if (surface === "Similar" && "results" in width) continue;
@@ -383,7 +396,8 @@ for (const surface of ["result", "Similar"] as const)
         "results" in width
           ? `on ${width.results}px of results`
           : `at ${width.viewport}px`;
-      test(`${surface} cells keep the band clear of copy ${pass} ${at} in ${theme}`, async ({
+      const walked = half ? `, ${half === 1 ? "first" : "second"} half,` : "";
+      test(`${surface} cells keep the band clear of copy ${pass}${walked} ${at} in ${theme}`, async ({
         page,
       }) => {
         const viewport = "results" in width ? width.results : width.viewport;
@@ -430,7 +444,16 @@ for (const surface of ["result", "Similar"] as const)
           // focus on Similar's first cell.
           await page.keyboard.press(surface === "result" ? "ArrowDown" : "k");
         }
+        const middle = Math.ceil(ids.length / 2);
+        const walk = half === 1 ? [0, middle] : [middle, ids.length];
         for (const [index, id] of ids.entries()) {
+          if (index >= walk[1]) break;
+          // Focus steps through the first half to reach the second.
+          if (index < walk[0]) {
+            if (pass === "under focus" && index > 0)
+              await page.keyboard.press("j");
+            continue;
+          }
           const cell = root.locator(
             `[data-search-id="${id}"], [data-similar-id="${id}"]`,
           );
