@@ -1,4 +1,5 @@
 import { createSignal, onCleanup } from "solid-js";
+import { relativeAge, relativeAgo } from "./relative-time";
 
 const [now, setNow] = createSignal(Date.now());
 let users = 0;
@@ -32,3 +33,13 @@ export function useClock() {
   return now;
 }
 export { now as clockNow };
+
+/** An Item's compact age now, "3m", tracking the shared clock. */
+export function relativeTime(value: string): string {
+  return relativeAge(value, now());
+}
+
+/** An Item's age now as a phrase, "3m ago", tracking the shared clock. */
+export function relativeTimeAgo(value: string): string {
+  return relativeAgo(value, now());
+}

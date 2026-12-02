@@ -1051,11 +1051,11 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .match-band > .cell-actions { top: auto; left: auto; flex-wrap: wrap; opacity: 1; }
 .match-band-end { min-width: 0; max-width: 100%; margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--cell-action-gap); }
 /* It wraps in a cell too narrow for it, as "meaning · picture" is at 320px. */
-.match-reason { max-width: 100%; min-height: var(--cell-action-size); padding: 4px 7px; display: inline-flex; align-items: center; border-radius: 4px; text-align: right; background: var(--cell-label-bg); color: var(--cell-label-fg); font: 400 var(--type-xs)/1.3 "IBM Plex Mono", monospace; pointer-events: none; }
+.match-reason { max-width: 100%; min-height: var(--cell-action-size); padding: 4px 7px; display: inline-flex; align-items: center; border-radius: 4px; text-align: right; background: var(--cell-label-bg); color: var(--cell-label-fg); font: 400 var(--type-xs)/1.5 "IBM Plex Mono", monospace; pointer-events: none; }
 .match-cell .signal-mobile-chip { width: var(--cell-action-size); height: var(--cell-action-size); display: none; place-items: center; border-radius: 6px; pointer-events: none; }
-.match-cell .signal-mobile-chip[data-action="boost"] { background: var(--accent-loud); color: var(--accent-ink); }
-.match-cell .signal-mobile-chip[data-action="bury"] { background: var(--cluster-pressed-down); border: 1px solid var(--signal-action-active-border); color: var(--signal-action-hover-fg); }
-.match-cell .signal-mobile-chip[data-action="keep"] { background: var(--cell-action-kept-bg); border: 1px solid var(--signal-action-border); color: var(--cell-action-kept-fg); }
+/* An Archive cell's lone Kept marker takes the chip's place where the chip
+   shows, as an Archive cell shows no Signal (#147). */
+.grid-cell.match-cell.archive-cell > .match-band > .kept-marker { position: relative; top: auto; left: auto; width: var(--cell-action-size); height: var(--cell-action-size); display: none; }
 /* Above the grid's band Play, which sits top right of the cell. */
 .grid-cell.match-cell button.video-play[data-place="band"] { top: auto; right: auto; left: auto; width: var(--cell-action-size); height: var(--cell-action-size); border-radius: 6px; }
 .grid-cell.match-cell button.video-play[data-place="band"]::before { content: none; }
@@ -1067,7 +1067,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .match-cell .cell-copy h2 { -webkit-line-clamp: 2; }
 .similar-cell .cell-copy h2 { font-size: var(--type-sm); line-height: 1.3; }
 .match-cell.text-cell[data-signal="-1"] .cell-copy :is(h2, p) { color: var(--signal-bury-ink); }
-.match-excerpt { -webkit-line-clamp: 2 !important; margin-top: 4px !important; line-height: 1.4 !important; }
+/* Above .cell-copy p's one clamped summary line. */
+.match-cell .cell-copy .match-excerpt { -webkit-line-clamp: 2; margin-top: 4px; line-height: 1.4; }
 .match-excerpt mark { background: none; color: var(--fg-primary); font-weight: 600; }
 .match-cell:not(.text-cell) .match-excerpt mark { color: var(--media-fg-primary); }
 .match-cell .cell-meta { margin-top: 7px; }
@@ -1075,12 +1076,14 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 /* Above the Reddit cell's stretching feed line. */
 .grid-cell.match-cell .cell-meta > span:is(.match-age, .refined-read-label, .unread-dot) { flex: none; }
 .match-cell .refined-read-label { display: inline-flex; align-items: center; gap: 4px; }
-.match-cell.reddit-cell .cell-copy { padding-right: 34px; }
+/* The copy clears a Reddit Item's discussion link by the link's own size and
+   inset, read from the properties that place it, plus an 8px gap. */
+.match-cell:has(> .reddit-discussion) .cell-copy { padding-right: calc(var(--reddit-discussion-size, 20px) + var(--reddit-discussion-inset, 9px) + 8px); }
 /* Under touch, result and Similar cells drop their hover action rows at any
    width: the chip shows their marks, and a long press opens the action sheet (#151). */
 @media (pointer: coarse) {
   .match-cell > .match-band > .cell-actions { display: none; }
-  .match-cell > .match-band > .signal-mobile-chip { display: grid; }
+  .match-cell > .match-band > .signal-mobile-chip, .grid-cell.match-cell.archive-cell > .match-band > .kept-marker { display: grid; }
 }
 /* A Similar cell's feed line is narrow, so the check stands alone (#98). */
 .similar-cell .refined-read-word { display: none; }
@@ -1284,23 +1287,23 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .similar-layer { position: fixed; inset: 0; z-index: 140; display: flex; justify-content: flex-end; background: transparent; }
 .sheet-scrim-visual { position: absolute; inset: 0; pointer-events: none; transition: opacity 180ms ease-out; }
 .sheet-scrim-visual { background: var(--sheet-scrim); animation: sheet-scrim-in 180ms ease-out; }
-.similar-panel { position: relative; z-index: 1; width: min(var(--drawer-w), 100%); height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--control-wash-strong); background: var(--surface-page); box-shadow: var(--shadow-similar); transition: transform 180ms ease-out; }
+.similar-overlay { position: relative; z-index: 1; width: min(var(--drawer-w), 100%); height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--control-wash-strong); background: var(--surface-page); box-shadow: var(--shadow-similar); transition: transform 180ms ease-out; }
 /* Similar takes focus as it opens and on each walk; the dialog itself draws no ring. */
-.similar-panel:focus { outline: none; }
+.similar-overlay:focus { outline: none; }
 /* A result's or Similar cell's sheet opens over Similar (#151). */
-.match-sheet-layer { z-index: 150; }
-/* Similar's entrance and exit are SimilarPanel's own element.animate, which a key skips (#151). */
+.item-sheet-layer { z-index: 150; }
+/* Similar's entrance and exit are Similar's own element.animate (Similar.tsx), which a key skips (#151). */
 .similar-layer > .sheet-scrim-visual { animation: none; }
 .similar-layer[data-leaving] { pointer-events: none; }
 .similar-grabber { position: relative; width: 44px; height: 44px; margin: 0 auto -33px; display: none; flex: none; }
 /* A finger drags Similar down by its grabber and header, at any width; its body keeps its pan (#151, as #110's sheets). */
 @media (pointer: coarse) { .similar-grabber { display: block; } }
-.similar-panel > :is(.similar-grabber, header) { touch-action: none; }
-.similar-panel > header { min-height: calc(72px + var(--safe-top)); padding: calc(13px + var(--safe-top)) 15px 12px 18px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--hairline); }
-.similar-panel > header > div { min-width: 0; flex: 1; }
-.similar-panel > header small { display: block; margin-bottom: 6px; color: var(--fg-quaternary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; letter-spacing: .06em; }
-.similar-panel > header h2 { margin: 0; overflow: hidden; color: var(--fg-primary); font: 400 var(--type-lg)/1.2 "Newsreader", Georgia, serif; white-space: nowrap; text-overflow: ellipsis; }
-.similar-panel > header > button { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 6px; background: transparent; }
+.similar-overlay > :is(.similar-grabber, header) { touch-action: none; }
+.similar-overlay > header { min-height: calc(72px + var(--safe-top)); padding: calc(13px + var(--safe-top)) 15px 12px 18px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--hairline); }
+.similar-overlay > header > div { min-width: 0; flex: 1; }
+.similar-overlay > header small { display: block; margin-bottom: 6px; color: var(--fg-quaternary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; letter-spacing: .06em; }
+.similar-overlay > header h2 { margin: 0; overflow: hidden; color: var(--fg-primary); font: 400 var(--type-lg)/1.2 "Newsreader", Georgia, serif; white-space: nowrap; text-overflow: ellipsis; }
+.similar-overlay > header > button { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 6px; background: transparent; }
 /* The last row clears the home indicator, as the action sheet's does (#151). */
 .similar-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 14px max(14px, env(safe-area-inset-bottom)); }
 .similar-grid, .similar-placeholders { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -1922,14 +1925,14 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .search-results { padding: 0 14px 34px; }
   .search-cell-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .similar-layer { align-items: flex-end; }
-  .similar-panel { width: 100%; height: 76%; border: 1px solid var(--control-wash-strong); border-bottom: 0; border-radius: 14px 14px 0 0; }
+  .similar-overlay { width: 100%; height: 76%; border: 1px solid var(--control-wash-strong); border-bottom: 0; border-radius: 14px 14px 0 0; }
   .similar-grabber { display: block; }
-  .similar-panel > header { min-height: 66px; padding-top: 8px; }
+  .similar-overlay > header { min-height: 66px; padding-top: 8px; }
   :where(.search-results) .grid-cell { border-radius: 10px; }
   /* A phone's results show the grid's phone chip for their marks; their
      actions are the long-press sheet's. */
   .search-results .match-cell .cell-actions { display: none; }
-  .search-results .match-cell .signal-mobile-chip { display: grid; }
+  .search-results .match-cell .signal-mobile-chip, .search-results .grid-cell.match-cell.archive-cell > .match-band > .kept-marker { display: grid; }
   .search-results .refined-read-word { display: none; }
   :where(.search-results) .cell-copy h2 { font-size: var(--type-md); -webkit-line-clamp: 3; }
   :where(.search-results) .cell-meta > span { font-size: var(--type-xs); }
@@ -2390,7 +2393,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .reddit-domain { min-width: 0; margin-top: 6px; overflow: hidden; color: var(--fg-tertiary); font: 400 var(--type-chip)/1 "IBM Plex Mono", monospace; white-space: nowrap; text-overflow: ellipsis; text-decoration: underline; text-decoration-color: transparent; text-decoration-thickness: 1px; text-underline-offset: 3px; transition: color 120ms ease-out, text-decoration-color 120ms ease-out; }
 .reddit-cell:hover .reddit-domain, .reddit-cell.focused .reddit-domain, .reddit-cell:focus-within .reddit-domain { color: var(--fg-primary); text-decoration-color: var(--body-link-decoration); }
 .reddit-cell .cell-meta > span:not(.source-badge) { flex: 1; min-width: 0; }
-.reddit-discussion { position: absolute; right: 9px; bottom: 8px; z-index: 7; width: 20px; height: 20px; display: grid; place-items: center; flex: none; border-radius: 4px; color: var(--fg-quaternary); text-decoration: none; }
+.reddit-discussion { position: absolute; right: var(--reddit-discussion-inset, 9px); bottom: 8px; z-index: 7; width: var(--reddit-discussion-size, 20px); height: var(--reddit-discussion-size, 20px); display: grid; place-items: center; flex: none; border-radius: 4px; color: var(--fg-quaternary); text-decoration: none; }
 .reddit-discussion:hover { background: var(--control-wash-hover); color: var(--fg-primary); }
 .reddit-discussion:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--accent-wash-50); color: var(--fg-primary); }
 .reddit-discussion::after { content: attr(data-tooltip); position: absolute; right: 0; bottom: calc(100% + 7px); height: 26px; padding: 0 9px; display: flex; align-items: center; border: 1px solid var(--tooltip-line); border-radius: 6px; background: var(--tooltip-bg); color: var(--tooltip-fg); font: 400 var(--type-chip)/1 "IBM Plex Mono", monospace; white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 90ms linear, visibility 0s linear 90ms; }
@@ -2454,10 +2457,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .mute-row input:checked + i::after { transform: translateX(16px); }
   .video-media-band { max-height: 250px; }
   .video-provider-strip { padding: 0 10px; gap: 8px; }
-  :where(.search-results, .similar-panel) .reddit-cell .reddit-discussion { width: 28px; height: 28px; right: 6px; bottom: 6px; }
-  :where(.search-results, .similar-panel) .reddit-cell .reddit-discussion .icon { width: 15px; height: 15px; }
-  :where(.search-results, .similar-panel) .reddit-cell .cell-copy { padding-right: 42px; }
-  :where(.search-results, .similar-panel) .reddit-domain { display: none; }
+  :where(.search-results, .similar-overlay) .reddit-cell { --reddit-discussion-size: 28px; --reddit-discussion-inset: 6px; }
+  :where(.search-results, .similar-overlay) .reddit-cell .reddit-discussion { bottom: 6px; }
+  :where(.search-results, .similar-overlay) .reddit-cell .reddit-discussion .icon { width: 15px; height: 15px; }
+  :where(.search-results, .similar-overlay) .reddit-domain { display: none; }
   .reddit-provider-strip { padding: 0 10px; gap: 8px; }
   .reddit-source-line > span { text-overflow: ellipsis; }
 }
@@ -2910,11 +2913,12 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .action-sheet button:disabled { opacity: .4; }
 :where(.mobile-refined-grid) .grid-cell .signal-actions { display: none; }
 :where(.mobile-refined-grid) .grid-cell .signal-mobile-chip { position: absolute; z-index: 5; top: 7px; left: 7px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; pointer-events: none; }
-:where(.mobile-refined-grid) .signal-mobile-chip[data-action="boost"] { background: var(--accent-loud); color: var(--accent-ink); }
-:where(.mobile-refined-grid) .signal-mobile-chip[data-action="bury"] { background: var(--cluster-pressed-down); border: 1px solid var(--signal-action-active-border); color: var(--signal-action-hover-fg); }
-/* The pressed Keep action's look: a Kept cell's chip speaks its Boost too,
-   so no Kept marker stacks under it into the title (#84). */
-:where(.mobile-refined-grid) .signal-mobile-chip[data-action="keep"] { background: var(--cell-action-kept-bg); border: 1px solid var(--signal-action-border); color: var(--cell-action-kept-fg); }
+.signal-mobile-chip[data-action="boost"] { background: var(--accent-loud); color: var(--accent-ink); }
+.signal-mobile-chip[data-action="bury"] { background: var(--cluster-pressed-down); border: 1px solid var(--signal-action-active-border); color: var(--signal-action-hover-fg); }
+/* The phone chip's looks, on the grid and on result and Similar cells. The
+   pressed Keep action's look: a Kept cell's chip speaks its Boost too, so no
+   Kept marker stacks under it into the title (#84). */
+.signal-mobile-chip[data-action="keep"] { background: var(--cell-action-kept-bg); border: 1px solid var(--signal-action-border); color: var(--cell-action-kept-fg); }
 :where(.mobile-refined-grid) .grid-cell:has(.signal-actions button.heart):not(:has(.signal-mobile-chip[data-action="keep"])) .kept-marker { display: grid; }
 /* A compact cell's actions are More alone, so no Keep action to key on. */
 :where(.mobile-refined-grid) .grid-cell:has(.signal-mobile-chip[data-action="keep"]) .kept-marker { display: none; }

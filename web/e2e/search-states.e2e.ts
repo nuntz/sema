@@ -153,6 +153,8 @@ const searchStatus = (page: Page) => results(page).getByRole("status");
 const similar = (page: Page) =>
   page.getByRole("dialog", { name: /^Similar to / });
 const similarCells = (page: Page) => similar(page).locator("[data-similar-id]");
+/** Similar's polite live region. */
+const similarStatus = (page: Page) => similar(page).getByRole("status");
 const gridCursorID = async (page: Page) => {
   const id = await page
     .locator(".grid-scroll .grid-cell.focused")
@@ -364,15 +366,18 @@ for (const width of [390, 1280]) {
       });
       await page.keyboard.press("r");
       await expect(similar(page)).toContainText("Couldn't load Similar Items.");
-      await expect(similar(page).getByRole("alert")).toContainText(
+      // Said politely, as Search's failure is, rather than as an alert.
+      await expect(similarStatus(page)).toHaveText(
         "Couldn't load Similar Items.",
       );
+      await expect(similar(page).getByRole("alert")).toHaveCount(0);
       await expect(similar(page)).not.toContainText("Nothing close yet.");
       await expectNoToast(page);
 
       await similar(page).getByRole("button", { name: "Retry" }).click();
       await expect(similarCells(page)).toHaveCount(3);
       await expect(similar(page)).not.toContainText("Couldn't load");
+      await expect(similarStatus(page)).toHaveText("3 Similar Items");
       // Focus stays in Similar as its Retry goes.
       await expect
         .poll(() =>
@@ -382,6 +387,15 @@ for (const width of [390, 1280]) {
         )
         .toBe(true);
       expect(calls).toBe(2);
+    });
+
+    test("an empty Similar answer says Nothing found", async ({ page }) => {
+      await openApp(page, {
+        similar: (_id, route) => route.fulfill({ json: { items: [] } }),
+      });
+      await page.keyboard.press("r");
+      await expect(similar(page)).toContainText("Nothing close yet.");
+      await expect(similarStatus(page)).toHaveText("Nothing found");
     });
 
     test("a late, older Similar answer never replaces a newer one", async ({

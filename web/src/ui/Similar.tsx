@@ -8,11 +8,14 @@ import {
   Show,
 } from "solid-js";
 import { Icon } from "../components/Icon";
-import { redditPrimaryRoute } from "../reddit-item";
+import { coarsePointerQuery } from "../input-modality";
+import { SIMILAR_FAILED, similarAnnouncement } from "../search";
+import type { SignalValue } from "../signal-feedback";
 import type { Item } from "../types";
 import { phoneViewportQuery } from "../viewport";
 import { isEditingTarget } from "./keyboard";
 import { MatchCell } from "./MatchCell";
+import { focusMatchCell, openMatchByKey, stepMatch } from "./match-keys";
 import { PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
 import { keepTabInside } from "./sheet-focus";
 import { useSheetDrag } from "./use-sheet-drag";
@@ -25,7 +28,7 @@ import { useSheetDrag } from "./use-sheet-drag";
  * It moves like the Peek (D9): it enters and leaves in 180ms when
  * `mayAnimate` allows as it opens, and when App sets `leaving`, and otherwise
  * appears and goes in place. */
-export function SimilarPanel(props: {
+export function Similar(props: {
   source: Item;
   items: Item[];
   loading: boolean;
@@ -48,14 +51,14 @@ export function SimilarPanel(props: {
   onOpen(item: Item): void;
   onExternalOpen(item: Item): void;
   onDiscussion(item: Item): void;
-  onSignal(item: Item, value: -1 | 0 | 1): void;
+  onSignal(item: Item, value: SignalValue): void;
   onHeart(item: Item): void;
   onCopy(item: Item): void;
   /** A long press on a cell, under touch. */
   onLongPress(item: Item, cell: HTMLElement): void;
 }) {
   let body!: HTMLDivElement;
-  let panel!: HTMLElement;
+  let overlay!: HTMLElement;
   let scrim!: HTMLDivElement;
   let scrimPressed = false;
   let entrance: Animation[] = [];
@@ -74,21 +77,25 @@ export function SimilarPanel(props: {
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
       ? [{ opacity: 1 }, { opacity: 0 }]
       : [
-          { transform: getComputedStyle(panel).transform },
+          { transform: getComputedStyle(overlay).transform },
           {
-            transform: window.matchMedia(phoneViewportQuery).matches
-              ? "translateY(100%)"
-              : "translateX(100%)",
+            // A finger drags Similar down at any width, so under touch it
+            // moves down too; a phone lays it out as a bottom sheet (#147).
+            transform:
+              window.matchMedia(phoneViewportQuery).matches ||
+              window.matchMedia(coarsePointerQuery).matches
+                ? "translateY(100%)"
+                : "translateX(100%)",
           },
         ];
   const [focusedID, setFocusedID] = createSignal("");
   const sheetDrag = useSheetDrag({
-    panel: () => panel,
+    panel: () => overlay,
     onDismiss: () => props.onClose(true),
     // The cells scroll; Similar drags only by its grabber and header.
     handle: (target) =>
       target instanceof Element &&
-      target.closest(".similar-grabber, .similar-panel > header") !== null,
+      target.closest(".similar-grabber, .similar-overlay > header") !== null,
   });
 
   createEffect(() => {
@@ -101,27 +108,18 @@ export function SimilarPanel(props: {
   // the cell that had it leaves with the old list.
   createEffect(() => {
     props.source.item_id;
-    panel.focus({ preventScroll: true });
+    overlay.focus({ preventScroll: true });
   });
 
   const move = (delta: number) => {
-    if (props.items.length === 0) return;
-    const current = Math.max(
-      0,
-      props.items.findIndex((item) => item.item_id === focusedID()),
+    const next = stepMatch(
+      props.items.map((item) => item.item_id),
+      focusedID(),
+      delta,
     );
-    const next =
-      props.items[
-        Math.max(0, Math.min(props.items.length - 1, current + delta))
-      ];
-    setFocusedID(next.item_id);
-    requestAnimationFrame(() =>
-      body
-        .querySelector<HTMLElement>(
-          `[data-similar-id="${CSS.escape(next.item_id)}"]`,
-        )
-        ?.focus({ preventScroll: true }),
-    );
+    if (next === undefined) return;
+    setFocusedID(next);
+    focusMatchCell(body, "data-similar-id", next);
   };
 
   const onKey = (event: KeyboardEvent) => {
@@ -141,18 +139,13 @@ export function SimilarPanel(props: {
     else if (event.key === "ArrowDown") move(2);
     else if (event.key === "ArrowUp") move(-2);
     else if (event.key === "r" && item) props.onWalk(item);
-    else if (event.key === "Enter" && item) {
-      const route = redditPrimaryRoute(item);
-      if (route.kind === "external") {
-        props.onExternalOpen(item);
-        window.open(route.url, "_blank", "noopener,noreferrer");
-      } else props.onOpen(item);
-    } else return;
+    else if (event.key === "Enter" && item) openMatchByKey(item, props);
+    else return;
     event.preventDefault();
   };
 
   const keepTab = (event: KeyboardEvent) => {
-    if (props.active) keepTabInside(panel, event);
+    if (props.active) keepTabInside(overlay, event);
   };
 
   onMount(() => {
@@ -161,7 +154,7 @@ export function SimilarPanel(props: {
     if (!props.mayAnimate()) return;
     const timing = { duration: PEEK_GROW_MS, easing: PEEK_EASING };
     entrance = [
-      panel.animate(away().reverse(), timing),
+      overlay.animate(away().reverse(), timing),
       scrim.animate([{ opacity: 0 }, { opacity: 1 }], timing),
     ];
   });
@@ -175,7 +168,7 @@ export function SimilarPanel(props: {
   });
 
   createEffect(() => {
-    panel.inert = props.leaving;
+    overlay.inert = props.leaving;
   });
 
   createEffect(
@@ -194,7 +187,7 @@ export function SimilarPanel(props: {
           easing: PEEK_EASING,
           fill: "forwards" as const,
         };
-        exit = panel.animate(frames, timing);
+        exit = overlay.animate(frames, timing);
         scrim.animate([{ opacity: scrimFrom }, { opacity: 0 }], timing);
         exit.finished.then(props.onLeft, () => undefined);
       },
@@ -226,8 +219,8 @@ export function SimilarPanel(props: {
         style={{ opacity: sheetDrag.scrimOpacity() }}
       />
       <aside
-        ref={panel}
-        class="similar-panel"
+        ref={overlay}
+        class="similar-overlay"
         classList={{ "sheet-dragging": sheetDrag.dragging() }}
         style={{ transform: `translateY(${sheetDrag.offset()}px)` }}
         role="dialog"
@@ -253,6 +246,13 @@ export function SimilarPanel(props: {
             <Icon name="close" />
           </button>
         </header>
+        <p class="sr-only" role="status" aria-live="polite">
+          {similarAnnouncement({
+            loading: props.loading,
+            failed: props.failed,
+            count: props.items.length,
+          })}
+        </p>
         <div class="similar-body" ref={body}>
           <Show
             when={!props.loading}
@@ -268,14 +268,14 @@ export function SimilarPanel(props: {
             <Show
               when={!props.failed}
               fallback={
-                <div class="similar-failure" role="alert">
-                  <h3>Couldn't load Similar Items.</h3>
+                <div class="similar-failure">
+                  <h3>{SIMILAR_FAILED}</h3>
                   <button
                     type="button"
                     class="grid-state-primary"
                     onClick={() => {
                       // Focus stays in Similar as the button goes.
-                      panel.focus({ preventScroll: true });
+                      overlay.focus({ preventScroll: true });
                       props.onRetry();
                     }}
                   >
@@ -302,8 +302,9 @@ export function SimilarPanel(props: {
                       <MatchCell
                         surface="similar"
                         item={item}
+                        archive={false}
                         reason={true}
-                        sizes={`${phoneViewportQuery} calc((100vw - 36px) / 2), 192px`}
+                        query={undefined}
                         focused={item.item_id === focusedID()}
                         linkActionActive={props.linkActionID === item.item_id}
                         onFocus={() => setFocusedID(item.item_id)}

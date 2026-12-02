@@ -7,7 +7,7 @@ import { stubGridAPI } from "./grid-header";
 import { openReader } from "./reader";
 import { activateStandalone, simulateSafeArea } from "./standalone";
 import { expect, type Locator, type Page, test } from "./test";
-import { landscapePhone } from "./touch";
+import { landscapePhone, longPress } from "./touch";
 
 // Similar is a full Overlay (#147 D9–D11, #151): it takes focus and keeps
 // Tab, returns focus to where it opened from however it closes, and each walk
@@ -59,13 +59,17 @@ const neighbours = (source: string, count: number) =>
 /** The live grid, with Search answering `results` and Similar answering
  * `count` neighbours of each source; each Similar request is recorded by its
  * source Item ID. The grid's Cursor starts off its first cell. */
-async function openApp(page: Page, count = 3) {
+async function openApp(page: Page, count = 3, stories: unknown[] = []) {
   const similar: string[] = [];
   await stubGridAPI(page, {
     feeds: () => feeds,
     counts: () => ({ review: { all: grid.length, unread: grid.length } }),
     items: () => grid,
     answer: async (_request, url, route) => {
+      if (url.pathname === "/api/stories") {
+        await route.fulfill({ json: { stories } });
+        return true;
+      }
       if (url.pathname === "/api/search") {
         await route.fulfill({
           json: {
@@ -187,26 +191,47 @@ test.describe("Similar's focus", () => {
       });
 });
 
-test("the Similar action draws its own icon, neither Search's magnifier nor Copy link", async ({
+test("the Similar action draws its own icon, not Search's magnifier, a Story's layers or Copy link", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await openApp(page);
+  // A Story on the grid shows its layers beside its Source count.
+  await openApp(page, 3, [
+    {
+      story_id: "story",
+      source_count: 2,
+      order_key: 0,
+      size: "L",
+      items: [item("story-0", "Story lead"), item("story-1", "Story member")],
+    },
+  ]);
+  const layers = page.locator(
+    '.grid-scroll [role="img"][aria-label="2 sources"]',
+  );
+  await expect(layers).toBeVisible();
   await page.keyboard.press("/");
   await page.keyboard.type("topic");
   const cell = page.locator('.search-results [data-search-id="result-0"]');
+  await expect(cell).toBeVisible();
+  const glyphs = {
+    similar: cell.getByRole("button", { name: "Similar", exact: true }),
+    copy: cell.getByRole("button", { name: "Copy link" }),
+    search: page.locator(".search-field"),
+    layers,
+  };
   const glyph = (locator: Locator) =>
     locator
       .locator("svg")
       .first()
       .evaluate((svg) => svg.innerHTML);
-  const similar = await glyph(
-    cell.getByRole("button", { name: "Similar", exact: true }),
-  );
-  const copy = await glyph(cell.getByRole("button", { name: "Copy link" }));
-  const search = await glyph(page.locator(".search-field"));
-  expect(similar).not.toBe(copy);
-  expect(similar).not.toBe(search);
+  for (const other of ["copy", "search", "layers"] as const)
+    await expect
+      .poll(async () =>
+        (await glyph(glyphs.similar)) === (await glyph(glyphs[other]))
+          ? `draws ${other}'s glyph`
+          : "its own",
+      )
+      .toBe("its own");
 });
 
 test.describe("a walk through Similar", () => {
@@ -302,7 +327,7 @@ const similarMotion = (page: Page) =>
   startedAnimations(layer(page), { durations: true, except: [".unread-dot"] });
 const moves180ms = [
   "animate() on .sheet-scrim-visual for 180ms",
-  "animate() on .similar-panel for 180ms",
+  "animate() on .similar-overlay for 180ms",
 ];
 
 // Similar is an occasional surface (input-modality.ts, #147 D9): it opens
@@ -401,6 +426,50 @@ test.describe("Similar's motion", () => {
   });
 });
 
+/** What Similar's overlay itself started, with each one's transforms. */
+const overlayTransforms = (page: Page) =>
+  startedAnimations(page.locator(".similar-overlay"), {
+    except: [".unread-dot"],
+    frames: "transform",
+  });
+
+// A phone on its side lays Similar out as a drawer, which a finger drags down
+// by its grabber and header, so under touch it enters and leaves downward
+// too, rather than sideways the way a mouse sees it go (#147 S7).
+test.describe(`Similar under touch at ${landscapePhone.width}×${landscapePhone.height}`, () => {
+  test.use({ hasTouch: true, viewport: landscapePhone });
+
+  test("enters and leaves downward, the way it drags", async ({ page }) => {
+    const { cursorID, cursorTitle } = await openApp(page);
+    const hold = await animationTimeline(page);
+    const sheet = await longPress(
+      page,
+      gridCell(page, cursorID).locator(".cell-main"),
+      cursorTitle,
+    );
+    await hold(true);
+    await sheet.getByRole("button", { name: "Similar" }).tap();
+    await expect(similarTo(page, cursorTitle)).toBeVisible();
+    await expect
+      .poll(() => overlayTransforms(page))
+      .toEqual([
+        "animate() on .similar-overlay transform translateY(100%) → matrix(1, 0, 0, 1, 0, 0)",
+      ]);
+    await hold(false);
+    await expect.poll(() => overlayTransforms(page)).toEqual([]);
+
+    await hold(true);
+    await anySimilar(page).getByRole("button", { name: "Close Similar" }).tap();
+    await expect
+      .poll(() => overlayTransforms(page))
+      .toEqual([
+        "animate() on .similar-overlay transform matrix(1, 0, 0, 1, 0, 0) → translateY(100%)",
+      ]);
+    await hold(false);
+    await expect(layer(page)).toHaveCount(0);
+  });
+});
+
 /** The centre of `locator`, read once Similar has settled in place. */
 const centreOf = async (locator: Locator) => {
   await animationsFinished(layer(locator.page()), { subtree: true });
@@ -434,7 +503,7 @@ async function dragDown(
 
 // Similar drags down by its grabber and header, as the header's sheets do,
 // while its cells keep their vertical pan (#147 D11). Before, pan-y on the
-// whole panel let the browser cancel the drag to pan.
+// whole of Similar let the browser cancel the drag to pan.
 for (const viewport of [{ width: 390, height: 844 }, landscapePhone])
   test.describe(`Similar under touch at ${viewport.width}×${viewport.height}`, () => {
     test.use({ hasTouch: true, viewport });
@@ -494,29 +563,8 @@ test("in the installed app, Similar's last row clears the home indicator", async
     .toBe("clear");
 });
 
-/** Holds a finger on `locator` until the action sheet named for `title`
- * opens, then lifts it, and returns the sheet. */
-async function longPress(page: Page, locator: Locator, title: string) {
-  const press = await locator.evaluate((element) => {
-    const rect = element.getBoundingClientRect();
-    return { x: rect.x + rect.width / 2, y: rect.y + rect.height - 12 };
-  });
-  const session = await page.context().newCDPSession(page);
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [press],
-  });
-  const sheet = page.getByRole("dialog", { name: `Actions for ${title}` });
-  await expect(sheet).toBeVisible();
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  });
-  await session.detach();
-  return sheet;
-}
-
-const sheetRows = ["Boost", "Bury", "Keep", "Similar", "Copy link"];
+// The grid's sheet, in its order, without the rows only a grid cell has.
+const sheetRows = ["Boost", "Similar", "Bury", "Keep", "Copy link"];
 
 // Touch drops the hover action rows of result and Similar cells, and a long
 // press opens the grid's action sheet in their place (#147 D11).
