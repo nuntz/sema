@@ -36,7 +36,9 @@ interface SearchResultsProps {
   onSignal(item: Item, value: -1 | 0 | 1): void;
   onHeart(item: Item): void;
   onCopy(item: Item): void;
-  onRelated(item: Item): void;
+  onSimilar(item: Item): void;
+  /** A long press on a result, under touch (#151). */
+  onLongPress(item: Item, archive: boolean, cell: HTMLElement): void;
   onEscape(): void;
 }
 
@@ -108,7 +110,7 @@ export function SearchResults(props: SearchResultsProps) {
       const current = linear().find(
         ({ item }) => item.item_id === props.focusedID,
       );
-      if (current) props.onRelated(current.item);
+      if (current) props.onSimilar(current.item);
     } else {
       return;
     }
@@ -177,7 +179,10 @@ export function SearchResults(props: SearchResultsProps) {
                       onSignal={(value) => props.onSignal(item, value)}
                       onHeart={() => props.onHeart(item)}
                       onCopy={() => props.onCopy(item)}
-                      onSimilar={() => props.onRelated(item)}
+                      onSimilar={() => props.onSimilar(item)}
+                      onLongPress={(cell) =>
+                        props.onLongPress(item, section.archive, cell)
+                      }
                     />
                   )}
                 </For>

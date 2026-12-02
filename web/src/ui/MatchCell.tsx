@@ -15,6 +15,13 @@ import { phoneViewportQuery } from "../viewport";
 import { relativeTime, UnreadDot } from "./Grid";
 import { ResponsiveImage } from "./ResponsiveImage";
 import { SourceBadge } from "./SourceBadge";
+import {
+  beginLongPress,
+  LONG_PRESS_MS,
+  type LongPressGesture,
+  longPressReady,
+  moveLongPress,
+} from "./touch-gestures";
 
 /** A result or Similar cell. It follows the grid-cell contract apart from its
  * size (#147 D3): its Signal and Kept marks, the Read look, a video's Play and
@@ -46,8 +53,55 @@ export function MatchCell(props: {
   onHeart(): void;
   onCopy(): void;
   onSimilar?(): void;
+  /** A finger held on the cell (#147 D11): its parent opens the action sheet
+   * that stands in for the action row under touch, returning focus to
+   * `cell`. */
+  onLongPress(cell: HTMLElement): void;
 }) {
   const item = () => props.item;
+  let cell!: HTMLElement;
+  const [pressed, setPressed] = createSignal(false);
+  let press: LongPressGesture | undefined;
+  let pressTimer: number | undefined;
+  let holdTimer: number | undefined;
+  // Whether the touch still down has opened the action sheet: its end then
+  // makes no click, which would land on the sheet over the cell.
+  let held = false;
+  const cancelPress = () => {
+    window.clearTimeout(pressTimer);
+    window.clearTimeout(holdTimer);
+    if (press) press.cancelled = true;
+    press = undefined;
+    setPressed(false);
+  };
+  const startPress = (event: PointerEvent) => {
+    if (event.pointerType !== "touch") return;
+    if (
+      (event.target as Element).closest(
+        ".cell-actions, .video-play, .reddit-discussion",
+      )
+    )
+      return;
+    cancelPress();
+    held = false;
+    const gesture = beginLongPress(
+      event.clientX,
+      event.clientY,
+      performance.now(),
+    );
+    press = gesture;
+    pressTimer = window.setTimeout(() => {
+      if (!gesture.cancelled) setPressed(true);
+    }, 80);
+    holdTimer = window.setTimeout(() => {
+      if (!longPressReady(gesture, performance.now())) return;
+      cancelPress();
+      held = true;
+      navigator.vibrate?.(10);
+      props.onLongPress(cell);
+    }, LONG_PRESS_MS);
+  };
+  onCleanup(cancelPress);
   const primaryRoute = () => redditPrimaryRoute(item());
   const external = () =>
     primaryRoute().kind === "external" && !!item().external_url;
@@ -61,8 +115,9 @@ export function MatchCell(props: {
       unread: unread(),
       read: item().read && !props.archive,
     });
-  // A phone's results hide the action row, whose pressed buttons are the
-  // marks elsewhere, so they show the grid's phone chip instead. A Kept Item
+  // A phone's results, and every result and Similar cell under touch (#151),
+  // hide the action row, whose pressed buttons are the marks elsewhere, so
+  // they show the grid's phone chip instead. A Kept Item
   // is Boosted, so its chip is the Kept one (#84).
   const chip = (): "keep" | "boost" | "bury" | undefined =>
     item().hearted
@@ -80,14 +135,16 @@ export function MatchCell(props: {
   const ids = () =>
     props.surface === "result"
       ? { "data-search-id": item().item_id }
-      : { "data-related-id": item().item_id };
+      : { "data-similar-id": item().item_id };
   const stop = (event: Event) => event.stopPropagation();
 
   return (
     <article
-      class={`grid-cell match-cell ${props.surface === "result" ? "result-cell" : "related-cell"}`}
+      ref={cell}
+      class={`grid-cell match-cell ${props.surface === "result" ? "result-cell" : "similar-cell"}`}
       classList={{
         focused: props.focused,
+        pressed: pressed(),
         "archive-cell": !!props.archive,
         "text-cell": !item().media_url,
         "video-cell": isVideoItem(item()) && !!item().media_url,
@@ -100,6 +157,20 @@ export function MatchCell(props: {
       data-read={item().read && !props.archive ? "" : undefined}
       onFocus={props.onFocus}
       onMouseEnter={props.onFocus}
+      onPointerDown={startPress}
+      onPointerMove={(event) => {
+        if (press && moveLongPress(press, event.clientX, event.clientY))
+          cancelPress();
+      }}
+      onPointerUp={cancelPress}
+      onPointerCancel={cancelPress}
+      // A native listener, so it may cancel: a cancelled touchend makes no
+      // click or mouse events.
+      on:touchend={(event) => {
+        if (!held) return;
+        held = false;
+        if (event.cancelable) event.preventDefault();
+      }}
     >
       <Show when={item().media_url}>
         <ResponsiveImage item={item()} sizes={props.sizes} alt="" />
@@ -198,13 +269,9 @@ export function MatchCell(props: {
                 >
                   <Icon
                     name={
-                      action === "keep"
-                        ? "keep"
-                        : action === "similar"
-                          ? "search"
-                          : action === "copy-link" && props.linkActionActive
-                            ? "check"
-                            : action
+                      action === "copy-link" && props.linkActionActive
+                        ? "check"
+                        : action
                     }
                     size={14}
                     filled={action === "keep" ? item().hearted : undefined}

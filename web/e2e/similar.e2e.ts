@@ -1,0 +1,570 @@
+import {
+  animationsFinished,
+  animationTimeline,
+  startedAnimations,
+} from "./animations";
+import { stubGridAPI } from "./grid-header";
+import { openReader } from "./reader";
+import { activateStandalone, simulateSafeArea } from "./standalone";
+import { expect, type Locator, type Page, test } from "./test";
+import { landscapePhone } from "./touch";
+
+// Similar is a full Overlay (#147 D9–D11, #151): it takes focus and keeps
+// Tab, returns focus to where it opened from however it closes, and each walk
+// is a history entry that Back steps back along.
+
+const feeds = [
+  {
+    feed_id: "review",
+    title: "Review",
+    url: "https://example.com/feed",
+    connector: "rss",
+    tags: [],
+  },
+];
+
+const item = (id: string, title: string) => ({
+  item_id: id,
+  feed_id: "review",
+  feed_title: "Review",
+  connector: "rss",
+  url: `https://example.com/${id}`,
+  title,
+  summary: `Summary of ${title}`,
+  summary_source: "feed",
+  published_ts: "2026-09-07T12:00:00Z",
+  fetched_ts: "2026-09-07T12:00:00Z",
+  has_body: false,
+  extract_quality: 0.8,
+  score: 0.5,
+  size: "M",
+  read: false,
+  signal: 0,
+  hearted: false,
+});
+
+const grid = Array.from({ length: 12 }, (_, index) =>
+  item(`grid-${index}`, `Grid item ${index}`),
+);
+const results = Array.from({ length: 4 }, (_, index) =>
+  item(`result-${index}`, `Result ${index}`),
+);
+
+/** The Similar Items of `source`: `count` of them, each named after it. */
+const neighbours = (source: string, count: number) =>
+  Array.from({ length: count }, (_, index) =>
+    item(`${source}-near-${index}`, `Near ${source} ${index}`),
+  );
+
+/** The live grid, with Search answering `results` and Similar answering
+ * `count` neighbours of each source; each Similar request is recorded by its
+ * source Item ID. The grid's Cursor starts off its first cell. */
+async function openApp(page: Page, count = 3) {
+  const similar: string[] = [];
+  await stubGridAPI(page, {
+    feeds: () => feeds,
+    counts: () => ({ review: { all: grid.length, unread: grid.length } }),
+    items: () => grid,
+    answer: async (_request, url, route) => {
+      if (url.pathname === "/api/search") {
+        await route.fulfill({
+          json: {
+            matches: { window: results, archive: [] },
+            related: { window: [], archive: [] },
+            semantic_available: true,
+          },
+        });
+        return true;
+      }
+      const source = url.pathname.match(/^\/api\/items\/([^/]+)\/similar$/);
+      if (source) {
+        const id = decodeURIComponent(source[1]);
+        similar.push(id);
+        await route.fulfill({ json: { items: neighbours(id, count) } });
+        return true;
+      }
+      return false;
+    },
+  });
+  await page.goto("/");
+  await expect(gridCell(page, "grid-0")).toBeVisible();
+  // The Cursor moves off the first cell, so focus that went back to the top
+  // would show.
+  await page.keyboard.press("j");
+  const cursor = page.locator(".grid-scroll .grid-cell.focused");
+  await expect(cursor).not.toHaveAttribute("data-item-id", "grid-0");
+  const cursorID = await cursor.getAttribute("data-item-id");
+  if (!cursorID) throw new Error("no grid Cursor");
+  await expect(cellControl(page, cursorID)).toBeFocused();
+  return { similar, cursorID, cursorTitle: `Grid item ${cursorID.slice(5)}` };
+}
+
+const gridCell = (page: Page, id: string) =>
+  page.locator(`.grid-scroll [data-item-id="${id}"]`);
+const cellControl = (page: Page, id: string) =>
+  gridCell(page, id).locator(".cell-main");
+const similarTo = (page: Page, title: string) =>
+  page.getByRole("dialog", { name: `Similar to ${title}` });
+const anySimilar = (page: Page) =>
+  page.getByRole("dialog", { name: /^Similar to / });
+const similarCell = (page: Page, id: string) =>
+  anySimilar(page).locator(`[data-similar-id="${id}"]`);
+
+/** Whether focus lies inside `locator`. */
+const holdsFocus = (locator: Locator) =>
+  locator.evaluate((element) => element.contains(document.activeElement));
+
+/** Where each test opens Similar from, returning the control focus returns
+ * to and the source's title. */
+type App = Awaited<ReturnType<typeof openApp>>;
+const origins = {
+  "r on a grid cell": async (page: Page, app: App) => {
+    await page.keyboard.press("r");
+    return {
+      origin: cellControl(page, app.cursorID),
+      title: app.cursorTitle,
+    };
+  },
+  "the Similar action on a result": async (page: Page) => {
+    await page.keyboard.press("/");
+    await page.keyboard.type("topic");
+    const cell = page.locator('.search-results [data-search-id="result-2"]');
+    const action = cell.getByRole("button", { name: "Similar", exact: true });
+    // The action row takes the pointer once it is over the cell.
+    await cell.hover();
+    await action.click();
+    return { origin: action, title: "Result 2" };
+  },
+  "the reader": async (page: Page, app: App) => {
+    await page.keyboard.press("Enter");
+    await expect(openReader(page)).toBeVisible();
+    const action = openReader(page).getByRole("button", {
+      name: "Similar",
+      exact: true,
+    });
+    await action.click();
+    return { origin: action, title: app.cursorTitle };
+  },
+};
+
+/** The ways Similar closes, each by the user. */
+const closers = {
+  Escape: (page: Page) => page.keyboard.press("Escape"),
+  Back: (page: Page) => page.goBack(),
+  "the scrim": (page: Page) => page.mouse.click(40, 400),
+  Close: (page: Page) =>
+    anySimilar(page).getByRole("button", { name: "Close Similar" }).click(),
+};
+
+test.describe("Similar's focus", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  for (const [from, open] of Object.entries(origins))
+    for (const [by, close] of Object.entries(closers))
+      test(`opened from ${from}, it takes focus, keeps Tab and ${by} returns it`, async ({
+        page,
+      }) => {
+        const app = await openApp(page);
+        const { origin, title } = await open(page, app);
+        const dialog = similarTo(page, title);
+        await expect(dialog).toBeVisible();
+        await expect(dialog.locator("[data-similar-id]")).toHaveCount(3);
+        await expect.poll(() => holdsFocus(dialog)).toBe(true);
+
+        // Tab and Shift+Tab, past as many stops as Similar holds, never leave.
+        const stops = await dialog
+          .locator("button, a[href]")
+          .evaluateAll((all) => all.length);
+        for (const key of ["Tab", "Shift+Tab"])
+          for (let step = 0; step <= stops; step++) {
+            await page.keyboard.press(key);
+            await expect.poll(() => holdsFocus(dialog)).toBe(true);
+          }
+
+        await close(page);
+        await expect(anySimilar(page)).toHaveCount(0);
+        await expect(origin).toBeFocused();
+      });
+});
+
+test("the Similar action draws its own icon, neither Search's magnifier nor Copy link", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openApp(page);
+  await page.keyboard.press("/");
+  await page.keyboard.type("topic");
+  const cell = page.locator('.search-results [data-search-id="result-0"]');
+  const glyph = (locator: Locator) =>
+    locator
+      .locator("svg")
+      .first()
+      .evaluate((svg) => svg.innerHTML);
+  const similar = await glyph(
+    cell.getByRole("button", { name: "Similar", exact: true }),
+  );
+  const copy = await glyph(cell.getByRole("button", { name: "Copy link" }));
+  const search = await glyph(page.locator(".search-field"));
+  expect(similar).not.toBe(copy);
+  expect(similar).not.toBe(search);
+});
+
+test.describe("a walk through Similar", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("r and the Similar action each walk, Back steps back along the walk, and Escape closes it", async ({
+    page,
+  }) => {
+    const { similar, cursorID, cursorTitle } = await openApp(page);
+    const first = `${cursorID}-near-0`;
+    await page.keyboard.press("r");
+    await expect(similarTo(page, cursorTitle)).toBeVisible();
+    await expect(similarCell(page, first)).toBeVisible();
+
+    // r walks from the first cell, and its Similar action walks by pointer.
+    await page.keyboard.press("r");
+    await expect(similarTo(page, `Near ${cursorID} 0`)).toBeVisible();
+    const pointed = similarCell(page, `${first}-near-1`);
+    await pointed.hover();
+    await pointed.getByRole("button", { name: "Similar", exact: true }).click();
+    await expect(similarTo(page, `Near ${first} 1`)).toBeVisible();
+    await expect(similarCell(page, `${first}-near-1-near-0`)).toBeVisible();
+    // Off the cells, so the pointer puts Similar's focus on none of them.
+    await page.mouse.move(0, 0);
+
+    await page.goBack();
+    await expect(similarTo(page, `Near ${cursorID} 0`)).toBeVisible();
+    await expect(similarCell(page, `${first}-near-0`)).toBeVisible();
+    await page.goBack();
+    await expect(similarTo(page, cursorTitle)).toBeVisible();
+    await expect(similarCell(page, first)).toBeVisible();
+    expect(similar).toEqual([
+      cursorID,
+      first,
+      `${first}-near-1`,
+      first,
+      cursorID,
+    ]);
+
+    // Escape closes the whole walk at once, back to the grid's Cursor.
+    await page.keyboard.press("r");
+    await expect(similarTo(page, `Near ${cursorID} 0`)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(anySimilar(page)).toHaveCount(0);
+    await expect(cellControl(page, cursorID)).toBeFocused();
+    // Back now leaves nothing of Similar to step through.
+    await page.keyboard.press("r");
+    await expect(similarTo(page, cursorTitle)).toBeVisible();
+    await page.goBack();
+    await expect(anySimilar(page)).toHaveCount(0);
+  });
+});
+
+/** Records, from now on, every animation and transition started on Similar or
+ * inside it, by `element.animate` or by CSS, each as "what on which element";
+ * the unread dots' fade aside.
+ * Held across Similar's unmount, so a step can read what a close started
+ * after the close has removed it. */
+async function recordSimilarMotion(page: Page) {
+  await page.evaluate(() => {
+    const log: string[] = [];
+    (window as unknown as { similarMotion: string[] }).similarMotion = log;
+    // A cell's unread dot fades in as it renders, which isn't Similar's.
+    const onSimilar = (target: EventTarget | null) =>
+      target instanceof Element &&
+      target.closest(".similar-layer") !== null &&
+      !target.matches(".unread-dot");
+    const name = (target: Element) => `.${[...target.classList].join(".")}`;
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      if (onSimilar(this)) log.push(`animate() on ${name(this)}`);
+      return animate.apply(this, args);
+    };
+    for (const type of ["animationstart", "transitionrun"])
+      document.addEventListener(
+        type,
+        (event) => {
+          if (onSimilar(event.target))
+            log.push(`${type} on ${name(event.target as Element)}`);
+        },
+        true,
+      );
+  });
+  return () =>
+    page.evaluate(
+      () => (window as unknown as { similarMotion: string[] }).similarMotion,
+    );
+}
+
+const layer = (page: Page) => page.locator(".similar-layer");
+/** Similar's own motion: a cell's unread dot fades in as it renders. */
+const similarMotion = (page: Page) =>
+  startedAnimations(layer(page), { durations: true, except: [".unread-dot"] });
+const moves180ms = [
+  "animate() on .sheet-scrim-visual for 180ms",
+  "animate() on .similar-panel for 180ms",
+];
+
+// Similar is an occasional surface (input-modality.ts, #147 D9): it opens
+// and closes in 180ms for a pointer or a finger, and in place for a key, each
+// step asking the input behind it. Each step holds the animation timeline, so
+// a poll reads the first frame of whatever the step started.
+test.describe("Similar's motion", () => {
+  test("a key opens it in place, and a pointer's close moves it out", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const { cursorTitle } = await openApp(page);
+    const hold = await animationTimeline(page);
+
+    await hold(true);
+    await page.keyboard.press("r");
+    await expect(similarTo(page, cursorTitle)).toBeVisible();
+    await expect(anySimilar(page).locator("[data-similar-id]")).toHaveCount(3);
+    await expect.poll(() => similarMotion(page)).toEqual([]);
+
+    await anySimilar(page)
+      .getByRole("button", { name: "Close Similar" })
+      .click();
+    await expect.poll(() => similarMotion(page)).toEqual(moves180ms);
+    await hold(false);
+    await expect(layer(page)).toHaveCount(0);
+  });
+
+  test("a pointer opens it in 180ms, and a key closes it in place", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const { cursorTitle } = await openApp(page);
+    await page.keyboard.press("Enter");
+    await expect(openReader(page)).toBeVisible();
+    const hold = await animationTimeline(page);
+
+    await hold(true);
+    await openReader(page)
+      .getByRole("button", { name: "Similar", exact: true })
+      .click();
+    await expect(similarTo(page, cursorTitle)).toBeVisible();
+    await expect.poll(() => similarMotion(page)).toEqual(moves180ms);
+    await hold(false);
+    await expect.poll(() => similarMotion(page)).toEqual([]);
+
+    const motion = await recordSimilarMotion(page);
+    await hold(true);
+    await page.keyboard.press("Escape");
+    await expect(layer(page)).toHaveCount(0);
+    expect(await motion()).toEqual([]);
+  });
+
+  test.describe("by touch", () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+    test("a finger opens and closes it in 180ms", async ({ page }) => {
+      const { cursorID, cursorTitle } = await openApp(page);
+      const hold = await animationTimeline(page);
+      const press = await gridCell(page, cursorID)
+        .locator(".cell-main")
+        .evaluate((element) => {
+          const rect = element.getBoundingClientRect();
+          return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+        });
+      const session = await page.context().newCDPSession(page);
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [press],
+      });
+      const sheet = page.getByRole("dialog", {
+        name: `Actions for ${cursorTitle}`,
+      });
+      await expect(sheet).toBeVisible();
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await session.detach();
+
+      await hold(true);
+      await sheet.getByRole("button", { name: "Similar" }).tap();
+      await expect(similarTo(page, cursorTitle)).toBeVisible();
+      await expect.poll(() => similarMotion(page)).toEqual(moves180ms);
+      await hold(false);
+      await expect.poll(() => similarMotion(page)).toEqual([]);
+
+      await hold(true);
+      await anySimilar(page)
+        .getByRole("button", { name: "Close Similar" })
+        .tap();
+      await expect.poll(() => similarMotion(page)).toEqual(moves180ms);
+      await hold(false);
+      await expect(layer(page)).toHaveCount(0);
+    });
+  });
+});
+
+/** The centre of `locator`, read once Similar has settled in place. */
+const centreOf = async (locator: Locator) => {
+  await animationsFinished(layer(locator.page()), { subtree: true });
+  return locator.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  });
+};
+
+/** A finger down at `from`, moved `by` pixels down in steps, then lifted;
+ * `slowly` spends a second on it, too slow to count as a flick. */
+async function dragDown(
+  page: Page,
+  from: { x: number; y: number },
+  by: number,
+  slowly = false,
+) {
+  const session = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", y: number) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x: from.x, y }],
+    });
+  await touch("touchStart", from.y);
+  for (let step = 1; step <= 4; step++)
+    await touch("touchMove", from.y + (by * step) / 4);
+  if (slowly) await page.clock.fastForward(1000);
+  await touch("touchEnd", from.y + by);
+  await session.detach();
+}
+
+// Similar drags down by its grabber and header, as the header's sheets do,
+// while its cells keep their vertical pan (#147 D11). Before, pan-y on the
+// whole panel let the browser cancel the drag to pan.
+for (const viewport of [{ width: 390, height: 844 }, landscapePhone])
+  test.describe(`Similar under touch at ${viewport.width}×${viewport.height}`, () => {
+    test.use({ hasTouch: true, viewport });
+
+    for (const part of ["grabber", "header"] as const)
+      test(`a drag from its ${part} dismisses it, and a short one snaps back`, async ({
+        page,
+      }) => {
+        const { cursorID, cursorTitle } = await openApp(page);
+        await page.keyboard.press("r");
+        const dialog = similarTo(page, cursorTitle);
+        await expect(dialog).toBeVisible();
+        const handle = dialog.locator(
+          part === "grabber" ? ".similar-grabber" : "header h2",
+        );
+        const from = await centreOf(handle);
+
+        await dragDown(page, from, 24, true);
+        await expect(dialog).toBeVisible();
+        await expect
+          .poll(() =>
+            dialog.evaluate((element) => getComputedStyle(element).transform),
+          )
+          .toBe("matrix(1, 0, 0, 1, 0, 0)");
+
+        await dragDown(page, from, 240);
+        await expect(anySimilar(page)).toHaveCount(0);
+        await expect(cellControl(page, cursorID)).toBeFocused();
+      });
+  });
+
+test("in the installed app, Similar's last row clears the home indicator", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { cursorTitle } = await openApp(page, 16);
+  await simulateSafeArea(page, { top: 47, bottom: 34 });
+  await activateStandalone(page);
+  await page.keyboard.press("r");
+  const dialog = similarTo(page, cursorTitle);
+  await expect(dialog.locator("[data-similar-id]")).toHaveCount(16);
+  await animationsFinished(layer(page), { subtree: true });
+  // Scrolled to its end, the last row lies above the bottom inset, and the
+  // list is long enough to scroll.
+  await expect
+    .poll(() =>
+      dialog.evaluate((element) => {
+        const body = element.querySelector<HTMLElement>(".similar-body");
+        const last = element.querySelector("[data-similar-id]:last-of-type");
+        if (!body || !last) return "missing the body or its last cell";
+        if (body.scrollHeight <= body.clientHeight) return "doesn't scroll";
+        body.scrollTop = body.scrollHeight;
+        const gap = window.innerHeight - last.getBoundingClientRect().bottom;
+        return gap >= 34 ? "clear" : `${gap}px above the screen's foot`;
+      }),
+    )
+    .toBe("clear");
+});
+
+/** Holds a finger on `locator` until the action sheet named for `title`
+ * opens, then lifts it, and returns the sheet. */
+async function longPress(page: Page, locator: Locator, title: string) {
+  const press = await locator.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height - 12 };
+  });
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [press],
+  });
+  const sheet = page.getByRole("dialog", { name: `Actions for ${title}` });
+  await expect(sheet).toBeVisible();
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await session.detach();
+  return sheet;
+}
+
+const sheetRows = ["Boost", "Bury", "Keep", "Similar", "Copy link"];
+
+// Touch drops the hover action rows of result and Similar cells, and a long
+// press opens the grid's action sheet in their place (#147 D11).
+for (const viewport of [{ width: 390, height: 844 }, landscapePhone])
+  test.describe(`a long press at ${viewport.width}×${viewport.height}`, () => {
+    test.use({ hasTouch: true, viewport });
+
+    test("on a Similar cell opens the action sheet over Similar, whose Similar walks", async ({
+      page,
+    }) => {
+      const { cursorID, cursorTitle } = await openApp(page);
+      await page.keyboard.press("r");
+      const dialog = similarTo(page, cursorTitle);
+      const cell = similarCell(page, `${cursorID}-near-1`);
+      await expect(cell).toBeVisible();
+      await expect(cell.locator(".cell-actions")).toBeHidden();
+      await animationsFinished(layer(page), { subtree: true });
+
+      const sheet = await longPress(page, cell, `Near ${cursorID} 1`);
+      await expect(sheet.getByRole("button")).toHaveText(sheetRows);
+      await expect(sheet.getByRole("button").first()).toBeFocused();
+      // The press opened nothing under it.
+      await expect(openReader(page)).toHaveCount(0);
+      await sheet.getByRole("button", { name: "Similar" }).tap();
+      await expect(sheet).toHaveCount(0);
+      await expect(similarTo(page, `Near ${cursorID} 1`)).toBeVisible();
+      await page.goBack();
+      await expect(dialog).toBeVisible();
+    });
+
+    test("on a result opens the action sheet, whose Boost Boosts it", async ({
+      page,
+    }) => {
+      await openApp(page);
+      await page.keyboard.press("/");
+      await page.keyboard.type("topic");
+      const cell = page.locator('.search-results [data-search-id="result-1"]');
+      await expect(cell).toBeVisible();
+      await expect(cell.locator(".cell-actions")).toBeHidden();
+
+      const sheet = await longPress(page, cell, "Result 1");
+      await expect(sheet.getByRole("button")).toHaveText(sheetRows);
+      await expect(openReader(page)).toHaveCount(0);
+      await sheet.getByRole("button", { name: "Boost" }).tap();
+      await expect(sheet).toHaveCount(0);
+      await expect(cell).toHaveAttribute("data-signal", "1");
+      await expect(
+        cell.locator('.signal-mobile-chip[data-action="boost"]'),
+      ).toBeVisible();
+    });
+  });

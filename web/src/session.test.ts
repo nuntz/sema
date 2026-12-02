@@ -104,8 +104,8 @@ describe("Item-list session", () => {
         size: "M",
       },
     ]);
-    session.setRelatedItems([original]);
-    session.setRelatedSource(original);
+    session.setSimilarItems([original]);
+    session.setSimilarSource(original);
     session.setReaderItem(original);
     session.setSearchResponse({
       matches: { window: [original], archive: [] },
@@ -116,8 +116,8 @@ describe("Item-list session", () => {
     for (const copy of [
       session.items()[0],
       session.stories()[0].items[0],
-      session.relatedItems()[0],
-      session.relatedSource(),
+      session.similarItems()[0],
+      session.similarSource(),
       session.readerItem(),
       session.searchResponse()?.matches.window[0],
       session.searchResponse()?.related.window[0],

@@ -86,12 +86,18 @@ import {
   readCharacterShortcuts,
   scopeShortcuts,
 } from "./ui/keyboard";
+import { MatchSheet } from "./ui/MatchSheet";
 import { NoticeMember, NoticeStack, pauseWhileHeld } from "./ui/NoticeStack";
-import { closeOverlay, keyOwnership, pushOverlay } from "./ui/overlay-history";
+import {
+  closeOverlay,
+  keyOwnership,
+  pushOverlay,
+  stackOverlay,
+} from "./ui/overlay-history";
 import { Reader } from "./ui/Reader";
-import { RelatedPanel } from "./ui/RelatedPanel";
 import { SearchResults } from "./ui/SearchResults";
 import { createSignalHintTimeout, SignalHint } from "./ui/SignalHint";
+import { SimilarPanel } from "./ui/SimilarPanel";
 import { createSegmentGroup } from "./ui/segment-group";
 import { otherSources } from "./ui/story-layout";
 import {
@@ -191,7 +197,15 @@ export function App(props: {
   const [searchFocused, setSearchFocused] = createSignal(false);
   const [searchFocusedID, setSearchFocusedID] = createSignal("");
   const [searchFocusVersion, setSearchFocusVersion] = createSignal(0);
-  const [relatedLoading, setRelatedLoading] = createSignal(false);
+  const [similarLoading, setSimilarLoading] = createSignal(false);
+  // The action sheet a long press opens on a result or Similar cell (#151).
+  const [matchSheet, setMatchSheet] = createSignal<{
+    item: Item;
+    archive: boolean;
+    cell: HTMLElement;
+  }>();
+  // Similar moving out after a pointer or a finger closed it (#147 D9).
+  const [similarLeaving, setSimilarLeaving] = createSignal(false);
   const [readerArchive, setReaderArchive] = createSignal(false);
   const [filterOpen, setFilterOpen] = createSignal(false);
   const [scopeCollapse, setScopeCollapse] = createSignal(
@@ -219,7 +233,7 @@ export function App(props: {
   const openTagPalette = (mode: TagFilterMode) =>
     setTagOpenRequest((current) => ({ id: (current?.id ?? 0) + 1, mode }));
   let searchVersion = 0;
-  let relatedVersion = 0;
+  let similarVersion = 0;
   let readerCloseTimer: number | undefined;
   const goSequence = createGoSequence();
   let gridHome: (() => void) | undefined;
@@ -275,10 +289,10 @@ export function App(props: {
     setReaderItem,
     searchResponse,
     setSearchResponse,
-    relatedSource,
-    setRelatedSource,
-    relatedItems,
-    setRelatedItems,
+    similarSource,
+    setSimilarSource,
+    similarItems,
+    setSimilarItems,
     focusedID,
     setFocusedID,
     order,
@@ -885,7 +899,7 @@ export function App(props: {
         items(),
         stories().flatMap((story) => story.items),
         searchItems(),
-        relatedItems(),
+        similarItems(),
       ],
       readerItem(),
     );
@@ -912,39 +926,81 @@ export function App(props: {
     readerPlace(frontPageFocusSequence(), readerID(), readerStory()?.story_id),
   );
 
-  const openRelated = (item: Item) => {
-    if (!relatedSource())
-      pushOverlay("related", () => {
-        relatedVersion++;
-        setRelatedSource();
-        setRelatedItems([]);
-        setRelatedLoading(false);
-      });
-    const version = ++relatedVersion;
-    setRelatedSource(item);
-    setRelatedItems([]);
-    setRelatedLoading(true);
+  // The sources a Similar walk came through, oldest first, each one a step
+  // Back returns to (#147 D10).
+  let similarTrail: Item[] = [];
+
+  const loadSimilar = (item: Item) => {
+    const version = ++similarVersion;
+    setSimilarSource(item);
+    setSimilarItems([]);
+    setSimilarLoading(true);
     api
       .similar(item.item_id)
       .then((result) => {
-        if (version === relatedVersion)
-          setRelatedItems(withHeldUnkeep(result.items ?? []));
+        if (version === similarVersion)
+          setSimilarItems(withHeldUnkeep(result.items ?? []));
       })
       .catch((caught) => {
-        if (version === relatedVersion) handleError(caught);
+        if (version === similarVersion) handleError(caught);
       })
       .finally(() => {
-        if (version === relatedVersion) setRelatedLoading(false);
+        if (version === similarVersion) setSimilarLoading(false);
       });
   };
 
-  const closeRelated = () => {
-    if (!relatedSource()) return;
-    closeOverlay("related");
-    relatedVersion++;
-    setRelatedSource();
-    setRelatedItems([]);
-    setRelatedLoading(false);
+  const endSimilar = () => {
+    similarVersion++;
+    similarTrail = [];
+    setSimilarLeaving(false);
+    setSimilarSource();
+    setSimilarItems([]);
+    setSimilarLoading(false);
+  };
+
+  // Similar leaves in place for a key and moves out for a pointer or a
+  // finger, asking the input that closed it (#147 D9).
+  const leaveSimilar = (inPlace = !inputModality.movesOccasionalSurface()) => {
+    if (inPlace) endSimilar();
+    else {
+      similarVersion++;
+      setSimilarLeaving(true);
+    }
+  };
+
+  // Opens Similar for `item`, or, with Similar open, walks to it: each walk is
+  // a history entry, so Back returns to the source before.
+  const openSimilar = (item: Item) => {
+    const source = similarSource();
+    if (!source || similarLeaving()) {
+      if (source) endSimilar();
+      pushOverlay("similar", () => leaveSimilar());
+    } else {
+      if (source.item_id === item.item_id) return;
+      similarTrail.push(source);
+      stackOverlay("similar", () => {
+        const previous = similarTrail.pop();
+        if (previous) loadSimilar(previous);
+      });
+    }
+    loadSimilar(item);
+  };
+
+  const openMatchSheet = (item: Item, archive: boolean, cell: HTMLElement) => {
+    if (!matchSheet()) pushOverlay("action-sheet", () => setMatchSheet());
+    setMatchSheet({ item, archive, cell });
+  };
+
+  const closeMatchSheet = () => {
+    if (!matchSheet()) return;
+    closeOverlay("action-sheet");
+    setMatchSheet();
+  };
+
+  const closeSimilar = (inPlace?: boolean) => {
+    if (!similarSource() || similarLeaving()) return;
+    closeOverlay("similar");
+    leaveSimilar(inPlace);
   };
 
   const finishReaderClose = () => {
@@ -1156,7 +1212,7 @@ export function App(props: {
       setSearchResponse((current) =>
         current ? removeSearchItem(current, item.item_id) : current,
       );
-      setRelatedItems((current) =>
+      setSimilarItems((current) =>
         current.filter((candidate) => candidate.item_id !== item.item_id),
       );
     } catch (caught) {
@@ -1221,7 +1277,7 @@ export function App(props: {
     void performHeart(item);
   };
 
-  // A Search or Related answer that arrives while an Unkeep is held still has
+  // A Search or Similar answer that arrives while an Unkeep is held still has
   // its Item Kept; it shows as not Kept until the Undo ends.
   const withHeldUnkeep = (list: Item[]) => {
     const held = unkeeps.held()?.item;
@@ -1459,7 +1515,7 @@ export function App(props: {
     const wasArchive = mode() === "archive";
     setHeaderMenu();
     closeKeys();
-    closeRelated();
+    closeSimilar(true);
     closeReader();
     setReaderArchive(false);
     clearSearch();
@@ -1478,7 +1534,7 @@ export function App(props: {
     clearGo();
     setHeaderMenu();
     closeKeys();
-    closeRelated();
+    closeSimilar(true);
     closeReader();
     clearSearch();
     if (view() !== "feeds")
@@ -2047,7 +2103,7 @@ export function App(props: {
               pendingNew().length > 0 &&
               !searchActive() &&
               !readerID() &&
-              !relatedSource()
+              !similarSource()
             }
           >
             <button
@@ -2158,7 +2214,7 @@ export function App(props: {
                     onCopy: copyLink,
                     onSend: (item) => void sendItem(item),
                     onOriginal: openOriginal,
-                    onRelated: openRelated,
+                    onSimilar: openSimilar,
                     onApplyFeed: (item) => void applyFeed(item.feed_id),
                     onMarkBelow: markBelow,
                     onMarkStoryBelow: markStoryBelow,
@@ -2225,7 +2281,8 @@ export function App(props: {
               onSignal={setSignal}
               onHeart={toggleHeart}
               onCopy={copyLink}
-              onRelated={openRelated}
+              onSimilar={openSimilar}
+              onLongPress={openMatchSheet}
               onEscape={leaveSearch}
             />
           </Show>
@@ -2238,9 +2295,11 @@ export function App(props: {
                 initialPlayback={videoPlayback()}
                 active={
                   keyboard().owner === "reader" ||
+                  // Its own sheet or menu, right over it; not a result's or
+                  // Similar cell's sheet over Similar over it (#151).
                   ((keyboard().owner === "action-sheet" ||
                     keyboard().owner === "reader-menu") &&
-                    keyboard().overlays.includes("reader"))
+                    keyboard().overlays.at(-2) === "reader")
                 }
                 archive={readerArchive()}
                 hearted={item().hearted}
@@ -2270,7 +2329,7 @@ export function App(props: {
                   !readerArchive() &&
                   queueEvent(item().item_id, { clicked_through: true })
                 }
-                onRelated={() => openRelated(item())}
+                onSimilar={() => openSimilar(item())}
                 onApplyFeed={() => void applyFeed(item().feed_id)}
                 onRetry={() => {
                   api
@@ -2292,18 +2351,22 @@ export function App(props: {
               />
             )}
           </Show>
-          <Show when={relatedSource()}>
+          <Show when={similarSource()}>
             {(source) => (
-              <RelatedPanel
+              <SimilarPanel
                 source={source()}
-                items={relatedItems()}
-                loading={relatedLoading()}
-                active={keyboard().owner === "related"}
+                items={similarItems()}
+                loading={similarLoading()}
+                active={keyboard().owner === "similar" && !similarLeaving()}
                 linkActionID={linkActionID()}
-                onClose={closeRelated}
-                onWalk={openRelated}
+                mayAnimate={inputModality.movesOccasionalSurface}
+                leaving={similarLeaving()}
+                onLeft={endSimilar}
+                onClose={closeSimilar}
+                onWalk={openSimilar}
                 onOpen={(item) => {
-                  closeRelated();
+                  // The reader takes Similar's place at once.
+                  closeSimilar(true);
                   markOpened(item);
                 }}
                 onExternalOpen={openExternalItem}
@@ -2311,6 +2374,22 @@ export function App(props: {
                 onSignal={setSignal}
                 onHeart={toggleHeart}
                 onCopy={copyLink}
+                onLongPress={(item, cell) => openMatchSheet(item, false, cell)}
+              />
+            )}
+          </Show>
+          <Show when={matchSheet()} keyed>
+            {(sheet) => (
+              <MatchSheet
+                item={sheet.item}
+                archive={sheet.archive}
+                returnFocus={sheet.cell}
+                mayAnimate={inputModality.movesOccasionalSurface}
+                onClose={closeMatchSheet}
+                onSignal={(value) => setSignal(sheet.item, value)}
+                onHeart={() => toggleHeart(sheet.item)}
+                onSimilar={() => openSimilar(sheet.item)}
+                onCopy={() => copyLink(sheet.item)}
               />
             )}
           </Show>

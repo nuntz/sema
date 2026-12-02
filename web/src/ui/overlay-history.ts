@@ -6,7 +6,7 @@ export type OverlayKind =
   | "action-sheet"
   /** The desktop reader header's More menu. */
   | "reader-menu"
-  | "related"
+  | "similar"
   | "feeds"
   | "keyboard-help"
   | "search"
@@ -30,6 +30,7 @@ export interface OverlayHistoryLike {
   readonly state: unknown;
   pushState(data: unknown, unused: string): void;
   back(): void;
+  go(delta: number): void;
 }
 
 export interface PopStateSource {
@@ -53,6 +54,10 @@ interface OverlayEntry {
 
 export interface OverlayHistory {
   pushOverlay(kind: OverlayKind, onPop: () => void, history?: boolean): void;
+  /** Adds another history entry of `kind` over one already open, as each
+   * step of a Similar walk does (#151): Back pops only the top one, and
+   * `closeOverlay` closes them all. */
+  stackOverlay(kind: OverlayKind, onPop: () => void): void;
   keyboard(transient?: boolean, base?: "grid" | "reader"): KeyOwnership;
   closeOverlay(kind: OverlayKind): void;
   destroy(): void;
@@ -83,6 +88,12 @@ export function createOverlayHistory(
       semaOverlayID: entry.id,
       semaOverlaySession: session,
     };
+  };
+
+  const add = (entry: OverlayEntry) => {
+    entries.push(entry);
+    publish();
+    if (entry.history && programmaticPops === 0) pushEntry(entry);
   };
 
   const pushEntry = (entry: OverlayEntry) => {
@@ -145,19 +156,28 @@ export function createOverlayHistory(
         pushed: false,
         history,
       };
-      entries.push(entry);
-      publish();
-      if (history && programmaticPops === 0) pushEntry(entry);
+      add(entry);
+    },
+
+    stackOverlay(kind, onPop) {
+      add({ id: ++nextID, kind, onPop, pushed: false, history: true });
     },
 
     closeOverlay(kind) {
-      const index = entries.findIndex((entry) => entry.kind === kind);
-      if (index < 0) return;
-      const [entry] = entries.splice(index, 1);
+      const closing = entries.filter((entry) => entry.kind === kind);
+      if (closing.length === 0) return;
+      entries.splice(
+        0,
+        entries.length,
+        ...entries.filter((entry) => entry.kind !== kind),
+      );
       publish();
-      if (!entry.pushed) return;
+      const pushed = closing.filter((entry) => entry.pushed).length;
+      if (pushed === 0) return;
+      // One step back through every entry, so one popstate answers it.
       programmaticPops++;
-      history.back();
+      if (pushed === 1) history.back();
+      else history.go(-pushed);
     },
 
     destroy() {
@@ -182,6 +202,10 @@ export function pushOverlay(
   history = true,
 ): void {
   browserHistory().pushOverlay(kind, onPop, history);
+}
+
+export function stackOverlay(kind: OverlayKind, onPop: () => void): void {
+  browserHistory().stackOverlay(kind, onPop);
 }
 
 export function closeOverlay(kind: OverlayKind): void {
