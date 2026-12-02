@@ -55,6 +55,7 @@ export function SimilarPanel(props: {
   let scrim!: HTMLDivElement;
   let scrimPressed = false;
   let entrance: Animation[] = [];
+  let exit: Animation | undefined;
   const origin = document.activeElement;
   let returned = false;
   // Once, as it starts to leave or as it unmounts, whichever is first: the
@@ -163,6 +164,9 @@ export function SimilarPanel(props: {
   onCleanup(() => {
     window.removeEventListener("keydown", onKey);
     document.removeEventListener("keydown", keepTab, true);
+    // An exit cut short, as by a Similar opened while this one left, never
+    // ends the one that replaced it.
+    exit?.cancel();
     returnFocus();
   });
 
@@ -176,18 +180,19 @@ export function SimilarPanel(props: {
       (leaving) => {
         if (!leaving) return;
         returnFocus();
+        // Read where an entrance still running has reached, so the exit
+        // leaves from there.
+        const frames = away();
+        const scrimFrom = getComputedStyle(scrim).opacity;
         for (const animation of entrance) animation.cancel();
         const timing = {
           duration: PEEK_GROW_MS,
           easing: PEEK_EASING,
           fill: "forwards" as const,
         };
-        const out = panel.animate(away(), timing);
-        scrim.animate(
-          [{ opacity: getComputedStyle(scrim).opacity }, { opacity: 0 }],
-          timing,
-        );
-        out.finished.then(props.onLeft, () => undefined);
+        exit = panel.animate(frames, timing);
+        scrim.animate([{ opacity: scrimFrom }, { opacity: 0 }], timing);
+        exit.finished.then(props.onLeft, () => undefined);
       },
       { defer: true },
     ),

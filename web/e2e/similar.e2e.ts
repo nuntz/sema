@@ -187,6 +187,28 @@ test.describe("Similar's focus", () => {
       });
 });
 
+test("the Similar action draws its own icon, neither Search's magnifier nor Copy link", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openApp(page);
+  await page.keyboard.press("/");
+  await page.keyboard.type("topic");
+  const cell = page.locator('.search-results [data-search-id="result-0"]');
+  const glyph = (locator: Locator) =>
+    locator
+      .locator("svg")
+      .first()
+      .evaluate((svg) => svg.innerHTML);
+  const similar = await glyph(
+    cell.getByRole("button", { name: "Similar", exact: true }),
+  );
+  const copy = await glyph(cell.getByRole("button", { name: "Copy link" }));
+  const search = await glyph(page.locator(".search-field"));
+  expect(similar).not.toBe(copy);
+  expect(similar).not.toBe(search);
+});
+
 test.describe("a walk through Similar", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 

@@ -115,8 +115,9 @@ export function MatchCell(props: {
       unread: unread(),
       read: item().read && !props.archive,
     });
-  // A phone's results hide the action row, whose pressed buttons are the
-  // marks elsewhere, so they show the grid's phone chip instead. A Kept Item
+  // A phone's results, and every result and Similar cell under touch (#151),
+  // hide the action row, whose pressed buttons are the marks elsewhere, so
+  // they show the grid's phone chip instead. A Kept Item
   // is Boosted, so its chip is the Kept one (#84).
   const chip = (): "keep" | "boost" | "bury" | undefined =>
     item().hearted
