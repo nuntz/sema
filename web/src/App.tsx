@@ -197,6 +197,8 @@ export function App(props: {
   const [searchFocusedID, setSearchFocusedID] = createSignal("");
   const [searchFocusVersion, setSearchFocusVersion] = createSignal(0);
   const [similarLoading, setSimilarLoading] = createSignal(false);
+  // Similar moving out after a pointer or a finger closed it (#147 D9).
+  const [similarLeaving, setSimilarLeaving] = createSignal(false);
   const [readerArchive, setReaderArchive] = createSignal(false);
   const [filterOpen, setFilterOpen] = createSignal(false);
   const [scopeCollapse, setScopeCollapse] = createSignal(
@@ -943,17 +945,30 @@ export function App(props: {
   const endSimilar = () => {
     similarVersion++;
     similarTrail = [];
+    setSimilarLeaving(false);
     setSimilarSource();
     setSimilarItems([]);
     setSimilarLoading(false);
+  };
+
+  // Similar leaves in place for a key and moves out for a pointer or a
+  // finger, asking the input that closed it (#147 D9).
+  const leaveSimilar = (inPlace = !inputModality.movesOccasionalSurface()) => {
+    if (inPlace) endSimilar();
+    else {
+      similarVersion++;
+      setSimilarLeaving(true);
+    }
   };
 
   // Opens Similar for `item`, or, with Similar open, walks to it: each walk is
   // a history entry, so Back returns to the source before.
   const openSimilar = (item: Item) => {
     const source = similarSource();
-    if (!source) pushOverlay("similar", endSimilar);
-    else {
+    if (!source || similarLeaving()) {
+      if (source) endSimilar();
+      pushOverlay("similar", () => leaveSimilar());
+    } else {
       if (source.item_id === item.item_id) return;
       similarTrail.push(source);
       stackOverlay("similar", () => {
@@ -964,10 +979,10 @@ export function App(props: {
     loadSimilar(item);
   };
 
-  const closeSimilar = () => {
-    if (!similarSource()) return;
+  const closeSimilar = (inPlace?: boolean) => {
+    if (!similarSource() || similarLeaving()) return;
     closeOverlay("similar");
-    endSimilar();
+    leaveSimilar(inPlace);
   };
 
   const finishReaderClose = () => {
@@ -1482,7 +1497,7 @@ export function App(props: {
     const wasArchive = mode() === "archive";
     setHeaderMenu();
     closeKeys();
-    closeSimilar();
+    closeSimilar(true);
     closeReader();
     setReaderArchive(false);
     clearSearch();
@@ -1501,7 +1516,7 @@ export function App(props: {
     clearGo();
     setHeaderMenu();
     closeKeys();
-    closeSimilar();
+    closeSimilar(true);
     closeReader();
     clearSearch();
     if (view() !== "feeds")
@@ -2321,12 +2336,16 @@ export function App(props: {
                 source={source()}
                 items={similarItems()}
                 loading={similarLoading()}
-                active={keyboard().owner === "similar"}
+                active={keyboard().owner === "similar" && !similarLeaving()}
                 linkActionID={linkActionID()}
+                mayAnimate={inputModality.movesOccasionalSurface}
+                leaving={similarLeaving()}
+                onLeft={endSimilar}
                 onClose={closeSimilar}
                 onWalk={openSimilar}
                 onOpen={(item) => {
-                  closeSimilar();
+                  // The reader takes Similar's place at once.
+                  closeSimilar(true);
                   markOpened(item);
                 }}
                 onExternalOpen={openExternalItem}

@@ -1276,10 +1276,12 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .similar-layer { position: fixed; inset: 0; z-index: 140; display: flex; justify-content: flex-end; background: transparent; }
 .sheet-scrim-visual { position: absolute; inset: 0; pointer-events: none; transition: opacity 180ms ease-out; }
 .sheet-scrim-visual { background: var(--sheet-scrim); animation: sheet-scrim-in 180ms ease-out; }
-.similar-panel { position: relative; z-index: 1; width: min(var(--drawer-w), 100%); height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--control-wash-strong); background: var(--surface-page); box-shadow: var(--shadow-similar); animation: similar-in 200ms ease-out; transition: transform 180ms ease-out; }
+.similar-panel { position: relative; z-index: 1; width: min(var(--drawer-w), 100%); height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--control-wash-strong); background: var(--surface-page); box-shadow: var(--shadow-similar); transition: transform 180ms ease-out; }
 /* Similar takes focus as it opens and on each walk; the dialog itself draws no ring. */
 .similar-panel:focus { outline: none; }
-@keyframes similar-in { from { transform: translateX(100%); } }
+/* Similar's entrance and exit are SimilarPanel's own element.animate, which a key skips (#151). */
+.similar-layer > .sheet-scrim-visual { animation: none; }
+.similar-layer[data-leaving] { pointer-events: none; }
 .similar-grabber { display: none; }
 .similar-panel > header { min-height: calc(72px + var(--safe-top)); padding: calc(13px + var(--safe-top)) 15px 12px 18px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--hairline); }
 .similar-panel > header > div { min-width: 0; flex: 1; }
@@ -1906,7 +1908,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .search-results { padding: 0 14px 34px; }
   .search-cell-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .similar-layer { align-items: flex-end; }
-  .similar-panel { width: 100%; height: 76%; border: 1px solid var(--control-wash-strong); border-bottom: 0; border-radius: 14px 14px 0 0; animation-name: sheet-in; touch-action: pan-y; }
+  .similar-panel { width: 100%; height: 76%; border: 1px solid var(--control-wash-strong); border-bottom: 0; border-radius: 14px 14px 0 0; touch-action: pan-y; }
   .similar-grabber { position: relative; width: 44px; height: 44px; margin: 0 auto -33px; display: block; flex: none; }
   .similar-panel > header { min-height: 66px; padding-top: 8px; }
   :where(.search-results) .grid-cell { border-radius: 10px; }

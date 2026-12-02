@@ -1,3 +1,4 @@
+import { animationTimeline, startedAnimations } from "./animations";
 import { stubGridAPI } from "./grid-header";
 import { openReader } from "./reader";
 import { expect, type Locator, type Page, test } from "./test";
@@ -228,5 +229,146 @@ test.describe("a walk through Similar", () => {
     await expect(similarTo(page, cursorTitle)).toBeVisible();
     await page.goBack();
     await expect(anySimilar(page)).toHaveCount(0);
+  });
+});
+
+/** Records, from now on, every animation and transition started on Similar or
+ * inside it, by `element.animate` or by CSS, each as "what on which element";
+ * the unread dots' fade aside.
+ * Held across Similar's unmount, so a step can read what a close started
+ * after the close has removed it. */
+async function recordSimilarMotion(page: Page) {
+  await page.evaluate(() => {
+    const log: string[] = [];
+    (window as unknown as { similarMotion: string[] }).similarMotion = log;
+    // A cell's unread dot fades in as it renders, which isn't Similar's.
+    const onSimilar = (target: EventTarget | null) =>
+      target instanceof Element &&
+      target.closest(".similar-layer") !== null &&
+      !target.matches(".unread-dot");
+    const name = (target: Element) => `.${[...target.classList].join(".")}`;
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      if (onSimilar(this)) log.push(`animate() on ${name(this)}`);
+      return animate.apply(this, args);
+    };
+    for (const type of ["animationstart", "transitionrun"])
+      document.addEventListener(
+        type,
+        (event) => {
+          if (onSimilar(event.target))
+            log.push(`${type} on ${name(event.target as Element)}`);
+        },
+        true,
+      );
+  });
+  return () =>
+    page.evaluate(
+      () => (window as unknown as { similarMotion: string[] }).similarMotion,
+    );
+}
+
+const layer = (page: Page) => page.locator(".similar-layer");
+/** Similar's own motion: a cell's unread dot fades in as it renders. */
+const similarMotion = (page: Page) =>
+  startedAnimations(layer(page), { durations: true, except: [".unread-dot"] });
+const moves180ms = [
+  "animate() on .sheet-scrim-visual for 180ms",
+  "animate() on .similar-panel for 180ms",
+];
+
+// Similar is an occasional surface (input-modality.ts, #147 D9): it opens
+// and closes in 180ms for a pointer or a finger, and in place for a key, each
+// step asking the input behind it. Each step holds the animation timeline, so
+// a poll reads the first frame of whatever the step started.
+test.describe("Similar's motion", () => {
+  test("a key opens it in place, and a pointer's close moves it out", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const { cursorTitle } = await openApp(page);
+    const hold = await animationTimeline(page);
+
+    await hold(true);
+    await page.keyboard.press("r");
+    await expect(similarTo(page, cursorTitle)).toBeVisible();
+    await expect(anySimilar(page).locator("[data-similar-id]")).toHaveCount(3);
+    await expect.poll(() => similarMotion(page)).toEqual([]);
+
+    await anySimilar(page)
+      .getByRole("button", { name: "Close Similar" })
+      .click();
+    await expect.poll(() => similarMotion(page)).toEqual(moves180ms);
+    await hold(false);
+    await expect(layer(page)).toHaveCount(0);
+  });
+
+  test("a pointer opens it in 180ms, and a key closes it in place", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const { cursorTitle } = await openApp(page);
+    await page.keyboard.press("Enter");
+    await expect(openReader(page)).toBeVisible();
+    const hold = await animationTimeline(page);
+
+    await hold(true);
+    await openReader(page)
+      .getByRole("button", { name: "Similar", exact: true })
+      .click();
+    await expect(similarTo(page, cursorTitle)).toBeVisible();
+    await expect.poll(() => similarMotion(page)).toEqual(moves180ms);
+    await hold(false);
+    await expect.poll(() => similarMotion(page)).toEqual([]);
+
+    const motion = await recordSimilarMotion(page);
+    await hold(true);
+    await page.keyboard.press("Escape");
+    await expect(layer(page)).toHaveCount(0);
+    expect(await motion()).toEqual([]);
+  });
+
+  test.describe("by touch", () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+    test("a finger opens and closes it in 180ms", async ({ page }) => {
+      const { cursorID, cursorTitle } = await openApp(page);
+      const hold = await animationTimeline(page);
+      const press = await gridCell(page, cursorID)
+        .locator(".cell-main")
+        .evaluate((element) => {
+          const rect = element.getBoundingClientRect();
+          return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+        });
+      const session = await page.context().newCDPSession(page);
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [press],
+      });
+      const sheet = page.getByRole("dialog", {
+        name: `Actions for ${cursorTitle}`,
+      });
+      await expect(sheet).toBeVisible();
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await session.detach();
+
+      await hold(true);
+      await sheet.getByRole("button", { name: "Similar" }).tap();
+      await expect(similarTo(page, cursorTitle)).toBeVisible();
+      await expect.poll(() => similarMotion(page)).toEqual(moves180ms);
+      await hold(false);
+      await expect.poll(() => similarMotion(page)).toEqual([]);
+
+      await hold(true);
+      await anySimilar(page)
+        .getByRole("button", { name: "Close Similar" })
+        .tap();
+      await expect.poll(() => similarMotion(page)).toEqual(moves180ms);
+      await hold(false);
+      await expect(layer(page)).toHaveCount(0);
+    });
   });
 });

@@ -2,6 +2,7 @@ import {
   createEffect,
   createSignal,
   For,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -12,20 +13,33 @@ import type { Item } from "../types";
 import { phoneViewportQuery } from "../viewport";
 import { isEditingTarget } from "./keyboard";
 import { MatchCell } from "./MatchCell";
+import { PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
 import { keepTabInside } from "./sheet-focus";
 import { useSheetDrag } from "./use-sheet-drag";
 
 /** The Similar Overlay: the Items closest to `source`, over the grid, Search
  * or the reader (#147 D9–D11, #151). It owns focus while open: focus moves
  * into it, Tab stays inside, and however it closes, focus returns to what
- * had it when Similar opened, through any walk. */
+ * had it when Similar opened, through any walk.
+ *
+ * It moves like the Peek (D9): it enters and leaves in 180ms when
+ * `mayAnimate` allows as it opens, and when App sets `leaving`, and otherwise
+ * appears and goes in place. */
 export function SimilarPanel(props: {
   source: Item;
   items: Item[];
   loading: boolean;
   active: boolean;
   linkActionID: string;
-  onClose(): void;
+  /** Whether opening now may move (input-modality.ts), asked once as it
+   * mounts. */
+  mayAnimate(): boolean;
+  /** Set when a pointer or a finger closed it: it moves out, then calls
+   * `onLeft`. A key's close unmounts it instead. */
+  leaving: boolean;
+  onLeft(): void;
+  /** `inPlace` when a drag has already moved it away. */
+  onClose(inPlace?: boolean): void;
   onWalk(item: Item): void;
   onOpen(item: Item): void;
   onExternalOpen(item: Item): void;
@@ -36,15 +50,37 @@ export function SimilarPanel(props: {
 }) {
   let body!: HTMLDivElement;
   let panel!: HTMLElement;
+  let scrim!: HTMLDivElement;
   let scrimPressed = false;
+  let entrance: Animation[] = [];
   const origin = document.activeElement;
+  let returned = false;
+  // Once, as it starts to leave or as it unmounts, whichever is first: the
+  // user may have moved on by the time a moving exit ends.
+  const returnFocus = () => {
+    if (returned) return;
+    returned = true;
+    if (origin instanceof HTMLElement && origin.isConnected)
+      origin.focus({ preventScroll: true });
+  };
+  const away = () =>
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? [{ opacity: 1 }, { opacity: 0 }]
+      : [
+          { transform: getComputedStyle(panel).transform },
+          {
+            transform: window.matchMedia(phoneViewportQuery).matches
+              ? "translateY(100%)"
+              : "translateX(100%)",
+          },
+        ];
   const [focusedID, setFocusedID] = createSignal("");
   const sheetDrag = useSheetDrag({
     panel: () => panel,
     enabled: () => window.matchMedia(phoneViewportQuery).matches,
     scrollTop: (target) =>
       target instanceof Node && body?.contains(target) ? body.scrollTop : 0,
-    onDismiss: props.onClose,
+    onDismiss: () => props.onClose(true),
   });
 
   createEffect(() => {
@@ -114,17 +150,50 @@ export function SimilarPanel(props: {
   onMount(() => {
     window.addEventListener("keydown", onKey);
     document.addEventListener("keydown", keepTab, true);
+    if (!props.mayAnimate()) return;
+    const timing = { duration: PEEK_GROW_MS, easing: PEEK_EASING };
+    entrance = [
+      panel.animate(away().reverse(), timing),
+      scrim.animate([{ opacity: 0 }, { opacity: 1 }], timing),
+    ];
   });
   onCleanup(() => {
     window.removeEventListener("keydown", onKey);
     document.removeEventListener("keydown", keepTab, true);
-    if (origin instanceof HTMLElement && origin.isConnected)
-      origin.focus({ preventScroll: true });
+    returnFocus();
   });
+
+  createEffect(() => {
+    panel.inert = props.leaving;
+  });
+
+  createEffect(
+    on(
+      () => props.leaving,
+      (leaving) => {
+        if (!leaving) return;
+        returnFocus();
+        for (const animation of entrance) animation.cancel();
+        const timing = {
+          duration: PEEK_GROW_MS,
+          easing: PEEK_EASING,
+          fill: "forwards" as const,
+        };
+        const out = panel.animate(away(), timing);
+        scrim.animate(
+          [{ opacity: getComputedStyle(scrim).opacity }, { opacity: 0 }],
+          timing,
+        );
+        out.finished.then(props.onLeft, () => undefined);
+      },
+      { defer: true },
+    ),
+  );
 
   return (
     <div
       class="similar-layer"
+      data-leaving={props.leaving ? "" : undefined}
       role="presentation"
       onPointerDown={(event) => {
         scrimPressed = event.target === event.currentTarget;
@@ -139,6 +208,7 @@ export function SimilarPanel(props: {
       }}
     >
       <div
+        ref={scrim}
         class="sheet-scrim-visual"
         aria-hidden="true"
         style={{ opacity: sheetDrag.scrimOpacity() }}
@@ -166,7 +236,7 @@ export function SimilarPanel(props: {
           <button
             type="button"
             aria-label="Close Similar"
-            onClick={props.onClose}
+            onClick={() => props.onClose()}
           >
             <Icon name="close" />
           </button>
