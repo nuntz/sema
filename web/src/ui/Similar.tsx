@@ -8,6 +8,7 @@ import {
   Show,
 } from "solid-js";
 import { Icon } from "../components/Icon";
+import { coarsePointerQuery } from "../input-modality";
 import { SIMILAR_FAILED, similarAnnouncement } from "../search";
 import type { SignalValue } from "../signal-feedback";
 import type { Item } from "../types";
@@ -78,9 +79,13 @@ export function Similar(props: {
       : [
           { transform: getComputedStyle(overlay).transform },
           {
-            transform: window.matchMedia(phoneViewportQuery).matches
-              ? "translateY(100%)"
-              : "translateX(100%)",
+            // A finger drags Similar down at any width, so under touch it
+            // moves down too; a phone lays it out as a bottom sheet (#147).
+            transform:
+              window.matchMedia(phoneViewportQuery).matches ||
+              window.matchMedia(coarsePointerQuery).matches
+                ? "translateY(100%)"
+                : "translateX(100%)",
           },
         ];
   const [focusedID, setFocusedID] = createSignal("");

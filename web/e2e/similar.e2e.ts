@@ -401,6 +401,50 @@ test.describe("Similar's motion", () => {
   });
 });
 
+/** What Similar's overlay itself started, with each one's transforms. */
+const overlayTransforms = (page: Page) =>
+  startedAnimations(page.locator(".similar-overlay"), {
+    except: [".unread-dot"],
+    frames: "transform",
+  });
+
+// A phone on its side lays Similar out as a drawer, which a finger drags down
+// by its grabber and header, so under touch it enters and leaves downward
+// too, rather than sideways the way a mouse sees it go (#147 S7).
+test.describe(`Similar under touch at ${landscapePhone.width}×${landscapePhone.height}`, () => {
+  test.use({ hasTouch: true, viewport: landscapePhone });
+
+  test("enters and leaves downward, the way it drags", async ({ page }) => {
+    const { cursorID, cursorTitle } = await openApp(page);
+    const hold = await animationTimeline(page);
+    const sheet = await longPress(
+      page,
+      gridCell(page, cursorID).locator(".cell-main"),
+      cursorTitle,
+    );
+    await hold(true);
+    await sheet.getByRole("button", { name: "Similar" }).tap();
+    await expect(similarTo(page, cursorTitle)).toBeVisible();
+    await expect
+      .poll(() => overlayTransforms(page))
+      .toEqual([
+        "animate() on .similar-overlay transform translateY(100%) → matrix(1, 0, 0, 1, 0, 0)",
+      ]);
+    await hold(false);
+    await expect.poll(() => overlayTransforms(page)).toEqual([]);
+
+    await hold(true);
+    await anySimilar(page).getByRole("button", { name: "Close Similar" }).tap();
+    await expect
+      .poll(() => overlayTransforms(page))
+      .toEqual([
+        "animate() on .similar-overlay transform matrix(1, 0, 0, 1, 0, 0) → translateY(100%)",
+      ]);
+    await hold(false);
+    await expect(layer(page)).toHaveCount(0);
+  });
+});
+
 /** The centre of `locator`, read once Similar has settled in place. */
 const centreOf = async (locator: Locator) => {
   await animationsFinished(layer(locator.page()), { subtree: true });
