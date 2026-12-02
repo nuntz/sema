@@ -23,4 +23,10 @@ describe("openLabel", () => {
       "Open A title, buried, read",
     );
   });
+
+  it("speaks a Kept Item, whose marker is aria-hidden", () => {
+    expect(
+      openLabel({ title: "A title", signal: 1, read: true, kept: true }),
+    ).toBe("Open A title, boosted, kept, read");
+  });
 });

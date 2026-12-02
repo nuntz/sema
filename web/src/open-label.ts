@@ -10,6 +10,8 @@ export function openLabel(cell: {
   host?: string;
   signal: SignalValue;
   unread?: boolean;
+  /** Kept, where the cell's Kept marker or chip is aria-hidden. */
+  kept?: boolean;
   read: boolean;
   /** The time-left sentence, while the Item is near Expiring. */
   expiry?: string;
@@ -17,6 +19,7 @@ export function openLabel(cell: {
   return [
     `Open ${cell.title}${cell.host ? ` on ${cell.host}` : ""}`,
     spokenSignal(cell.signal),
+    cell.kept ? ", kept" : "",
     cell.unread ? ", unread" : "",
     cell.read ? ", read" : "",
     cell.expiry ? `, ${cell.expiry}` : "",
