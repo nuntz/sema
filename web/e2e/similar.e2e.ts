@@ -471,3 +471,78 @@ test("in the installed app, Similar's last row clears the home indicator", async
     )
     .toBe("clear");
 });
+
+/** Holds a finger on `locator` until the action sheet named for `title`
+ * opens, then lifts it, and returns the sheet. */
+async function longPress(page: Page, locator: Locator, title: string) {
+  const press = await locator.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height - 12 };
+  });
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [press],
+  });
+  const sheet = page.getByRole("dialog", { name: `Actions for ${title}` });
+  await expect(sheet).toBeVisible();
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await session.detach();
+  return sheet;
+}
+
+const sheetRows = ["Boost", "Bury", "Keep", "Similar", "Copy link"];
+
+// Touch drops the hover action rows of result and Similar cells, and a long
+// press opens the grid's action sheet in their place (#147 D11).
+for (const viewport of [{ width: 390, height: 844 }, landscapePhone])
+  test.describe(`a long press at ${viewport.width}×${viewport.height}`, () => {
+    test.use({ hasTouch: true, viewport });
+
+    test("on a Similar cell opens the action sheet over Similar, whose Similar walks", async ({
+      page,
+    }) => {
+      const { cursorID, cursorTitle } = await openApp(page);
+      await page.keyboard.press("r");
+      const dialog = similarTo(page, cursorTitle);
+      const cell = similarCell(page, `${cursorID}-near-1`);
+      await expect(cell).toBeVisible();
+      await expect(cell.locator(".cell-actions")).toBeHidden();
+      await animationsFinished(layer(page), { subtree: true });
+
+      const sheet = await longPress(page, cell, `Near ${cursorID} 1`);
+      await expect(sheet.getByRole("button")).toHaveText(sheetRows);
+      await expect(sheet.getByRole("button").first()).toBeFocused();
+      // The press opened nothing under it.
+      await expect(openReader(page)).toHaveCount(0);
+      await sheet.getByRole("button", { name: "Similar" }).tap();
+      await expect(sheet).toHaveCount(0);
+      await expect(similarTo(page, `Near ${cursorID} 1`)).toBeVisible();
+      await page.goBack();
+      await expect(dialog).toBeVisible();
+    });
+
+    test("on a result opens the action sheet, whose Boost Boosts it", async ({
+      page,
+    }) => {
+      await openApp(page);
+      await page.keyboard.press("/");
+      await page.keyboard.type("topic");
+      const cell = page.locator('.search-results [data-search-id="result-1"]');
+      await expect(cell).toBeVisible();
+      await expect(cell.locator(".cell-actions")).toBeHidden();
+
+      const sheet = await longPress(page, cell, "Result 1");
+      await expect(sheet.getByRole("button")).toHaveText(sheetRows);
+      await expect(openReader(page)).toHaveCount(0);
+      await sheet.getByRole("button", { name: "Boost" }).tap();
+      await expect(sheet).toHaveCount(0);
+      await expect(cell).toHaveAttribute("data-signal", "1");
+      await expect(
+        cell.locator('.signal-mobile-chip[data-action="boost"]'),
+      ).toBeVisible();
+    });
+  });

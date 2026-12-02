@@ -37,6 +37,8 @@ interface SearchResultsProps {
   onHeart(item: Item): void;
   onCopy(item: Item): void;
   onSimilar(item: Item): void;
+  /** A long press on a result, under touch (#151). */
+  onLongPress(item: Item, archive: boolean, cell: HTMLElement): void;
   onEscape(): void;
 }
 
@@ -178,6 +180,9 @@ export function SearchResults(props: SearchResultsProps) {
                       onHeart={() => props.onHeart(item)}
                       onCopy={() => props.onCopy(item)}
                       onSimilar={() => props.onSimilar(item)}
+                      onLongPress={(cell) =>
+                        props.onLongPress(item, section.archive, cell)
+                      }
                     />
                   )}
                 </For>

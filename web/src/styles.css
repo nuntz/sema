@@ -1076,6 +1076,12 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .grid-cell.match-cell .cell-meta > span:is(.match-age, .refined-read-label, .unread-dot) { flex: none; }
 .match-cell .refined-read-label { display: inline-flex; align-items: center; gap: 4px; }
 .match-cell.reddit-cell .cell-copy { padding-right: 34px; }
+/* Under touch, result and Similar cells drop their hover action rows at any
+   width: the chip shows their marks, and a long press opens the action sheet (#151). */
+@media (pointer: coarse) {
+  .match-cell > .match-band > .cell-actions { display: none; }
+  .match-cell > .match-band > .signal-mobile-chip { display: grid; }
+}
 /* A Similar cell's feed line is narrow, so the check stands alone (#98). */
 .similar-cell .refined-read-word { display: none; }
 .search-empty, .similar-empty { margin-top: 26px; padding: 26px 24px; border: 1px solid var(--line-medium); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow-raised); }
@@ -1279,6 +1285,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .similar-panel { position: relative; z-index: 1; width: min(var(--drawer-w), 100%); height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--control-wash-strong); background: var(--surface-page); box-shadow: var(--shadow-similar); transition: transform 180ms ease-out; }
 /* Similar takes focus as it opens and on each walk; the dialog itself draws no ring. */
 .similar-panel:focus { outline: none; }
+/* A result's or Similar cell's sheet opens over Similar (#151). */
+.match-sheet-layer { z-index: 150; }
 /* Similar's entrance and exit are SimilarPanel's own element.animate, which a key skips (#151). */
 .similar-layer > .sheet-scrim-visual { animation: none; }
 .similar-layer[data-leaving] { pointer-events: none; }

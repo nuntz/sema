@@ -86,6 +86,7 @@ import {
   readCharacterShortcuts,
   scopeShortcuts,
 } from "./ui/keyboard";
+import { MatchSheet } from "./ui/MatchSheet";
 import { NoticeMember, NoticeStack, pauseWhileHeld } from "./ui/NoticeStack";
 import {
   closeOverlay,
@@ -197,6 +198,12 @@ export function App(props: {
   const [searchFocusedID, setSearchFocusedID] = createSignal("");
   const [searchFocusVersion, setSearchFocusVersion] = createSignal(0);
   const [similarLoading, setSimilarLoading] = createSignal(false);
+  // The action sheet a long press opens on a result or Similar cell (#151).
+  const [matchSheet, setMatchSheet] = createSignal<{
+    item: Item;
+    archive: boolean;
+    cell: HTMLElement;
+  }>();
   // Similar moving out after a pointer or a finger closed it (#147 D9).
   const [similarLeaving, setSimilarLeaving] = createSignal(false);
   const [readerArchive, setReaderArchive] = createSignal(false);
@@ -977,6 +984,17 @@ export function App(props: {
       });
     }
     loadSimilar(item);
+  };
+
+  const openMatchSheet = (item: Item, archive: boolean, cell: HTMLElement) => {
+    if (!matchSheet()) pushOverlay("action-sheet", () => setMatchSheet());
+    setMatchSheet({ item, archive, cell });
+  };
+
+  const closeMatchSheet = () => {
+    if (!matchSheet()) return;
+    closeOverlay("action-sheet");
+    setMatchSheet();
   };
 
   const closeSimilar = (inPlace?: boolean) => {
@@ -2264,6 +2282,7 @@ export function App(props: {
               onHeart={toggleHeart}
               onCopy={copyLink}
               onSimilar={openSimilar}
+              onLongPress={openMatchSheet}
               onEscape={leaveSearch}
             />
           </Show>
@@ -2276,9 +2295,11 @@ export function App(props: {
                 initialPlayback={videoPlayback()}
                 active={
                   keyboard().owner === "reader" ||
+                  // Its own sheet or menu, right over it; not a result's or
+                  // Similar cell's sheet over Similar over it (#151).
                   ((keyboard().owner === "action-sheet" ||
                     keyboard().owner === "reader-menu") &&
-                    keyboard().overlays.includes("reader"))
+                    keyboard().overlays.at(-2) === "reader")
                 }
                 archive={readerArchive()}
                 hearted={item().hearted}
@@ -2353,6 +2374,22 @@ export function App(props: {
                 onSignal={setSignal}
                 onHeart={toggleHeart}
                 onCopy={copyLink}
+                onLongPress={(item, cell) => openMatchSheet(item, false, cell)}
+              />
+            )}
+          </Show>
+          <Show when={matchSheet()} keyed>
+            {(sheet) => (
+              <MatchSheet
+                item={sheet.item}
+                archive={sheet.archive}
+                returnFocus={sheet.cell}
+                mayAnimate={inputModality.movesOccasionalSurface}
+                onClose={closeMatchSheet}
+                onSignal={(value) => setSignal(sheet.item, value)}
+                onHeart={() => toggleHeart(sheet.item)}
+                onSimilar={() => openSimilar(sheet.item)}
+                onCopy={() => copyLink(sheet.item)}
               />
             )}
           </Show>

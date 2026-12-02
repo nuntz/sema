@@ -47,6 +47,8 @@ export function SimilarPanel(props: {
   onSignal(item: Item, value: -1 | 0 | 1): void;
   onHeart(item: Item): void;
   onCopy(item: Item): void;
+  /** A long press on a cell, under touch. */
+  onLongPress(item: Item, cell: HTMLElement): void;
 }) {
   let body!: HTMLDivElement;
   let panel!: HTMLElement;
@@ -284,6 +286,7 @@ export function SimilarPanel(props: {
                       onHeart={() => props.onHeart(item)}
                       onCopy={() => props.onCopy(item)}
                       onSimilar={() => props.onWalk(item)}
+                      onLongPress={(cell) => props.onLongPress(item, cell)}
                     />
                   )}
                 </For>
