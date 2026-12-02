@@ -21,7 +21,7 @@ export type GridCommand =
   | "original"
   | "image"
   | "order"
-  | "related"
+  | "similar"
   | "send";
 export type AppCommand =
   | "toggle-help"
@@ -42,7 +42,7 @@ export type ReaderCommand =
   | "heart"
   | "copy"
   | "original"
-  | "related"
+  | "similar"
   | "send";
 
 const gridBindings: Record<string, GridCommand> = {
@@ -74,7 +74,7 @@ const gridBindings: Record<string, GridCommand> = {
   i: "image",
   v: "original",
   t: "order",
-  r: "related",
+  r: "similar",
   s: "send",
 };
 
@@ -106,7 +106,7 @@ const readerBindings: Record<string, ReaderCommand> = {
   K: "heart",
   c: "copy",
   v: "original",
-  r: "related",
+  r: "similar",
   s: "send",
 };
 
@@ -186,7 +186,7 @@ const globalOwners: readonly KeyOwner[] = [
   "grid",
   "reader",
   "action-sheet",
-  "related",
+  "similar",
   "feeds",
   "keyboard-help",
   "search",
@@ -197,20 +197,20 @@ const gridBlockers: readonly OverlayKind[] = [
   "reader",
   "keyboard-help",
   "search",
-  "related",
+  "similar",
   "feeds",
 ];
 export const appShortcutPermissions = {
   "toggle-help": { owners: globalOwners, blocked: [] },
   "close-help": { owners: globalOwners, blocked: [] },
-  search: { owners: globalOwners, blocked: ["reader", "related"] },
+  search: { owners: globalOwners, blocked: ["reader", "similar"] },
   "go-prefix": {
     owners: ["grid", "feeds"],
     blocked: [
       "reader",
       "keyboard-help",
       "search",
-      "related",
+      "similar",
       "action-sheet",
       "feeds-dialog",
     ],

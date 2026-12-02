@@ -364,9 +364,7 @@ test("disabling character shortcuts persists and keeps native navigation availab
   await expect(help.getByText("Keep / unkeep", { exact: true })).toBeVisible();
   // The map says Peek, the glossary's word, never lightbox (#132).
   await expect(help).not.toContainText(/lightbox/i);
-  await expect(
-    help.getByText("Show related coverage", { exact: true }),
-  ).toBeVisible();
+  await expect(help.getByText("Similar Items", { exact: true })).toBeVisible();
   await page.screenshot({ path: "/tmp/sema-keyboard-help-desktop.png" });
   await page.setViewportSize({ width: 393, height: 852 });
   await page.screenshot({ path: "/tmp/sema-keyboard-help-phone.png" });

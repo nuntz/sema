@@ -63,7 +63,7 @@ const groups = [
       ["s", "Send (set up in Feeds & settings)"],
       ["v", "Open original"],
       ["i", "Toggle Peek in grid · Play in reader"],
-      ["r", "Show related coverage"],
+      ["r", "Similar Items"],
     ],
   },
   {

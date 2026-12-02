@@ -67,12 +67,12 @@ describe("overlay history", () => {
     const overlays = createOverlayHistory(browser, browser);
     const closed: string[] = [];
     overlays.pushOverlay("reader", () => closed.push("reader"));
-    overlays.pushOverlay("related", () => closed.push("related"));
+    overlays.pushOverlay("similar", () => closed.push("similar"));
 
     browser.goTo(1);
-    expect(closed).toEqual(["related"]);
+    expect(closed).toEqual(["similar"]);
     browser.goTo(0);
-    expect(closed).toEqual(["related", "reader"]);
+    expect(closed).toEqual(["similar", "reader"]);
   });
 
   it("closes every overlay above a multi-entry pop target", () => {
@@ -80,11 +80,11 @@ describe("overlay history", () => {
     const overlays = createOverlayHistory(browser, browser);
     const closed: string[] = [];
     overlays.pushOverlay("reader", () => closed.push("reader"));
-    overlays.pushOverlay("related", () => closed.push("related"));
+    overlays.pushOverlay("similar", () => closed.push("similar"));
     overlays.pushOverlay("keyboard-help", () => closed.push("keyboard"));
 
     browser.goTo(0);
-    expect(closed).toEqual(["keyboard", "related", "reader"]);
+    expect(closed).toEqual(["keyboard", "similar", "reader"]);
   });
 
   it("backs exactly once for a UI close without firing its callback", () => {
@@ -116,7 +116,7 @@ describe("overlay history", () => {
     const overlays = createOverlayHistory(browser, browser);
     overlays.pushOverlay("action-sheet", () => undefined);
     overlays.closeOverlay("action-sheet");
-    overlays.pushOverlay("related", () => undefined);
+    overlays.pushOverlay("similar", () => undefined);
 
     expect(browser.pushes).toBe(1);
     browser.goTo(0);
@@ -136,10 +136,10 @@ it("transfers keyboard ownership immediately, including deferred pushes and brow
   });
   overlays.closeOverlay("lightbox");
   expect(overlays.keyboard().owner).toBe("reader");
-  overlays.pushOverlay("related", () => undefined);
-  expect(overlays.keyboard().owner).toBe("related");
+  overlays.pushOverlay("similar", () => undefined);
+  expect(overlays.keyboard().owner).toBe("similar");
   browser.goTo(1);
-  expect(overlays.keyboard().owner).toBe("related");
+  expect(overlays.keyboard().owner).toBe("similar");
   browser.goTo(1);
   expect(overlays.keyboard().owner).toBe("reader");
   browser.goTo(0);

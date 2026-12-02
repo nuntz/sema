@@ -14,7 +14,7 @@ import { isEditingTarget } from "./keyboard";
 import { MatchCell } from "./MatchCell";
 import { useSheetDrag } from "./use-sheet-drag";
 
-export function RelatedPanel(props: {
+export function SimilarPanel(props: {
   source: Item;
   items: Item[];
   loading: boolean;
@@ -60,7 +60,7 @@ export function RelatedPanel(props: {
     requestAnimationFrame(() =>
       body
         .querySelector<HTMLElement>(
-          `[data-related-id="${CSS.escape(next.item_id)}"]`,
+          `[data-similar-id="${CSS.escape(next.item_id)}"]`,
         )
         ?.focus({ preventScroll: true }),
     );
@@ -98,7 +98,7 @@ export function RelatedPanel(props: {
 
   return (
     <div
-      class="related-layer"
+      class="similar-layer"
       role="presentation"
       onPointerDown={(event) =>
         event.target === event.currentTarget && props.onClose()
@@ -111,7 +111,7 @@ export function RelatedPanel(props: {
       />
       <aside
         ref={panel}
-        class="related-panel"
+        class="similar-panel"
         classList={{ "sheet-dragging": sheetDrag.dragging() }}
         style={{ transform: `translateY(${sheetDrag.offset()}px)` }}
         role="dialog"
@@ -122,25 +122,25 @@ export function RelatedPanel(props: {
         onPointerUp={sheetDrag.onPointerUp}
         onPointerCancel={sheetDrag.onPointerCancel}
       >
-        <i class="related-grabber" aria-hidden="true" />
+        <i class="similar-grabber" aria-hidden="true" />
         <header>
           <div>
-            <small>SIMILAR</small>
+            <small>Similar</small>
             <h2>{props.source.title}</h2>
           </div>
           <button
             type="button"
-            aria-label="Close related items"
+            aria-label="Close Similar"
             onClick={props.onClose}
           >
             <Icon name="close" />
           </button>
         </header>
-        <div class="related-body" ref={body}>
+        <div class="similar-body" ref={body}>
           <Show
             when={!props.loading}
             fallback={
-              <div class="related-placeholders">
+              <div class="similar-placeholders">
                 <i />
                 <i />
                 <i />
@@ -151,7 +151,7 @@ export function RelatedPanel(props: {
             <Show
               when={props.items.length > 0}
               fallback={
-                <div class="related-empty">
+                <div class="similar-empty">
                   <h3>Nothing close yet.</h3>
                   <p>
                     Sema needs a few more items in this topic before it can find
@@ -160,7 +160,7 @@ export function RelatedPanel(props: {
                 </div>
               }
             >
-              <div class="related-grid">
+              <div class="similar-grid">
                 <For each={props.items}>
                   {(item) => (
                     <MatchCell

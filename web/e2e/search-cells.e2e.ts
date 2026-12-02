@@ -112,7 +112,7 @@ const similar = (page: Page) => page.getByRole("dialog", { name: /^Similar/ });
 const resultCell = (page: Page, id: string) =>
   results(page).locator(`[data-search-id="${id}"]`);
 const similarCell = (page: Page, id: string) =>
-  similar(page).locator(`[data-related-id="${id}"]`);
+  similar(page).locator(`[data-similar-id="${id}"]`);
 
 /** Opens Search on `query` and waits for every result. Signal and Keep writes
  * are recorded in the returned list. */
@@ -151,7 +151,7 @@ async function openSearch(page: Page) {
 async function openSimilar(page: Page) {
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("r");
-  await expect(similar(page).locator("[data-related-id]")).toHaveCount(
+  await expect(similar(page).locator("[data-similar-id]")).toHaveCount(
     similarItems.length,
   );
   await page.evaluate(() => document.fonts.ready);
@@ -250,7 +250,7 @@ function matchCellProblems(root: Element, arg?: unknown): string[] {
   const problems: string[] = [];
   let found = false;
   for (const cell of root.querySelectorAll<HTMLElement>(".match-cell")) {
-    const id = cell.dataset.searchId ?? cell.dataset.relatedId;
+    const id = cell.dataset.searchId ?? cell.dataset.similarId;
     if (only && id !== only.id) continue;
     found = true;
     if (only?.state === "hover" && !cell.matches(":hover")) {
@@ -413,7 +413,7 @@ for (const surface of ["result", "Similar"] as const)
           all.map(
             (cell) =>
               (cell as HTMLElement).dataset.searchId ??
-              (cell as HTMLElement).dataset.relatedId ??
+              (cell as HTMLElement).dataset.similarId ??
               "",
           ),
         );
@@ -426,7 +426,7 @@ for (const surface of ["result", "Similar"] as const)
         }
         for (const [index, id] of ids.entries()) {
           const cell = root.locator(
-            `[data-search-id="${id}"], [data-related-id="${id}"]`,
+            `[data-search-id="${id}"], [data-similar-id="${id}"]`,
           );
           if (pass === "under hover") {
             await cell.scrollIntoViewIfNeeded();

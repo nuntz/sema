@@ -150,7 +150,7 @@
   --shadow-popover: 0 8px 22px rgba(0, 0, 0, 0.45);
   --shadow-action-sheet: 0 -18px 50px rgba(0, 0, 0, 0.42);
   --shadow-drawer: -18px 0 50px rgba(0, 0, 0, 0.45);
-  --shadow-related: -18px 0 50px rgba(0, 0, 0, 0.35);
+  --shadow-similar: -18px 0 50px rgba(0, 0, 0, 0.35);
   --shadow-toast: 0 8px 24px rgba(0, 0, 0, 0.45);
   --shadow-finish-toast: 0 6px 22px rgba(0, 0, 0, 0.4);
   --shadow-dialog: 0 24px 70px rgba(0, 0, 0, 0.55);
@@ -495,7 +495,7 @@
   --shadow-popover: 0 8px 22px rgba(28, 26, 22, 0.15), 0 1px 2px rgba(28, 26, 22, 0.1);
   --shadow-action-sheet: 0 -18px 50px rgba(28, 26, 22, 0.18), 0 -1px 3px rgba(28, 26, 22, 0.1);
   --shadow-drawer: -18px 0 50px rgba(28, 26, 22, 0.18), -1px 0 3px rgba(28, 26, 22, 0.1);
-  --shadow-related: -18px 0 50px rgba(28, 26, 22, 0.15), -1px 0 3px rgba(28, 26, 22, 0.1);
+  --shadow-similar: -18px 0 50px rgba(28, 26, 22, 0.15), -1px 0 3px rgba(28, 26, 22, 0.1);
   --shadow-toast: 0 8px 24px rgba(28, 26, 22, 0.15), 0 1px 2px rgba(28, 26, 22, 0.1);
   --shadow-finish-toast: 0 6px 22px rgba(28, 26, 22, 0.14), 0 1px 2px rgba(28, 26, 22, 0.1);
   --shadow-dialog: 0 24px 70px rgba(28, 26, 22, 0.2), 0 1px 3px rgba(28, 26, 22, 0.12);
@@ -698,7 +698,7 @@
     --shadow-popover: 0 8px 22px rgba(28, 26, 22, 0.15), 0 1px 2px rgba(28, 26, 22, 0.1);
     --shadow-action-sheet: 0 -18px 50px rgba(28, 26, 22, 0.18), 0 -1px 3px rgba(28, 26, 22, 0.1);
     --shadow-drawer: -18px 0 50px rgba(28, 26, 22, 0.18), -1px 0 3px rgba(28, 26, 22, 0.1);
-    --shadow-related: -18px 0 50px rgba(28, 26, 22, 0.15), -1px 0 3px rgba(28, 26, 22, 0.1);
+    --shadow-similar: -18px 0 50px rgba(28, 26, 22, 0.15), -1px 0 3px rgba(28, 26, 22, 0.1);
     --shadow-toast: 0 8px 24px rgba(28, 26, 22, 0.15), 0 1px 2px rgba(28, 26, 22, 0.1);
     --shadow-finish-toast: 0 6px 22px rgba(28, 26, 22, 0.14), 0 1px 2px rgba(28, 26, 22, 0.1);
     --shadow-dialog: 0 24px 70px rgba(28, 26, 22, 0.2), 0 1px 3px rgba(28, 26, 22, 0.12);
@@ -1042,7 +1042,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
    Boost, Bury and Keep showing as the cell's marks, and the rest under hover
    and focus, as on the grid. */
 .match-cell { min-height: 96px; display: flex; flex-direction: column; }
-.related-cell { min-height: 92px; }
+.similar-cell { min-height: 92px; }
 .match-cell > img { position: absolute; inset: 0; }
 .match-cell > .cell-main { z-index: 4; }
 .match-cell:not(.text-cell) { --cell-label-bg: var(--media-overlay-label); --cell-label-fg: var(--media-fg-secondary); }
@@ -1065,7 +1065,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .match-cell.text-cell .cell-copy { flex: 1; margin-top: 0; padding-top: 5px; background: transparent; }
 .match-cell.text-cell .cell-meta { margin-top: auto; padding-top: 7px; }
 .match-cell .cell-copy h2 { -webkit-line-clamp: 2; }
-.related-cell .cell-copy h2 { font-size: var(--type-sm); line-height: 1.3; }
+.similar-cell .cell-copy h2 { font-size: var(--type-sm); line-height: 1.3; }
 .match-cell.text-cell[data-signal="-1"] .cell-copy :is(h2, p) { color: var(--signal-bury-ink); }
 .match-excerpt { -webkit-line-clamp: 2 !important; margin-top: 4px !important; line-height: 1.4 !important; }
 .match-excerpt mark { background: none; color: var(--fg-primary); font-weight: 600; }
@@ -1077,12 +1077,12 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .match-cell .refined-read-label { display: inline-flex; align-items: center; gap: 4px; }
 .match-cell.reddit-cell .cell-copy { padding-right: 34px; }
 /* A Similar cell's feed line is narrow, so the check stands alone (#98). */
-.related-cell .refined-read-word { display: none; }
-.search-empty, .related-empty { margin-top: 26px; padding: 26px 24px; border: 1px solid var(--line-medium); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow-raised); }
-.search-empty h2, .related-empty h3 { margin: 0 0 7px; color: var(--fg-primary); font: 400 var(--type-lg)/1.3 "Newsreader", Georgia, serif; }
-.search-empty p, .related-empty p { margin: 0; color: var(--fg-tertiary); font: 400 var(--type-sm)/1.5 "Instrument Sans", sans-serif; }
+.similar-cell .refined-read-word { display: none; }
+.search-empty, .similar-empty { margin-top: 26px; padding: 26px 24px; border: 1px solid var(--line-medium); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow-raised); }
+.search-empty h2, .similar-empty h3 { margin: 0 0 7px; color: var(--fg-primary); font: 400 var(--type-lg)/1.3 "Newsreader", Georgia, serif; }
+.search-empty p, .similar-empty p { margin: 0; color: var(--fg-tertiary); font: 400 var(--type-sm)/1.5 "Instrument Sans", sans-serif; }
 .related-placeholder > div { display: flex; gap: 8px; }
-.related-placeholder > div i, .related-placeholders i { width: 212px; height: 96px; border-radius: 6px; background: var(--panel); }
+.related-placeholder > div i, .similar-placeholders i { width: 212px; height: 96px; border-radius: 6px; background: var(--panel); }
 .virtual-canvas { position: relative; width: 100%; min-height: 100%; contain: layout style; transition: transform 180ms ease-out; }
 .pull-refresh { position: absolute; top: 0; left: 50%; z-index: 12; width: 120px; height: 44px; display: grid; place-items: center; transform: translateX(-50%); pointer-events: none; transition: translate 180ms ease-out; }
 /* The finger is down: the grid and the ring follow it, frame for frame. */
@@ -1273,24 +1273,24 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .grid-cell:hover .peek-pill, .peek-pill:focus-visible { opacity: 1; pointer-events: auto; }
 }
 .action-sheet-layer { position: fixed; inset: 0; z-index: 120; display: flex; align-items: flex-end; justify-content: center; background: transparent; }
-.related-layer { position: fixed; inset: 0; z-index: 140; display: flex; justify-content: flex-end; background: transparent; }
+.similar-layer { position: fixed; inset: 0; z-index: 140; display: flex; justify-content: flex-end; background: transparent; }
 .sheet-scrim-visual { position: absolute; inset: 0; pointer-events: none; transition: opacity 180ms ease-out; }
 .sheet-scrim-visual { background: var(--sheet-scrim); animation: sheet-scrim-in 180ms ease-out; }
-.related-panel { position: relative; z-index: 1; width: min(var(--drawer-w), 100%); height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--control-wash-strong); background: var(--surface-page); box-shadow: var(--shadow-related); animation: related-in 200ms ease-out; transition: transform 180ms ease-out; }
-@keyframes related-in { from { transform: translateX(100%); } }
-.related-grabber { display: none; }
-.related-panel > header { min-height: calc(72px + var(--safe-top)); padding: calc(13px + var(--safe-top)) 15px 12px 18px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--hairline); }
-.related-panel > header > div { min-width: 0; flex: 1; }
-.related-panel > header small { display: block; margin-bottom: 6px; color: var(--fg-quaternary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; letter-spacing: .06em; }
-.related-panel > header h2 { margin: 0; overflow: hidden; color: var(--fg-primary); font: 400 var(--type-lg)/1.2 "Newsreader", Georgia, serif; white-space: nowrap; text-overflow: ellipsis; }
-.related-panel > header > button { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 6px; background: transparent; }
-.related-body { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
-.related-grid, .related-placeholders { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.related-placeholders i { width: auto; height: 92px; }
-.related-empty { margin-top: 0; }
+.similar-panel { position: relative; z-index: 1; width: min(var(--drawer-w), 100%); height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--control-wash-strong); background: var(--surface-page); box-shadow: var(--shadow-similar); animation: similar-in 200ms ease-out; transition: transform 180ms ease-out; }
+@keyframes similar-in { from { transform: translateX(100%); } }
+.similar-grabber { display: none; }
+.similar-panel > header { min-height: calc(72px + var(--safe-top)); padding: calc(13px + var(--safe-top)) 15px 12px 18px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--hairline); }
+.similar-panel > header > div { min-width: 0; flex: 1; }
+.similar-panel > header small { display: block; margin-bottom: 6px; color: var(--fg-quaternary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; letter-spacing: .06em; }
+.similar-panel > header h2 { margin: 0; overflow: hidden; color: var(--fg-primary); font: 400 var(--type-lg)/1.2 "Newsreader", Georgia, serif; white-space: nowrap; text-overflow: ellipsis; }
+.similar-panel > header > button { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 6px; background: transparent; }
+.similar-body { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
+.similar-grid, .similar-placeholders { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.similar-placeholders i { width: auto; height: 92px; }
+.similar-empty { margin-top: 0; }
 .action-sheet { position: relative; z-index: 1; width: min(480px, 100%); max-height: 80vh; padding: 7px 16px max(12px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; border: 1px solid var(--control-wash-strong); border-bottom: 0; border-radius: 14px 14px 0 0; background: var(--panel); box-shadow: var(--shadow-action-sheet); animation: sheet-in 180ms ease-out; transition: transform 180ms ease-out; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .sheet-handle { position: relative; width: 44px; height: 44px; margin: -7px auto -26px; display: block; flex: none; }
-.sheet-handle::after, .related-grabber::after { content: ""; position: absolute; top: 7px; left: 5px; width: 34px; height: 4px; border-radius: 2px; background: var(--line-handle); }
+.sheet-handle::after, .similar-grabber::after { content: ""; position: absolute; top: 7px; left: 5px; width: 34px; height: 4px; border-radius: 2px; background: var(--line-handle); }
 .sheet-dragging { transition: none !important; }
 /* The scrim follows the finger with the panel, rather than trailing it by its transition (#143). */
 :has(> .sheet-dragging) > .sheet-scrim-visual { transition: none; }
@@ -1903,10 +1903,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   }
   .search-results { padding: 0 14px 34px; }
   .search-cell-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .related-layer { align-items: flex-end; }
-  .related-panel { width: 100%; height: 76%; border: 1px solid var(--control-wash-strong); border-bottom: 0; border-radius: 14px 14px 0 0; animation-name: sheet-in; touch-action: pan-y; }
-  .related-grabber { position: relative; width: 44px; height: 44px; margin: 0 auto -33px; display: block; flex: none; }
-  .related-panel > header { min-height: 66px; padding-top: 8px; }
+  .similar-layer { align-items: flex-end; }
+  .similar-panel { width: 100%; height: 76%; border: 1px solid var(--control-wash-strong); border-bottom: 0; border-radius: 14px 14px 0 0; animation-name: sheet-in; touch-action: pan-y; }
+  .similar-grabber { position: relative; width: 44px; height: 44px; margin: 0 auto -33px; display: block; flex: none; }
+  .similar-panel > header { min-height: 66px; padding-top: 8px; }
   :where(.search-results) .grid-cell { border-radius: 10px; }
   /* A phone's results show the grid's phone chip for their marks; their
      actions are the long-press sheet's. */
@@ -2377,10 +2377,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .reddit-discussion:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--accent-wash-50); color: var(--fg-primary); }
 .reddit-discussion::after { content: attr(data-tooltip); position: absolute; right: 0; bottom: calc(100% + 7px); height: 26px; padding: 0 9px; display: flex; align-items: center; border: 1px solid var(--tooltip-line); border-radius: 6px; background: var(--tooltip-bg); color: var(--tooltip-fg); font: 400 var(--type-chip)/1 "IBM Plex Mono", monospace; white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 90ms linear, visibility 0s linear 90ms; }
 .reddit-discussion:hover::after, .reddit-discussion:focus-visible::after { opacity: 1; visibility: visible; transition-delay: 400ms, 400ms; }
-.related-cell:not(.text-cell) .reddit-discussion { color: var(--media-fg-secondary); }
-.related-cell:not(.text-cell) .reddit-discussion:hover { background: var(--media-control-hover); color: var(--media-fg-primary); }
-.related-cell:not(.text-cell) .reddit-discussion:focus-visible { box-shadow: 0 0 0 2px var(--media-accent-wash); color: var(--media-fg-primary); }
-.related-cell:not(.text-cell) .reddit-discussion .icon { color: currentColor; }
+.similar-cell:not(.text-cell) .reddit-discussion { color: var(--media-fg-secondary); }
+.similar-cell:not(.text-cell) .reddit-discussion:hover { background: var(--media-control-hover); color: var(--media-fg-primary); }
+.similar-cell:not(.text-cell) .reddit-discussion:focus-visible { box-shadow: 0 0 0 2px var(--media-accent-wash); color: var(--media-fg-primary); }
+.similar-cell:not(.text-cell) .reddit-discussion .icon { color: currentColor; }
 
 .reddit-media-card { margin: 2px 0 10px; display: block; overflow: hidden; border: 1px solid var(--line-medium); border-radius: var(--media-radius); background: var(--surface); box-shadow: var(--shadow-raised); color: inherit; text-decoration: none; }
 .reddit-image-card > a { color: inherit; text-decoration: none; }
@@ -2436,10 +2436,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .mute-row input:checked + i::after { transform: translateX(16px); }
   .video-media-band { max-height: 250px; }
   .video-provider-strip { padding: 0 10px; gap: 8px; }
-  :where(.search-results, .related-panel) .reddit-cell .reddit-discussion { width: 28px; height: 28px; right: 6px; bottom: 6px; }
-  :where(.search-results, .related-panel) .reddit-cell .reddit-discussion .icon { width: 15px; height: 15px; }
-  :where(.search-results, .related-panel) .reddit-cell .cell-copy { padding-right: 42px; }
-  :where(.search-results, .related-panel) .reddit-domain { display: none; }
+  :where(.search-results, .similar-panel) .reddit-cell .reddit-discussion { width: 28px; height: 28px; right: 6px; bottom: 6px; }
+  :where(.search-results, .similar-panel) .reddit-cell .reddit-discussion .icon { width: 15px; height: 15px; }
+  :where(.search-results, .similar-panel) .reddit-cell .cell-copy { padding-right: 42px; }
+  :where(.search-results, .similar-panel) .reddit-domain { display: none; }
   .reddit-provider-strip { padding: 0 10px; gap: 8px; }
   .reddit-source-line > span { text-overflow: ellipsis; }
 }
@@ -3094,5 +3094,5 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 @media (display-mode: standalone) {
   :root { --viewport-gap: calc(100lvh - 100dvh); }
   html, body, #root { height: 100lvh; }
-  :is(.action-sheet-layer, .related-layer, .reader, .lb-overlay, .modal-backdrop, .feed-drawer-layer, .add-feed-layer) { bottom: auto; height: 100lvh; }
+  :is(.action-sheet-layer, .similar-layer, .reader, .lb-overlay, .modal-backdrop, .feed-drawer-layer, .add-feed-layer) { bottom: auto; height: 100lvh; }
 }

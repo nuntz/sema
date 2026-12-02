@@ -1174,8 +1174,8 @@ function GridContent(props: GridProps) {
       case "original":
         if (item) props.actions.onOriginal(item);
         break;
-      case "related":
-        if (item) props.actions.onRelated(item);
+      case "similar":
+        if (item) props.actions.onSimilar(item);
         break;
       case "order":
         if (!props.model.archive) props.actions.onToggleOrder();
@@ -2064,10 +2064,10 @@ function GridContent(props: GridProps) {
                 <button
                   type="button"
                   onClick={() =>
-                    runSheetAction(() => props.actions.onRelated(item))
+                    runSheetAction(() => props.actions.onSimilar(item))
                   }
                 >
-                  <Icon name="search" size={20} />
+                  <Icon name="similar" size={20} />
                   Similar
                 </button>
                 <Show when={!props.model.archive}>

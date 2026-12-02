@@ -116,7 +116,7 @@ interface ReaderProps {
   sending?: boolean;
   onSend?(): void;
   onOriginal(): void;
-  onRelated(): void;
+  onSimilar(): void;
   onApplyFeed(): void;
   onRetry(): void;
   /** One Member per other Source of the Front Page Story this Item belongs
@@ -1071,8 +1071,8 @@ export function Reader(props: ReaderProps) {
         props.onOriginal();
         window.open(props.item.url, "_blank", "noopener,noreferrer");
         break;
-      case "related":
-        props.onRelated();
+      case "similar":
+        props.onSimilar();
         break;
       default:
         return;
@@ -1369,9 +1369,9 @@ export function Reader(props: ReaderProps) {
             type="button"
             class="chrome-btn chrome-btn--quiet has-tooltip"
             aria-label="Similar"
-            onClick={props.onRelated}
+            onClick={props.onSimilar}
           >
-            <Icon name="search" />
+            <Icon name="similar" />
             <span class="chrome-btn__label">similar</span>
             <TooltipBubble name="Similar" shortcut="r" visualOnly />
           </button>
@@ -1447,9 +1447,9 @@ export function Reader(props: ReaderProps) {
               type="button"
               class="chrome-btn"
               role="menuitem"
-              onClick={() => runMenuAction(props.onRelated)}
+              onClick={() => runMenuAction(props.onSimilar)}
             >
-              <Icon name="search" />
+              <Icon name="similar" />
               <span>similar</span>
             </button>
             <a
@@ -1876,9 +1876,9 @@ export function Reader(props: ReaderProps) {
               </button>
               <button
                 type="button"
-                onClick={() => runSheetAction(props.onRelated)}
+                onClick={() => runSheetAction(props.onSimilar)}
               >
-                <Icon name="search" size={20} />
+                <Icon name="similar" size={20} />
                 Similar
               </button>
               <button

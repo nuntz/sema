@@ -89,9 +89,9 @@ import {
 import { NoticeMember, NoticeStack, pauseWhileHeld } from "./ui/NoticeStack";
 import { closeOverlay, keyOwnership, pushOverlay } from "./ui/overlay-history";
 import { Reader } from "./ui/Reader";
-import { RelatedPanel } from "./ui/RelatedPanel";
 import { SearchResults } from "./ui/SearchResults";
 import { createSignalHintTimeout, SignalHint } from "./ui/SignalHint";
+import { SimilarPanel } from "./ui/SimilarPanel";
 import { createSegmentGroup } from "./ui/segment-group";
 import { otherSources } from "./ui/story-layout";
 import {
@@ -191,7 +191,7 @@ export function App(props: {
   const [searchFocused, setSearchFocused] = createSignal(false);
   const [searchFocusedID, setSearchFocusedID] = createSignal("");
   const [searchFocusVersion, setSearchFocusVersion] = createSignal(0);
-  const [relatedLoading, setRelatedLoading] = createSignal(false);
+  const [similarLoading, setSimilarLoading] = createSignal(false);
   const [readerArchive, setReaderArchive] = createSignal(false);
   const [filterOpen, setFilterOpen] = createSignal(false);
   const [scopeCollapse, setScopeCollapse] = createSignal(
@@ -219,7 +219,7 @@ export function App(props: {
   const openTagPalette = (mode: TagFilterMode) =>
     setTagOpenRequest((current) => ({ id: (current?.id ?? 0) + 1, mode }));
   let searchVersion = 0;
-  let relatedVersion = 0;
+  let similarVersion = 0;
   let readerCloseTimer: number | undefined;
   const goSequence = createGoSequence();
   let gridHome: (() => void) | undefined;
@@ -275,10 +275,10 @@ export function App(props: {
     setReaderItem,
     searchResponse,
     setSearchResponse,
-    relatedSource,
-    setRelatedSource,
-    relatedItems,
-    setRelatedItems,
+    similarSource,
+    setSimilarSource,
+    similarItems,
+    setSimilarItems,
     focusedID,
     setFocusedID,
     order,
@@ -885,7 +885,7 @@ export function App(props: {
         items(),
         stories().flatMap((story) => story.items),
         searchItems(),
-        relatedItems(),
+        similarItems(),
       ],
       readerItem(),
     );
@@ -912,39 +912,39 @@ export function App(props: {
     readerPlace(frontPageFocusSequence(), readerID(), readerStory()?.story_id),
   );
 
-  const openRelated = (item: Item) => {
-    if (!relatedSource())
-      pushOverlay("related", () => {
-        relatedVersion++;
-        setRelatedSource();
-        setRelatedItems([]);
-        setRelatedLoading(false);
+  const openSimilar = (item: Item) => {
+    if (!similarSource())
+      pushOverlay("similar", () => {
+        similarVersion++;
+        setSimilarSource();
+        setSimilarItems([]);
+        setSimilarLoading(false);
       });
-    const version = ++relatedVersion;
-    setRelatedSource(item);
-    setRelatedItems([]);
-    setRelatedLoading(true);
+    const version = ++similarVersion;
+    setSimilarSource(item);
+    setSimilarItems([]);
+    setSimilarLoading(true);
     api
       .similar(item.item_id)
       .then((result) => {
-        if (version === relatedVersion)
-          setRelatedItems(withHeldUnkeep(result.items ?? []));
+        if (version === similarVersion)
+          setSimilarItems(withHeldUnkeep(result.items ?? []));
       })
       .catch((caught) => {
-        if (version === relatedVersion) handleError(caught);
+        if (version === similarVersion) handleError(caught);
       })
       .finally(() => {
-        if (version === relatedVersion) setRelatedLoading(false);
+        if (version === similarVersion) setSimilarLoading(false);
       });
   };
 
-  const closeRelated = () => {
-    if (!relatedSource()) return;
-    closeOverlay("related");
-    relatedVersion++;
-    setRelatedSource();
-    setRelatedItems([]);
-    setRelatedLoading(false);
+  const closeSimilar = () => {
+    if (!similarSource()) return;
+    closeOverlay("similar");
+    similarVersion++;
+    setSimilarSource();
+    setSimilarItems([]);
+    setSimilarLoading(false);
   };
 
   const finishReaderClose = () => {
@@ -1156,7 +1156,7 @@ export function App(props: {
       setSearchResponse((current) =>
         current ? removeSearchItem(current, item.item_id) : current,
       );
-      setRelatedItems((current) =>
+      setSimilarItems((current) =>
         current.filter((candidate) => candidate.item_id !== item.item_id),
       );
     } catch (caught) {
@@ -1221,7 +1221,7 @@ export function App(props: {
     void performHeart(item);
   };
 
-  // A Search or Related answer that arrives while an Unkeep is held still has
+  // A Search or Similar answer that arrives while an Unkeep is held still has
   // its Item Kept; it shows as not Kept until the Undo ends.
   const withHeldUnkeep = (list: Item[]) => {
     const held = unkeeps.held()?.item;
@@ -1459,7 +1459,7 @@ export function App(props: {
     const wasArchive = mode() === "archive";
     setHeaderMenu();
     closeKeys();
-    closeRelated();
+    closeSimilar();
     closeReader();
     setReaderArchive(false);
     clearSearch();
@@ -1478,7 +1478,7 @@ export function App(props: {
     clearGo();
     setHeaderMenu();
     closeKeys();
-    closeRelated();
+    closeSimilar();
     closeReader();
     clearSearch();
     if (view() !== "feeds")
@@ -2047,7 +2047,7 @@ export function App(props: {
               pendingNew().length > 0 &&
               !searchActive() &&
               !readerID() &&
-              !relatedSource()
+              !similarSource()
             }
           >
             <button
@@ -2158,7 +2158,7 @@ export function App(props: {
                     onCopy: copyLink,
                     onSend: (item) => void sendItem(item),
                     onOriginal: openOriginal,
-                    onRelated: openRelated,
+                    onSimilar: openSimilar,
                     onApplyFeed: (item) => void applyFeed(item.feed_id),
                     onMarkBelow: markBelow,
                     onMarkStoryBelow: markStoryBelow,
@@ -2225,7 +2225,7 @@ export function App(props: {
               onSignal={setSignal}
               onHeart={toggleHeart}
               onCopy={copyLink}
-              onRelated={openRelated}
+              onSimilar={openSimilar}
               onEscape={leaveSearch}
             />
           </Show>
@@ -2270,7 +2270,7 @@ export function App(props: {
                   !readerArchive() &&
                   queueEvent(item().item_id, { clicked_through: true })
                 }
-                onRelated={() => openRelated(item())}
+                onSimilar={() => openSimilar(item())}
                 onApplyFeed={() => void applyFeed(item().feed_id)}
                 onRetry={() => {
                   api
@@ -2292,18 +2292,18 @@ export function App(props: {
               />
             )}
           </Show>
-          <Show when={relatedSource()}>
+          <Show when={similarSource()}>
             {(source) => (
-              <RelatedPanel
+              <SimilarPanel
                 source={source()}
-                items={relatedItems()}
-                loading={relatedLoading()}
-                active={keyboard().owner === "related"}
+                items={similarItems()}
+                loading={similarLoading()}
+                active={keyboard().owner === "similar"}
                 linkActionID={linkActionID()}
-                onClose={closeRelated}
-                onWalk={openRelated}
+                onClose={closeSimilar}
+                onWalk={openSimilar}
                 onOpen={(item) => {
-                  closeRelated();
+                  closeSimilar();
                   markOpened(item);
                 }}
                 onExternalOpen={openExternalItem}

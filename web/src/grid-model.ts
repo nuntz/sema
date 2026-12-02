@@ -65,7 +65,7 @@ export interface GridActions {
   onCopy(item: Item): void;
   onSend?(item: Item): void;
   onOriginal(item: Item): void;
-  onRelated(item: Item): void;
+  onSimilar(item: Item): void;
   onApplyFeed(item: Item): void;
   onMarkBelow(item: Item): void;
   onMarkStoryBelow(storyID: string): void;

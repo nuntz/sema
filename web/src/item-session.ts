@@ -43,8 +43,8 @@ export function createItemSession(
   const [loadingMore, setLoadingMore] = createSignal(false);
   const [readerItem, setReaderItem] = createSignal<Item>();
   const [searchResponse, setSearchResponse] = createSignal<SearchResponse>();
-  const [relatedSource, setRelatedSource] = createSignal<Item>();
-  const [relatedItems, setRelatedItems] = createSignal<Item[]>([]);
+  const [similarSource, setSimilarSource] = createSignal<Item>();
+  const [similarItems, setSimilarItems] = createSignal<Item[]>([]);
   const [focusedID, setFocusedID] = createSignal("");
   const [order, setOrder] = createSignal<Order>("interest");
   const [scope, setScope] = createSignal<GridScope>(null);
@@ -400,12 +400,12 @@ export function createItemSession(
     setSearchResponse((current) =>
       current ? mapSearchItems(current, itemID, patch) : current,
     );
-    setRelatedItems((current) =>
+    setSimilarItems((current) =>
       current.map((item) =>
         item.item_id === itemID ? { ...item, ...patch } : item,
       ),
     );
-    setRelatedSource((current) =>
+    setSimilarSource((current) =>
       current?.item_id === itemID ? { ...current, ...patch } : current,
     );
     setReaderItem((current) =>
@@ -439,10 +439,10 @@ export function createItemSession(
     setReaderItem,
     searchResponse,
     setSearchResponse,
-    relatedSource,
-    setRelatedSource,
-    relatedItems,
-    setRelatedItems,
+    similarSource,
+    setSimilarSource,
+    similarItems,
+    setSimilarItems,
     focusedID,
     setFocusedID,
     order,

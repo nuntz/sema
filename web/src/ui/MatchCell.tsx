@@ -80,12 +80,12 @@ export function MatchCell(props: {
   const ids = () =>
     props.surface === "result"
       ? { "data-search-id": item().item_id }
-      : { "data-related-id": item().item_id };
+      : { "data-similar-id": item().item_id };
   const stop = (event: Event) => event.stopPropagation();
 
   return (
     <article
-      class={`grid-cell match-cell ${props.surface === "result" ? "result-cell" : "related-cell"}`}
+      class={`grid-cell match-cell ${props.surface === "result" ? "result-cell" : "similar-cell"}`}
       classList={{
         focused: props.focused,
         "archive-cell": !!props.archive,
@@ -198,13 +198,9 @@ export function MatchCell(props: {
                 >
                   <Icon
                     name={
-                      action === "keep"
-                        ? "keep"
-                        : action === "similar"
-                          ? "search"
-                          : action === "copy-link" && props.linkActionActive
-                            ? "check"
-                            : action
+                      action === "copy-link" && props.linkActionActive
+                        ? "check"
+                        : action
                     }
                     size={14}
                     filled={action === "keep" ? item().hearted : undefined}

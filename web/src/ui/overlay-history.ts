@@ -6,7 +6,7 @@ export type OverlayKind =
   | "action-sheet"
   /** The desktop reader header's More menu. */
   | "reader-menu"
-  | "related"
+  | "similar"
   | "feeds"
   | "keyboard-help"
   | "search"
