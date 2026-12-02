@@ -12,8 +12,13 @@ import type { Item } from "../types";
 import { phoneViewportQuery } from "../viewport";
 import { isEditingTarget } from "./keyboard";
 import { MatchCell } from "./MatchCell";
+import { keepTabInside } from "./sheet-focus";
 import { useSheetDrag } from "./use-sheet-drag";
 
+/** The Similar Overlay: the Items closest to `source`, over the grid, Search
+ * or the reader (#147 D9–D11, #151). It owns focus while open: focus moves
+ * into it, Tab stays inside, and however it closes, focus returns to what
+ * had it when Similar opened, through any walk. */
 export function SimilarPanel(props: {
   source: Item;
   items: Item[];
@@ -31,6 +36,8 @@ export function SimilarPanel(props: {
 }) {
   let body!: HTMLDivElement;
   let panel!: HTMLElement;
+  let scrimPressed = false;
+  const origin = document.activeElement;
   const [focusedID, setFocusedID] = createSignal("");
   const sheetDrag = useSheetDrag({
     panel: () => panel,
@@ -44,6 +51,13 @@ export function SimilarPanel(props: {
     props.source.item_id;
     setFocusedID(props.items[0]?.item_id ?? "");
     if (body) body.scrollTop = 0;
+  });
+
+  // Each source, the first and each walk's, puts focus on Similar itself, as
+  // the cell that had it leaves with the old list.
+  createEffect(() => {
+    props.source.item_id;
+    panel.focus({ preventScroll: true });
   });
 
   const move = (delta: number) => {
@@ -93,16 +107,36 @@ export function SimilarPanel(props: {
     event.preventDefault();
   };
 
-  onMount(() => window.addEventListener("keydown", onKey));
-  onCleanup(() => window.removeEventListener("keydown", onKey));
+  const keepTab = (event: KeyboardEvent) => {
+    if (props.active) keepTabInside(panel, event);
+  };
+
+  onMount(() => {
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", keepTab, true);
+  });
+  onCleanup(() => {
+    window.removeEventListener("keydown", onKey);
+    document.removeEventListener("keydown", keepTab, true);
+    if (origin instanceof HTMLElement && origin.isConnected)
+      origin.focus({ preventScroll: true });
+  });
 
   return (
     <div
       class="similar-layer"
       role="presentation"
-      onPointerDown={(event) =>
-        event.target === event.currentTarget && props.onClose()
-      }
+      onPointerDown={(event) => {
+        scrimPressed = event.target === event.currentTarget;
+      }}
+      // Closing on the press would hand the rest of the click to what lies
+      // under the scrim, taking focus from where Similar returns it, as the
+      // header's sheets close (HeaderSheet).
+      on:click={(event) => {
+        if (scrimPressed && event.target === event.currentTarget)
+          props.onClose();
+        scrimPressed = false;
+      }}
     >
       <div
         class="sheet-scrim-visual"
@@ -116,6 +150,7 @@ export function SimilarPanel(props: {
         style={{ transform: `translateY(${sheetDrag.offset()}px)` }}
         role="dialog"
         aria-modal="true"
+        tabindex="-1"
         aria-label={`Similar to ${props.source.title}`}
         onPointerDown={sheetDrag.onPointerDown}
         onPointerMove={sheetDrag.onPointerMove}

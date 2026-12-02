@@ -1,0 +1,181 @@
+import { stubGridAPI } from "./grid-header";
+import { openReader } from "./reader";
+import { expect, type Locator, type Page, test } from "./test";
+
+// Similar is a full Overlay (#147 D9–D11, #151): it takes focus and keeps
+// Tab, returns focus to where it opened from however it closes, and each walk
+// is a history entry that Back steps back along.
+
+const feeds = [
+  {
+    feed_id: "review",
+    title: "Review",
+    url: "https://example.com/feed",
+    connector: "rss",
+    tags: [],
+  },
+];
+
+const item = (id: string, title: string) => ({
+  item_id: id,
+  feed_id: "review",
+  feed_title: "Review",
+  connector: "rss",
+  url: `https://example.com/${id}`,
+  title,
+  summary: `Summary of ${title}`,
+  summary_source: "feed",
+  published_ts: "2026-09-07T12:00:00Z",
+  fetched_ts: "2026-09-07T12:00:00Z",
+  has_body: false,
+  extract_quality: 0.8,
+  score: 0.5,
+  size: "M",
+  read: false,
+  signal: 0,
+  hearted: false,
+});
+
+const grid = Array.from({ length: 12 }, (_, index) =>
+  item(`grid-${index}`, `Grid item ${index}`),
+);
+const results = Array.from({ length: 4 }, (_, index) =>
+  item(`result-${index}`, `Result ${index}`),
+);
+
+/** The Similar Items of `source`: `count` of them, each named after it. */
+const neighbours = (source: string, count: number) =>
+  Array.from({ length: count }, (_, index) =>
+    item(`${source}-near-${index}`, `Near ${source} ${index}`),
+  );
+
+/** The live grid, with Search answering `results` and Similar answering
+ * `count` neighbours of each source; each Similar request is recorded by its
+ * source Item ID. The grid's Cursor starts off its first cell. */
+async function openApp(page: Page, count = 3) {
+  const similar: string[] = [];
+  await stubGridAPI(page, {
+    feeds: () => feeds,
+    counts: () => ({ review: { all: grid.length, unread: grid.length } }),
+    items: () => grid,
+    answer: async (_request, url, route) => {
+      if (url.pathname === "/api/search") {
+        await route.fulfill({
+          json: {
+            matches: { window: results, archive: [] },
+            related: { window: [], archive: [] },
+            semantic_available: true,
+          },
+        });
+        return true;
+      }
+      const source = url.pathname.match(/^\/api\/items\/([^/]+)\/similar$/);
+      if (source) {
+        const id = decodeURIComponent(source[1]);
+        similar.push(id);
+        await route.fulfill({ json: { items: neighbours(id, count) } });
+        return true;
+      }
+      return false;
+    },
+  });
+  await page.goto("/");
+  await expect(gridCell(page, "grid-0")).toBeVisible();
+  // The Cursor moves off the first cell, so focus that went back to the top
+  // would show.
+  await page.keyboard.press("j");
+  const cursor = page.locator(".grid-scroll .grid-cell.focused");
+  await expect(cursor).not.toHaveAttribute("data-item-id", "grid-0");
+  const cursorID = await cursor.getAttribute("data-item-id");
+  if (!cursorID) throw new Error("no grid Cursor");
+  await expect(cellControl(page, cursorID)).toBeFocused();
+  return { similar, cursorID, cursorTitle: `Grid item ${cursorID.slice(5)}` };
+}
+
+const gridCell = (page: Page, id: string) =>
+  page.locator(`.grid-scroll [data-item-id="${id}"]`);
+const cellControl = (page: Page, id: string) =>
+  gridCell(page, id).locator(".cell-main");
+const similarTo = (page: Page, title: string) =>
+  page.getByRole("dialog", { name: `Similar to ${title}` });
+const anySimilar = (page: Page) =>
+  page.getByRole("dialog", { name: /^Similar to / });
+const similarCell = (page: Page, id: string) =>
+  anySimilar(page).locator(`[data-similar-id="${id}"]`);
+
+/** Whether focus lies inside `locator`. */
+const holdsFocus = (locator: Locator) =>
+  locator.evaluate((element) => element.contains(document.activeElement));
+
+/** Where each test opens Similar from, returning the control focus returns
+ * to and the source's title. */
+type App = Awaited<ReturnType<typeof openApp>>;
+const origins = {
+  "r on a grid cell": async (page: Page, app: App) => {
+    await page.keyboard.press("r");
+    return {
+      origin: cellControl(page, app.cursorID),
+      title: app.cursorTitle,
+    };
+  },
+  "the Similar action on a result": async (page: Page) => {
+    await page.keyboard.press("/");
+    await page.keyboard.type("topic");
+    const cell = page.locator('.search-results [data-search-id="result-2"]');
+    const action = cell.getByRole("button", { name: "Similar", exact: true });
+    // The action row takes the pointer once it is over the cell.
+    await cell.hover();
+    await action.click();
+    return { origin: action, title: "Result 2" };
+  },
+  "the reader": async (page: Page, app: App) => {
+    await page.keyboard.press("Enter");
+    await expect(openReader(page)).toBeVisible();
+    const action = openReader(page).getByRole("button", {
+      name: "Similar",
+      exact: true,
+    });
+    await action.click();
+    return { origin: action, title: app.cursorTitle };
+  },
+};
+
+/** The ways Similar closes, each by the user. */
+const closers = {
+  Escape: (page: Page) => page.keyboard.press("Escape"),
+  Back: (page: Page) => page.goBack(),
+  "the scrim": (page: Page) => page.mouse.click(40, 400),
+  Close: (page: Page) =>
+    anySimilar(page).getByRole("button", { name: "Close Similar" }).click(),
+};
+
+test.describe("Similar's focus", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  for (const [from, open] of Object.entries(origins))
+    for (const [by, close] of Object.entries(closers))
+      test(`opened from ${from}, it takes focus, keeps Tab and ${by} returns it`, async ({
+        page,
+      }) => {
+        const app = await openApp(page);
+        const { origin, title } = await open(page, app);
+        const dialog = similarTo(page, title);
+        await expect(dialog).toBeVisible();
+        await expect(dialog.locator("[data-similar-id]")).toHaveCount(3);
+        await expect.poll(() => holdsFocus(dialog)).toBe(true);
+
+        // Tab and Shift+Tab, past as many stops as Similar holds, never leave.
+        const stops = await dialog
+          .locator("button, a[href]")
+          .evaluateAll((all) => all.length);
+        for (const key of ["Tab", "Shift+Tab"])
+          for (let step = 0; step <= stops; step++) {
+            await page.keyboard.press(key);
+            await expect.poll(() => holdsFocus(dialog)).toBe(true);
+          }
+
+        await close(page);
+        await expect(anySimilar(page)).toHaveCount(0);
+        await expect(origin).toBeFocused();
+      });
+});
