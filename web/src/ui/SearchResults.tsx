@@ -73,18 +73,13 @@ export function SearchResults(props: SearchResultsProps) {
       ? items[0]
       : items[Math.max(0, Math.min(items.length - 1, current + delta))];
     props.onFocus(next.item.item_id);
-    requestAnimationFrame(() => {
-      scroller
-        .querySelector<HTMLElement>(
-          `[data-search-id="${CSS.escape(next.item.item_id)}"]`,
-        )
-        ?.focus({ preventScroll: true });
-      scroller
-        .querySelector<HTMLElement>(
-          `[data-search-id="${CSS.escape(next.item.item_id)}"]`,
-        )
-        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    });
+    // Focus moves at once, so a key pressed straight after ArrowDown in the
+    // input reaches the results rather than the query (#148).
+    const cell = scroller.querySelector<HTMLElement>(
+      `[data-search-id="${CSS.escape(next.item.item_id)}"]`,
+    );
+    cell?.focus({ preventScroll: true });
+    cell?.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
 
   const onKey = (event: KeyboardEvent) => {
