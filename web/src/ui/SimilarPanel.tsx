@@ -77,10 +77,11 @@ export function SimilarPanel(props: {
   const [focusedID, setFocusedID] = createSignal("");
   const sheetDrag = useSheetDrag({
     panel: () => panel,
-    enabled: () => window.matchMedia(phoneViewportQuery).matches,
-    scrollTop: (target) =>
-      target instanceof Node && body?.contains(target) ? body.scrollTop : 0,
     onDismiss: () => props.onClose(true),
+    // The cells scroll; Similar drags only by its grabber and header.
+    handle: (target) =>
+      target instanceof Element &&
+      target.closest(".similar-grabber, .similar-panel > header") !== null,
   });
 
   createEffect(() => {

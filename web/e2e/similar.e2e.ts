@@ -1,7 +1,12 @@
-import { animationTimeline, startedAnimations } from "./animations";
+import {
+  animationsFinished,
+  animationTimeline,
+  startedAnimations,
+} from "./animations";
 import { stubGridAPI } from "./grid-header";
 import { openReader } from "./reader";
 import { expect, type Locator, type Page, test } from "./test";
+import { landscapePhone } from "./touch";
 
 // Similar is a full Overlay (#147 D9–D11, #151): it takes focus and keeps
 // Tab, returns focus to where it opened from however it closes, and each walk
@@ -372,3 +377,68 @@ test.describe("Similar's motion", () => {
     });
   });
 });
+
+/** The centre of `locator`, read once Similar has settled in place. */
+const centreOf = async (locator: Locator) => {
+  await animationsFinished(layer(locator.page()), { subtree: true });
+  return locator.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  });
+};
+
+/** A finger down at `from`, moved `by` pixels down in steps, then lifted;
+ * `slowly` spends a second on it, too slow to count as a flick. */
+async function dragDown(
+  page: Page,
+  from: { x: number; y: number },
+  by: number,
+  slowly = false,
+) {
+  const session = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", y: number) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x: from.x, y }],
+    });
+  await touch("touchStart", from.y);
+  for (let step = 1; step <= 4; step++)
+    await touch("touchMove", from.y + (by * step) / 4);
+  if (slowly) await page.clock.fastForward(1000);
+  await touch("touchEnd", from.y + by);
+  await session.detach();
+}
+
+// Similar drags down by its grabber and header, as the header's sheets do,
+// while its cells keep their vertical pan (#147 D11). Before, pan-y on the
+// whole panel let the browser cancel the drag to pan.
+for (const viewport of [{ width: 390, height: 844 }, landscapePhone])
+  test.describe(`Similar under touch at ${viewport.width}×${viewport.height}`, () => {
+    test.use({ hasTouch: true, viewport });
+
+    for (const part of ["grabber", "header"] as const)
+      test(`a drag from its ${part} dismisses it, and a short one snaps back`, async ({
+        page,
+      }) => {
+        const { cursorID, cursorTitle } = await openApp(page);
+        await page.keyboard.press("r");
+        const dialog = similarTo(page, cursorTitle);
+        await expect(dialog).toBeVisible();
+        const handle = dialog.locator(
+          part === "grabber" ? ".similar-grabber" : "header h2",
+        );
+        const from = await centreOf(handle);
+
+        await dragDown(page, from, 24, true);
+        await expect(dialog).toBeVisible();
+        await expect
+          .poll(() =>
+            dialog.evaluate((element) => getComputedStyle(element).transform),
+          )
+          .toBe("matrix(1, 0, 0, 1, 0, 0)");
+
+        await dragDown(page, from, 240);
+        await expect(anySimilar(page)).toHaveCount(0);
+        await expect(cellControl(page, cursorID)).toBeFocused();
+      });
+  });
