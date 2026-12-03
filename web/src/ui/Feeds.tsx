@@ -778,6 +778,7 @@ function FeedDrawer(props: {
   /** Whether Retry in this drawer queued the Feed (#156). */
   const [retried, setRetried] = createSignal(false);
   const [confirming, setConfirming] = createSignal(false);
+  const [removing, setRemoving] = createSignal(false);
   let layer!: HTMLDivElement;
   let panel!: HTMLElement;
   let heading!: HTMLHeadingElement;
@@ -890,6 +891,21 @@ function FeedDrawer(props: {
     }
   };
 
+  // A failed removal says so and keeps the confirm; a press while one is in
+  // flight does nothing (#156).
+  const remove = async () => {
+    if (removing()) return;
+    setRemoving(true);
+    try {
+      await props.onRemove();
+      overlay.close();
+    } catch {
+      props.onToast("error", "Couldn’t remove feed");
+    } finally {
+      setRemoving(false);
+    }
+  };
+
   const actions = () => (
     <Show
       when={!confirming()}
@@ -910,7 +926,10 @@ function FeedDrawer(props: {
               type="button"
               class="remove"
               data-action="confirm-remove"
-              onClick={() => void props.onRemove().then(overlay.close)}
+              // Busy, not disabled, so focus stays on it while it removes.
+              aria-disabled={removing() || undefined}
+              aria-busy={removing()}
+              onClick={() => void remove()}
             >
               <Icon name="remove-feed" />
               Remove

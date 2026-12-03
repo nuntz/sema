@@ -2027,3 +2027,31 @@ for (const overlay of overlays)
     await expect(layer).toHaveCount(0);
     await expect(page.locator(".feeds-view")).toBeVisible();
   });
+
+// A removal that fails says so and keeps the drawer on its confirm, and a
+// second press while one is in flight removes nothing more (#156).
+test("the drawer's Remove says when it fails and runs once", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const state = await openManager(page, { failDelete: true });
+  const { drawer } = await openDrawer(page, "mouse", "Architecture Notes");
+  await drawer.getByRole("button", { name: "Remove feed" }).click();
+  const confirm = drawer.getByRole("button", { name: "Remove", exact: true });
+  await confirm.click();
+  await expect(page.locator(".link-toast")).toHaveText("Couldn’t remove feed");
+  await expect(drawer).toBeVisible();
+  await expect(confirm).toBeVisible();
+  expect(state.deletes).toEqual(["feed-1"]);
+  expect(errors).toEqual([]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+
+  const { drawer: other } = await openDrawer(page, "mouse", "Journal 010");
+  await other.getByRole("button", { name: "Remove feed" }).click();
+  await other.getByRole("button", { name: "Remove", exact: true }).dblclick();
+  await expect(page.locator(".feed-undo")).toContainText("Feed removed");
+  expect(state.deletes).toEqual(["feed-1", "feed-10"]);
+});
