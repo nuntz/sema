@@ -15,7 +15,8 @@ const LEAVE_MS = 140;
  * out over 140ms; a key or reduced motion opens and closes it in place. */
 export function createFeedsOverlay(options: {
   layer: () => HTMLElement;
-  panel: () => HTMLElement;
+  /** The Overlay itself, which enters as `entrance` says. */
+  surface: () => HTMLElement;
   mayAnimate(): boolean;
   entrance(phone: boolean): Keyframe[];
   returnFocus(): HTMLElement | undefined;
@@ -73,7 +74,7 @@ export function createFeedsOverlay(options: {
     const timing = { duration: ENTER_MS, easing: "ease-out" };
     motion = [
       options
-        .panel()
+        .surface()
         .animate(
           options.entrance(window.matchMedia(phoneViewportQuery).matches),
           timing,

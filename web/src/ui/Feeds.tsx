@@ -791,7 +791,7 @@ function FeedDrawer(props: {
   let confirmRemove: HTMLButtonElement | undefined;
   const overlay = createFeedsOverlay({
     layer: () => layer,
-    panel: () => panel,
+    surface: () => panel,
     mayAnimate: props.mayAnimate,
     // From the right on a desktop; a phone's sheet rises from the bottom.
     entrance: (phone) => [
@@ -1276,7 +1276,7 @@ function AddFeedDialog(props: {
       : undefined;
   const overlay = createFeedsOverlay({
     layer: () => layer,
-    panel: () => dialog,
+    surface: () => dialog,
     mayAnimate: props.mayAnimate,
     // A phone's sheet rises from the bottom; a desktop's dialog rises a
     // little as it fades in.
