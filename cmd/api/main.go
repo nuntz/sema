@@ -1458,24 +1458,20 @@ func (s *server) importFeeds(ctx context.Context, user *requestsnapshot.Snapshot
 			unsupported = append(unsupported, unsupportedFeed{Title: subscription.Title, URL: subscription.URL, Reason: normalizeErr.Error()})
 			continue
 		}
+		// So is one whose Tags the API refuses; a long title is cut.
+		tags, tagsErr := normalizeTags(subscription.Tags)
+		if tagsErr != nil {
+			unsupported = append(unsupported, unsupportedFeed{Title: subscription.Title, URL: subscription.URL, Reason: tagsErr.Error()})
+			continue
+		}
 		subscription.URL = feedURL
+		subscription.Tags = tags
+		subscription.Title = truncateTitle(subscription.Title)
 		supported = append(supported, subscription)
 	}
 	subscriptions = supported
 	if len(subscriptions) == 0 {
 		return response(http.StatusAccepted, importFeedsResult{Unsupported: unsupported})
-	}
-	for index := range subscriptions {
-		tags, tagsErr := normalizeTags(subscriptions[index].Tags)
-		if tagsErr != nil {
-			return badRequest(tagsErr)
-		}
-		title, titleErr := normalizeTitle(subscriptions[index].Title)
-		if titleErr != nil {
-			return badRequest(titleErr)
-		}
-		subscriptions[index].Tags = tags
-		subscriptions[index].Title = title
 	}
 	now := time.Now().UTC()
 	// Merge each OPML outline with any existing Feed first, then write them

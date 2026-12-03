@@ -366,3 +366,36 @@ test("a discovery that answers after the address changed is dropped", async ({
   await expect(dialog).toBeHidden();
   expect(added).toMatchObject([{ feed_url: candidate(2).feed_url }]);
 });
+
+// Enter in the address field after "Enter feed URL directly" adds the
+// address, as the primary does, instead of discovering it again.
+test("Enter adds a feed address entered directly", async ({ page }) => {
+  const { dialog, added } = await openAddFeed(page, false, {
+    discover: [{ status: 200, json: { candidates: [] } }],
+    add: [
+      {
+        status: 202,
+        json: { feed: { ...feed, feed_id: "feed-9" }, created: true },
+      },
+    ],
+  });
+  await discover(page, "press.example/feed.xml");
+  await dialog.getByRole("button", { name: "Enter feed URL directly" }).click();
+  await page.getByPlaceholder("example.com").press("Enter");
+  await expect(dialog).toBeHidden();
+  expect(added).toMatchObject([{ feed_url: "https://press.example/feed.xml" }]);
+});
+
+// A discovery the server fails says the server failed, not that the address
+// is unreadable.
+test("a discovery the server fails doesn't blame the address", async ({
+  page,
+}) => {
+  const { dialog } = await openAddFeed(page, false, {
+    discover: [{ status: 500, json: { error: "internal server error" } }],
+  });
+  await discover(page, "press.example");
+  await expect(dialog.locator(".discovery-error .form-message")).toHaveText(
+    "Sema’s server failed to look up that address. Try again.",
+  );
+});

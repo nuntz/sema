@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { APIError, UnauthorizedError } from "../api/client";
-import { addFeedErrorMessage, discoveryErrorMessage } from "./feed-discovery";
+import {
+  addFeedErrorMessage,
+  discoveryErrorMessage,
+  discoveryFailureMessage,
+} from "./feed-discovery";
 
 describe("addFeedErrorMessage", () => {
   it("shows the server's own reason for a refusal", () => {
@@ -67,8 +71,40 @@ describe("discoveryErrorMessage", () => {
     expect(discoveryErrorMessage("", 'Get "https://odd.example": EOF')).toBe(
       "Sema couldn’t read that address.",
     );
-    expect(discoveryErrorMessage("", "Failed to fetch")).toBe(
-      "Sema couldn’t read that address.",
+  });
+});
+
+describe("discoveryFailureMessage", () => {
+  it("blames the address only for the server's refusal", () => {
+    expect(
+      discoveryFailureMessage(
+        new APIError("Sema couldn't find that host.", 422, "unknown_host"),
+      ),
+    ).toBe("Sema couldn't find that host.");
+    expect(
+      discoveryFailureMessage(
+        new APIError('Get "https://odd.example": EOF', 422),
+      ),
+    ).toBe("Sema couldn’t read that address.");
+  });
+
+  it("says a lost connection is one, not a bad address", () => {
+    expect(discoveryFailureMessage(new TypeError("Failed to fetch"))).toBe(
+      "Sema couldn’t reach its server. Check the connection and try again.",
     );
+  });
+
+  it("says the server failed when it did", () => {
+    expect(
+      discoveryFailureMessage(new APIError("internal server error", 500)),
+    ).toBe("Sema’s server failed to look up that address. Try again.");
+  });
+
+  it("keeps an expired session's own words", () => {
+    expect(
+      discoveryFailureMessage(
+        new UnauthorizedError("Your Sema session expired."),
+      ),
+    ).toBe("Your Sema session expired.");
   });
 });

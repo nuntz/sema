@@ -83,6 +83,8 @@ func TestDiscoveryFailuresSayWhyInPlainWords(t *testing.T) {
 			"Sema reads only web addresses (http or https).", "not_web_address"},
 		{"a request that times out", "https://slow.example", context.Background(), scriptedFetcher{err: clientTimeout(t)},
 			"The site didn't answer within 4 seconds.", "timeout"},
+		{"a blank address", "  ", context.Background(), scriptedFetcher{status: http.StatusOK},
+			"Enter the address of a site or feed.", "address_missing"},
 		{"discovery that runs out of time", "https://slow.example", expired, scriptedFetcher{status: http.StatusOK},
 			"The site didn't answer within 14 seconds.", "timeout"},
 	}
@@ -228,8 +230,6 @@ func TestAddFeedRefusalsSayWhyInPlainWords(t *testing.T) {
 			"Keep a Tag to 32 characters.", "tag_too_long"},
 		{"eleven Tags", `{"feed_url":"https://example.com/feed","tags":` + string(elevenJSON) + `}`,
 			"A Feed carries up to 10 Tags.", "too_many_tags"},
-		{"a long title", `{"feed_url":"https://example.com/feed","title":"` + strings.Repeat("t", 201) + `"}`,
-			"That feed's title runs past the 200 characters Sema keeps.", "title_too_long"},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -251,5 +251,21 @@ func TestAddFeedRefusalsSayWhyInPlainWords(t *testing.T) {
 				t.Fatal("refused add saved a Feed")
 			}
 		})
+	}
+}
+
+// A feed's own title over the limit is cut, not refused: the user never
+// typed it.
+func TestAddFeedCutsALongDiscoveredTitle(t *testing.T) {
+	var saved domain.Feed
+	state := &fakeSnapshotStore{putFeed: func(_ context.Context, feed domain.Feed) error { saved = feed; return nil }}
+	server := &server{store: &fakeAPIStore{}, snapshotStore: state, queue: &apiQueue{}}
+	body := `{"feed_url":"https://example.com/feed","title":"` + strings.Repeat("t", 250) + `"}`
+	got := server.addFeed(context.Background(), server.requestSnapshot("user"), body)
+	if got.StatusCode >= 300 {
+		t.Fatalf("status = %d, body = %s", got.StatusCode, got.Body)
+	}
+	if saved.Title != strings.Repeat("t", 200) {
+		t.Fatalf("title has %d characters", len(saved.Title))
 	}
 }

@@ -38,6 +38,11 @@ describe("destination form", () => {
       form({ secret: "short" }),
       { field: "secret", message: "Secrets need 32 to 256 characters." },
     ],
+    // The server counts bytes: 200 characters of "é" are 400 bytes.
+    [
+      form({ secret: "é".repeat(200) }),
+      { field: "secret", message: "Secrets need 32 to 256 characters." },
+    ],
     // maxlength stops typing at 24, so the label has no message of its own.
     [form({ label: "x".repeat(25) }), undefined],
   ])("validates %o", (value, error) => {
@@ -150,6 +155,14 @@ describe("destination form", () => {
     [
       new APIError("url must be an https URL without credentials", 400),
       "Use an https:// URL without a username or password.",
+    ],
+    [
+      new APIError("secret must be 32 to 256 characters", 400),
+      "Secrets need 32 to 256 characters.",
+    ],
+    [
+      new APIError("label must be at most 24 characters", 400),
+      "Keep the label to 24 characters.",
     ],
     [new APIError("internal error", 500), "Couldn’t save."],
     [new TypeError("Failed to fetch"), "Couldn’t save."],

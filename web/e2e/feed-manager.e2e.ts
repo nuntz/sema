@@ -77,6 +77,8 @@ async function openManager(
     holdPatches?: boolean;
     /** Fails the Feeds requests once a Feed has been deleted. */
     failFeedsAfterDelete?: boolean;
+    /** Fails the Feeds requests once a Feed has been patched. */
+    failFeedsAfterPatch?: boolean;
     /** Holds the Settings view's Feeds requests until `state.releaseFeeds()`,
      * opening Settings without waiting for its rows. */
     holdFeeds?: boolean;
@@ -190,6 +192,11 @@ async function openManager(
       if (options.holdFeeds && ++state.feedRequests > 1)
         await new Promise<void>((release) => state.heldFeeds.push(release));
       if (state.deletes.length) state.feedsAfterDelete++;
+      if (options.failFeedsAfterPatch && state.patches.length)
+        return route.fulfill({
+          status: 500,
+          json: { error: "Feeds unavailable" },
+        });
       if (options.failFeedsAfterDelete && state.deletes.length)
         return route.fulfill({
           status: 500,
@@ -2085,4 +2092,69 @@ test("a failed refetch after removing a Feed says so and still updates the grid"
   await expect.poll(() => state.feedsAfterDelete).toBe(2);
   await expect(page.locator(".feed-manage-row")).toHaveCount(319);
   expect(errors).toEqual([]);
+});
+
+// A Tag added while the one before it still saves builds on it, so neither
+// is lost (#156).
+test("two Tags added in quick succession are both saved", async ({ page }) => {
+  const state = await openManager(page, { holdPatches: true });
+  const { drawer } = await openDrawer(page, "mouse", "Journal 010");
+  const add = drawer.getByRole("textbox", { name: "Add tag" });
+  await add.fill("alpha");
+  await add.press("Enter");
+  await add.fill("beta");
+  await add.press("Enter");
+  await expect(drawer.locator(".tag-chip")).toHaveText([
+    "alpha",
+    "beta",
+    "technology",
+    "topic-2",
+  ]);
+  await expect.poll(() => state.patches).toHaveLength(1);
+  state.releasePatches();
+  await expect.poll(() => state.patches).toHaveLength(2);
+  state.releasePatches();
+  expect(state.patches).toEqual([
+    { tags: ["alpha", "technology", "topic-2"] },
+    { tags: ["alpha", "beta", "technology", "topic-2"] },
+  ]);
+  await expect(drawer.locator(".tag-chip")).toHaveText([
+    "alpha",
+    "beta",
+    "technology",
+    "topic-2",
+  ]);
+});
+
+// A save that went through, followed by a refetch that failed, says the
+// list is stale, not that the update failed; the switch keeps its state.
+test("a failed refetch after a save doesn't call the save failed", async ({
+  page,
+}) => {
+  await openManager(page, { failFeedsAfterPatch: true });
+  const { drawer } = await openDrawer(page, "mouse", "Journal 010");
+  await drawer.locator(".mute-row").click();
+  await expect(page.locator(".link-toast")).toHaveText(
+    "Couldn’t refresh feeds after updating",
+  );
+  await expect(
+    drawer.getByRole("checkbox", { name: /Mute feed/ }),
+  ).toBeChecked();
+});
+
+// With nothing needing attention, the summary's count is text, not a button
+// that empties the list behind a filter no chip shows.
+test("the summary filters only when a Feed needs attention", async ({
+  page,
+}) => {
+  const healthy = fixtures.slice(10, 11).map((feed) => ({
+    ...feed,
+    status: "ok" as const,
+    error_count: 0,
+    muted: false,
+  }));
+  await openManager(page, { feeds: healthy });
+  const summary = page.locator(".feed-manager-title p");
+  await expect(summary).toHaveText("1 feed · 0 need attention");
+  await expect(summary.getByRole("button")).toHaveCount(0);
 });

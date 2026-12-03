@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Feed } from "../types";
 import {
   extractionText,
+  feedFailure,
   feedLeanText,
   feedRowFacts,
   feedStatusBlock,
@@ -337,5 +338,24 @@ describe("a refused Tag", () => {
   it("refuses nothing within the limits, counting characters not code units", () => {
     expect(tagRefusal(ten.slice(0, 9), "x".repeat(32))).toBeUndefined();
     expect(tagRefusal([], "🎞".repeat(32))).toBeUndefined();
+  });
+});
+
+describe("a fetch failure's cause", () => {
+  it("reads a feed that didn't parse, from either connector", () => {
+    expect(feedFailure("parse feed: XML syntax error on line 1")).toEqual({
+      kind: "unreadable",
+    });
+    expect(feedFailure("parse YouTube feed: XML syntax error")).toEqual({
+      kind: "unreadable",
+    });
+  });
+
+  it("ignores the words in the fetched address", () => {
+    expect(
+      feedFailure(
+        'Get "https://timeout.example/tls/feed": dial tcp: lookup timeout.example: no such host',
+      ),
+    ).toEqual({ kind: "network", cause: "unknown host" });
   });
 });

@@ -10,7 +10,7 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { APIError, type AppAPI } from "../api/client";
+import type { AppAPI } from "../api/client";
 import { archiveSize } from "../archive";
 import { clockNow, relativeTimeAgo } from "../clock";
 import { AppMark } from "../components/AppMark";
@@ -34,7 +34,7 @@ import {
   addFeedErrorMessage,
   type DiscoveryState,
   discoveredCandidateState,
-  discoveryErrorMessage,
+  discoveryFailureMessage,
 } from "./feed-discovery";
 import {
   extractionShare,
@@ -433,10 +433,24 @@ export function Feeds(props: {
             <Show when={feeds()}>
               {(loaded) => (
                 <>
-                  {loaded().length} feeds ·{" "}
-                  <button type="button" onClick={() => setFilter("attention")}>
-                    {attention()} need attention
-                  </button>
+                  {loaded().length === 1
+                    ? "1 feed"
+                    : `${loaded().length} feeds`}{" "}
+                  ·{" "}
+                  {/* Only a count above 0 filters: its chip shows only then. */}
+                  <Show
+                    when={attention() > 0}
+                    fallback={<span>0 need attention</span>}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setFilter("attention")}
+                    >
+                      {attention() === 1
+                        ? "1 needs attention"
+                        : `${attention()} need attention`}
+                    </button>
+                  </Show>
                 </>
               )}
             </Show>
@@ -867,18 +881,35 @@ function FeedDrawer(props: {
     > & { fetch_interval_h?: Feed["fetch_interval_h"] | null },
   ) => {
     const save = saving.then(async () => {
-      let saved = false;
       try {
         await props.api.patchFeed(props.feed.feed_id, value);
-        saved = true;
-        await props.onChanged();
       } catch {
         props.onToast("error", "Couldn’t update feed");
+        return false;
       }
-      return saved;
+      // The save went through; only the list behind the drawer is stale.
+      try {
+        await props.onChanged();
+      } catch {
+        props.onToast("error", "Couldn’t refresh feeds after updating");
+      }
+      return true;
     });
     saving = save;
     return save;
+  };
+
+  // The Tags last asked for, until their save settles: a Tag added while an
+  // earlier one still saves builds on it rather than on the stored list.
+  const [pendingTags, setPendingTags] = createSignal<string[]>();
+  let tagSaves = 0;
+  const tags = () => pendingTags() ?? props.feed.tags ?? [];
+  const saveTags = (next: string[]) => {
+    setPendingTags(next);
+    const save = ++tagSaves;
+    void patch({ tags: next }).then(() => {
+      if (save === tagSaves) setPendingTags(undefined);
+    });
   };
 
   const retry = async () => {
@@ -886,11 +917,17 @@ function FeedDrawer(props: {
     setRetrying(true);
     try {
       await props.api.retryFeed(props.feed.feed_id);
-      setRetried(true);
-      await props.onChanged();
-      props.onToast("success", "Feed queued for retry");
     } catch {
       props.onToast("error", "Couldn’t retry feed");
+      setRetrying(false);
+      return;
+    }
+    setRetried(true);
+    props.onToast("success", "Feed queued for retry");
+    try {
+      await props.onChanged();
+    } catch {
+      props.onToast("error", "Couldn’t refresh feeds after retrying");
     } finally {
       setRetrying(false);
     }
@@ -1091,9 +1128,9 @@ function FeedDrawer(props: {
         <div class="drawer-field">
           <span>TAGS</span>
           <TagEditor
-            tags={props.feed.tags ?? []}
+            tags={tags()}
             suggestions={props.allTags}
-            onChange={(tags) => void patch({ tags })}
+            onChange={saveTags}
             onEscape={() => heading.focus()}
           />
         </div>
@@ -1257,7 +1294,6 @@ function AddFeedDialog(props: {
   const [selected, setSelected] = createSignal(0);
   const [tags, setTags] = createSignal<string[]>([]);
   const [error, setError] = createSignal("");
-  const [errorKind, setErrorKind] = createSignal("");
   const [direct, setDirect] = createSignal(false);
   const [adding, setAdding] = createSignal(false);
   const [addError, setAddError] = createSignal("");
@@ -1304,7 +1340,6 @@ function AddFeedDialog(props: {
     const request = ++discovery;
     setState("loading");
     setError("");
-    setErrorKind("");
     try {
       const result = await props.api.discoverFeed(value);
       if (request !== discovery) return;
@@ -1314,8 +1349,7 @@ function AddFeedDialog(props: {
     } catch (caught) {
       if (request !== discovery) return;
       setCandidates([]);
-      setError(caught instanceof Error ? caught.message : "Discovery failed.");
-      setErrorKind(caught instanceof APIError ? (caught.kind ?? "") : "");
+      setError(discoveryFailureMessage(caught));
       setState(discoveredCandidateState([], true));
       queueMicrotask(() =>
         errorPanel?.querySelector<HTMLElement>("a, button")?.focus(),
@@ -1423,7 +1457,13 @@ function AddFeedDialog(props: {
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
                   event.preventDefault();
-                  if (state() === "single" || state() === "multiple")
+                  if (adding()) return;
+                  // A typed feed address adds as it is, like the primary.
+                  if (
+                    direct() ||
+                    state() === "single" ||
+                    state() === "multiple"
+                  )
                     void add();
                   else void resolve();
                 }
@@ -1486,9 +1526,7 @@ function AddFeedDialog(props: {
             role="alert"
             aria-live="polite"
           >
-            <p class="form-message error">
-              {discoveryErrorMessage(errorKind(), error())}
-            </p>
+            <p class="form-message error">{error()}</p>
             <code>{address()}</code>
             <div>
               <button type="button" onClick={edit}>

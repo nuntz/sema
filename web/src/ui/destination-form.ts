@@ -33,6 +33,7 @@ export interface FieldError {
 }
 
 const URL_MESSAGE = "Use an https:// URL without a username or password.";
+const SECRET_MESSAGE = "Secrets need 32 to 256 characters.";
 
 /** The label needs no check: its input's maxlength stops typing at 24. */
 export function validateDestination(
@@ -41,8 +42,11 @@ export function validateDestination(
   if (!validURL(form.url)) return { field: "url", message: URL_MESSAGE };
   if (!form.secret && !form.secretSet)
     return { field: "secret", message: "Enter or generate a secret." };
-  if (form.secret && (form.secret.length < 32 || form.secret.length > 256))
-    return { field: "secret", message: "Secrets need 32 to 256 characters." };
+  // The server measures the secret in UTF-8 bytes, so a pasted secret with
+  // accented letters or emoji is measured the same way here.
+  const bytes = new TextEncoder().encode(form.secret).length;
+  if (form.secret && (bytes < 32 || bytes > 256))
+    return { field: "secret", message: SECRET_MESSAGE };
 }
 
 export function destinationInput(form: DestinationForm): DestinationInput {
@@ -129,6 +133,8 @@ export function pingMessage(result: SendResult): string {
 const ERROR_MESSAGES: Record<string, string> = {
   "too many sends": "That’s 60 Sends this hour. Try again later.",
   "url must be an https URL without credentials": URL_MESSAGE,
+  "secret must be 32 to 256 characters": SECRET_MESSAGE,
+  "label must be at most 24 characters": "Keep the label to 24 characters.",
 };
 
 export function failureMessage(caught: unknown, fallback: string): string {

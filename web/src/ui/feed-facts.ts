@@ -33,10 +33,14 @@ export function feedCondition(feed: Feed, now: number): FeedCondition {
 }
 
 export function feedFailure(text: string | undefined): FeedFailure {
-  const value = text ?? "";
+  // Go quotes the address it fetched and names the host a lookup was for; a
+  // host or path naming "timeout" or "tls" says nothing about why it failed.
+  const value = (text ?? "")
+    .replace(/"[^"]*"/g, '""')
+    .replace(/\blookup \S+/g, "lookup");
   const http = /\bHTTP (\d{3})\b/.exec(value);
   if (http) return { kind: "http", code: Number(http[1]) };
-  if (/^parse feed\b/i.test(value)) return { kind: "unreadable" };
+  if (/^parse (YouTube )?feed:/i.test(value)) return { kind: "unreadable" };
   const network = networkCauses.find(([pattern]) => pattern.test(value));
   if (network) return { kind: "network", cause: network[1] };
   return { kind: "unknown" };

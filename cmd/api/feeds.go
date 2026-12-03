@@ -64,6 +64,9 @@ func (s *server) discoverFeeds(ctx context.Context, body string) events.APIGatew
 	if err := decodeJSON(body, &input); err != nil {
 		return badRequest(err)
 	}
+	if strings.TrimSpace(input.URL) == "" {
+		return refused(http.StatusUnprocessableEntity, errAddressMissing)
+	}
 	if s.discover == nil {
 		return s.failure("discover feeds", errors.New("feed discovery is not configured"))
 	}
@@ -158,10 +161,8 @@ func (s *server) addFeed(ctx context.Context, user *requestsnapshot.Snapshot, bo
 		}
 	}
 	feedID := domain.FeedID(feedURL)
-	discoveredTitle := strings.TrimSpace(input.Title)
-	if utf8.RuneCountInString(discoveredTitle) > maxTitleRunes {
-		return badRequest(errDiscoveredTitleTooLong)
-	}
+	// The feed names itself, so a long title is cut, not refused.
+	discoveredTitle := truncateTitle(input.Title)
 	siteURL := ""
 	if strings.TrimSpace(input.SiteURL) != "" {
 		if siteURL, err = normalizeFeedURL(input.SiteURL); err != nil {
@@ -443,6 +444,16 @@ func normalizeFeedURL(raw string) (string, error) {
 	return parsed.String(), nil
 }
 
+// truncateTitle keeps the first maxTitleRunes of a title the user didn't
+// type, such as a feed's own name or one carried in from another reader.
+func truncateTitle(raw string) string {
+	value := strings.TrimSpace(raw)
+	if utf8.RuneCountInString(value) <= maxTitleRunes {
+		return value
+	}
+	return strings.TrimSpace(string([]rune(value)[:maxTitleRunes]))
+}
+
 func normalizeTitle(raw string) (string, error) {
 	value := strings.TrimSpace(raw)
 	if utf8.RuneCountInString(value) > maxTitleRunes {
@@ -564,6 +575,7 @@ const (
 // The stable kinds a refusal carries, beside reddit.EndedKind, so the web app
 // can tell refusals apart without reading their words (#163).
 const (
+	addressMissingKind     = "address_missing"
 	notWebAddressKind      = "not_web_address"
 	addressCredentialsKind = "address_has_credentials"
 	addressMissingHostKind = "address_missing_host"
@@ -590,13 +602,13 @@ func refused(status int, r *refusal) events.APIGatewayV2HTTPResponse {
 }
 
 var (
-	errNotWebAddress          = &refusal{"Sema reads only web addresses (http or https).", notWebAddressKind}
-	errAddressCredentials     = &refusal{"Use an address without a username or password.", addressCredentialsKind}
-	errAddressNoHost          = &refusal{"That address is missing its site name.", addressMissingHostKind}
-	errTagTooLong             = &refusal{fmt.Sprintf("Keep a Tag to %d characters.", maxTagRunes), tagTooLongKind}
-	errTooManyTags            = &refusal{fmt.Sprintf("A Feed carries up to %d Tags.", maxFeedTags), tooManyTagsKind}
-	errTitleTooLong           = &refusal{fmt.Sprintf("Keep a title to %d characters.", maxTitleRunes), titleTooLongKind}
-	errDiscoveredTitleTooLong = &refusal{fmt.Sprintf("That feed's title runs past the %d characters Sema keeps.", maxTitleRunes), titleTooLongKind}
+	errAddressMissing     = &refusal{"Enter the address of a site or feed.", addressMissingKind}
+	errNotWebAddress      = &refusal{"Sema reads only web addresses (http or https).", notWebAddressKind}
+	errAddressCredentials = &refusal{"Use an address without a username or password.", addressCredentialsKind}
+	errAddressNoHost      = &refusal{"That address is missing its site name.", addressMissingHostKind}
+	errTagTooLong         = &refusal{fmt.Sprintf("Keep a Tag to %d characters.", maxTagRunes), tagTooLongKind}
+	errTooManyTags        = &refusal{fmt.Sprintf("A Feed carries up to %d Tags.", maxFeedTags), tooManyTagsKind}
+	errTitleTooLong       = &refusal{fmt.Sprintf("Keep a title to %d characters.", maxTitleRunes), titleTooLongKind}
 )
 
 // addressRefusal says why discovery refused rawURL as an address: what

@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -163,5 +164,50 @@ func TestImportListsNonWebAddressesAsUnsupportedAndImportsTheRest(t *testing.T) 
 	}
 	if !slices.Equal(saved, []string{"https://example.com/feed.xml"}) {
 		t.Fatalf("saved = %v", saved)
+	}
+}
+
+// An OPML entry whose Tags the API refuses is listed with the reason, and a
+// title over the limit is cut rather than failing the import.
+func TestImportListsRefusedTagsAndCutsLongTitles(t *testing.T) {
+	saved := []domain.Feed{}
+	state := &fakeSnapshotStore{putFeed: func(_ context.Context, feed domain.Feed) error {
+		saved = append(saved, feed)
+		return nil
+	}}
+	server := &server{store: &fakeAPIStore{}, snapshotStore: state, queue: &apiQueue{}}
+	longTag := strings.Repeat("c", 40)
+	longTitle := strings.Repeat("t", 250)
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("file", "subscriptions.opml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = part.Write([]byte(`<?xml version="1.0"?><opml version="2.0"><body>
+		<outline text="` + longTitle + `" xmlUrl="https://example.com/feed.xml"/>
+		<outline text="Long Tag" xmlUrl="https://example.org/feed.xml" category="` + longTag + `"/>
+	</body></opml>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got := server.importFeeds(context.Background(), server.requestSnapshot("user"), events.APIGatewayV2HTTPRequest{
+		Body: body.String(), Headers: map[string]string{"content-type": writer.FormDataContentType()},
+	})
+	var result importFeedsResult
+	if err := json.Unmarshal([]byte(got.Body), &result); err != nil || got.StatusCode != http.StatusAccepted {
+		t.Fatalf("status = %d, body = %s: %v", got.StatusCode, got.Body, err)
+	}
+	want := []unsupportedFeed{
+		{Title: "Long Tag", URL: "https://example.org/feed.xml", Reason: "Keep a Tag to 32 characters."},
+	}
+	if result.Imported != 1 || !slices.Equal(result.Unsupported, want) {
+		t.Fatalf("result = %+v", result)
+	}
+	if len(saved) != 1 || saved[0].CustomTitle != strings.Repeat("t", 200) {
+		t.Fatalf("saved = %+v", saved)
 	}
 }
