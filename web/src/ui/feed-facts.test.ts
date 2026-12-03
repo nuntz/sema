@@ -11,6 +11,10 @@ import {
 } from "./feed-facts";
 import { drawerDescriptor } from "./feed-list";
 
+/** The row's facts as one line, the way FeedRow sets them. */
+const rowLine = ({ domain, cause, age }: ReturnType<typeof feedRowFacts>) =>
+  [domain, cause, age].filter(Boolean).join(" · ");
+
 const now = Date.parse("2026-09-13T12:00:00Z");
 const hoursAgo = (hours: number) =>
   new Date(now - hours * 3_600_000).toISOString();
@@ -125,20 +129,22 @@ describe("a Feed row's facts", () => {
     ],
   ] as const)("names %s", (_, subject, line, spoken, tone) => {
     const facts = feedRowFacts(subject, now);
-    expect(facts.line).toBe(line);
+    expect(rowLine(facts)).toBe(line);
     expect(facts.spoken).toBe(spoken);
     expect(facts.tone).toBe(tone);
   });
 
   it("names a YouTube channel by its Connector", () => {
     expect(
-      feedRowFacts(
-        feed({
-          connector: "youtube",
-          url: "https://www.youtube.com/feeds/videos.xml?channel_id=abc",
-        }),
-        now,
-      ).line,
+      rowLine(
+        feedRowFacts(
+          feed({
+            connector: "youtube",
+            url: "https://www.youtube.com/feeds/videos.xml?channel_id=abc",
+          }),
+          now,
+        ),
+      ),
     ).toBe("YouTube · 2h ago");
   });
 });

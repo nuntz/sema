@@ -98,9 +98,9 @@ function failureWords(failure: FeedFailure, fallback: string): string {
  * neutral, muted faint, and a healthy Feed's age in the row's quiet ink. */
 export type FeedTone = "alarm" | "neutral" | "faint";
 
+/** A row's "domain · cause · age", as FeedRow sets it, the cause in its
+ * tone. */
 export type FeedRowFacts = {
-  /** "journal.example · 404 · 8d" */
-  line: string;
   domain: string;
   cause?: string;
   age?: string;
@@ -118,15 +118,13 @@ export function feedRowFacts(feed: Feed, now: number): FeedRowFacts {
     tone: FeedTone | undefined,
     spoken: string,
   ): FeedRowFacts => ({
-    line: [domain, cause, age].filter(Boolean).join(" · "),
     domain,
     cause,
     age,
     tone,
     spoken,
   });
-  const lasted = (since: string | undefined) =>
-    since ? ` for ${longDuration(now - Date.parse(since))}` : "";
+  const lasted = lastedFor(now);
   const age = (since: string | undefined) =>
     since ? relativeAge(since, now) : undefined;
   switch (condition.kind) {
@@ -175,6 +173,10 @@ export function feedDomain(feed: Feed): string {
   }
 }
 
+/** " for 8 days" since `since`, or nothing when it isn't known. */
+const lastedFor = (now: number) => (since: string | undefined) =>
+  since ? ` for ${longDuration(now - Date.parse(since))}` : "";
+
 /** "1 day", "8 days", "3 hours", "40 minutes". */
 export function longDuration(ms: number): string {
   const minutes = Math.floor(Math.max(0, ms) / 60_000);
@@ -201,8 +203,7 @@ export function feedStatusBlock(
   const condition = feedCondition(feed, now);
   const next = (word: string) =>
     `${word} try ${nextTry(feed.next_fetch_at, now)}.`;
-  const lasted = (since: string | undefined) =>
-    since ? ` for ${longDuration(now - Date.parse(since))}` : "";
+  const lasted = lastedFor(now);
   switch (condition.kind) {
     case "muted":
       return { lead: "Muted.", detail: " Sema isn’t fetching it." };
@@ -308,10 +309,17 @@ export function rankingCountsText(signals: number, behaviours: number): string {
   return `${format(signals)} ${signals === 1 ? "Signal" : "Signals"} · Behaviour on ${format(behaviours)} ${behaviours === 1 ? "Item" : "Items"} in the last 90 days`;
 }
 
+/** The API's limits on a Feed's Tags (maxFeedTags and maxTagRunes in
+ * cmd/api/feeds.go). */
+export const MAX_FEED_TAGS = 10;
+export const MAX_TAG_CHARACTERS = 32;
+
 /** Why the API would refuse `tag` on a Feed carrying `tags`, so the Tag
  * editor says so instead of dropping it (#164). */
 export function tagRefusal(tags: string[], tag: string): string | undefined {
-  if (tags.length >= 10) return "A Feed carries up to 10 Tags.";
-  if ([...tag].length > 32) return "Keep a Tag to 32 characters.";
+  if (tags.length >= MAX_FEED_TAGS)
+    return `A Feed carries up to ${MAX_FEED_TAGS} Tags.`;
+  if ([...tag].length > MAX_TAG_CHARACTERS)
+    return `Keep a Tag to ${MAX_TAG_CHARACTERS} characters.`;
   return undefined;
 }

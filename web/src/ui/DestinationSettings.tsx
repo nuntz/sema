@@ -90,15 +90,17 @@ export function DestinationSettings(props: {
     props.onSendLabel(
       destination?.enabled ? destination.label || "Send" : null,
     );
+  // What would be sent, against what is stored, normalised alike.
   const changed = () => {
-    const stored = formFor(saved() ?? null);
-    const edited = current();
+    const stored = saved();
+    if (!stored) return true;
+    const edited = destinationInput(current());
+    const kept = destinationInput(formFor(stored));
     return (
-      !saved() ||
-      edited.secret !== "" ||
-      edited.url.trim() !== stored.url ||
-      (edited.label.trim() || "Send") !== stored.label ||
-      edited.enabled !== stored.enabled
+      edited.secret !== undefined ||
+      edited.url !== kept.url ||
+      edited.label !== kept.label ||
+      edited.enabled !== kept.enabled
     );
   };
   const describedBy = (field: FieldError["field"]) =>
