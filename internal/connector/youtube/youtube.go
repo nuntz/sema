@@ -178,7 +178,7 @@ func (d *Discoverer) Discover(ctx context.Context, raw string) ([]domain.FeedCan
 		channelID = extractChannelID(page.Body)
 	}
 	if channelID == "" {
-		return nil, fmt.Errorf("YouTube page does not identify a channel")
+		return nil, fmt.Errorf("%w: YouTube page does not identify a channel", connector.ErrNotAFeed)
 	}
 	feedURL := feedBase + url.QueryEscape(channelID)
 	feedResponse, err := d.get(ctx, feedURL)
@@ -187,7 +187,7 @@ func (d *Discoverer) Discover(ctx context.Context, raw string) ([]domain.FeedCan
 	}
 	result, err := parseFeed(feedResponse.Body)
 	if err != nil {
-		return nil, fmt.Errorf("parse YouTube channel feed: %w", err)
+		return nil, fmt.Errorf("%w: parse YouTube channel feed: %w", connector.ErrNotAFeed, err)
 	}
 	title := strings.TrimSpace(result.Title)
 	if title == "" {

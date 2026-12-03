@@ -73,6 +73,10 @@ async function openManager(
     feeds?: Feed[];
     /** Fails this many PATCHes, the first ones, with a 500. */
     failPatches?: number;
+    /** Holds each PATCH until `state.releasePatches()`. */
+    holdPatches?: boolean;
+    /** Fails the Feeds requests once a Feed has been deleted. */
+    failFeedsAfterDelete?: boolean;
     /** Holds the Settings view's Feeds requests until `state.releaseFeeds()`,
      * opening Settings without waiting for its rows. */
     holdFeeds?: boolean;
@@ -101,6 +105,13 @@ async function openManager(
     heldFeeds: [] as (() => void)[],
     releaseFeeds: () => {},
     recomputes: 0,
+    /** The Feeds requests made after a delete. */
+    feedsAfterDelete: 0,
+    heldPatches: [] as (() => void)[],
+    releasePatches: () => {},
+  };
+  state.releasePatches = () => {
+    for (const release of state.heldPatches.splice(0)) release();
   };
   state.releaseFeeds = () => {
     for (const release of state.heldFeeds.splice(0)) release();
@@ -178,6 +189,12 @@ async function openManager(
       // The first request is the grid's; Settings asks again.
       if (options.holdFeeds && ++state.feedRequests > 1)
         await new Promise<void>((release) => state.heldFeeds.push(release));
+      if (state.deletes.length) state.feedsAfterDelete++;
+      if (options.failFeedsAfterDelete && state.deletes.length)
+        return route.fulfill({
+          status: 500,
+          json: { error: "Feeds unavailable" },
+        });
       return route.fulfill({ json: { feeds } });
     }
     if (path.endsWith("/retry")) {
@@ -238,6 +255,8 @@ async function openManager(
     if (path.startsWith("/api/feeds/") && request.method() === "PATCH") {
       const patch = request.postDataJSON();
       state.patches.push(patch);
+      if (options.holdPatches)
+        await new Promise<void>((release) => state.heldPatches.push(release));
       if (state.patches.length <= (options.failPatches ?? 0))
         return route.fulfill({
           status: 500,
@@ -248,6 +267,14 @@ async function openManager(
           ? {
               ...feed,
               ...patch,
+              // Unmuting queues a fetch, as feedstatus.Unmute does.
+              ...(patch.muted === false
+                ? {
+                    status: "ok",
+                    last_status: "queued",
+                    next_fetch_at: now.toISOString(),
+                  }
+                : {}),
               ...(Object.hasOwn(patch, "fetch_interval_h")
                 ? {
                     cadence_pin_h: patch.fetch_interval_h,
@@ -1839,4 +1866,223 @@ test("Settings speaks GLOSSARY's words", async ({ page }) => {
   await expect(drawer.locator(".remove-confirm p")).toHaveText(
     "Its live Items vanish now. Kept Items stay in the Archive.",
   );
+});
+
+// An edit made while another saves waits its turn rather than being dropped
+// (#156): a Cadence pressed while Name saves, a Name typed while a switch
+// saves.
+test("an edit made while another saves is kept and saved after it", async ({
+  page,
+}) => {
+  const state = await openManager(page, { holdPatches: true });
+  await openDrawer(page, "mouse", "Journal 010");
+  // Named by its title, the drawer is renamed as Name saves.
+  const drawer = page.locator(".feed-drawer");
+  const name = drawer.getByRole("textbox", { name: "NAME" });
+  await name.fill("Kept name");
+  await drawer.getByRole("button", { name: "3h", exact: true }).click();
+  await expect
+    .poll(() => state.patches)
+    .toEqual([{ custom_title: "Kept name" }]);
+  state.releasePatches();
+  await expect
+    .poll(() => state.patches)
+    .toEqual([{ custom_title: "Kept name" }, { fetch_interval_h: 3 }]);
+  state.releasePatches();
+  await expect(
+    drawer.getByRole("button", { name: "3h", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(name).toHaveValue("Kept name");
+
+  const always = drawer.getByRole("checkbox", {
+    name: /Always generate summaries/,
+  });
+  await always.click();
+  await expect.poll(() => state.patches).toHaveLength(3);
+  await name.fill("Second name");
+  await name.blur();
+  await expect(name).toHaveValue("Second name");
+  state.releasePatches();
+  await expect
+    .poll(() => state.patches.slice(2))
+    .toEqual([{ always_generate: true }, { custom_title: "Second name" }]);
+  state.releasePatches();
+  await expect(always).toBeChecked();
+  await expect(name).toHaveValue("Second name");
+  await expect(
+    page.locator(".feed-manage-row").filter({ hasText: "Second name" }),
+  ).toHaveCount(1);
+});
+
+// A queued Feed is ok: its row shows its age and its drawer no status block,
+// except "Queued for a fetch" once Retry in that drawer queued it. Retry
+// moving into that block keeps focus, and unmuting moves nothing (#156).
+for (const [width, input] of [
+  [390, "touch"],
+  [1280, "key"],
+  [1280, "mouse"],
+] as const)
+  test.describe(() => {
+    test.use({ hasTouch: input === "touch" });
+    test(`Retry on a healthy Feed keeps focus as it moves into the block, by ${input} at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const state = await openManager(page);
+      const { drawer } = await openDrawer(page, input, "Journal 010");
+      const block = drawer.locator(".feed-status-block");
+      await expect(block).toHaveCount(0);
+      await pressWith(input, drawer.getByRole("button", { name: "Retry now" }));
+      await expect.poll(() => state.retries).toEqual(["feed-10"]);
+      await expect(block).toContainText("Queued for a fetch");
+      await expect(
+        block.getByRole("button", { name: "Retry now" }),
+      ).toBeFocused();
+      await expect(drawer.locator(".drawer-actions")).toHaveCount(1);
+
+      const row = page.locator(".feed-manage-row[data-feed-id='feed-10']");
+      await expect(row.locator(".feed-row-facts")).not.toContainText("queued");
+      await page.keyboard.press("Escape");
+      await expect(drawer).toBeHidden();
+      await openDrawer(page, input, "Journal 010");
+      await expect(block).toHaveCount(0);
+    });
+
+    test(`unmuting a Feed adds no block and moves nothing, by ${input} at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const state = await openManager(page);
+      const { drawer } = await openDrawer(page, input, "Journal 004");
+      const mute = drawer.getByRole("checkbox", { name: /Mute feed/ });
+      const muteRow = drawer.locator(".mute-row");
+      await muteRow.scrollIntoViewIfNeeded();
+      if (input === "key") await pressWith(input, mute, "Space");
+      else await pressWith(input, muteRow);
+      await expect.poll(() => state.patches).toEqual([{ muted: false }]);
+      await expect(mute).not.toBeChecked();
+      await expect(mute).toBeFocused();
+      await expect(drawer.locator(".feed-status-block")).toHaveCount(0);
+      const end = drawer.locator(":scope > .drawer-actions");
+      await expect(
+        end.getByRole("button", { name: "Retry now" }),
+      ).toBeVisible();
+      await expect(
+        end.getByRole("button", { name: "Remove feed" }),
+      ).toBeVisible();
+    });
+  });
+
+// A click that leaves focus on the page, as Safari's does, still returns
+// focus to Add feed's button when the dialog closes (#156).
+test("Add feed opened without focusing its button returns focus to it", async ({
+  page,
+}) => {
+  await openManager(page);
+  await page.evaluate(() =>
+    (document.activeElement as HTMLElement | null)?.blur(),
+  );
+  const add = page.locator(".feed-add");
+  await add.dispatchEvent("click");
+  const dialog = page.getByRole("dialog", { name: "Add feed" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(add).toBeFocused();
+});
+
+// A Feed restored by Undo keeps its ID; closing its drawer later returns
+// focus to its own row, not to the neighbour that took focus when it was
+// removed (#156).
+test("closing a restored Feed's drawer focuses its own row", async ({
+  page,
+}) => {
+  await openManager(page);
+  const { drawer } = await openDrawer(page, "key", "Journal 010");
+  await drawer.getByRole("button", { name: "Remove feed" }).click();
+  await drawer.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  await expect(
+    page.locator(".feed-manage-row[data-feed-id='feed-11']"),
+  ).toBeFocused();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  const row = page.locator(".feed-manage-row[data-feed-id='feed-10']");
+  await expect(row).toHaveCount(1);
+  await openDrawer(page, "key", "Journal 010");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(row).toBeFocused();
+});
+
+// Escape pressed while a closing Overlay fades out is the Overlay's, so it
+// never closes Settings behind it (#156).
+for (const overlay of overlays)
+  test(`Escape during ${overlay.name}'s fade leaves Settings open`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openManager(page);
+    const layer = page.locator(overlay.layer);
+    await overlay.opener(page).click();
+    await expect(page.locator(`.${overlay.panel}`)).toBeVisible();
+    await animationsFinished(layer, { subtree: true });
+    const hold = await animationTimeline(page);
+    await hold(true);
+    await overlay.close(page).click();
+    await expect
+      .poll(() => startedAnimations(layer, { durations: true }))
+      .toEqual([`animate() on ${overlay.layer} for 140ms`]);
+    await page.keyboard.press("Escape");
+    await hold(false);
+    await expect(layer).toHaveCount(0);
+    await expect(page.locator(".feeds-view")).toBeVisible();
+  });
+
+// A removal that fails says so and keeps the drawer on its confirm, and a
+// second press while one is in flight removes nothing more (#156).
+test("the drawer's Remove says when it fails and runs once", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const state = await openManager(page, { failDelete: true });
+  const { drawer } = await openDrawer(page, "mouse", "Architecture Notes");
+  await drawer.getByRole("button", { name: "Remove feed" }).click();
+  const confirm = drawer.getByRole("button", { name: "Remove", exact: true });
+  await confirm.click();
+  await expect(page.locator(".link-toast")).toHaveText("Couldn’t remove feed");
+  await expect(drawer).toBeVisible();
+  await expect(confirm).toBeVisible();
+  expect(state.deletes).toEqual(["feed-1"]);
+  expect(errors).toEqual([]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+
+  const { drawer: other } = await openDrawer(page, "mouse", "Journal 010");
+  await other.getByRole("button", { name: "Remove feed" }).click();
+  await other.getByRole("button", { name: "Remove", exact: true }).dblclick();
+  await expect(page.locator(".feed-undo")).toContainText("Feed removed");
+  expect(state.deletes).toEqual(["feed-1", "feed-10"]);
+});
+
+// A refetch that fails after a removal says so, and the grid still learns
+// the Feeds changed (#156).
+test("a failed refetch after removing a Feed says so and still updates the grid", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const state = await openManager(page, { failFeedsAfterDelete: true });
+  const { drawer } = await openDrawer(page, "mouse", "Journal 010");
+  await drawer.getByRole("button", { name: "Remove feed" }).click();
+  await drawer.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  await expect(page.locator(".link-toast")).toHaveText(
+    "Couldn’t refresh feeds after removing",
+  );
+  // Settings' refetch, then the grid's own.
+  await expect.poll(() => state.feedsAfterDelete).toBe(2);
+  await expect(page.locator(".feed-manage-row")).toHaveCount(319);
+  expect(errors).toEqual([]);
 });

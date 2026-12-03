@@ -2121,7 +2121,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .opml-report .form-message { margin: 0; }
 .opml-unsupported { margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; list-style: none; }
 .opml-unsupported li { min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
-.opml-unsupported-name { color: var(--fg-secondary); font: 500 var(--type-sm)/1.35 "Instrument Sans", sans-serif; }
+/* A feed's name or address is bookkeeping, so mono (The Edge Print Rule);
+   it can wrap, so it takes Label's 1.5 line-height. */
+.opml-unsupported-name { color: var(--fg-secondary); font: 500 var(--type-xs)/1.5 "IBM Plex Mono", monospace; letter-spacing: 0.01em; }
 .opml-unsupported-reason { color: var(--fg-tertiary); font: 400 var(--type-sm)/1.45 "Instrument Sans", sans-serif; }
 .feed-operations { margin-top: 14px; border-top: 1px solid var(--line-soft); color: var(--fg-quaternary); font: 400 var(--type-xs)/1.4 "IBM Plex Mono", monospace; }
 .feed-operations summary { padding: 12px 0; cursor: pointer; }

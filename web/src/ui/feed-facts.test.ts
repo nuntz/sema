@@ -11,6 +11,10 @@ import {
 } from "./feed-facts";
 import { drawerDescriptor } from "./feed-list";
 
+/** The row's facts as one line, the way FeedRow sets them. */
+const rowLine = ({ domain, cause, age }: ReturnType<typeof feedRowFacts>) =>
+  [domain, cause, age].filter(Boolean).join(" · ");
+
 const now = Date.parse("2026-09-13T12:00:00Z");
 const hoursAgo = (hours: number) =>
   new Date(now - hours * 3_600_000).toISOString();
@@ -116,22 +120,31 @@ describe("a Feed row's facts", () => {
       "fetched 2h ago",
       undefined,
     ],
+    [
+      "a Feed queued for a fetch",
+      feed({ last_status: "queued" }),
+      "journal.example · 2h ago",
+      "fetched 2h ago",
+      undefined,
+    ],
   ] as const)("names %s", (_, subject, line, spoken, tone) => {
     const facts = feedRowFacts(subject, now);
-    expect(facts.line).toBe(line);
+    expect(rowLine(facts)).toBe(line);
     expect(facts.spoken).toBe(spoken);
     expect(facts.tone).toBe(tone);
   });
 
   it("names a YouTube channel by its Connector", () => {
     expect(
-      feedRowFacts(
-        feed({
-          connector: "youtube",
-          url: "https://www.youtube.com/feeds/videos.xml?channel_id=abc",
-        }),
-        now,
-      ).line,
+      rowLine(
+        feedRowFacts(
+          feed({
+            connector: "youtube",
+            url: "https://www.youtube.com/feeds/videos.xml?channel_id=abc",
+          }),
+          now,
+        ),
+      ),
     ).toBe("YouTube · 2h ago");
   });
 });
@@ -190,12 +203,6 @@ describe("the drawer's status block", () => {
       " · first try in 40 min.",
     ],
     [
-      "a Feed queued after a Retry",
-      feed({ last_status: "queued", next_fetch_at: hoursAgo(0) }),
-      "Queued for a fetch",
-      " · next try soon.",
-    ],
-    [
       "a muted Feed",
       feed({ muted: true, status: "muted" }),
       "Muted.",
@@ -207,6 +214,18 @@ describe("the drawer's status block", () => {
 
   it("is absent for a healthy Feed", () => {
     expect(feedStatusBlock(feed({ last_status: "200" }), now)).toBeUndefined();
+  });
+
+  it("is absent for a queued Feed, which is ok, until Retry queued it", () => {
+    const queued = feed({ last_status: "queued", next_fetch_at: hoursAgo(0) });
+    expect(feedStatusBlock(queued, now)).toBeUndefined();
+    expect(feedStatusBlock(queued, now, { retried: true })).toEqual({
+      lead: "Queued for a fetch",
+      detail: " · next try soon.",
+    });
+    expect(
+      feedStatusBlock(feed({ last_status: "200" }), now, { retried: true }),
+    ).toBeUndefined();
   });
 
   it("counts a single failed fetch in the singular", () => {
@@ -259,6 +278,8 @@ describe("Feed Lean", () => {
     [-0.1, 1, "Your Signals lower this Feed · 1 in 90 days"],
     [0, 0, "No lean yet"],
     [0.0002, 2, "No lean yet"],
+    [0.3, 0, "Your Signals lift this Feed"],
+    [-0.05, 0, "Your Signals lower this Feed slightly"],
   ])(
     "reads a lean of %f from %i Signals as a sentence",
     (prior, signals, text) => {

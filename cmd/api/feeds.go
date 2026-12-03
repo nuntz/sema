@@ -2,20 +2,25 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
 	"slices"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/nuntz/sema/cmd/api/internal/requestsnapshot"
+	"github.com/nuntz/sema/internal/connector"
 	"github.com/nuntz/sema/internal/connector/reddit"
 	"github.com/nuntz/sema/internal/connector/rss"
 	"github.com/nuntz/sema/internal/connector/youtube"
@@ -69,7 +74,7 @@ func (s *server) discoverFeeds(ctx context.Context, body string) events.APIGatew
 		return redditEnded()
 	}
 	if err != nil {
-		return discoveryFailed(discoveryContext, err)
+		return discoveryFailed(discoveryContext, input.URL, err)
 	}
 	if candidates == nil {
 		candidates = []domain.FeedCandidate{}
@@ -121,7 +126,7 @@ func (s *server) addFeed(ctx context.Context, user *requestsnapshot.Snapshot, bo
 	}
 	feedURL, err := normalizeFeedURL(input.FeedURL)
 	if err != nil {
-		return response(http.StatusBadRequest, map[string]string{"error": notWebAddress, "kind": "not_web_address"})
+		return badRequest(err)
 	}
 	tags, err := normalizeTags(input.Tags)
 	if err != nil {
@@ -154,8 +159,8 @@ func (s *server) addFeed(ctx context.Context, user *requestsnapshot.Snapshot, bo
 	}
 	feedID := domain.FeedID(feedURL)
 	discoveredTitle := strings.TrimSpace(input.Title)
-	if utf8.RuneCountInString(discoveredTitle) > 200 {
-		return badRequest(errors.New("title must be at most 200 characters"))
+	if utf8.RuneCountInString(discoveredTitle) > maxTitleRunes {
+		return badRequest(errDiscoveredTitleTooLong)
 	}
 	siteURL := ""
 	if strings.TrimSpace(input.SiteURL) != "" {
@@ -422,11 +427,17 @@ func (s *server) applyFeedPresentation(ctx context.Context, user *requestsnapsho
 	return nil
 }
 
+// normalizeFeedURL accepts an absolute http or https address with a host and
+// no credentials, refusing anything else in words that say which (#163).
 func normalizeFeedURL(raw string) (string, error) {
-	raw = strings.TrimSpace(raw)
-	parsed, err := url.Parse(raw)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil {
-		return "", fmt.Errorf("feed_url must be an absolute HTTP URL")
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	switch {
+	case err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https"):
+		return "", errNotWebAddress
+	case parsed.User != nil:
+		return "", errAddressCredentials
+	case parsed.Host == "":
+		return "", errAddressNoHost
 	}
 	parsed.Fragment = ""
 	return parsed.String(), nil
@@ -434,8 +445,8 @@ func normalizeFeedURL(raw string) (string, error) {
 
 func normalizeTitle(raw string) (string, error) {
 	value := strings.TrimSpace(raw)
-	if utf8.RuneCountInString(value) > 200 {
-		return "", errors.New("custom_title must be at most 200 characters")
+	if utf8.RuneCountInString(value) > maxTitleRunes {
+		return "", errTitleTooLong
 	}
 	return value, nil
 }
@@ -448,16 +459,16 @@ func normalizeTags(raw []string) ([]string, error) {
 		if tag == "" {
 			continue
 		}
-		if utf8.RuneCountInString(tag) > 32 {
-			return nil, fmt.Errorf("tag %q must be at most 32 characters", tag)
+		if utf8.RuneCountInString(tag) > maxTagRunes {
+			return nil, errTagTooLong
 		}
 		if !seen[tag] {
 			seen[tag] = true
 			result = append(result, tag)
 		}
 	}
-	if len(result) > 10 {
-		return nil, errors.New("a feed may have at most 10 tags")
+	if len(result) > maxFeedTags {
+		return nil, errTooManyTags
 	}
 	sort.Strings(result)
 	return result, nil
@@ -532,7 +543,7 @@ func decorateExtraction(feeds []domain.Feed) {
 // redditEnded refuses a Reddit address wherever a Feed could be added from
 // one, with a stable kind the web app keys its explanation on (ADR 0009).
 func redditEnded() events.APIGatewayV2HTTPResponse {
-	return response(http.StatusUnprocessableEntity, map[string]string{"error": reddit.EndedExplanation, "kind": reddit.EndedKind})
+	return refused(http.StatusUnprocessableEntity, &refusal{reddit.EndedExplanation, reddit.EndedKind})
 }
 
 const (
@@ -542,26 +553,127 @@ const (
 	discoveryFetchTimeout = 4 * time.Second
 )
 
-const notWebAddress = "Sema reads only web addresses (http or https)."
+// The limits a Feed's Tags and title keep to; the web app's Tag editor
+// states the Tag ones (tagRefusal in web/src/ui/feed-facts.ts).
+const (
+	maxFeedTags   = 10
+	maxTagRunes   = 32
+	maxTitleRunes = 200
+)
 
-// discoveryFailed says why a discovery failed in plain words, with a stable
-// kind, rather than the Go error behind it (#163). Any other failure keeps
-// the error's own text.
-func discoveryFailed(ctx context.Context, err error) events.APIGatewayV2HTTPResponse {
+// The stable kinds a refusal carries, beside reddit.EndedKind, so the web app
+// can tell refusals apart without reading their words (#163).
+const (
+	notWebAddressKind      = "not_web_address"
+	addressCredentialsKind = "address_has_credentials"
+	addressMissingHostKind = "address_missing_host"
+	httpStatusKind         = "http_status"
+	timeoutKind            = "timeout"
+	unknownHostKind        = "unknown_host"
+	insecureConnectionKind = "insecure_connection"
+	unreachableKind        = "unreachable"
+	notAFeedKind           = "not_a_feed"
+	discoveryFailedKind    = "discovery_failed"
+	tagTooLongKind         = "tag_too_long"
+	tooManyTagsKind        = "too_many_tags"
+	titleTooLongKind       = "title_too_long"
+)
+
+// refusal is a request Sema turns down, in plain words with a stable kind.
+type refusal struct{ message, kind string }
+
+func (r *refusal) Error() string { return r.message }
+
+// refused answers a refusal as its {error, kind} body.
+func refused(status int, r *refusal) events.APIGatewayV2HTTPResponse {
+	return response(status, map[string]string{"error": r.message, "kind": r.kind})
+}
+
+var (
+	errNotWebAddress          = &refusal{"Sema reads only web addresses (http or https).", notWebAddressKind}
+	errAddressCredentials     = &refusal{"Use an address without a username or password.", addressCredentialsKind}
+	errAddressNoHost          = &refusal{"That address is missing its site name.", addressMissingHostKind}
+	errTagTooLong             = &refusal{fmt.Sprintf("Keep a Tag to %d characters.", maxTagRunes), tagTooLongKind}
+	errTooManyTags            = &refusal{fmt.Sprintf("A Feed carries up to %d Tags.", maxFeedTags), tooManyTagsKind}
+	errTitleTooLong           = &refusal{fmt.Sprintf("Keep a title to %d characters.", maxTitleRunes), titleTooLongKind}
+	errDiscoveredTitleTooLong = &refusal{fmt.Sprintf("That feed's title runs past the %d characters Sema keeps.", maxTitleRunes), titleTooLongKind}
+)
+
+// addressRefusal says why discovery refused rawURL as an address: what
+// normalizeFeedURL says of it, a bare host read as https.
+func addressRefusal(rawURL string) *refusal {
+	address := strings.TrimSpace(rawURL)
+	if !strings.Contains(address, "://") {
+		address = "https://" + address
+	}
+	var reason *refusal
+	if _, err := normalizeFeedURL(address); errors.As(err, &reason) {
+		return reason
+	}
+	return errNotWebAddress
+}
+
+// discoveryFailed says why a discovery of rawURL failed in plain words, with
+// a stable kind, rather than the Go error behind it (#163).
+func discoveryFailed(ctx context.Context, rawURL string, err error) events.APIGatewayV2HTTPResponse {
 	failure := func(message, kind string) events.APIGatewayV2HTTPResponse {
-		return response(http.StatusUnprocessableEntity, map[string]string{"error": message, "kind": kind})
+		return refused(http.StatusUnprocessableEntity, &refusal{message, kind})
 	}
 	var status *httpx.StatusError
 	var network net.Error
+	var dns *net.DNSError
 	switch {
 	case errors.As(err, &status):
-		return failure(fmt.Sprintf("That address answered %d %s.", status.StatusCode, http.StatusText(status.StatusCode)), "http_status")
+		return failure(answeredStatus(status.StatusCode), httpStatusKind)
 	case errors.Is(err, httpx.ErrNotHTTPURL):
-		return failure(notWebAddress, "not_web_address")
-	case ctx.Err() != nil:
-		return failure(fmt.Sprintf("The site didn't answer within %d seconds.", int(discoveryTimeout.Seconds())), "timeout")
+		return refused(http.StatusUnprocessableEntity, addressRefusal(rawURL))
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return failure(didntAnswerWithin(discoveryTimeout), timeoutKind)
 	case errors.As(err, &network) && network.Timeout():
-		return failure(fmt.Sprintf("The site didn't answer within %d seconds.", int(discoveryFetchTimeout.Seconds())), "timeout")
+		return failure(didntAnswerWithin(discoveryFetchTimeout), timeoutKind)
+	case errors.As(err, &dns):
+		return failure("Sema couldn't find that host.", unknownHostKind)
+	case insecureConnection(err):
+		return failure("Sema couldn't make a secure connection to that address.", insecureConnectionKind)
+	case unreachable(err):
+		return failure("Sema couldn't reach that address.", unreachableKind)
+	case errors.Is(err, connector.ErrNotAFeed):
+		return failure("That address didn't return a feed Sema can read.", notAFeedKind)
 	}
-	return response(http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+	slog.Warn("discover feeds", "error", err)
+	return failure("Sema couldn't read that address.", discoveryFailedKind)
+}
+
+// insecureConnection reports a TLS handshake or certificate failure.
+func insecureConnection(err error) bool {
+	var verification *tls.CertificateVerificationError
+	var record tls.RecordHeaderError
+	var alert tls.AlertError
+	var authority x509.UnknownAuthorityError
+	var hostname x509.HostnameError
+	var invalid x509.CertificateInvalidError
+	return errors.As(err, &verification) || errors.As(err, &record) || errors.As(err, &alert) ||
+		errors.As(err, &authority) || errors.As(err, &hostname) || errors.As(err, &invalid)
+}
+
+// unreachable reports a connection the site's host refused or never let
+// through, or an address Sema doesn't fetch from.
+func unreachable(err error) bool {
+	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH) ||
+		errors.Is(err, httpx.ErrBlockedAddress)
+}
+
+// answeredStatus names a status code with its reason phrase where Go knows
+// one: "That address answered 404 Not Found.", "That address answered 520.".
+func answeredStatus(code int) string {
+	if phrase := http.StatusText(code); phrase != "" {
+		return fmt.Sprintf("That address answered %d %s.", code, phrase)
+	}
+	return fmt.Sprintf("That address answered %d.", code)
+}
+
+// didntAnswerWithin says the site ran out the given time.
+func didntAnswerWithin(limit time.Duration) string {
+	return fmt.Sprintf("The site didn't answer within %d seconds.", int(limit.Seconds()))
 }

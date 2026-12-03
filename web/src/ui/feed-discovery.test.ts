@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { APIError, UnauthorizedError } from "../api/client";
-import { addFeedErrorMessage } from "./feed-discovery";
+import { addFeedErrorMessage, discoveryErrorMessage } from "./feed-discovery";
 
 describe("addFeedErrorMessage", () => {
   it("shows the server's own reason for a refusal", () => {
@@ -21,6 +21,22 @@ describe("addFeedErrorMessage", () => {
     ).toBe("Reddit ended its public feeds, so Sema can’t follow subreddits.");
   });
 
+  it("puts a refusal without a kind in plain words, not the server's text", () => {
+    expect(
+      addFeedErrorMessage(
+        new APIError("connector must be rss or youtube", 400),
+      ),
+    ).toBe("Sema couldn’t add that feed.");
+  });
+
+  it("shows a Tag refusal in the server's plain words", () => {
+    expect(
+      addFeedErrorMessage(
+        new APIError("A Feed carries up to 10 Tags.", 400, "too_many_tags"),
+      ),
+    ).toBe("A Feed carries up to 10 Tags.");
+  });
+
   it("puts a server failure in plain words", () => {
     expect(
       addFeedErrorMessage(new APIError("internal server error", 500)),
@@ -37,5 +53,22 @@ describe("addFeedErrorMessage", () => {
     expect(
       addFeedErrorMessage(new UnauthorizedError("Your Sema session expired.")),
     ).toBe("Your Sema session expired.");
+  });
+});
+
+describe("discoveryErrorMessage", () => {
+  it("shows the server's plain words for a failure with a kind", () => {
+    expect(
+      discoveryErrorMessage("unknown_host", "Sema couldn't find that host."),
+    ).toBe("Sema couldn't find that host.");
+  });
+
+  it("puts a failure without a kind in plain words, not raw error text", () => {
+    expect(discoveryErrorMessage("", 'Get "https://odd.example": EOF')).toBe(
+      "Sema couldn’t read that address.",
+    );
+    expect(discoveryErrorMessage("", "Failed to fetch")).toBe(
+      "Sema couldn’t read that address.",
+    );
   });
 });

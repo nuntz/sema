@@ -5,6 +5,7 @@ import {
   createSignal,
   createUniqueId,
   For,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -179,6 +180,9 @@ export function Feeds(props: {
   const drawerReturn = (id: string) => {
     const removal =
       focusAfterRemoval?.removed === id ? focusAfterRemoval : undefined;
+    // Once used: Undo restores a Feed with the same ID, whose drawer then
+    // returns focus to its own row (#156).
+    focusAfterRemoval = undefined;
     return rowFor(removal ? removal.next : id) ?? searchInput;
   };
 
@@ -240,7 +244,12 @@ export function Feeds(props: {
       current?.filter((candidate) => candidate.feed_id !== feed.feed_id),
     );
     offerUndo([feed]);
-    void refresh();
+    // The Feed is gone either way, so a failed refetch still tells the grid
+    // (#156).
+    void refresh().catch(() => {
+      props.onFeedsChanged?.();
+      props.onToast("error", "Couldn’t refresh feeds after removing");
+    });
   };
 
   const undoRemove = async (removed: Feed[]) => {
@@ -771,8 +780,10 @@ function FeedDrawer(props: {
   onToast(kind: "success" | "error", message: string): void;
 }) {
   const [retrying, setRetrying] = createSignal(false);
+  /** Whether Retry in this drawer queued the Feed (#156). */
+  const [retried, setRetried] = createSignal(false);
   const [confirming, setConfirming] = createSignal(false);
-  const [working, setWorking] = createSignal(false);
+  const [removing, setRemoving] = createSignal(false);
   let layer!: HTMLDivElement;
   let panel!: HTMLElement;
   let heading!: HTMLHeadingElement;
@@ -780,7 +791,7 @@ function FeedDrawer(props: {
   let confirmRemove: HTMLButtonElement | undefined;
   const overlay = createFeedsOverlay({
     layer: () => layer,
-    panel: () => panel,
+    surface: () => panel,
     mayAnimate: props.mayAnimate,
     // From the right on a desktop; a phone's sheet rises from the bottom.
     entrance: (phone) => [
@@ -790,7 +801,29 @@ function FeedDrawer(props: {
     returnFocus: props.returnFocus,
     onClosed: props.onClose,
   });
-  const block = createMemo(() => feedStatusBlock(props.feed, clockNow()));
+  const block = createMemo(() =>
+    feedStatusBlock(props.feed, clockNow(), { retried: retried() }),
+  );
+  // Retry and Remove: in the status block when it offers Retry, else at the
+  // end, so muting a Feed scrolled to its end moves nothing under the finger.
+  const actionsInBlock = createMemo(
+    () => Boolean(block()) && !props.feed.muted,
+  );
+  /** The action that last held focus, which focus follows when the actions
+   * move between the drawer's end and the block (#156). */
+  let focusedAction: string | undefined;
+  createEffect(
+    on(
+      actionsInBlock,
+      () => {
+        if (!focusedAction || panel.contains(document.activeElement)) return;
+        panel
+          .querySelector<HTMLElement>(`[data-action="${focusedAction}"]`)
+          ?.focus();
+      },
+      { defer: true },
+    ),
+  );
   const tone = () => feedRowFacts(props.feed, clockNow()).tone;
   const errorDetails = () => feedErrorDetails(props.feed);
   const showConfirm = (shown: boolean) => {
@@ -817,7 +850,10 @@ function FeedDrawer(props: {
     onCleanup(() => window.removeEventListener("keydown", dismiss, true));
   });
 
-  const patch = async (
+  // Saves run one at a time in the order they were made, so an edit made
+  // while another saves waits its turn rather than being dropped (#156).
+  let saving: Promise<unknown> = Promise.resolve();
+  const patch = (
     value: Partial<
       Pick<
         Feed,
@@ -830,19 +866,19 @@ function FeedDrawer(props: {
       >
     > & { fetch_interval_h?: Feed["fetch_interval_h"] | null },
   ) => {
-    if (working()) return false;
-    setWorking(true);
-    let saved = false;
-    try {
-      await props.api.patchFeed(props.feed.feed_id, value);
-      saved = true;
-      await props.onChanged();
-    } catch {
-      props.onToast("error", "Couldn’t update feed");
-    } finally {
-      setWorking(false);
-    }
-    return saved;
+    const save = saving.then(async () => {
+      let saved = false;
+      try {
+        await props.api.patchFeed(props.feed.feed_id, value);
+        saved = true;
+        await props.onChanged();
+      } catch {
+        props.onToast("error", "Couldn’t update feed");
+      }
+      return saved;
+    });
+    saving = save;
+    return save;
   };
 
   const retry = async () => {
@@ -850,6 +886,7 @@ function FeedDrawer(props: {
     setRetrying(true);
     try {
       await props.api.retryFeed(props.feed.feed_id);
+      setRetried(true);
       await props.onChanged();
       props.onToast("success", "Feed queued for retry");
     } catch {
@@ -859,8 +896,21 @@ function FeedDrawer(props: {
     }
   };
 
-  // Retry and Remove: in the status block when it offers Retry, else at the
-  // end, so muting a Feed scrolled to its end moves nothing under the finger.
+  // A failed removal says so and keeps the confirm; a press while one is in
+  // flight does nothing (#156).
+  const remove = async () => {
+    if (removing()) return;
+    setRemoving(true);
+    try {
+      await props.onRemove();
+      overlay.close();
+    } catch {
+      props.onToast("error", "Couldn’t remove feed");
+    } finally {
+      setRemoving(false);
+    }
+  };
+
   const actions = () => (
     <Show
       when={!confirming()}
@@ -869,14 +919,22 @@ function FeedDrawer(props: {
           <strong id="feed-remove-question">Remove feed?</strong>
           <p>Its live Items vanish now. Kept Items stay in the Archive.</p>
           <div>
-            <button type="button" onClick={() => showConfirm(false)}>
+            <button
+              type="button"
+              data-action="cancel-remove"
+              onClick={() => showConfirm(false)}
+            >
               Cancel
             </button>
             <button
               ref={confirmRemove}
               type="button"
               class="remove"
-              onClick={() => void props.onRemove().then(overlay.close)}
+              data-action="confirm-remove"
+              // Busy, not disabled, so focus stays on it while it removes.
+              aria-disabled={removing() || undefined}
+              aria-busy={removing()}
+              onClick={() => void remove()}
             >
               <Icon name="remove-feed" />
               Remove
@@ -889,6 +947,7 @@ function FeedDrawer(props: {
         <button
           type="button"
           class="retry"
+          data-action="retry"
           // Busy, not disabled, so focus stays on it while it retries.
           aria-disabled={retrying() || undefined}
           aria-busy={retrying()}
@@ -907,6 +966,7 @@ function FeedDrawer(props: {
         ref={removeFeed}
         type="button"
         class="remove-link"
+        data-action="remove"
         onClick={() => showConfirm(true)}
       >
         <Icon name="remove-feed" />
@@ -931,6 +991,13 @@ function FeedDrawer(props: {
         aria-modal="true"
         aria-labelledby="feed-drawer-title"
         onKeyDown={(event) => keepTabInside(panel, event)}
+        onFocusIn={(event) => {
+          focusedAction =
+            event.target instanceof HTMLElement
+              ? event.target.closest<HTMLElement>("[data-action]")?.dataset
+                  .action
+              : undefined;
+        }}
       >
         <button
           type="button"
@@ -966,7 +1033,7 @@ function FeedDrawer(props: {
                 <strong>{lead().lead}</strong>
                 {lead().detail}
               </p>
-              <Show when={!props.feed.muted}>
+              <Show when={actionsInBlock()}>
                 <div class="drawer-actions">{actions()}</div>
               </Show>
             </section>
@@ -1097,8 +1164,6 @@ function FeedDrawer(props: {
             <input
               type="checkbox"
               checked={props.feed.always_generate}
-              aria-disabled={working() || undefined}
-              onClick={holdWhile(working)}
               onChange={saveSwitch(
                 () => props.feed.always_generate,
                 (always_generate) => patch({ always_generate }),
@@ -1107,11 +1172,7 @@ function FeedDrawer(props: {
             <i />
           </label>
         </section>
-        <MuteControl
-          feed={props.feed}
-          working={working()}
-          onChange={(muted) => patch({ muted })}
-        />
+        <MuteControl feed={props.feed} onChange={(muted) => patch({ muted })} />
         <Show when={props.feed.connector === "youtube"}>
           <label class="mute-row shorts-row">
             <Icon name="play" />
@@ -1122,8 +1183,6 @@ function FeedDrawer(props: {
             <input
               type="checkbox"
               checked={props.feed.hide_shorts}
-              aria-disabled={working() || undefined}
-              onClick={holdWhile(working)}
               onChange={saveSwitch(
                 () => props.feed.hide_shorts,
                 (hide_shorts) => patch({ hide_shorts }),
@@ -1132,7 +1191,7 @@ function FeedDrawer(props: {
             <i />
           </label>
         </Show>
-        <Show when={!block() || props.feed.muted}>
+        <Show when={!actionsInBlock()}>
           <div class="drawer-actions">{actions()}</div>
         </Show>
       </aside>
@@ -1208,10 +1267,16 @@ function AddFeedDialog(props: {
   let dialog!: HTMLElement;
   let input!: HTMLInputElement;
   let errorPanel: HTMLDivElement | undefined;
-  const opener = document.activeElement;
+  // What opened it, unless a click left focus on the page, as Safari's
+  // does: the body is no opener, and props.returnFocus stands in (#156).
+  const active = document.activeElement;
+  const opener =
+    active instanceof HTMLElement && active.closest(".feeds-view")
+      ? active
+      : undefined;
   const overlay = createFeedsOverlay({
     layer: () => layer,
-    panel: () => dialog,
+    surface: () => dialog,
     mayAnimate: props.mayAnimate,
     // A phone's sheet rises from the bottom; a desktop's dialog rises a
     // little as it fades in.
@@ -1222,29 +1287,32 @@ function AddFeedDialog(props: {
             { opacity: 0, transform: "translateY(12px)" },
             { opacity: 1, transform: "none" },
           ],
-    returnFocus: () =>
-      opener instanceof HTMLElement && opener.isConnected
-        ? opener
-        : props.returnFocus(),
+    returnFocus: () => (opener?.isConnected ? opener : props.returnFocus()),
     onClosed: props.onClose,
   });
 
   onMount(() => input.focus());
   onCleanup(() => window.clearTimeout(timer));
 
+  /** The latest discovery; one that answers after another started, or after
+   * the address changed, is dropped (#156). */
+  let discovery = 0;
   const resolve = async () => {
     window.clearTimeout(timer);
     const value = address().trim();
     if (!value) return;
+    const request = ++discovery;
     setState("loading");
     setError("");
     setErrorKind("");
     try {
       const result = await props.api.discoverFeed(value);
+      if (request !== discovery) return;
       setCandidates(result);
       setSelected(0);
       setState(discoveredCandidateState(result));
     } catch (caught) {
+      if (request !== discovery) return;
       setCandidates([]);
       setError(caught instanceof Error ? caught.message : "Discovery failed.");
       setErrorKind(caught instanceof APIError ? (caught.kind ?? "") : "");
@@ -1345,6 +1413,7 @@ function AddFeedDialog(props: {
               value={address()}
               placeholder="example.com"
               onInput={(event) => {
+                discovery++;
                 setAddress(event.currentTarget.value);
                 setState("idle");
                 setDirect(false);
@@ -1492,7 +1561,6 @@ function CandidateCard(props: { candidate: FeedCandidate; compact?: boolean }) {
 
 function MuteControl(props: {
   feed: Feed;
-  working: boolean;
   onChange(muted: boolean): Promise<boolean>;
 }) {
   return (
@@ -1507,8 +1575,6 @@ function MuteControl(props: {
       <input
         type="checkbox"
         checked={props.feed.muted}
-        aria-disabled={props.working || undefined}
-        onClick={holdWhile(() => props.working)}
         onChange={saveSwitch(() => props.feed.muted, props.onChange)}
       />
       <i />
@@ -1696,13 +1762,5 @@ function saveSwitch(
     void save(box.checked).then((saved) => {
       if (!saved) box.checked = stored();
     });
-  };
-}
-
-/** While a save is in flight a switch keeps focus but ignores presses:
- * disabling it would drop focus to the page (#157). */
-function holdWhile(busy: () => boolean) {
-  return (event: MouseEvent) => {
-    if (busy()) event.preventDefault();
   };
 }

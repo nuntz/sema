@@ -46,9 +46,9 @@ describe("add-feed discovery picker", () => {
     expect(discoveryErrorMessage("reddit_ended", "")).toBe(
       "Reddit ended its public feeds, so Sema can’t follow subreddits.",
     );
-    expect(discoveryErrorMessage("", "No feed at that address.")).toBe(
-      "No feed at that address.",
-    );
+    expect(
+      discoveryErrorMessage("http_status", "That address answered 404."),
+    ).toBe("That address answered 404.");
   });
 });
 
