@@ -1452,28 +1452,26 @@ func (s *server) importFeeds(ctx context.Context, user *requestsnapshot.Snapshot
 			unsupported = append(unsupported, unsupportedFeed{Title: subscription.Title, URL: subscription.URL, Reason: reason})
 			continue
 		}
+		// An entry that isn't a web address is listed, not fatal to the rest.
+		feedURL, normalizeErr := normalizeFeedURL(subscription.URL)
+		if normalizeErr != nil {
+			unsupported = append(unsupported, unsupportedFeed{Title: subscription.Title, URL: subscription.URL, Reason: normalizeErr.Error()})
+			continue
+		}
+		// So is one whose Tags the API refuses; a long title is cut.
+		tags, tagsErr := normalizeTags(subscription.Tags)
+		if tagsErr != nil {
+			unsupported = append(unsupported, unsupportedFeed{Title: subscription.Title, URL: subscription.URL, Reason: tagsErr.Error()})
+			continue
+		}
+		subscription.URL = feedURL
+		subscription.Tags = tags
+		subscription.Title = truncateTitle(subscription.Title)
 		supported = append(supported, subscription)
 	}
 	subscriptions = supported
 	if len(subscriptions) == 0 {
 		return response(http.StatusAccepted, importFeedsResult{Unsupported: unsupported})
-	}
-	for index := range subscriptions {
-		feedURL, normalizeErr := normalizeFeedURL(subscriptions[index].URL)
-		if normalizeErr != nil {
-			return badRequest(fmt.Errorf("invalid OPML feed URL %q", subscriptions[index].URL))
-		}
-		tags, tagsErr := normalizeTags(subscriptions[index].Tags)
-		if tagsErr != nil {
-			return badRequest(tagsErr)
-		}
-		title, titleErr := normalizeTitle(subscriptions[index].Title)
-		if titleErr != nil {
-			return badRequest(titleErr)
-		}
-		subscriptions[index].URL = feedURL
-		subscriptions[index].Tags = tags
-		subscriptions[index].Title = title
 	}
 	now := time.Now().UTC()
 	// Merge each OPML outline with any existing Feed first, then write them
@@ -1586,7 +1584,13 @@ func (s *server) failure(operation string, err error) events.APIGatewayV2HTTPRes
 	return response(http.StatusInternalServerError, map[string]string{"error": "internal server error"})
 }
 
+// badRequest answers a 400 with the error's words, and its kind when it is a
+// refusal.
 func badRequest(err error) events.APIGatewayV2HTTPResponse {
+	var reason *refusal
+	if errors.As(err, &reason) {
+		return refused(http.StatusBadRequest, reason)
+	}
 	return response(http.StatusBadRequest, map[string]string{"error": err.Error()})
 }
 
@@ -1691,7 +1695,7 @@ func main() {
 		panic("RESCORE_FUNCTION_NAME is required")
 	}
 	invoker := &lambdaInvoker{config: config, function: rescoreFunction, client: &http.Client{Timeout: 28 * time.Second}}
-	discoveryHTTP := httpx.New(4*time.Second, 5<<20)
+	discoveryHTTP := httpx.New(discoveryFetchTimeout, 5<<20)
 	vectorBucket, vectorIndex := strings.TrimSpace(os.Getenv("VECTOR_BUCKET")), strings.TrimSpace(os.Getenv("VECTOR_INDEX"))
 	if vectorBucket == "" || vectorIndex == "" {
 		panic("VECTOR_BUCKET and VECTOR_INDEX are required")

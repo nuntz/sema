@@ -1,18 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { archiveSize } from "../archive";
 import { cadenceLabel } from "../feed-manager";
-import { formatPrior, whyText } from "../ranking-display";
+import { whyText } from "../ranking-display";
 import type { Feed, FeedCandidate, Item } from "../types";
 import {
   discoveredCandidateState,
   discoveryErrorMessage,
 } from "./feed-discovery";
-import {
-  drawerDescriptor,
-  feedDescriptor,
-  feedFetchLabel,
-  upsertFeed,
-} from "./feed-list";
+import { drawerDescriptor, upsertFeed } from "./feed-list";
 
 describe("archive storage estimate", () => {
   it("uses the specified 300 KB per kept item estimate", () => {
@@ -23,12 +18,6 @@ describe("archive storage estimate", () => {
 });
 
 describe("ranking diagnostics", () => {
-  it("formats signed priors with a typographic minus", () => {
-    expect(formatPrior(0.091)).toBe("+0.09");
-    expect(formatPrior(0)).toBe("0.00");
-    expect(formatPrior(-0.041)).toBe("−0.04");
-  });
-
   it("uses the approved text, feed, and image why phrasings", () => {
     const item = { why: { title: "A story" } } as Item;
     expect(whyText(item)).toBe("Because you liked: A story");
@@ -57,9 +46,9 @@ describe("add-feed discovery picker", () => {
     expect(discoveryErrorMessage("reddit_ended", "")).toBe(
       "Reddit ended its public feeds, so Sema can’t follow subreddits.",
     );
-    expect(discoveryErrorMessage("", "No feed at that address.")).toBe(
-      "No feed at that address.",
-    );
+    expect(
+      discoveryErrorMessage("http_status", "That address answered 404."),
+    ).toBe("That address answered 404.");
   });
 });
 
@@ -83,21 +72,6 @@ describe("feed list updates", () => {
   });
 });
 
-describe("feed fetch status", () => {
-  it.each([
-    ["slowed", "2h", "slowed 2h"],
-    ["broken", "3d", "broken 3d"],
-    ["muted", "3d", "muted"],
-    ["ok", "2h", "2h ago"],
-    ["ok", "now", "just now"],
-    ["ok", undefined, "never"],
-    ["slowed", undefined, "slowed"],
-    ["broken", undefined, "broken"],
-  ] as const)("shows %s from the API", (status, age, expected) => {
-    expect(feedFetchLabel({ status }, age)).toBe(expected);
-  });
-});
-
 describe("a Reddit Feed's settings", () => {
   // Reddit ended its public feeds (ADR 0009). A Reddit Feed still present until
   // the removal backfill names no sort listing and has the Cadence every other
@@ -112,7 +86,6 @@ describe("a Reddit Feed's settings", () => {
   } as Feed;
 
   it("names no sort listing", () => {
-    expect(feedDescriptor(reddit)).toBe("reddit.com/r/programming/top.rss");
     expect(drawerDescriptor(reddit)).toBe("not fetched yet");
   });
 

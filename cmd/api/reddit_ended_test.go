@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -116,5 +117,97 @@ func TestImportListsSubredditsAsUnsupportedAndImportsTheRest(t *testing.T) {
 	}
 	if !slices.Equal(saved, []string{"https://example.com/feed.xml"}) {
 		t.Fatalf("saved = %v", saved)
+	}
+}
+
+// An OPML entry that isn't a web address is listed as unsupported, in plain
+// words, and the rest import.
+func TestImportListsNonWebAddressesAsUnsupportedAndImportsTheRest(t *testing.T) {
+	saved := []string{}
+	state := &fakeSnapshotStore{putFeed: func(_ context.Context, feed domain.Feed) error {
+		saved = append(saved, feed.URL)
+		return nil
+	}}
+	server := &server{store: &fakeAPIStore{}, snapshotStore: state, queue: &apiQueue{}}
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("file", "subscriptions.opml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = part.Write([]byte(`<?xml version="1.0"?><opml version="2.0"><body>
+		<outline text="Example" xmlUrl="https://example.com/feed.xml"/>
+		<outline text="Feed scheme" xmlUrl="feed://example.org/rss"/>
+		<outline text="Relative" xmlUrl="/relative.xml"/>
+		<outline text="Locked" xmlUrl="https://reader:secret@example.net/feed"/>
+	</body></opml>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got := server.importFeeds(context.Background(), server.requestSnapshot("user"), events.APIGatewayV2HTTPRequest{
+		Body: body.String(), Headers: map[string]string{"content-type": writer.FormDataContentType()},
+	})
+	var result importFeedsResult
+	if err := json.Unmarshal([]byte(got.Body), &result); err != nil || got.StatusCode != http.StatusAccepted {
+		t.Fatalf("status = %d, body = %s: %v", got.StatusCode, got.Body, err)
+	}
+	want := []unsupportedFeed{
+		{Title: "Feed scheme", URL: "feed://example.org/rss", Reason: "Sema reads only web addresses (http or https)."},
+		{Title: "Relative", URL: "/relative.xml", Reason: "Sema reads only web addresses (http or https)."},
+		{Title: "Locked", URL: "https://reader:secret@example.net/feed", Reason: "Use an address without a username or password."},
+	}
+	if result.Imported != 1 || !slices.Equal(result.Unsupported, want) {
+		t.Fatalf("result = %+v", result)
+	}
+	if !slices.Equal(saved, []string{"https://example.com/feed.xml"}) {
+		t.Fatalf("saved = %v", saved)
+	}
+}
+
+// An OPML entry whose Tags the API refuses is listed with the reason, and a
+// title over the limit is cut rather than failing the import.
+func TestImportListsRefusedTagsAndCutsLongTitles(t *testing.T) {
+	saved := []domain.Feed{}
+	state := &fakeSnapshotStore{putFeed: func(_ context.Context, feed domain.Feed) error {
+		saved = append(saved, feed)
+		return nil
+	}}
+	server := &server{store: &fakeAPIStore{}, snapshotStore: state, queue: &apiQueue{}}
+	longTag := strings.Repeat("c", 40)
+	longTitle := strings.Repeat("t", 250)
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("file", "subscriptions.opml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = part.Write([]byte(`<?xml version="1.0"?><opml version="2.0"><body>
+		<outline text="` + longTitle + `" xmlUrl="https://example.com/feed.xml"/>
+		<outline text="Long Tag" xmlUrl="https://example.org/feed.xml" category="` + longTag + `"/>
+	</body></opml>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got := server.importFeeds(context.Background(), server.requestSnapshot("user"), events.APIGatewayV2HTTPRequest{
+		Body: body.String(), Headers: map[string]string{"content-type": writer.FormDataContentType()},
+	})
+	var result importFeedsResult
+	if err := json.Unmarshal([]byte(got.Body), &result); err != nil || got.StatusCode != http.StatusAccepted {
+		t.Fatalf("status = %d, body = %s: %v", got.StatusCode, got.Body, err)
+	}
+	want := []unsupportedFeed{
+		{Title: "Long Tag", URL: "https://example.org/feed.xml", Reason: "Keep a Tag to 32 characters."},
+	}
+	if result.Imported != 1 || !slices.Equal(result.Unsupported, want) {
+		t.Fatalf("result = %+v", result)
+	}
+	if len(saved) != 1 || saved[0].CustomTitle != strings.Repeat("t", 200) {
+		t.Fatalf("saved = %+v", saved)
 	}
 }

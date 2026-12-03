@@ -40,6 +40,7 @@ const keydownElsewhere: Record<string, string> = {
   "ui/TagFilter.tsx":
     "# and Escape only; Enter belongs to the Tag field's own handler",
   "ui/Feeds.tsx": "Escape only",
+  "ui/feeds-overlay.ts": "Escape only, while the Overlay leaves",
   "ui/Lightbox.tsx":
     "presses a focused button or role=button itself on Enter and Space (#128)",
 };

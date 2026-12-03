@@ -178,7 +178,7 @@ func (d *Discoverer) Discover(ctx context.Context, raw string) ([]domain.FeedCan
 		channelID = extractChannelID(page.Body)
 	}
 	if channelID == "" {
-		return nil, fmt.Errorf("YouTube page does not identify a channel")
+		return nil, fmt.Errorf("%w: YouTube page does not identify a channel", connector.ErrNotAFeed)
 	}
 	feedURL := feedBase + url.QueryEscape(channelID)
 	feedResponse, err := d.get(ctx, feedURL)
@@ -187,7 +187,7 @@ func (d *Discoverer) Discover(ctx context.Context, raw string) ([]domain.FeedCan
 	}
 	result, err := parseFeed(feedResponse.Body)
 	if err != nil {
-		return nil, fmt.Errorf("parse YouTube channel feed: %w", err)
+		return nil, fmt.Errorf("%w: parse YouTube channel feed: %w", connector.ErrNotAFeed, err)
 	}
 	title := strings.TrimSpace(result.Title)
 	if title == "" {
@@ -219,7 +219,7 @@ func (d *Discoverer) get(ctx context.Context, rawURL string) (httpx.Response, er
 		return httpx.Response{}, fmt.Errorf("GET %s: %w", rawURL, err)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return httpx.Response{}, fmt.Errorf("GET %s: HTTP %d", rawURL, response.StatusCode)
+		return httpx.Response{}, &httpx.StatusError{URL: rawURL, StatusCode: response.StatusCode}
 	}
 	if response.FinalURL == nil {
 		response.FinalURL, _ = url.Parse(rawURL)
@@ -318,7 +318,7 @@ func normalizeURL(raw string) (string, error) {
 	}
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Host == "" || parsed.User != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return "", fmt.Errorf("invalid HTTP URL %q", raw)
+		return "", fmt.Errorf("%w %q", httpx.ErrNotHTTPURL, raw)
 	}
 	parsed.Fragment = ""
 	return parsed.String(), nil
