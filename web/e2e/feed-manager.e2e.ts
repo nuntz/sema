@@ -71,6 +71,12 @@ async function openManager(
     redditFeed?: boolean;
     /** The Feeds to serve in place of `fixtures`. */
     feeds?: Feed[];
+    /** Fails this many PATCHes, the first ones, with a 500. */
+    failPatches?: number;
+    /** Holds the Settings view's Feeds requests until `state.releaseFeeds()`,
+     * opening Settings without waiting for its rows. */
+    holdFeeds?: boolean;
+    failRecompute?: boolean;
   } = {},
 ) {
   let feeds = (options.feeds ?? fixtures).map((feed) =>
@@ -91,6 +97,13 @@ async function openManager(
     activeRetries: 0,
     maxRetries: 0,
     releaseRetry: () => {},
+    feedRequests: 0,
+    heldFeeds: [] as (() => void)[],
+    releaseFeeds: () => {},
+    recomputes: 0,
+  };
+  state.releaseFeeds = () => {
+    for (const release of state.heldFeeds.splice(0)) release();
   };
   await page.clock.setFixedTime(now);
   await page.addInitScript(() => localStorage.setItem("sema.signed-in", "1"));
@@ -110,9 +123,19 @@ async function openManager(
           },
           heart_count: 0,
           signal_count: 0,
-          model: { explicit_count: 0, implicit_count: 0 },
+          model: { explicit_count: 340, implicit_count: 12840 },
         },
       });
+    if (path === "/api/ranking/recompute") {
+      state.recomputes++;
+      return route.fulfill(
+        options.failRecompute
+          ? { status: 500, json: { error: "Recompute unavailable" } }
+          : {
+              json: { model: { explicit_count: 340, implicit_count: 12840 } },
+            },
+      );
+    }
     if (path === "/api/feeds/counts") {
       state.counts.push(url.search);
       if (options.failCounts)
@@ -151,8 +174,12 @@ async function openManager(
         },
       });
     }
-    if (path === "/api/feeds" && request.method() === "GET")
+    if (path === "/api/feeds" && request.method() === "GET") {
+      // The first request is the grid's; Settings asks again.
+      if (options.holdFeeds && ++state.feedRequests > 1)
+        await new Promise<void>((release) => state.heldFeeds.push(release));
       return route.fulfill({ json: { feeds } });
+    }
     if (path.endsWith("/retry")) {
       const id = path.split("/")[3];
       state.retries.push(id);
@@ -211,6 +238,11 @@ async function openManager(
     if (path.startsWith("/api/feeds/") && request.method() === "PATCH") {
       const patch = request.postDataJSON();
       state.patches.push(patch);
+      if (state.patches.length <= (options.failPatches ?? 0))
+        return route.fulfill({
+          status: 500,
+          json: { error: "Update unavailable" },
+        });
       feeds = feeds.map((feed) =>
         feed.feed_id === path.split("/")[3]
           ? {
@@ -242,6 +274,10 @@ async function openManager(
   await expect.poll(() => state.counts.length).toBe(1);
   await page.keyboard.press("g");
   await page.keyboard.press("s");
+  if (options.holdFeeds) {
+    await expect(page.locator(".feeds-view")).toBeVisible();
+    return state;
+  }
   await expect(page.locator(".feed-manage-row")).toHaveCount(feeds.length);
   if (!options.failCounts && !options.feeds)
     await expect(page.locator(".feed-filters")).toContainText(
@@ -1570,3 +1606,237 @@ for (const width of overlayWidths)
         ).toBeGreaterThanOrEqual(44);
       });
     });
+
+const tag40 = "typography-and-the-long-history-of-print";
+/** The fixtures with Journal 010 carrying 15 Tags, one of them 40
+ * characters, and a 120-character title. */
+const fifteenTagFeeds = (): Feed[] =>
+  fixtures.map((feed) =>
+    feed.feed_id === "feed-10"
+      ? {
+          ...feed,
+          title: title120,
+          tags: [
+            ...Array.from({ length: 14 }, (_, index) => `tag-${index + 10}`),
+            tag40,
+          ].sort(),
+        }
+      : feed,
+  );
+const mono = /^"?IBM Plex Mono/;
+
+// The ticket's cells (#164): a phone under touch and a desktop under a
+// mouse, in both themes, over a Feed with 15 Tags, a 40-character Tag and a
+// 120-character title.
+for (const width of [320, 390, 1280])
+  for (const theme of ["dark", "light"] as const)
+    test.describe(() => {
+      const input = pointerAt(width);
+      test.use({ hasTouch: input === "touch" });
+      test(`the drawer fits a 15-Tag Feed, refuses an 11th Tag and sets bookkeeping in mono, at ${width}px (${theme})`, async ({
+        page,
+      }) => {
+        expect(tag40).toHaveLength(40);
+        await page.setViewportSize({ width, height: 800 });
+        await page.emulateMedia({ colorScheme: theme });
+        const state = await openManager(page, { feeds: fifteenTagFeeds() });
+
+        // The summary shows once, under a sans H1, in mono.
+        const title = page.locator(".feed-manager-title");
+        await expect(title.locator("p")).toHaveText(
+          "320 feeds · 5 need attention",
+        );
+        await expect(title.locator("p")).toHaveCSS("font-family", mono);
+        await expect(title.locator("h1")).toHaveCSS(
+          "font-family",
+          /^"?Instrument Sans/,
+        );
+        await expect(page.locator(".feeds-header .feeds-crumb")).toBeVisible();
+        await expect(page.locator(".feeds-header")).not.toContainText(
+          "need attention",
+        );
+
+        const { drawer } = await openDrawer(page, input, title120);
+        await animationsFinished(page.locator(".feed-drawer-layer"), {
+          subtree: true,
+        });
+        // The title wraps in full, and nothing in the header runs past it.
+        const heading = drawer.getByRole("heading", { level: 2 });
+        await expect
+          .poll(() => visibleCharacters(heading))
+          .toBe(title120.replaceAll(" ", "").length);
+        await expect.poll(() => textLines(heading)).toBeGreaterThan(1);
+        for (const box of [drawer.locator(":scope > header"), drawer])
+          await expect
+            .poll(() => box.evaluate((el) => el.scrollWidth <= el.clientWidth))
+            .toBe(true);
+
+        // Every chip, the 40-character one included, keeps its × inside
+        // the editor.
+        const editor = drawer.locator(".tag-editor");
+        await expect(editor.locator(".tag-chip")).toHaveCount(15);
+        await expect
+          .poll(() =>
+            editor.evaluate((el) => {
+              const box = el.getBoundingClientRect();
+              return [...el.querySelectorAll(".tag-chip")].map((chip) => {
+                const x = chip.querySelector("button svg");
+                if (!x) return "no ×";
+                const rect = x.getBoundingClientRect();
+                const chipRect = chip.getBoundingClientRect();
+                return rect.width > 0 &&
+                  rect.left >= box.left &&
+                  rect.right <= box.right &&
+                  rect.top >= box.top &&
+                  rect.bottom <= box.bottom &&
+                  chipRect.right <= box.right
+                  ? "inside"
+                  : `${chip.textContent} out`;
+              });
+            }),
+          )
+          .toEqual(Array(15).fill("inside"));
+
+        // Bookkeeping in the drawer is mono.
+        for (const hint of await drawer.locator(".content-row small").all())
+          await expect(hint).toHaveCSS("font-family", mono);
+        await expect(drawer.locator(".interval-field small")).toHaveCSS(
+          "font-family",
+          mono,
+        );
+
+        // An 11th Tag keeps its draft and says why, in Alarm.
+        const add = drawer.getByRole("textbox", { name: "Add tag" });
+        await add.fill("fresh");
+        await add.press("Enter");
+        const refusal = drawer.getByText("A Feed carries up to 10 Tags.");
+        await expect(refusal).toBeVisible();
+        await expect(refusal).toHaveCSS("color", alarm[theme]);
+        await expect(add).toHaveValue("fresh");
+        await expect(add).toHaveAttribute("aria-invalid", "true");
+        await expect(add).toHaveAccessibleDescription(
+          "A Feed carries up to 10 Tags.",
+        );
+        expect(state.patches).toEqual([]);
+
+        // The long Tag's × is in reach.
+        await pressWith(
+          input,
+          drawer.getByRole("button", { name: `Remove ${tag40} tag` }),
+        );
+        await expect.poll(() => state.patches.length).toBe(1);
+        expect(state.patches[0].tags).toHaveLength(14);
+        expect(state.patches[0].tags).not.toContain(tag40);
+      });
+    });
+
+for (const width of [320, 1280])
+  test.describe(() => {
+    const input = pointerAt(width);
+    test.use({ hasTouch: input === "touch" });
+    test(`a failed save restores the stored Name and switch, at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const state = await openManager(page, {
+        failPatches: 2,
+        feeds: fixtures.map((feed) =>
+          feed.feed_id === "feed-10"
+            ? { ...feed, custom_title: "Stored Name" }
+            : feed,
+        ),
+      });
+      await openDrawer(page, input, "Stored Name");
+      // The dialog's name follows the Name, so find it by its class.
+      const drawer = page.locator(".feed-drawer");
+      const row = page.locator(".feed-manage-row[data-feed-id='feed-10']");
+      const name = drawer.getByRole("textbox", { name: "NAME" });
+      await expect(name).toHaveValue("Stored Name");
+      await name.fill("Unsaved Name");
+      await name.press("Tab");
+      await expect(page.locator(".link-toast")).toHaveText(
+        "Couldn’t update feed",
+      );
+      expect(state.patches).toEqual([{ custom_title: "Unsaved Name" }]);
+      await expect(name).toHaveValue("Stored Name");
+      await expect(drawer.getByRole("heading", { level: 2 })).toHaveText(
+        "Stored Name",
+      );
+      await expect(row.locator("strong")).toHaveText("Stored Name");
+
+      // A switch whose save fails turns back.
+      const mute = drawer.getByRole("checkbox", { name: /Mute feed/ });
+      await pressWith(input, drawer.locator(".mute-row"));
+      await expect.poll(() => state.patches.length).toBe(2);
+      await expect(mute).not.toBeChecked();
+
+      // The next save goes through.
+      await name.fill("Saved Name");
+      await name.press("Tab");
+      await expect(row.locator("strong")).toHaveText("Saved Name");
+      await expect(name).toHaveValue("Saved Name");
+    });
+  });
+
+test("a Tag over 32 characters keeps its draft and says why", async ({
+  page,
+}) => {
+  const state = await openManager(page);
+  const { drawer } = await openDrawer(page, "mouse", "Journal 010");
+  const add = drawer.getByRole("textbox", { name: "Add tag" });
+  await add.fill("x".repeat(33));
+  await add.press("Enter");
+  const refusal = drawer.getByText("Keep a Tag to 32 characters.");
+  await expect(refusal).toBeVisible();
+  await expect(add).toHaveValue("x".repeat(33));
+  expect(state.patches).toEqual([]);
+  // Editing clears the message, and a Tag within the limit saves.
+  await add.press("Backspace");
+  await expect(refusal).toHaveCount(0);
+  await add.press("Enter");
+  await expect
+    .poll(() => state.patches)
+    .toEqual([{ tags: ["technology", "topic-2", "x".repeat(32)] }]);
+});
+
+for (const width of [320, 1280])
+  test(`counts stay blank while the Feeds load, at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const state = await openManager(page, { holdFeeds: true });
+    await expect(page.locator(".feed-empty")).toHaveText("Loading feeds…");
+    await expect.poll(() => state.heldFeeds.length).toBeGreaterThan(0);
+    const title = page.locator(".feed-manager-title");
+    const filters = page.locator(".feed-filters");
+    for (const region of [page.locator(".feeds-header"), title, filters])
+      await expect(region).not.toHaveText(/\d/);
+    state.releaseFeeds();
+    await expect(title.locator("p")).toHaveText("320 feeds · 5 need attention");
+    await expect(
+      filters.getByRole("button", { name: "All", exact: false }).first(),
+    ).toHaveText("All 320");
+  });
+
+test("Settings speaks GLOSSARY's words", async ({ page }) => {
+  const state = await openManager(page, { failRecompute: true });
+  const operations = page.locator(".feed-operations");
+  await operations.locator("summary").click();
+  await expect(operations).toContainText(
+    "340 Signals · Behaviour on 12,840 Items in the last 90 days",
+  );
+  await operations.getByRole("button", { name: "Recompute ranking" }).click();
+  await expect.poll(() => state.recomputes).toBe(1);
+  await expect(page.locator(".link-toast")).toHaveText("Couldn’t recompute");
+
+  const { drawer } = await openDrawer(page, "mouse", "Journal 010");
+  const mute = drawer.locator(".mute-row");
+  await expect(mute.locator("small")).toHaveText(
+    "Stop fetching. Its live Items leave every view until you unmute it.",
+  );
+  await expect(mute.locator("svg.lucide-bell-off")).toHaveCount(1);
+  await drawer.getByRole("button", { name: "Remove feed" }).click();
+  await expect(drawer.locator(".remove-confirm p")).toHaveText(
+    "Its live Items vanish now. Kept Items stay in the Archive.",
+  );
+});

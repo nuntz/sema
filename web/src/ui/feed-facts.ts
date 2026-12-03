@@ -297,3 +297,18 @@ export function extractionText(feed: Feed): string {
     return "Not measured yet";
   return "No Items to extract";
 }
+
+/** The Ranking line: Signals are counted all-time, Behaviour over the last
+ * 90 days (`internal/score`), in GLOSSARY's words (#164). */
+export function rankingCountsText(signals: number, behaviours: number): string {
+  const format = new Intl.NumberFormat("en-US").format;
+  return `${format(signals)} ${signals === 1 ? "Signal" : "Signals"} · Behaviour on ${format(behaviours)} ${behaviours === 1 ? "Item" : "Items"} in the last 90 days`;
+}
+
+/** Why the API would refuse `tag` on a Feed carrying `tags`, so the Tag
+ * editor says so instead of dropping it (#164). */
+export function tagRefusal(tags: string[], tag: string): string | undefined {
+  if (tags.length >= 10) return "A Feed carries up to 10 Tags.";
+  if ([...tag].length > 32) return "Keep a Tag to 32 characters.";
+  return undefined;
+}

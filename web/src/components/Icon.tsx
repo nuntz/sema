@@ -3,6 +3,7 @@ import ArrowDown from "lucide-solid/icons/arrow-down";
 import ArrowLeft from "lucide-solid/icons/arrow-left";
 import ArrowUp from "lucide-solid/icons/arrow-up";
 import ArrowUpDown from "lucide-solid/icons/arrow-up-down";
+import BellOff from "lucide-solid/icons/bell-off";
 import Blend from "lucide-solid/icons/blend";
 import Check from "lucide-solid/icons/check";
 import ChevronDown from "lucide-solid/icons/chevron-down";
@@ -26,7 +27,6 @@ import MessageSquare from "lucide-solid/icons/message-square";
 import Monitor from "lucide-solid/icons/monitor";
 import Moon from "lucide-solid/icons/moon";
 import Newspaper from "lucide-solid/icons/newspaper";
-import Pause from "lucide-solid/icons/pause";
 import Play from "lucide-solid/icons/play";
 import Plus from "lucide-solid/icons/plus";
 import RotateCw from "lucide-solid/icons/rotate-cw";
@@ -156,7 +156,7 @@ const glyphs = {
   filter: SlidersHorizontal,
   discussion: MessageSquare,
   more: Ellipsis,
-  mute: Pause,
+  mute: BellOff,
   newspaper: Newspaper,
   "next-item": ChevronRight,
   "open-original": ExternalLink,
@@ -174,7 +174,7 @@ const glyphs = {
   sort: ArrowUpDown,
   stack: Layers,
   "status-broken": Unplug,
-  "status-muted": Pause,
+  "status-muted": BellOff,
   "status-ok": Check,
   "status-slowed": Clock,
   "theme-dark": Moon,
