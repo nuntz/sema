@@ -1,6 +1,12 @@
 import type { Feed } from "../src/types";
+import { compactHeaderMaxWidth, phoneViewportMaxWidth } from "../src/viewport";
+import {
+  animationsFinished,
+  animationTimeline,
+  startedAnimations,
+} from "./animations";
 import { expectTabWraps } from "./focus";
-import { expect, type Page, test } from "./test";
+import { expect, type Locator, type Page, test } from "./test";
 
 test.use({ timezoneId: "UTC" });
 
@@ -573,3 +579,113 @@ test("Auto Cadence round-trips and Link Feed rows carry a badge", async ({
   ]);
   await page.screenshot({ path: "/tmp/sema-cadence-link-feed.png" });
 });
+
+// The Feed drawer and Add feed behave as Overlays (#157). Each step runs at
+// the spec's widths, by key and by the pointer each width has: touch below
+// the phone edge, a mouse from it.
+const overlayWidths = [
+  320,
+  390,
+  phoneViewportMaxWidth - 1,
+  phoneViewportMaxWidth,
+  compactHeaderMaxWidth - 1,
+  compactHeaderMaxWidth,
+  1280,
+  1440,
+];
+type Input = "key" | "mouse" | "touch";
+const pointerAt = (width: number): Input =>
+  width < phoneViewportMaxWidth ? "touch" : "mouse";
+
+/** Presses `control` the way `input` does: its key while it holds focus, a
+ * click, or a tap. */
+async function pressWith(input: Input, control: Locator, key = "Enter") {
+  if (input === "key") {
+    await control.focus();
+    await control.page().keyboard.press(key);
+  } else if (input === "mouse") await control.click();
+  else await control.tap();
+}
+
+async function openDrawer(page: Page, input: Input, title: string) {
+  const row = page.locator(".feed-manage-row").filter({ hasText: title });
+  await pressWith(input, row);
+  const drawer = page.getByRole("dialog", { name: title });
+  await expect(drawer).toBeVisible();
+  return { row, drawer };
+}
+
+for (const width of overlayWidths)
+  for (const input of ["key", pointerAt(width)] as const)
+    test.describe(() => {
+      test.use({ hasTouch: input === "touch" });
+      test(`a saved edit updates the Feed drawer in place, by ${input} at ${width}px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 560 });
+        const state = await openManager(page);
+        const { drawer } = await openDrawer(page, input, "Journal 010");
+        // Focus lands on the heading, so a phone raises no keyboard.
+        await expect(
+          drawer.getByRole("heading", { name: "Journal 010" }),
+        ).toBeFocused();
+        await animationsFinished(page.locator(".feed-drawer-layer"), {
+          subtree: true,
+        });
+        const hold = await animationTimeline(page);
+        await hold(true);
+        await drawer.evaluate((element) => {
+          const cadence = element.querySelector<HTMLElement>(".interval-field");
+          element.scrollTop = (cadence?.offsetTop ?? 0) - 16;
+          (window as { semaDrawer?: Element }).semaDrawer = element;
+        });
+        const scrolled = () => drawer.evaluate((element) => element.scrollTop);
+        await expect.poll(scrolled).toBeGreaterThan(0);
+        const scrollTop = await scrolled();
+        const sameDrawer = () =>
+          drawer.evaluate(
+            (element) =>
+              (window as { semaDrawer?: Element }).semaDrawer === element,
+          );
+        const drawerMotion = () =>
+          startedAnimations(page.locator(".feed-drawer-layer"), {
+            // The Mute switch's knob is the control's own state, not the
+            // drawer moving.
+            except: [".mute-row > i"],
+          });
+
+        const threeHours = drawer
+          .getByRole("group", { name: "CADENCE" })
+          .getByRole("button", { name: "3h", exact: true });
+        await pressWith(input, threeHours);
+        await expect(threeHours).toHaveClass(/active/);
+        await expect(threeHours).toBeFocused();
+        await expect.poll(sameDrawer).toBe(true);
+        await expect.poll(scrolled).toBe(scrollTop);
+        await expect.poll(drawerMotion).toEqual([]);
+
+        // Muting adds a line above the switch, and the drawer's scroll keeps
+        // the switch where it was on screen rather than its scrollTop.
+        const mute = drawer.getByRole("checkbox", { name: /Mute feed/ });
+        const muteRow = drawer.locator(".mute-row");
+        const muteTop = () =>
+          muteRow.evaluate((element) => element.getBoundingClientRect().top);
+        const muteAt = await muteTop();
+        if (input === "key") await pressWith(input, mute, "Space");
+        else await pressWith(input, muteRow);
+        await expect(drawer.locator(".paused-copy")).toBeVisible();
+        await expect(mute).toBeChecked();
+        await expect(mute).toBeFocused();
+        await expect.poll(sameDrawer).toBe(true);
+        await expect.poll(scrolled).toBeGreaterThanOrEqual(scrollTop);
+        // Within the pixel the scroll rounds to.
+        await expect
+          .poll(async () => Math.abs((await muteTop()) - muteAt))
+          .toBeLessThan(1);
+        await expect.poll(drawerMotion).toEqual([]);
+        expect(state.patches).toEqual([
+          { fetch_interval_h: 3 },
+          { muted: true },
+        ]);
+      });
+    });
