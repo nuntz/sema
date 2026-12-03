@@ -24,10 +24,13 @@ import {
   feedFilterCounts,
   filterFeeds,
 } from "../feed-manager";
+import { createMediaQuery } from "../media-query";
 import { formatPrior } from "../ranking-display";
 import type { Feed, FeedCandidate, FeedItemCounts } from "../types";
+import { phoneViewportQuery } from "../viewport";
 import { DestinationSettings } from "./DestinationSettings";
 import {
+  addFeedErrorMessage,
   type DiscoveryState,
   discoveredCandidateState,
   discoveryErrorMessage,
@@ -1058,6 +1061,8 @@ function AddFeedDialog(props: {
   const [errorKind, setErrorKind] = createSignal("");
   const [direct, setDirect] = createSignal(false);
   const [adding, setAdding] = createSignal(false);
+  const [addError, setAddError] = createSignal("");
+  const phone = createMediaQuery(phoneViewportQuery);
   let timer: number | undefined;
   let dialog!: HTMLElement;
   let input!: HTMLInputElement;
@@ -1083,6 +1088,7 @@ function AddFeedDialog(props: {
       setSelected(0);
       setState(discoveredCandidateState(result));
     } catch (caught) {
+      setCandidates([]);
       setError(caught instanceof Error ? caught.message : "Discovery failed.");
       setErrorKind(caught instanceof APIError ? (caught.kind ?? "") : "");
       setState(discoveredCandidateState([], true));
@@ -1092,8 +1098,9 @@ function AddFeedDialog(props: {
     }
   };
 
+  // Blur discovers only an address typed since the last discovery.
   const scheduleResolve = () => {
-    if (direct() || !address().trim()) return;
+    if (direct() || state() !== "idle" || !address().trim()) return;
     window.clearTimeout(timer);
     timer = window.setTimeout(() => void resolve(), 400);
   };
@@ -1105,9 +1112,10 @@ function AddFeedDialog(props: {
   };
 
   const add = async () => {
-    const candidate = candidates()[selected()];
+    const candidate = direct() ? undefined : chosen();
     const feedURL = direct() ? absoluteAddress(address()) : candidate?.feed_url;
     if (!feedURL) return;
+    setAddError("");
     setAdding(true);
     try {
       const result = await props.api.addFeed({
@@ -1121,14 +1129,19 @@ function AddFeedDialog(props: {
       });
       props.onAdded(result.feed);
       props.onToast("success", "Feed added");
-    } catch {
-      props.onToast("error", "Couldn’t add feed");
+    } catch (caught) {
+      setAddError(addFeedErrorMessage(caught));
     } finally {
       setAdding(false);
     }
   };
 
-  const chosen = createMemo(() => candidates()[selected()]);
+  // Only a choice on screen can be added or named on the primary.
+  const chosen = createMemo(() =>
+    state() === "single" || state() === "multiple"
+      ? candidates()[selected()]
+      : undefined,
+  );
 
   return (
     <div class="add-feed-layer">
@@ -1170,6 +1183,7 @@ function AddFeedDialog(props: {
                 setAddress(event.currentTarget.value);
                 setState("idle");
                 setDirect(false);
+                setAddError("");
               }}
               onBlur={scheduleResolve}
               onKeyDown={(event) => {
@@ -1204,7 +1218,10 @@ function AddFeedDialog(props: {
                     type="radio"
                     name="candidate"
                     checked={selected() === index()}
-                    onChange={() => setSelected(index())}
+                    onChange={() => {
+                      setSelected(index());
+                      setAddError("");
+                    }}
                   />
                   <CandidateCard candidate={candidate} compact />
                 </label>
@@ -1235,7 +1252,9 @@ function AddFeedDialog(props: {
             role="alert"
             aria-live="polite"
           >
-            <strong>{discoveryErrorMessage(errorKind(), error())}</strong>
+            <p class="form-message error">
+              {discoveryErrorMessage(errorKind(), error())}
+            </p>
             <code>{address()}</code>
             <div>
               <button type="button" onClick={edit}>
@@ -1253,6 +1272,11 @@ function AddFeedDialog(props: {
             onChange={setTags}
           />
         </div>
+        <Show when={addError()}>
+          <p class="form-message error add-feed-error" role="alert">
+            {addError()}
+          </p>
+        </Show>
         <footer>
           <button type="button" onClick={props.onClose}>
             Cancel
@@ -1270,11 +1294,13 @@ function AddFeedDialog(props: {
             <Show when={!adding()}>
               <Icon name="add-feed" />
             </Show>
-            {adding()
-              ? "Adding…"
-              : chosen()
-                ? `Add ${chosen()?.title}`
-                : "Add feed"}
+            <span>
+              {adding()
+                ? "Adding…"
+                : chosen() && !phone()
+                  ? `Add ${chosen()?.title}`
+                  : "Add feed"}
+            </span>
           </button>
         </footer>
       </section>
