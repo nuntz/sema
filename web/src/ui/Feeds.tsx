@@ -861,6 +861,7 @@ function FeedDrawer(props: {
                   classList={{
                     active: cadencePin(props.feed) === interval,
                   }}
+                  aria-pressed={cadencePin(props.feed) === interval}
                   onClick={() => void patch({ fetch_interval_h: interval })}
                 >
                   {interval === null ? "Auto" : `${interval}h`}

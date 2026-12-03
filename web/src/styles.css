@@ -2130,7 +2130,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .drawer-field > input:focus, .add-address input:focus { border-color: var(--accent-wash-45); box-shadow: 0 0 0 2px var(--accent-wash-08); }
 .interval-field > div { padding: 3px; display: grid; grid-template-columns: repeat(5, 1fr); border-radius: 7px; background: var(--control-wash-subtle); }
 .interval-field button { height: 30px; border-radius: 5px; background: transparent; color: var(--fg-tertiary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; }
-.interval-field button.active { background: var(--control-wash-strong); color: var(--fg-primary); }
+/* DESIGN Segmented controls: the active segment takes the lime fill. */
+.interval-field button.active { background: var(--accent-loud); color: var(--accent-ink); }
 .interval-field:disabled { opacity: var(--disabled-opacity-muted); }
 .drawer-content { margin-top: 20px; }
 .drawer-content h3 { margin: 0 0 2px; color: var(--fg-quaternary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; letter-spacing: .07em; }
