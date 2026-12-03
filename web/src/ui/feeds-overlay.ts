@@ -55,6 +55,16 @@ export function createFeedsOverlay(options: {
     exit.finished.then(options.onClosed, () => undefined);
   };
 
+  // Escape pressed while it fades out is still its own: its history entry is
+  // gone, so the key would otherwise close Settings behind it (#156).
+  const swallowEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || !leaving()) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  window.addEventListener("keydown", swallowEscape, true);
+  onCleanup(() => window.removeEventListener("keydown", swallowEscape, true));
+
   onMount(() => {
     pushOverlay("feeds-dialog", close);
     inHistory = true;

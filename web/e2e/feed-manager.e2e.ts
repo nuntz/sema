@@ -2003,3 +2003,27 @@ test("closing a restored Feed's drawer focuses its own row", async ({
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(row).toBeFocused();
 });
+
+// Escape pressed while a closing Overlay fades out is the Overlay's, so it
+// never closes Settings behind it (#156).
+for (const overlay of overlays)
+  test(`Escape during ${overlay.name}'s fade leaves Settings open`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openManager(page);
+    const layer = page.locator(overlay.layer);
+    await overlay.opener(page).click();
+    await expect(page.locator(`.${overlay.panel}`)).toBeVisible();
+    await animationsFinished(layer, { subtree: true });
+    const hold = await animationTimeline(page);
+    await hold(true);
+    await overlay.close(page).click();
+    await expect
+      .poll(() => startedAnimations(layer, { durations: true }))
+      .toEqual([`animate() on ${overlay.layer} for 140ms`]);
+    await page.keyboard.press("Escape");
+    await hold(false);
+    await expect(layer).toHaveCount(0);
+    await expect(page.locator(".feeds-view")).toBeVisible();
+  });
