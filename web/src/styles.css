@@ -2142,10 +2142,12 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .feed-undo { min-height: var(--undo-h); padding: 0 10px 0 14px; display: flex; align-items: center; justify-content: space-between; gap: 14px; border: 1px solid var(--control-wash-strong); border-radius: 8px; background: var(--surface-2); box-shadow: var(--shadow-toast); color: var(--bone); font-size: var(--type-xs); }
 .feed-undo button { background: transparent; color: var(--accent); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 
-.feed-drawer-layer { position: fixed; inset: 0; z-index: 80; display: flex; justify-content: flex-end; background: var(--drawer-scrim); animation: drawer-scrim-in 180ms ease-out; }
-.feed-drawer { position: relative; width: min(420px, 100%); height: 100%; padding: calc(24px + var(--safe-top)) 24px 30px; overflow-y: auto; background: var(--feed-drawer-bg); box-shadow: var(--shadow-drawer); animation: drawer-in 180ms ease-out; }
-@keyframes drawer-in { from { transform: translateX(20px); opacity: .8; } }
-@keyframes drawer-scrim-in { from { background: transparent; } }
+/* The drawer's and Add feed's entrance and exit are their own element.animate (feeds-overlay.ts), which a key skips (#157). */
+.feed-drawer-layer { position: fixed; inset: 0; z-index: 80; display: flex; justify-content: flex-end; background: var(--drawer-scrim); }
+.feed-drawer { position: relative; width: min(420px, 100%); height: 100%; padding: calc(24px + var(--safe-top)) 24px 30px; overflow-y: auto; background: var(--feed-drawer-bg); box-shadow: var(--shadow-drawer); }
+.feed-drawer-layer[data-leaving], .add-feed-layer[data-leaving] { pointer-events: none; }
+/* The drawer takes focus on its heading as it opens; the heading draws no ring. */
+.feed-drawer h2:focus { outline: none; }
 .drawer-close { position: absolute; top: calc(15px + var(--safe-top)); right: 15px; width: 30px; height: 30px; display: grid; place-items: center; background: transparent; color: var(--fg-quaternary); }
 .feed-drawer > header { padding: 2px 34px 20px 0; display: flex; gap: 12px; border-bottom: 1px solid var(--line); }
 .feed-drawer > header .feed-icon { width: 24px; height: 24px; }
@@ -2196,7 +2198,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .last-error code { padding: 10px 11px; display: block; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface-page); color: var(--fg-tertiary); font: 400 var(--type-xs)/1.6 "IBM Plex Mono", monospace; word-break: break-all; }
 .drawer-actions { min-height: 54px; margin-top: 24px; padding-top: 18px; display: flex; align-items: center; gap: 14px; border-top: 1px solid var(--line); }
 .drawer-actions > button.retry { min-width: 104px; height: 34px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--line-prominent); border-radius: 7px; background: transparent; color: var(--bone); font-size: var(--type-xs); }
-.drawer-actions .retry:disabled { opacity: var(--disabled-opacity-muted); }
+.drawer-actions .retry:disabled, .drawer-actions .retry[aria-disabled="true"] { opacity: var(--disabled-opacity-muted); }
 .drawer-actions .retry i, .field-spinner { width: 11px; height: 11px; border: 1.5px solid var(--accent-wash-30); border-top-color: var(--accent); border-radius: 50%; animation: spin 700ms linear infinite; }
 .remove-link { display: inline-flex; align-items: center; gap: 7px; background: transparent; color: var(--fg-tertiary); font-size: var(--type-xs); }
 .remove-confirm { width: 100%; }

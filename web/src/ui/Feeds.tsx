@@ -42,12 +42,12 @@ import {
   feedFetchLabel,
   upsertFeed,
 } from "./feed-list";
+import { createFeedsOverlay } from "./feeds-overlay";
 import {
   type OPMLImportOutcome,
   OPMLImportReport,
   opmlImportError,
 } from "./OPMLImportReport";
-import { closeOverlay, pushOverlay } from "./overlay-history";
 import { type BadgeSize, SourceBadge } from "./SourceBadge";
 import { keepTabInside } from "./sheet-focus";
 import { displayFeedTitle as displayTitle } from "./tag-options";
@@ -86,6 +86,8 @@ export function Feeds(props: {
   onFeedsChanged?(): void;
   onSendLabel?(label: string | null): void;
   onToast(kind: "success" | "error", message: string): void;
+  /** Whether the drawer and Add feed may move as they open and close (#157). */
+  mayAnimate(): boolean;
   /** Called with the removal Undo on offer, or undefined once it ends. */
   onRemovalUndo(offer: FeedRemovalUndo | undefined): void;
 }) {
@@ -120,14 +122,29 @@ export function Feeds(props: {
   let undoTimer: number | undefined;
   let input!: HTMLInputElement;
   let searchInput!: HTMLInputElement;
+  let addButton!: HTMLButtonElement;
+  let list!: HTMLDivElement;
+  /** Where focus goes once the drawer of a removed Feed closes: the row
+   * after it, or before it when it was last. */
+  let focusAfterRemoval: { removed: string; next?: string } | undefined;
 
   onMount(() => {
     if (props.itemCounts === undefined) void props.onRefreshCounts();
     if (props.focusSearch) searchInput.focus();
   });
 
-  const selected = createMemo(() =>
-    feeds()?.find((feed) => feed.feed_id === selectedID()),
+  // The drawer lives as long as its Feed is selected, so a refetch updates it
+  // in place (#157); a Feed just removed keeps its drawer while it closes.
+  const selected = createMemo<Feed | undefined>((previous) => {
+    const id = selectedID();
+    if (!id) return undefined;
+    return (
+      feeds()?.find((feed) => feed.feed_id === id) ??
+      (previous?.feed_id === id ? previous : undefined)
+    );
+  });
+  const feedsByID = createMemo(
+    () => new Map((feeds() ?? []).map((feed) => [feed.feed_id, feed])),
   );
   const allTags = createMemo(() =>
     [...new Set((feeds() ?? []).flatMap((feed) => feed.tags ?? []))].sort(),
@@ -143,6 +160,22 @@ export function Feeds(props: {
       compareFeeds(sort(), props.itemCounts),
     ),
   );
+  // Rows are keyed on the Feed's ID, so a refetch keeps each row, and the
+  // focus on it, in place.
+  const visibleIDs = createMemo(() =>
+    visibleFeeds().map((feed) => feed.feed_id),
+  );
+  const rowFor = (id: string | undefined) =>
+    id === undefined
+      ? undefined
+      : [...list.querySelectorAll<HTMLElement>(".feed-manage-row")].find(
+          (row) => row.dataset.feedId === id,
+        );
+  const drawerReturn = (id: string) => {
+    const removal =
+      focusAfterRemoval?.removed === id ? focusAfterRemoval : undefined;
+    return rowFor(removal ? removal.next : id) ?? searchInput;
+  };
 
   const refresh = async () => {
     await refetch();
@@ -191,10 +224,18 @@ export function Feeds(props: {
   };
 
   const remove = async (feed: Feed) => {
+    const ids = visibleIDs();
+    const at = ids.indexOf(feed.feed_id);
     await props.api.deleteFeed(feed.feed_id);
-    setSelectedID("");
+    focusAfterRemoval = {
+      removed: feed.feed_id,
+      next: at < 0 ? undefined : (ids[at + 1] ?? ids[at - 1]),
+    };
+    setFeeds((current) =>
+      current?.filter((candidate) => candidate.feed_id !== feed.feed_id),
+    );
     offerUndo([feed]);
-    await refresh();
+    void refresh();
   };
 
   const undoRemove = async (removed: Feed[]) => {
@@ -425,6 +466,7 @@ export function Feeds(props: {
             type="button"
             class="feed-add"
             aria-label="Add feed"
+            ref={addButton}
             onClick={() => setAdding(true)}
           >
             <Icon name="add-feed" />
@@ -536,13 +578,13 @@ export function Feeds(props: {
           </Show>
         </section>
 
-        <div class="feed-manage-list" aria-busy={feeds.loading}>
+        <div class="feed-manage-list" ref={list} aria-busy={feeds.loading}>
           <Show
-            when={!feeds.loading}
+            when={feeds.state !== "pending"}
             fallback={<p class="feed-empty">Loading feeds…</p>}
           >
             <For
-              each={visibleFeeds()}
+              each={visibleIDs()}
               fallback={
                 <div class="feed-empty">
                   <p>
@@ -568,73 +610,17 @@ export function Feeds(props: {
                 </div>
               }
             >
-              {(feed) => {
-                const since = createMemo(() => brokenSince(feed));
-                return (
-                  <button
-                    type="button"
-                    class="feed-manage-row"
-                    classList={{ muted: feed.muted }}
-                    aria-label={`${displayTitle(feed)}, ${feed.status} feed`}
-                    onClick={() => setSelectedID(feed.feed_id)}
-                  >
-                    <FeedIcon feed={feed} />
-                    <div class="feed-row-copy">
-                      <div>
-                        <strong>{displayTitle(feed)}</strong>
-                        <Show when={feed.link_feed}>
-                          <span class="tag-chip">Link Feed</span>
-                        </Show>
-                        <For each={(feed.tags ?? []).slice(0, 3)}>
-                          {(tag) => <span class="tag-chip">{tag}</span>}
-                        </For>
-                      </div>
-                      <small>
-                        {feedDescriptor(feed)} · {cadenceLabel(feed)}
-                        {!feed.muted &&
-                        feedCount(props.itemCounts, feed.feed_id)?.all === 0
-                          ? " · nothing this week"
-                          : ""}
-                      </small>
-                    </div>
-                    <span
-                      class="feed-unread"
-                      classList={{
-                        zero:
-                          feedCount(props.itemCounts, feed.feed_id)?.unread ===
-                          0,
-                      }}
-                      title="Unread items"
-                    >
-                      {feedCount(props.itemCounts, feed.feed_id)?.unread}
-                    </span>
-                    <span class="feed-row-status">
-                      <StatusBadge feed={feed} since={since()} />
-                    </span>
-                    <span class="feed-row-prior">
-                      <Show when={!feed.muted}>
-                        <PriorBadge feed={feed} />
-                      </Show>
-                    </span>
-                    <time
-                      title={
-                        since()
-                          ? `${new Date(since() ?? "").toLocaleString()}${feed.last_error ? ` · ${feed.last_error}` : ""}`
-                          : undefined
-                      }
-                    >
-                      {feedFetchLabel(
-                        feed,
-                        since()
-                          ? relativeTime(since() ?? "")
-                          : feed.last_fetch_at
-                            ? relativeTime(feed.last_fetch_at)
-                            : undefined,
-                      )}
-                    </time>
-                  </button>
-                );
-              }}
+              {(id) => (
+                <Show when={feedsByID().get(id)}>
+                  {(feed) => (
+                    <FeedRow
+                      feed={feed()}
+                      itemCounts={props.itemCounts}
+                      onOpen={() => setSelectedID(id)}
+                    />
+                  )}
+                </Show>
+              )}
             </For>
           </Show>
         </div>
@@ -715,27 +701,36 @@ export function Feeds(props: {
         </details>
       </section>
 
-      <Show when={selected()} keyed>
-        {(feed) => (
-          <FeedDrawer
-            api={props.api}
-            feed={feed}
-            allTags={allTags()}
-            onClose={() => setSelectedID("")}
-            onChanged={refresh}
-            onRemove={() => remove(feed)}
-            onToast={props.onToast}
-          />
+      <Show when={selectedID()} keyed>
+        {(id) => (
+          <Show when={selected()}>
+            {(feed) => (
+              <FeedDrawer
+                api={props.api}
+                feed={feed()}
+                allTags={allTags()}
+                mayAnimate={props.mayAnimate}
+                returnFocus={() => drawerReturn(id)}
+                onClose={() => {
+                  if (selectedID() === id) setSelectedID("");
+                }}
+                onChanged={refresh}
+                onRemove={() => remove(feed())}
+                onToast={props.onToast}
+              />
+            )}
+          </Show>
         )}
       </Show>
       <Show when={adding()}>
         <AddFeedDialog
           api={props.api}
           allTags={allTags()}
+          mayAnimate={props.mayAnimate}
+          returnFocus={() => addButton}
           onClose={() => setAdding(false)}
           onAdded={(feed) => {
             setFeeds((current) => upsertFeed(current, feed));
-            setAdding(false);
             props.onFeedsChanged?.();
           }}
           onToast={props.onToast}
@@ -749,6 +744,9 @@ function FeedDrawer(props: {
   api: AppAPI;
   feed: Feed;
   allTags: string[];
+  mayAnimate(): boolean;
+  /** Where focus goes as it closes: the row that opened it. */
+  returnFocus(): HTMLElement | undefined;
   onClose(): void;
   onChanged(): Promise<void>;
   onRemove(): Promise<void>;
@@ -757,19 +755,42 @@ function FeedDrawer(props: {
   const [retrying, setRetrying] = createSignal(false);
   const [confirming, setConfirming] = createSignal(false);
   const [working, setWorking] = createSignal(false);
+  let layer!: HTMLDivElement;
   let panel!: HTMLElement;
-  let name: HTMLInputElement | undefined;
+  let heading!: HTMLHeadingElement;
+  let removeFeed: HTMLButtonElement | undefined;
+  let confirmRemove: HTMLButtonElement | undefined;
+  const overlay = createFeedsOverlay({
+    layer: () => layer,
+    panel: () => panel,
+    mayAnimate: props.mayAnimate,
+    // From the right on a desktop; a phone's sheet rises from the bottom.
+    entrance: (phone) => [
+      { transform: phone ? "translateY(100%)" : "translateX(100%)" },
+      { transform: "none" },
+    ],
+    returnFocus: props.returnFocus,
+    onClosed: props.onClose,
+  });
+  const showConfirm = (shown: boolean) => {
+    setConfirming(shown);
+    (shown ? confirmRemove : removeFeed)?.focus();
+  };
 
   onMount(() => {
-    pushOverlay("feeds-dialog", props.onClose, false);
-    onCleanup(() => closeOverlay("feeds-dialog"));
-    (name ?? panel.querySelector<HTMLElement>(focusSelector))?.focus();
+    // The heading, not Name, so a phone raises no keyboard; Tab reaches Name.
+    heading.focus();
     const dismiss = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || overlay.leaving()) return;
+      // A field's own Escape undoes its typing and leaves it first.
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && panel.contains(active)) {
+        if (active.matches(textFieldSelector)) return;
+      }
       event.preventDefault();
       event.stopPropagation();
-      if (confirming()) setConfirming(false);
-      else props.onClose();
+      if (confirming()) showConfirm(false);
+      else overlay.close();
     };
     window.addEventListener("keydown", dismiss, true);
     onCleanup(() => window.removeEventListener("keydown", dismiss, true));
@@ -788,6 +809,7 @@ function FeedDrawer(props: {
       >
     > & { fetch_interval_h?: Feed["fetch_interval_h"] | null },
   ) => {
+    if (working()) return;
     setWorking(true);
     try {
       await props.api.patchFeed(props.feed.feed_id, value);
@@ -800,6 +822,7 @@ function FeedDrawer(props: {
   };
 
   const retry = async () => {
+    if (retrying()) return;
     setRetrying(true);
     try {
       await props.api.retryFeed(props.feed.feed_id);
@@ -813,7 +836,14 @@ function FeedDrawer(props: {
   };
 
   return (
-    <div class="feed-drawer-layer">
+    <div
+      ref={layer}
+      class="feed-drawer-layer"
+      role="presentation"
+      data-leaving={overlay.leaving() ? "" : undefined}
+      onPointerDown={overlay.scrim.onPointerDown}
+      on:click={overlay.scrim.onClick}
+    >
       <aside
         ref={panel}
         class="feed-drawer"
@@ -826,7 +856,7 @@ function FeedDrawer(props: {
           type="button"
           class="drawer-close"
           aria-label="Close feed details"
-          onClick={props.onClose}
+          onClick={overlay.close}
         >
           <Icon name="close" />
         </button>
@@ -834,7 +864,9 @@ function FeedDrawer(props: {
           <FeedIcon feed={props.feed} size={32} />
           <div>
             <div>
-              <h2 id="feed-drawer-title">{displayTitle(props.feed)}</h2>
+              <h2 id="feed-drawer-title" ref={heading} tabIndex={-1}>
+                {displayTitle(props.feed)}
+              </h2>
               <DrawerStatus feed={props.feed} />
             </div>
             <code class="feed-source-url">{props.feed.url}</code>
@@ -858,9 +890,16 @@ function FeedDrawer(props: {
         <label class="drawer-field">
           <span>NAME</span>
           <input
-            ref={name}
             value={props.feed.custom_title ?? ""}
             placeholder={props.feed.title || domainName(props.feed.url)}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              // Escape undoes the typing and leaves the field, saving nothing.
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.value = props.feed.custom_title ?? "";
+              heading.focus();
+            }}
             onBlur={(event) => {
               const next = event.currentTarget.value.trim();
               if (next !== (props.feed.custom_title ?? ""))
@@ -874,12 +913,13 @@ function FeedDrawer(props: {
             tags={props.feed.tags ?? []}
             suggestions={props.allTags}
             onChange={(tags) => void patch({ tags })}
+            onEscape={() => heading.focus()}
           />
         </div>
 
         <fieldset
           class="drawer-field interval-field"
-          disabled={props.feed.muted || working()}
+          disabled={props.feed.muted}
         >
           <legend>CADENCE</legend>
           <div>
@@ -921,7 +961,8 @@ function FeedDrawer(props: {
             <input
               type="checkbox"
               checked={props.feed.always_generate}
-              disabled={working()}
+              aria-disabled={working() || undefined}
+              onClick={holdWhile(working)}
               onChange={(event) =>
                 void patch({
                   always_generate: event.currentTarget.checked,
@@ -946,7 +987,8 @@ function FeedDrawer(props: {
             <input
               type="checkbox"
               checked={props.feed.hide_shorts}
-              disabled={working()}
+              aria-disabled={working() || undefined}
+              onClick={holdWhile(working)}
               onChange={(event) =>
                 void patch({ hide_shorts: event.currentTarget.checked })
               }
@@ -972,14 +1014,14 @@ function FeedDrawer(props: {
                   the archive.
                 </p>
                 <div>
-                  <button type="button" onClick={() => setConfirming(false)}>
+                  <button type="button" onClick={() => showConfirm(false)}>
                     Cancel
                   </button>
                   <button
+                    ref={confirmRemove}
                     type="button"
                     class="remove"
-                    autofocus
-                    onClick={() => void props.onRemove()}
+                    onClick={() => void props.onRemove().then(overlay.close)}
                   >
                     <Icon name="remove-feed" />
                     Remove
@@ -991,7 +1033,9 @@ function FeedDrawer(props: {
             <button
               type="button"
               class="retry"
-              disabled={props.feed.muted || retrying()}
+              disabled={props.feed.muted}
+              // Busy, not disabled, so focus stays on it while it retries.
+              aria-disabled={retrying() || undefined}
               aria-busy={retrying()}
               onClick={retry}
             >
@@ -1004,9 +1048,10 @@ function FeedDrawer(props: {
               {retrying() ? "Retrying…" : "Retry now"}
             </button>
             <button
+              ref={removeFeed}
               type="button"
               class="remove-link"
-              onClick={() => setConfirming(true)}
+              onClick={() => showConfirm(true)}
             >
               <Icon name="remove-feed" />
               Remove feed
@@ -1015,6 +1060,77 @@ function FeedDrawer(props: {
         </div>
       </aside>
     </div>
+  );
+}
+
+function FeedRow(props: {
+  feed: Feed;
+  itemCounts: FeedItemCounts | undefined;
+  onOpen(): void;
+}) {
+  const since = createMemo(() => brokenSince(props.feed));
+  return (
+    <button
+      type="button"
+      class="feed-manage-row"
+      classList={{ muted: props.feed.muted }}
+      aria-label={`${displayTitle(props.feed)}, ${props.feed.status} feed`}
+      data-feed-id={props.feed.feed_id}
+      onClick={props.onOpen}
+    >
+      <FeedIcon feed={props.feed} />
+      <div class="feed-row-copy">
+        <div>
+          <strong>{displayTitle(props.feed)}</strong>
+          <Show when={props.feed.link_feed}>
+            <span class="tag-chip">Link Feed</span>
+          </Show>
+          <For each={(props.feed.tags ?? []).slice(0, 3)}>
+            {(tag) => <span class="tag-chip">{tag}</span>}
+          </For>
+        </div>
+        <small>
+          {feedDescriptor(props.feed)} · {cadenceLabel(props.feed)}
+          {!props.feed.muted &&
+          feedCount(props.itemCounts, props.feed.feed_id)?.all === 0
+            ? " · nothing this week"
+            : ""}
+        </small>
+      </div>
+      <span
+        class="feed-unread"
+        classList={{
+          zero: feedCount(props.itemCounts, props.feed.feed_id)?.unread === 0,
+        }}
+        title="Unread items"
+      >
+        {feedCount(props.itemCounts, props.feed.feed_id)?.unread}
+      </span>
+      <span class="feed-row-status">
+        <StatusBadge feed={props.feed} since={since()} />
+      </span>
+      <span class="feed-row-prior">
+        <Show when={!props.feed.muted}>
+          <PriorBadge feed={props.feed} />
+        </Show>
+      </span>
+      <time
+        title={
+          since()
+            ? `${new Date(since() ?? "").toLocaleString()}${props.feed.last_error ? ` · ${props.feed.last_error}` : ""}`
+            : undefined
+        }
+      >
+        {feedFetchLabel(
+          props.feed,
+          since()
+            ? relativeTime(since() ?? "")
+            : props.feed.last_fetch_at
+              ? relativeTime(props.feed.last_fetch_at)
+              : undefined,
+        )}
+      </time>
+    </button>
   );
 }
 
@@ -1048,6 +1164,9 @@ function ExtractionQuality(props: { feed: Feed }) {
 function AddFeedDialog(props: {
   api: AppAPI;
   allTags: string[];
+  mayAnimate(): boolean;
+  /** Where focus goes as it closes when what opened it has gone. */
+  returnFocus(): HTMLElement;
   onClose(): void;
   onAdded(feed: Feed): void;
   onToast(kind: "success" | "error", message: string): void;
@@ -1064,15 +1183,32 @@ function AddFeedDialog(props: {
   const [addError, setAddError] = createSignal("");
   const phone = createMediaQuery(phoneViewportQuery);
   let timer: number | undefined;
+  let layer!: HTMLDivElement;
   let dialog!: HTMLElement;
   let input!: HTMLInputElement;
   let errorPanel: HTMLDivElement | undefined;
-
-  onMount(() => {
-    pushOverlay("feeds-dialog", props.onClose, false);
-    onCleanup(() => closeOverlay("feeds-dialog"));
-    input.focus();
+  const opener = document.activeElement;
+  const overlay = createFeedsOverlay({
+    layer: () => layer,
+    panel: () => dialog,
+    mayAnimate: props.mayAnimate,
+    // A phone's sheet rises from the bottom; a desktop's dialog rises a
+    // little as it fades in.
+    entrance: (phone) =>
+      phone
+        ? [{ transform: "translateY(100%)" }, { transform: "none" }]
+        : [
+            { opacity: 0, transform: "translateY(12px)" },
+            { opacity: 1, transform: "none" },
+          ],
+    returnFocus: () =>
+      opener instanceof HTMLElement && opener.isConnected
+        ? opener
+        : props.returnFocus(),
+    onClosed: props.onClose,
   });
+
+  onMount(() => input.focus());
   onCleanup(() => window.clearTimeout(timer));
 
   const resolve = async () => {
@@ -1129,6 +1265,7 @@ function AddFeedDialog(props: {
       });
       props.onAdded(result.feed);
       props.onToast("success", "Feed added");
+      overlay.close();
     } catch (caught) {
       setAddError(addFeedErrorMessage(caught));
     } finally {
@@ -1144,7 +1281,14 @@ function AddFeedDialog(props: {
   );
 
   return (
-    <div class="add-feed-layer">
+    <div
+      ref={layer}
+      class="add-feed-layer"
+      role="presentation"
+      data-leaving={overlay.leaving() ? "" : undefined}
+      onPointerDown={overlay.scrim.onPointerDown}
+      on:click={overlay.scrim.onClick}
+    >
       <section
         ref={dialog}
         class="add-feed-dialog"
@@ -1155,7 +1299,7 @@ function AddFeedDialog(props: {
           if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
-            props.onClose();
+            overlay.close();
           } else keepTabInside(dialog, event);
         }}
       >
@@ -1167,7 +1311,7 @@ function AddFeedDialog(props: {
           <button
             type="button"
             aria-label="Close add feed"
-            onClick={props.onClose}
+            onClick={overlay.close}
           >
             <Icon name="close" />
           </button>
@@ -1278,7 +1422,7 @@ function AddFeedDialog(props: {
           </p>
         </Show>
         <footer>
-          <button type="button" onClick={props.onClose}>
+          <button type="button" onClick={overlay.close}>
             Cancel
           </button>
           <button
@@ -1340,7 +1484,8 @@ function MuteControl(props: {
       <input
         type="checkbox"
         checked={props.feed.muted}
-        disabled={props.working}
+        aria-disabled={props.working || undefined}
+        onClick={holdWhile(() => props.working)}
         onChange={(event) => props.onChange(event.currentTarget.checked)}
       />
       <i />
@@ -1352,6 +1497,8 @@ function TagEditor(props: {
   tags: string[];
   suggestions: string[];
   onChange(tags: string[]): void;
+  /** After Escape clears the draft Tag and leaves the field. */
+  onEscape?(): void;
 }) {
   const [draft, setDraft] = createSignal("");
   const [open, setOpen] = createSignal(false);
@@ -1415,6 +1562,7 @@ function TagEditor(props: {
             setDraft("");
             setOpen(false);
             event.currentTarget.blur();
+            props.onEscape?.();
           } else if (
             event.key === "Backspace" &&
             !draft() &&
@@ -1547,5 +1695,14 @@ function formatCount(value: number): string {
   return new Intl.NumberFormat().format(value);
 }
 
-const focusSelector =
-  "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
+/** The fields whose own Escape undoes their typing before the drawer's. */
+const textFieldSelector =
+  "input:not([type='checkbox'], [type='radio']), textarea";
+
+/** While a save is in flight a switch keeps focus but ignores presses:
+ * disabling it would drop focus to the page (#157). */
+function holdWhile(busy: () => boolean) {
+  return (event: MouseEvent) => {
+    if (busy()) event.preventDefault();
+  };
+}

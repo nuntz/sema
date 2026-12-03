@@ -1716,6 +1716,7 @@ export function App(props: {
               onFeedsChanged={noteFeedsChanged}
               onSendLabel={setSendLabel}
               onToast={toasts.show}
+              mayAnimate={inputModality.movesOccasionalSurface}
               onRemovalUndo={setFeedUndo}
             />
             <NoticeStack mayAnimate={inputModality.movesOccasionalSurface}>

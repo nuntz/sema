@@ -1,5 +1,10 @@
-import type { Feed } from "../src/types";
-import { animationsFinished } from "./animations";
+import type { Feed, FeedCandidate } from "../src/types";
+import { compactHeaderMaxWidth, phoneViewportMaxWidth } from "../src/viewport";
+import {
+  animationsFinished,
+  animationTimeline,
+  startedAnimations,
+} from "./animations";
 import { expectTabWraps } from "./focus";
 import { activateStandalone, simulateSafeArea } from "./standalone";
 import { expect, type Locator, type Page, test } from "./test";
@@ -42,11 +47,22 @@ const fixtures: Feed[] = Array.from({ length: 320 }, (_, index) => ({
   extraction_sample: 0,
 }));
 
+/** What Add feed finds at any address. */
+const discovered: FeedCandidate = {
+  feed_url: "https://new-journal.example/feed",
+  title: "New Journal",
+  type: "rss",
+  connector: "rss",
+  item_count: 12,
+};
+
 async function openManager(
   page: Page,
   options: {
     failDelete?: boolean;
     failRetry?: boolean;
+    /** Holds each retry until `state.releaseRetry()`. */
+    holdRetry?: boolean;
     emptyCounts?: boolean;
     failCounts?: boolean;
     redditFeed?: boolean;
@@ -69,6 +85,7 @@ async function openManager(
     patches: [] as Record<string, unknown>[],
     activeRetries: 0,
     maxRetries: 0,
+    releaseRetry: () => {},
   };
   await page.clock.setFixedTime(now);
   await page.addInitScript(() => localStorage.setItem("sema.signed-in", "1"));
@@ -134,6 +151,10 @@ async function openManager(
     if (path.endsWith("/retry")) {
       const id = path.split("/")[3];
       state.retries.push(id);
+      if (options.holdRetry)
+        await new Promise<void>((release) => {
+          state.releaseRetry = release;
+        });
       state.activeRetries++;
       state.maxRetries = Math.max(state.maxRetries, state.activeRetries);
       const failing = options.failRetry && id === "feed-1";
@@ -169,10 +190,15 @@ async function openManager(
       feeds = feeds.filter((feed) => feed.feed_id !== id);
       return route.fulfill({ status: 204 });
     }
+    if (path === "/api/feeds/discover")
+      return route.fulfill({ json: { candidates: [discovered] } });
     if (path === "/api/feeds" && request.method() === "POST") {
       const body = request.postDataJSON();
       state.restored.push(body);
-      const original = fixtures.find((feed) => feed.url === body.feed_url);
+      const original =
+        body.feed_url === discovered.feed_url
+          ? { ...fixtures[10], feed_id: "feed-new", title: discovered.title }
+          : fixtures.find((feed) => feed.url === body.feed_url);
       if (!original) throw new Error("Unknown fixture restore");
       feeds.push(original);
       return route.fulfill({ json: { feed: original } });
@@ -654,3 +680,417 @@ test("Auto Cadence round-trips and Link Feed rows carry a badge", async ({
   ]);
   await page.screenshot({ path: "/tmp/sema-cadence-link-feed.png" });
 });
+
+// The Feed drawer and Add feed behave as Overlays (#157). Each step runs at
+// the spec's widths, by key and by the pointer each width has: touch below
+// the phone edge, a mouse from it.
+const overlayWidths = [
+  320,
+  390,
+  phoneViewportMaxWidth - 1,
+  phoneViewportMaxWidth,
+  compactHeaderMaxWidth - 1,
+  compactHeaderMaxWidth,
+  1280,
+  1440,
+];
+type Input = "key" | "mouse" | "touch";
+const pointerAt = (width: number): Input =>
+  width < phoneViewportMaxWidth ? "touch" : "mouse";
+
+/** Presses `control` the way `input` does: its key while it holds focus, a
+ * click, or a tap. */
+async function pressWith(input: Input, control: Locator, key = "Enter") {
+  if (input === "key") {
+    await control.focus();
+    await control.page().keyboard.press(key);
+  } else if (input === "mouse") await control.click();
+  else await control.tap();
+}
+
+async function openDrawer(page: Page, input: Input, title: string) {
+  const row = page.locator(".feed-manage-row").filter({ hasText: title });
+  await pressWith(input, row);
+  const drawer = page.getByRole("dialog", { name: title });
+  await expect(drawer).toBeVisible();
+  return { row, drawer };
+}
+
+for (const width of overlayWidths)
+  for (const input of ["key", pointerAt(width)] as const)
+    test.describe(() => {
+      test.use({ hasTouch: input === "touch" });
+      test(`a saved edit updates the Feed drawer in place, by ${input} at ${width}px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 560 });
+        const state = await openManager(page);
+        const { drawer } = await openDrawer(page, input, "Journal 010");
+        // Focus lands on the heading, so a phone raises no keyboard.
+        await expect(
+          drawer.getByRole("heading", { name: "Journal 010" }),
+        ).toBeFocused();
+        await animationsFinished(page.locator(".feed-drawer-layer"), {
+          subtree: true,
+        });
+        const hold = await animationTimeline(page);
+        await hold(true);
+        await drawer.evaluate((element) => {
+          const cadence = element.querySelector<HTMLElement>(".interval-field");
+          element.scrollTop = (cadence?.offsetTop ?? 0) - 16;
+          (window as { semaDrawer?: Element }).semaDrawer = element;
+        });
+        const scrolled = () => drawer.evaluate((element) => element.scrollTop);
+        await expect.poll(scrolled).toBeGreaterThan(0);
+        const scrollTop = await scrolled();
+        const sameDrawer = () =>
+          drawer.evaluate(
+            (element) =>
+              (window as { semaDrawer?: Element }).semaDrawer === element,
+          );
+        const drawerMotion = () =>
+          startedAnimations(page.locator(".feed-drawer-layer"), {
+            // The Mute switch's knob is the control's own state, not the
+            // drawer moving.
+            except: [".mute-row > i"],
+          });
+
+        const threeHours = drawer
+          .getByRole("group", { name: "CADENCE" })
+          .getByRole("button", { name: "3h", exact: true });
+        await pressWith(input, threeHours);
+        await expect(threeHours).toHaveClass(/active/);
+        await expect(threeHours).toBeFocused();
+        await expect.poll(sameDrawer).toBe(true);
+        await expect.poll(scrolled).toBe(scrollTop);
+        await expect.poll(drawerMotion).toEqual([]);
+
+        // Muting adds a line above the switch, and the drawer's scroll keeps
+        // the switch where it was on screen rather than its scrollTop.
+        const mute = drawer.getByRole("checkbox", { name: /Mute feed/ });
+        const muteRow = drawer.locator(".mute-row");
+        const muteTop = () =>
+          muteRow.evaluate((element) => element.getBoundingClientRect().top);
+        const muteAt = await muteTop();
+        if (input === "key") await pressWith(input, mute, "Space");
+        else await pressWith(input, muteRow);
+        await expect(drawer.locator(".paused-copy")).toBeVisible();
+        await expect(mute).toBeChecked();
+        await expect(mute).toBeFocused();
+        await expect.poll(sameDrawer).toBe(true);
+        await expect.poll(scrolled).toBeGreaterThanOrEqual(scrollTop);
+        // Within the pixel the scroll rounds to.
+        await expect
+          .poll(async () => Math.abs((await muteTop()) - muteAt))
+          .toBeLessThan(1);
+        await expect.poll(drawerMotion).toEqual([]);
+        expect(state.patches).toEqual([
+          { fetch_interval_h: 3 },
+          { muted: true },
+        ]);
+      });
+    });
+
+for (const width of [390, 1280])
+  test(`Escape in the drawer's Name or Tag field undoes the typing before it closes, at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const state = await openManager(page);
+    await openDrawer(page, "key", "Journal 010");
+    const drawer = page.locator(".feed-drawer");
+    const heading = drawer.getByRole("heading", { level: 2 });
+    const name = drawer.getByRole("textbox", { name: "NAME" });
+    await name.fill("Kept name");
+    await page.keyboard.press("Tab");
+    await expect(heading).toHaveText("Kept name");
+
+    await name.fill("Half typed");
+    await page.keyboard.press("Escape");
+    await expect(name).toHaveValue("Kept name");
+    await expect(heading).toBeFocused();
+    await expect(drawer).toBeVisible();
+    const tag = drawer.getByRole("textbox", { name: "Add tag" });
+    await tag.fill("draft");
+    await page.keyboard.press("Escape");
+    await expect(tag).toHaveValue("");
+    await expect(heading).toBeFocused();
+    await expect(drawer).toBeVisible();
+    // A later save lands after nothing the two Escapes could have sent.
+    await drawer
+      .getByRole("group", { name: "CADENCE" })
+      .getByRole("button", { name: "3h", exact: true })
+      .click();
+    await expect.poll(() => state.patches.length).toBe(2);
+    expect(state.patches).toEqual([
+      { custom_title: "Kept name" },
+      { fetch_interval_h: 3 },
+    ]);
+
+    await heading.focus();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    await expect(
+      page.locator(".feed-manage-row").filter({ hasText: "Kept name" }),
+    ).toBeFocused();
+    await expect(page.locator(".feeds-view")).toBeVisible();
+  });
+
+/** Presses the scrim beside or above the open Overlay, as `input` would. */
+async function pressScrim(page: Page, input: Input) {
+  if (input === "touch") await page.touchscreen.tap(10, 10);
+  else await page.mouse.click(10, 10);
+}
+
+const focusCells = overlayWidths.flatMap((width) =>
+  (["key", pointerAt(width)] as const).flatMap((input) =>
+    (width === 390 || width === 1280
+      ? (["dark", "light"] as const)
+      : (["dark"] as const)
+    ).map((theme) => ({ width, input, theme })),
+  ),
+);
+
+for (const { width, input, theme } of focusCells)
+  test.describe(() => {
+    test.use({ hasTouch: pointerAt(width) === "touch" });
+    const pointer = pointerAt(width);
+    const cell = `by ${input} at ${width}px, ${theme}`;
+
+    test(`the Feed drawer closes to the row that opened it, ${cell}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme: theme });
+      await openManager(page);
+      const drawer = page.locator(".feed-drawer");
+
+      // Escape, or Close by the pointer, returns focus to the row.
+      const { row } = await openDrawer(page, input, "Journal 010");
+      if (input === "key") await page.keyboard.press("Escape");
+      else
+        await pressWith(
+          input,
+          drawer.getByRole("button", { name: "Close feed details" }),
+        );
+      await expect(drawer).toHaveCount(0);
+      await expect(row).toBeFocused();
+
+      // Back closes only the drawer, and Settings stays.
+      await openDrawer(page, input, "Journal 010");
+      await page.goBack();
+      await expect(drawer).toHaveCount(0);
+      await expect(row).toBeFocused();
+      await expect(page.locator(".feeds-view")).toBeVisible();
+
+      // So does a press on the scrim.
+      await openDrawer(page, input, "Journal 010");
+      await pressScrim(page, pointer);
+      await expect(drawer).toHaveCount(0);
+      await expect(page.locator(".feeds-view")).toBeVisible();
+
+      // Cancelling a removal keeps focus on Remove feed.
+      await openDrawer(page, input, "Journal 010");
+      const removeFeed = drawer.getByRole("button", {
+        name: "Remove feed",
+        exact: true,
+      });
+      await pressWith(input, removeFeed);
+      const cancel = drawer.getByRole("button", {
+        name: "Cancel",
+        exact: true,
+      });
+      if (input === "key") await page.keyboard.press("Escape");
+      else await pressWith(input, cancel);
+      await expect(removeFeed).toBeFocused();
+
+      // Removing the Feed moves focus to the row after it.
+      await pressWith(input, removeFeed);
+      await pressWith(
+        input,
+        drawer.getByRole("button", { name: "Remove", exact: true }),
+      );
+      await expect(drawer).toHaveCount(0);
+      await expect(page.locator(".feed-undo")).toContainText("Feed removed");
+      await expect(
+        page.locator(".feed-manage-row").filter({ hasText: "Journal 011" }),
+      ).toBeFocused();
+      await expect(
+        page.locator(".feed-manage-row").filter({ hasText: "Journal 010" }),
+      ).toHaveCount(0);
+    });
+
+    test(`Add feed closes to what opened it, ${cell}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme: theme });
+      await openManager(page);
+      const opener = page.locator(".feed-add");
+      const dialog = page.getByRole("dialog", { name: "Add feed" });
+      const open = async () => {
+        await pressWith(input, opener);
+        await expect(dialog).toBeVisible();
+      };
+
+      await open();
+      if (input === "key") await page.keyboard.press("Escape");
+      else
+        await pressWith(
+          input,
+          dialog.getByRole("button", { name: "Close add feed" }),
+        );
+      await expect(dialog).toHaveCount(0);
+      await expect(opener).toBeFocused();
+
+      await open();
+      await page.goBack();
+      await expect(dialog).toHaveCount(0);
+      await expect(opener).toBeFocused();
+      await expect(page.locator(".feeds-view")).toBeVisible();
+
+      await open();
+      await pressScrim(page, pointer);
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator(".feeds-view")).toBeVisible();
+
+      // A Feed added returns focus to Add feed too.
+      await open();
+      await dialog.getByPlaceholder("example.com").fill("new-journal.example");
+      await page.keyboard.press("Enter");
+      // A phone's primary reads "Add feed" whatever it adds (#163).
+      await expect(dialog.locator(".candidate-card")).toContainText(
+        "New Journal",
+      );
+      const add = dialog.locator("footer .primary");
+      await expect(add).toBeEnabled();
+      await pressWith(input, add);
+      await expect(dialog).toHaveCount(0);
+      await expect(opener).toBeFocused();
+      await expect(
+        page.locator(".feed-manage-row").filter({ hasText: "New Journal" }),
+      ).toHaveCount(1);
+    });
+  });
+
+for (const [width, input] of [
+  [390, "touch"],
+  [1280, "key"],
+  [1280, "mouse"],
+] as const)
+  test.describe(() => {
+    test.use({ hasTouch: input === "touch" });
+    test(`Retry keeps focus while it retries, by ${input} at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const state = await openManager(page, { holdRetry: true });
+      const { drawer } = await openDrawer(page, input, "Journal 003");
+      const retry = drawer.getByRole("button", { name: /Retry now/ });
+      await pressWith(input, retry);
+      const retrying = drawer.getByRole("button", { name: /Retrying…/ });
+      await expect(retrying).toHaveAttribute("aria-disabled", "true");
+      await expect(retrying).toBeFocused();
+      await expect.poll(() => state.retries).toEqual(["feed-3"]);
+      state.releaseRetry();
+      await expect(retry).toBeFocused();
+      await expect(retry).not.toHaveAttribute("aria-disabled");
+      await expect(page.locator(".link-toast")).toHaveText(
+        "Feed queued for retry",
+      );
+    });
+  });
+
+// Motion follows the input behind each change (#157): a pointer or a finger
+// enters the drawer and Add feed and fades them out, a key opens and closes
+// them in place, and reduced motion moves nothing.
+const overlays = [
+  {
+    name: "the Feed drawer",
+    layer: ".feed-drawer-layer",
+    panel: "feed-drawer",
+    opener: (page: Page) =>
+      page.locator(".feed-manage-row").filter({ hasText: "Journal 010" }),
+    close: (page: Page) =>
+      page.getByRole("button", { name: "Close feed details" }),
+    desktop: "translateX(100%)",
+  },
+  {
+    name: "Add feed",
+    layer: ".add-feed-layer",
+    panel: "add-feed-dialog",
+    opener: (page: Page) => page.locator(".feed-add"),
+    close: (page: Page) => page.getByRole("button", { name: "Close add feed" }),
+    desktop: "translateY(12px)",
+  },
+];
+
+for (const overlay of overlays)
+  for (const width of overlayWidths)
+    test.describe(() => {
+      const pointer = pointerAt(width);
+      test.use({ hasTouch: pointer === "touch" });
+      test(`${overlay.name} moves for ${pointer} and stays put for a key at ${width}px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await openManager(page);
+        const layer = page.locator(overlay.layer);
+        const opened = page.locator(`.${overlay.panel}`);
+        const motion = (frames: string) =>
+          startedAnimations(layer, { durations: true, frames });
+        const hold = await animationTimeline(page);
+        await hold(true);
+
+        await pressWith(pointer, overlay.opener(page));
+        await expect(opened).toBeVisible();
+        await expect
+          .poll(() => motion("transform"))
+          .toEqual([
+            `animate() on .${overlay.panel} for 180ms transform ${width < phoneViewportMaxWidth ? "translateY(100%)" : overlay.desktop} → none`,
+            `animate() on ${overlay.layer} for 180ms transform undefined → undefined`,
+          ]);
+        await hold(false);
+        await animationsFinished(layer, { subtree: true });
+        await hold(true);
+        await page.keyboard.press("Escape");
+        // Held, a fade would keep it mounted.
+        await expect(layer).toHaveCount(0);
+
+        await pressWith("key", overlay.opener(page));
+        await expect(opened).toBeVisible();
+        await expect.poll(() => motion("transform")).toEqual([]);
+        await pressWith(pointer, overlay.close(page));
+        await expect
+          .poll(() => motion("opacity"))
+          .toEqual([`animate() on ${overlay.layer} for 140ms opacity 1 → 0`]);
+        await hold(false);
+        await expect(layer).toHaveCount(0);
+      });
+    });
+
+for (const overlay of overlays)
+  for (const width of [390, 1280])
+    test.describe(() => {
+      const pointer = pointerAt(width);
+      test.use({ hasTouch: pointer === "touch" });
+      test(`${overlay.name} moves nothing under reduced motion, by ${pointer} at ${width}px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await openManager(page);
+        const layer = page.locator(overlay.layer);
+        const hold = await animationTimeline(page);
+        await hold(true);
+        await pressWith(pointer, overlay.opener(page));
+        await expect(page.locator(`.${overlay.panel}`)).toBeVisible();
+        // Reduced motion's 0.01ms rule (styles.css) turns Add feed's field
+        // taking focus into transitions of its ring, which never move.
+        await expect
+          .poll(() =>
+            startedAnimations(layer, { except: [".add-address input"] }),
+          )
+          .toEqual([]);
+        await pressWith(pointer, overlay.close(page));
+        await expect(layer).toHaveCount(0);
+      });
+    });
