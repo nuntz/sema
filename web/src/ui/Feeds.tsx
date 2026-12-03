@@ -39,6 +39,11 @@ import {
   upsertFeed,
 } from "./feed-list";
 import { createFeedsOverlay } from "./feeds-overlay";
+import {
+  type OPMLImportOutcome,
+  OPMLImportReport,
+  opmlImportError,
+} from "./OPMLImportReport";
 import { type BadgeSize, SourceBadge } from "./SourceBadge";
 import { keepTabInside } from "./sheet-focus";
 import { displayFeedTitle as displayTitle } from "./tag-options";
@@ -75,7 +80,7 @@ export function Feeds(props: {
   const [sort, setSort] = createSignal<FeedSort>("title");
   const [selectedID, setSelectedID] = createSignal("");
   const [adding, setAdding] = createSignal(false);
-  const [message, setMessage] = createSignal("");
+  const [importOutcome, setImportOutcome] = createSignal<OPMLImportOutcome>();
   const [busy, setBusy] = createSignal(false);
   const [recomputing, setRecomputing] = createSignal(false);
   const [undoFeeds, setUndoFeeds] = createSignal<Feed[]>([]);
@@ -154,15 +159,13 @@ export function Feeds(props: {
   const importFile = async (file?: File) => {
     if (!file) return;
     setBusy(true);
-    setMessage("");
+    setImportOutcome(undefined);
     try {
       const result = await props.api.importOPML(file);
-      setMessage(
-        `${result.imported} ${result.imported === 1 ? "feed" : "feeds"} imported.`,
-      );
+      setImportOutcome({ result });
       await refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Import failed.");
+      setImportOutcome({ error: opmlImportError(error) });
     } finally {
       setBusy(false);
       input.value = "";
@@ -588,11 +591,13 @@ export function Feeds(props: {
         <div class="feed-transfer">
           <div>
             <strong>OPML</strong>
-            <span>Move titles, tags, mute state, and intervals.</span>
+            <span>Move titles, Tags, Mute and Cadence.</span>
           </div>
+          {/* Import is the control; the input only opens the chooser. */}
           <input
             ref={input}
             type="file"
+            hidden
             accept=".opml,.xml,text/xml,application/xml"
             onChange={(event) => importFile(event.currentTarget.files?.[0])}
           />
@@ -605,15 +610,14 @@ export function Feeds(props: {
             Export
           </button>
         </div>
-        <Show when={message()}>
-          <p class="form-message" role="status">
-            {message()}
-          </p>
+        <Show when={importOutcome()}>
+          {(outcome) => <OPMLImportReport outcome={outcome()} />}
         </Show>
 
         <section class="keyboard-preference" aria-label="Keyboard settings">
           <h2>Keyboard</h2>
-          <label>
+          <label class="settings-toggle">
+            <span>Letter and symbol shortcuts</span>
             <input
               type="checkbox"
               checked={props.characterShortcuts ?? true}
@@ -621,7 +625,7 @@ export function Feeds(props: {
                 props.onCharacterShortcuts?.(event.currentTarget.checked)
               }
             />
-            Letter and symbol shortcuts
+            <i />
           </label>
           <p>
             Use letters and sequences such as g → t. Turn off for speech input.
@@ -901,6 +905,7 @@ function FeedDrawer(props: {
                   classList={{
                     active: cadencePin(props.feed) === interval,
                   }}
+                  aria-pressed={cadencePin(props.feed) === interval}
                   onClick={() => void patch({ fetch_interval_h: interval })}
                 >
                   {interval === null ? "Auto" : `${interval}h`}
