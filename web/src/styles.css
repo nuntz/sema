@@ -2212,14 +2212,16 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .candidate-card > i { width: 24px; height: 24px; display: grid; place-items: center; flex: none; border-radius: 5px; background: var(--surface-fallback); color: var(--fg-quaternary); font-style: normal; }
 .candidate-card > span:not(.source-badge) { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .candidate-card strong { overflow: hidden; color: var(--fg-primary); font-size: var(--type-sm); white-space: nowrap; text-overflow: ellipsis; }
-.candidate-card small { color: var(--fg-quaternary); font: 400 var(--type-xs)/1.4 "IBM Plex Mono", monospace; }
+.candidate-card small { color: var(--fg-quaternary); font: 400 var(--type-xs)/1.4 "IBM Plex Mono", monospace; overflow-wrap: anywhere; }
 .candidate-card.compact { min-height: 50px; margin: 0; padding: 7px 9px; border: 0; background: transparent; }
-.candidate-list { margin: 14px 0 0; padding: 0; border: 0; }
+.candidate-list { min-width: 0; margin: 14px 0 0; padding: 0; border: 0; }
 .candidate-list label { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line); cursor: pointer; }
 .candidate-list input { accent-color: var(--accent); }
-.candidate-list .candidate-card { flex: 1; }
+.candidate-list .candidate-card { min-width: 0; flex: 1; }
 .discovery-note, .discovery-error { margin-top: 14px; padding: 12px; border: 1px solid var(--keep-wash); border-radius: 7px; background: var(--panel); }
-.discovery-note strong, .discovery-error strong { color: var(--fg-primary); font-size: var(--type-sm); }
+.discovery-note strong { color: var(--fg-primary); font-size: var(--type-sm); }
+.discovery-error .form-message { margin: 0; }
+.add-feed-error { margin: 14px 0 0; }
 .discovery-note p { margin: 5px 0 10px; color: var(--fg-tertiary); font-size: var(--type-sm); line-height: 1.45; }
 .discovery-note button, .discovery-error button, .discovery-error a { padding: 0; display: inline-flex; align-items: center; gap: 6px; background: transparent; color: var(--fg-tertiary); font-size: var(--type-sm); text-decoration: underline; text-underline-offset: 3px; }
 .discovery-error code { margin: 8px 0 12px; display: block; color: var(--fg-tertiary); font: 400 var(--type-xs)/1.5 "IBM Plex Mono", monospace; word-break: break-all; }
@@ -2227,7 +2229,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .add-tags { margin-top: 18px; }
 .add-feed-dialog footer { margin-top: 20px; padding-top: 16px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line); }
 .add-feed-dialog footer button { height: 34px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: 7px; background: transparent; color: var(--fg-tertiary); font-size: var(--type-xs); }
-.add-feed-dialog footer button.primary { max-width: 260px; overflow: hidden; background: var(--primary-button-bg); color: var(--primary-button-ink); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.add-feed-dialog footer button.primary { min-width: 0; max-width: 260px; background: var(--primary-button-bg); color: var(--primary-button-ink); font-weight: 600; white-space: nowrap; }
+.add-feed-dialog footer button.primary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .add-feed-dialog footer button.primary .icon, .add-feed-dialog footer button.primary:hover .icon { color: currentColor; }
 .end-of-feed:not(.finish-card):not(.closed-empty) button:hover, .cold-start button:hover, .grid-state-primary:hover, .original-cta:hover, .add-feed-dialog footer button.primary:hover, .destination-actions button[type="submit"]:hover { background: var(--primary-button-hover); }
 .end-of-feed:not(.finish-card):not(.closed-empty) button:active, .cold-start button:active, .grid-state-primary:active, .original-cta:active, .add-feed-dialog footer button.primary:active, .destination-actions button[type="submit"]:active { background: var(--primary-button-active); }

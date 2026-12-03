@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -20,6 +21,7 @@ import (
 	"github.com/nuntz/sema/internal/connector/youtube"
 	"github.com/nuntz/sema/internal/domain"
 	"github.com/nuntz/sema/internal/feedstatus"
+	"github.com/nuntz/sema/internal/httpx"
 	"github.com/nuntz/sema/internal/score"
 	"github.com/nuntz/sema/internal/store"
 )
@@ -60,14 +62,14 @@ func (s *server) discoverFeeds(ctx context.Context, body string) events.APIGatew
 	if s.discover == nil {
 		return s.failure("discover feeds", errors.New("feed discovery is not configured"))
 	}
-	discoveryContext, cancel := context.WithTimeout(ctx, 14*time.Second)
+	discoveryContext, cancel := context.WithTimeout(ctx, discoveryTimeout)
 	defer cancel()
 	candidates, err := s.discover.Discover(discoveryContext, input.URL)
 	if errors.Is(err, reddit.ErrEnded) {
 		return redditEnded()
 	}
 	if err != nil {
-		return response(http.StatusUnprocessableEntity, map[string]any{"error": err.Error()})
+		return discoveryFailed(discoveryContext, err)
 	}
 	if candidates == nil {
 		candidates = []domain.FeedCandidate{}
@@ -119,7 +121,7 @@ func (s *server) addFeed(ctx context.Context, user *requestsnapshot.Snapshot, bo
 	}
 	feedURL, err := normalizeFeedURL(input.FeedURL)
 	if err != nil {
-		return badRequest(err)
+		return response(http.StatusBadRequest, map[string]string{"error": notWebAddress, "kind": "not_web_address"})
 	}
 	tags, err := normalizeTags(input.Tags)
 	if err != nil {
@@ -531,4 +533,35 @@ func decorateExtraction(feeds []domain.Feed) {
 // one, with a stable kind the web app keys its explanation on (ADR 0009).
 func redditEnded() events.APIGatewayV2HTTPResponse {
 	return response(http.StatusUnprocessableEntity, map[string]string{"error": reddit.EndedExplanation, "kind": reddit.EndedKind})
+}
+
+const (
+	// discoveryTimeout bounds a whole discovery, page and probes together.
+	discoveryTimeout = 14 * time.Second
+	// discoveryFetchTimeout bounds each request discovery makes.
+	discoveryFetchTimeout = 4 * time.Second
+)
+
+const notWebAddress = "Sema reads only web addresses (http or https)."
+
+// discoveryFailed says why a discovery failed in plain words, with a stable
+// kind, rather than the Go error behind it (#163). Any other failure keeps
+// the error's own text.
+func discoveryFailed(ctx context.Context, err error) events.APIGatewayV2HTTPResponse {
+	failure := func(message, kind string) events.APIGatewayV2HTTPResponse {
+		return response(http.StatusUnprocessableEntity, map[string]string{"error": message, "kind": kind})
+	}
+	var status *httpx.StatusError
+	var network net.Error
+	switch {
+	case errors.As(err, &status):
+		return failure(fmt.Sprintf("That address answered %d %s.", status.StatusCode, http.StatusText(status.StatusCode)), "http_status")
+	case errors.Is(err, httpx.ErrNotHTTPURL):
+		return failure(notWebAddress, "not_web_address")
+	case ctx.Err() != nil:
+		return failure(fmt.Sprintf("The site didn't answer within %d seconds.", int(discoveryTimeout.Seconds())), "timeout")
+	case errors.As(err, &network) && network.Timeout():
+		return failure(fmt.Sprintf("The site didn't answer within %d seconds.", int(discoveryFetchTimeout.Seconds())), "timeout")
+	}
+	return response(http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 }
