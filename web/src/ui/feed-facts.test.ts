@@ -272,6 +272,8 @@ describe("Feed Lean", () => {
     [-0.1, 1, "Your Signals lower this Feed · 1 in 90 days"],
     [0, 0, "No lean yet"],
     [0.0002, 2, "No lean yet"],
+    [0.3, 0, "Your Signals lift this Feed"],
+    [-0.05, 0, "Your Signals lower this Feed slightly"],
   ])(
     "reads a lean of %f from %i Signals as a sentence",
     (prior, signals, text) => {

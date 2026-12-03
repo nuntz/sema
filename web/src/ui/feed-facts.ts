@@ -274,13 +274,16 @@ export function feedErrorDetails(feed: Feed): string | undefined {
 }
 
 /** A Feed's Lean as the drawer says it, never as a score (#158). Under 0.10
- * either way the Signals move it "slightly". */
+ * either way the Signals move it "slightly". A lean with no Signal in the
+ * window, from older ones, names no count (#156). */
 export function feedLeanText(feed: Feed): string {
   const lean = feed.prior;
   if (Math.abs(lean) < 0.0005) return "No lean yet";
   const way = lean > 0 ? "lift" : "lower";
   const slightly = Math.abs(lean) < 0.1 ? " slightly" : "";
-  return `Your Signals ${way} this Feed${slightly} · ${feed.prior_signals} in 90 days`;
+  const count =
+    feed.prior_signals > 0 ? ` · ${feed.prior_signals} in 90 days` : "";
+  return `Your Signals ${way} this Feed${slightly}${count}`;
 }
 
 /** The share of a Feed's Items whose body Sema extracted. */
