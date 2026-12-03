@@ -1,5 +1,6 @@
 import { phoneViewportMaxWidth } from "../src/viewport";
 import { textContrast } from "./contrast";
+import { presses } from "./focus";
 import { stubGridAPI } from "./grid-header";
 import { openReader } from "./reader";
 import { expect, type Locator, type Page, test } from "./test";
@@ -136,6 +137,11 @@ async function openSearch(page: Page) {
       }
       if (request.method() !== "GET")
         writes.push(`${url.pathname} ${request.postData() ?? ""}`);
+      // A Keep reads the Kept count from its answer, and is undone without.
+      if (url.pathname.endsWith("/heart")) {
+        await route.fulfill({ json: { heart_count: 1 } });
+        return true;
+      }
       return false;
     },
   });
@@ -611,6 +617,33 @@ test.describe("at 1280px", () => {
       }),
     ).toHaveAttribute("aria-pressed", "true");
   });
+
+  // A press used to remount the cell, as the Item it shows became a new
+  // object, and focus fell to the page (#154).
+  for (const [by, press] of Object.entries(presses))
+    test(`Boost, Bury and Keep pressed by ${by} keep focus on the control`, async ({
+      page,
+    }) => {
+      await openSearch(page);
+      const cursor = results(page).locator(".match-cell.focused");
+      const attribute = "data-search-id";
+      for (const [name, id] of [
+        ["Boost", "match-text-plain"],
+        ["Bury", "match-image-plain"],
+        ["Keep", "near-video-plain"],
+      ]) {
+        const cell = resultCell(page, id);
+        const control = cell.getByRole("button", { name, exact: true });
+        await expect(control).toHaveAttribute("aria-pressed", "false");
+        // The pointer puts the Cursor on the cell, and the press leaves it.
+        await cell.hover();
+        await expect(cursor).toHaveAttribute(attribute, id);
+        await press(cell, control);
+        await expect(control).toHaveAttribute("aria-pressed", "true");
+        await expect(control).toBeFocused();
+        await expect(cursor).toHaveAttribute(attribute, id);
+      }
+    });
 
   test("a Kept Item's Bury is disabled, as on the grid, and an Archive result shows no Signal", async ({
     page,

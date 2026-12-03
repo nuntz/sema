@@ -3,6 +3,7 @@ import {
   animationTimeline,
   startedAnimations,
 } from "./animations";
+import { presses } from "./focus";
 import { stubGridAPI } from "./grid-header";
 import { openReader } from "./reader";
 import { activateStandalone, simulateSafeArea } from "./standalone";
@@ -85,6 +86,11 @@ async function openApp(page: Page, count = 3, stories: unknown[] = []) {
         const id = decodeURIComponent(source[1]);
         similar.push(id);
         await route.fulfill({ json: { items: neighbours(id, count) } });
+        return true;
+      }
+      // A Keep reads the Kept count from its answer, and is undone without.
+      if (url.pathname.endsWith("/heart")) {
+        await route.fulfill({ json: { heart_count: 1 } });
         return true;
       }
       return false;
@@ -313,6 +319,36 @@ test.describe("Enter in Similar", () => {
       `Near ${cursorID} 1`,
     );
   });
+});
+
+// A press used to remount the cell, as the Item it shows became a new object,
+// and focus fell to the page (#154).
+test.describe("a press in a Similar cell", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  for (const [by, press] of Object.entries(presses))
+    test(`on Boost, Bury or Keep by ${by} keeps focus on the control`, async ({
+      page,
+    }) => {
+      const { cursorID, cursorTitle } = await openApp(page);
+      await page.keyboard.press("r");
+      await expect(similarTo(page, cursorTitle)).toBeVisible();
+      const cursor = anySimilar(page).locator(".match-cell.focused");
+      const attribute = "data-similar-id";
+      for (const [index, name] of ["Boost", "Bury", "Keep"].entries()) {
+        const id = `${cursorID}-near-${index}`;
+        const cell = similarCell(page, id);
+        const control = cell.getByRole("button", { name, exact: true });
+        await expect(control).toHaveAttribute("aria-pressed", "false");
+        // The pointer puts the Cursor on the cell, and the press leaves it.
+        await cell.hover();
+        await expect(cursor).toHaveAttribute(attribute, id);
+        await press(cell, control);
+        await expect(control).toHaveAttribute("aria-pressed", "true");
+        await expect(control).toBeFocused();
+        await expect(cursor).toHaveAttribute(attribute, id);
+      }
+    });
 });
 
 /** Records, from now on, every animation and transition started on Similar or

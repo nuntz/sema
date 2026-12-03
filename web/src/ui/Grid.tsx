@@ -1,5 +1,4 @@
 import {
-  type Accessor,
   batch,
   createEffect,
   createMemo,
@@ -76,6 +75,7 @@ import {
 } from "./image-loading";
 import { controlKeepsKey, gridCommand, isEditingTarget } from "./keyboard";
 import { Lightbox } from "./Lightbox";
+import { lastKnown } from "./last-known";
 import type { LightboxImage } from "./lightbox-set";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
 import { PeekPill } from "./PeekPill";
@@ -141,17 +141,6 @@ interface GridProps {
   onScrollPosition?(top: number): void;
   /** Whether the grid lays out a phone, for copy outside it that follows suit. */
   onPhone?(phone: boolean): void;
-}
-
-/**
- * The lookup's latest defined value. A keyed row or cell follows its layout
- * through relayouts, and keeps the last one while its list disposes it after
- * the key goes away.
- */
-function lastKnown<T>(lookup: () => T | undefined): Accessor<T> {
-  return createMemo<T | undefined>(
-    (previous) => lookup() ?? previous,
-  ) as Accessor<T>;
 }
 
 export function Grid(props: GridProps) {

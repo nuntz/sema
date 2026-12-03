@@ -1,5 +1,6 @@
 import {
   createEffect,
+  createMemo,
   createSignal,
   For,
   on,
@@ -14,6 +15,7 @@ import type { SignalValue } from "../signal-feedback";
 import type { Item } from "../types";
 import { phoneViewportQuery } from "../viewport";
 import { controlKeepsKey, isEditingTarget } from "./keyboard";
+import { lastKnown } from "./last-known";
 import { MatchCell } from "./MatchCell";
 import { focusMatchCell, openMatchByKey, stepMatch } from "./match-keys";
 import { PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
@@ -98,16 +100,30 @@ export function Similar(props: {
       target.closest(".similar-grabber, .similar-overlay > header") !== null,
   });
 
+  const itemsByID = createMemo(
+    () => new Map(props.items.map((item) => [item.item_id, item])),
+  );
+
+  // Each source starts at the top, its Cursor on its first Item once its
+  // Items arrive. A Signal or Keep that changes an Item, the source included,
+  // moves neither, nor focus (#154): these follow the source's ID, not the
+  // object a Signal or Keep replaces.
+  const sourceID = createMemo(() => props.source.item_id);
+  createEffect(
+    on(sourceID, () => {
+      setFocusedID("");
+      if (body) body.scrollTop = 0;
+    }),
+  );
   createEffect(() => {
-    props.source.item_id;
-    setFocusedID(props.items[0]?.item_id ?? "");
-    if (body) body.scrollTop = 0;
+    if (!itemsByID().has(focusedID()))
+      setFocusedID(props.items[0]?.item_id ?? "");
   });
 
   // Each source, the first and each walk's, puts focus on Similar itself, as
   // the cell that had it leaves with the old list.
   createEffect(() => {
-    props.source.item_id;
+    sourceID();
     overlay.focus({ preventScroll: true });
   });
 
@@ -299,27 +315,35 @@ export function Similar(props: {
                 }
               >
                 <div class="similar-grid">
-                  <For each={props.items}>
-                    {(item) => (
-                      <MatchCell
-                        surface="similar"
-                        item={item}
-                        archive={false}
-                        reason={true}
-                        query={undefined}
-                        focused={item.item_id === focusedID()}
-                        linkActionActive={props.linkActionID === item.item_id}
-                        onFocus={() => setFocusedID(item.item_id)}
-                        onOpen={() => props.onOpen(item)}
-                        onExternalOpen={() => props.onExternalOpen(item)}
-                        onDiscussion={() => props.onDiscussion(item)}
-                        onSignal={(value) => props.onSignal(item, value)}
-                        onHeart={() => props.onHeart(item)}
-                        onCopy={() => props.onCopy(item)}
-                        onSimilar={() => props.onWalk(item)}
-                        onLongPress={(cell) => props.onLongPress(item, cell)}
-                      />
-                    )}
+                  {/* Keyed by Item ID, not by object: a Signal or Keep maps
+                      its Item to a new object, and a cell that remounted
+                      would take the focused control with it (#154). */}
+                  <For each={props.items.map((item) => item.item_id)}>
+                    {(id) => {
+                      const item = lastKnown(() => itemsByID().get(id));
+                      return (
+                        <MatchCell
+                          surface="similar"
+                          item={item()}
+                          archive={false}
+                          reason={true}
+                          query={undefined}
+                          focused={id === focusedID()}
+                          linkActionActive={props.linkActionID === id}
+                          onFocus={() => setFocusedID(id)}
+                          onOpen={() => props.onOpen(item())}
+                          onExternalOpen={() => props.onExternalOpen(item())}
+                          onDiscussion={() => props.onDiscussion(item())}
+                          onSignal={(value) => props.onSignal(item(), value)}
+                          onHeart={() => props.onHeart(item())}
+                          onCopy={() => props.onCopy(item())}
+                          onSimilar={() => props.onWalk(item())}
+                          onLongPress={(cell) =>
+                            props.onLongPress(item(), cell)
+                          }
+                        />
+                      );
+                    }}
                   </For>
                 </div>
               </Show>

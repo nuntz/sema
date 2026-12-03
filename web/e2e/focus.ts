@@ -15,3 +15,20 @@ export async function tabTo(
   }
   await expect(control).toBeFocused();
 }
+
+/** The ways a cell's action is pressed: by its key while it holds focus, or
+ * by a click, the pointer over `cell` first so its action row takes it. */
+export const presses = {
+  Enter: async (_cell: Locator, control: Locator) => {
+    await control.focus();
+    await control.page().keyboard.press("Enter");
+  },
+  Space: async (_cell: Locator, control: Locator) => {
+    await control.focus();
+    await control.page().keyboard.press("Space");
+  },
+  "a click": async (cell: Locator, control: Locator) => {
+    await cell.hover();
+    await control.click();
+  },
+};

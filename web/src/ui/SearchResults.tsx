@@ -20,6 +20,7 @@ import {
 import type { SignalValue } from "../signal-feedback";
 import type { Item, SearchResponse } from "../types";
 import { controlKeepsKey, isEditingTarget } from "./keyboard";
+import { lastKnown } from "./last-known";
 import { MatchCell } from "./MatchCell";
 import { focusMatchCell, openMatchByKey, stepMatch } from "./match-keys";
 
@@ -55,6 +56,9 @@ export function SearchResults(props: SearchResultsProps) {
   let scroller!: HTMLDivElement;
   const sections = createMemo<SearchSection[]>(() =>
     visibleSearchSections(props.response),
+  );
+  const sectionsByKey = createMemo(
+    () => new Map(sections().map((section) => [section.key, section])),
   );
   const linear = createMemo(() =>
     sections().flatMap((section) =>
@@ -150,42 +154,62 @@ export function SearchResults(props: SearchResultsProps) {
       >
         <Switch
           fallback={
-            <For each={sections()}>
-              {(section) => (
-                <section class="search-section" data-section={section.key}>
-                  <header>
-                    <span>{section.heading}</span>
-                    <i />
-                    <small>{section.items.length}</small>
-                  </header>
-                  <div class="search-cell-grid">
-                    <For each={section.items}>
-                      {(item) => (
-                        <MatchCell
-                          surface="result"
-                          item={item}
-                          archive={section.archive}
-                          reason={section.near}
-                          query={section.near ? undefined : props.query}
-                          focused={item.item_id === props.focusedID}
-                          linkActionActive={item.item_id === props.linkActionID}
-                          onFocus={() => props.onFocus(item.item_id)}
-                          onOpen={() => props.onOpen(item, section.archive)}
-                          onExternalOpen={() => props.onExternalOpen(item)}
-                          onDiscussion={() => props.onDiscussion(item)}
-                          onSignal={(value) => props.onSignal(item, value)}
-                          onHeart={() => props.onHeart(item)}
-                          onCopy={() => props.onCopy(item)}
-                          onSimilar={() => props.onSimilar(item)}
-                          onLongPress={(cell) =>
-                            props.onLongPress(item, section.archive, cell)
-                          }
-                        />
-                      )}
-                    </For>
-                  </div>
-                </section>
-              )}
+            <For each={sections().map((section) => section.key)}>
+              {(key) => {
+                // Keyed by key and Item ID, not by object: a Signal or Keep
+                // maps its Item to a new object, and a cell that remounted
+                // would take the focused control with it (#154).
+                const section = lastKnown(() => sectionsByKey().get(key));
+                const itemsByID = createMemo(
+                  () =>
+                    new Map(
+                      section().items.map((item) => [item.item_id, item]),
+                    ),
+                );
+                return (
+                  <section class="search-section" data-section={key}>
+                    <header>
+                      <span>{section().heading}</span>
+                      <i />
+                      <small>{section().items.length}</small>
+                    </header>
+                    <div class="search-cell-grid">
+                      <For each={section().items.map((item) => item.item_id)}>
+                        {(id) => {
+                          const item = lastKnown(() => itemsByID().get(id));
+                          const archive = () => section().archive;
+                          return (
+                            <MatchCell
+                              surface="result"
+                              item={item()}
+                              archive={archive()}
+                              reason={section().near}
+                              query={section().near ? undefined : props.query}
+                              focused={id === props.focusedID}
+                              linkActionActive={id === props.linkActionID}
+                              onFocus={() => props.onFocus(id)}
+                              onOpen={() => props.onOpen(item(), archive())}
+                              onExternalOpen={() =>
+                                props.onExternalOpen(item())
+                              }
+                              onDiscussion={() => props.onDiscussion(item())}
+                              onSignal={(value) =>
+                                props.onSignal(item(), value)
+                              }
+                              onHeart={() => props.onHeart(item())}
+                              onCopy={() => props.onCopy(item())}
+                              onSimilar={() => props.onSimilar(item())}
+                              onLongPress={(cell) =>
+                                props.onLongPress(item(), archive(), cell)
+                              }
+                            />
+                          );
+                        }}
+                      </For>
+                    </div>
+                  </section>
+                );
+              }}
             </For>
           }
         >
