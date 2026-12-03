@@ -19,6 +19,7 @@ const fixtures: Feed[] = Array.from({ length: 320 }, (_, index) => ({
       ? ["A List Apart", "Architecture Notes", "Astronomy Journal"][index]
       : `Journal ${String(index).padStart(3, "0")}`,
   url: `https://journal-${index}.example/feed`,
+  site_url: index === 10 ? "https://journal-10.example/" : undefined,
   connector: "rss",
   tags: [index % 2 ? "design" : "technology", `topic-${index % 8}`],
   muted: index === 4,
@@ -726,10 +727,18 @@ for (const width of overlayWidths)
         await page.setViewportSize({ width, height: 560 });
         const state = await openManager(page);
         const { drawer } = await openDrawer(page, input, "Journal 010");
-        // Focus lands on the heading, so a phone raises no keyboard.
+        // Focus lands on the heading, so a phone raises no keyboard, and Tab
+        // from it reaches Name first, before the Feed's Visit site.
+        const heading = drawer.getByRole("heading", { name: "Journal 010" });
+        await expect(heading).toBeFocused();
         await expect(
-          drawer.getByRole("heading", { name: "Journal 010" }),
+          drawer.getByRole("link", { name: "Visit site" }),
+        ).toBeVisible();
+        await page.keyboard.press("Tab");
+        await expect(
+          drawer.getByRole("textbox", { name: "NAME" }),
         ).toBeFocused();
+        await heading.focus();
         await animationsFinished(page.locator(".feed-drawer-layer"), {
           subtree: true,
         });

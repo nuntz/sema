@@ -870,14 +870,6 @@ function FeedDrawer(props: {
               <DrawerStatus feed={props.feed} />
             </div>
             <code class="feed-source-url">{props.feed.url}</code>
-            <Show when={props.feed.site_url}>
-              {(siteURL) => (
-                <a href={siteURL()} target="_blank" rel="noreferrer">
-                  Visit site
-                  <Icon name="open-original" />
-                </a>
-              )}
-            </Show>
             <small>{drawerDescriptor(props.feed)}</small>
           </div>
         </header>
@@ -907,6 +899,20 @@ function FeedDrawer(props: {
             }}
           />
         </label>
+        {/* After Name, so Tab from the heading reaches Name first (#157). */}
+        <Show when={props.feed.site_url}>
+          {(siteURL) => (
+            <a
+              class="drawer-site-link"
+              href={siteURL()}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Visit site
+              <Icon name="open-original" />
+            </a>
+          )}
+        </Show>
         <div class="drawer-field">
           <span>TAGS</span>
           <TagEditor
