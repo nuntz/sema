@@ -192,7 +192,7 @@ for (const theme of ["dark", "light"] as const)
       mimeType: "text/xml",
       buffer: Buffer.from("not opml"),
     });
-    const opml = page.locator(".feed-transfer + .form-message");
+    const opml = page.locator(".opml-report .form-message");
     await expect(opml).toHaveText("That file isn't OPML");
     expect(state.imports).toBe(1);
     await expect(opml).toHaveCSS("color", alarm[theme]);
@@ -219,7 +219,7 @@ for (const theme of ["dark", "light"] as const)
       mimeType: "text/xml",
       buffer: Buffer.from("<opml/>"),
     });
-    const opml = page.locator(".feed-transfer + .form-message");
+    const opml = page.locator(".opml-report .form-message");
     await expect(opml).toHaveText("2 feeds imported.");
     const shown = await opml.evaluate((el) => getComputedStyle(el).color);
     expect([lime, deepMarker, alarm.dark, alarm.light]).not.toContain(shown);
