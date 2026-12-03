@@ -1240,7 +1240,13 @@ function AddFeedDialog(props: {
   let dialog!: HTMLElement;
   let input!: HTMLInputElement;
   let errorPanel: HTMLDivElement | undefined;
-  const opener = document.activeElement;
+  // What opened it, unless a click left focus on the page, as Safari's
+  // does: the body is no opener, and props.returnFocus stands in (#156).
+  const active = document.activeElement;
+  const opener =
+    active instanceof HTMLElement && active.closest(".feeds-view")
+      ? active
+      : undefined;
   const overlay = createFeedsOverlay({
     layer: () => layer,
     panel: () => dialog,
@@ -1254,10 +1260,7 @@ function AddFeedDialog(props: {
             { opacity: 0, transform: "translateY(12px)" },
             { opacity: 1, transform: "none" },
           ],
-    returnFocus: () =>
-      opener instanceof HTMLElement && opener.isConnected
-        ? opener
-        : props.returnFocus(),
+    returnFocus: () => (opener?.isConnected ? opener : props.returnFocus()),
     onClosed: props.onClose,
   });
 

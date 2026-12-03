@@ -1962,3 +1962,21 @@ for (const [width, input] of [
       ).toBeVisible();
     });
   });
+
+// A click that leaves focus on the page, as Safari's does, still returns
+// focus to Add feed's button when the dialog closes (#156).
+test("Add feed opened without focusing its button returns focus to it", async ({
+  page,
+}) => {
+  await openManager(page);
+  await page.evaluate(() =>
+    (document.activeElement as HTMLElement | null)?.blur(),
+  );
+  const add = page.locator(".feed-add");
+  await add.dispatchEvent("click");
+  const dialog = page.getByRole("dialog", { name: "Add feed" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(add).toBeFocused();
+});
