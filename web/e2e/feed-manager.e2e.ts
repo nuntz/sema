@@ -6,6 +6,7 @@ import {
   startedAnimations,
 } from "./animations";
 import { expectTabWraps } from "./focus";
+import { activateStandalone, simulateSafeArea } from "./standalone";
 import { expect, type Locator, type Page, test } from "./test";
 
 test.use({ timezoneId: "UTC" });
@@ -449,6 +450,85 @@ test("single-feed removal uses the same undo restoration", async ({ page }) => {
   expect(state.patches).toEqual([
     { muted: false, always_generate: true, fetch_interval_h: 24 },
   ]);
+});
+
+// In the installed iOS app the home indicator covers the bottom 34px (#161):
+// each phone sheet adds the inset under its last control, and the Feed
+// removal Undo sits in the notice stack, which clears it.
+test.describe("phone sheets and the Feed Undo clear the home indicator", () => {
+  test.use({ hasTouch: true });
+  const inset = 34;
+  // How far the lowest of `controls` ends under the home indicator's top
+  // edge, once `sheet` is scrolled to its end; 0 or less clears it.
+  const overlap = async (controls: Locator, sheet?: Locator) => {
+    await sheet?.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await animationsFinished(controls.page().locator("html"), {
+      subtree: true,
+    });
+    return controls.evaluateAll(
+      (elements, inset) =>
+        Math.max(
+          ...elements.map((element) => element.getBoundingClientRect().bottom),
+        ) -
+        (innerHeight - inset),
+      inset,
+    );
+  };
+  for (const width of [320, 390])
+    for (const theme of ["dark", "light"] as const)
+      test.describe(`at ${width}px, ${theme}`, () => {
+        test.use({ viewport: { width, height: 844 }, colorScheme: theme });
+
+        test("the drawer's last controls and the Undo", async ({ page }) => {
+          const state = await openManager(page);
+          await simulateSafeArea(page, { top: 47, bottom: inset });
+          await activateStandalone(page);
+          await page.locator(".feed-manage-row").first().tap();
+          const drawer = page.locator(".feed-drawer");
+          const actions = drawer.locator(".drawer-actions button");
+          await expect(actions.last()).toBeVisible();
+          expect(await overlap(actions, drawer)).toBeLessThanOrEqual(0);
+
+          await drawer
+            .getByRole("button", { name: "Remove feed", exact: true })
+            .tap();
+          await expect(
+            drawer.getByRole("button", { name: "Remove", exact: true }),
+          ).toBeVisible();
+          expect(await overlap(actions, drawer)).toBeLessThanOrEqual(0);
+
+          await drawer
+            .getByRole("button", { name: "Remove", exact: true })
+            .tap();
+          const undo = page.locator(".feed-undo");
+          await expect(undo).toContainText("Feed removed");
+          await expect(page.locator(".feed-manage-row")).toHaveCount(319);
+          expect(await overlap(undo)).toBeLessThanOrEqual(0);
+
+          await undo.getByRole("button", { name: "Undo", exact: true }).tap();
+          await expect(page.locator(".feed-manage-row")).toHaveCount(320);
+          expect(state.restored).toHaveLength(1);
+          expect(state.restored[0]).toMatchObject({
+            feed_url: fixtures[0].url,
+          });
+        });
+
+        test("Add feed's Cancel", async ({ page }) => {
+          await openManager(page);
+          await simulateSafeArea(page, { top: 47, bottom: inset });
+          await activateStandalone(page);
+          await page.getByRole("button", { name: "Add feed" }).tap();
+          const dialog = page.locator(".add-feed-dialog");
+          const cancel = dialog.getByRole("button", {
+            name: "Cancel",
+            exact: true,
+          });
+          await expect(cancel).toBeVisible();
+          expect(await overlap(cancel, dialog)).toBeLessThanOrEqual(0);
+        });
+      });
 });
 
 // The drawer and Add feed keep Tab inside with keepTabInside (#155): Add

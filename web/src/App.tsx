@@ -63,7 +63,12 @@ import type {
   SearchResponse,
   Story,
 } from "./types";
-import { Feeds } from "./ui/Feeds";
+import {
+  type FeedRemovalUndo,
+  Feeds,
+  FeedUndoToast,
+  feedRemovedText,
+} from "./ui/Feeds";
 import { FilterSheet } from "./ui/FilterSheet";
 import {
   filterSummaryDescription,
@@ -152,6 +157,8 @@ export function App(props: {
   let signalNoticeID = 0;
   const [heartCount, setHeartCount] = createSignal(0);
   const [sendLabel, setSendLabel] = createSignal<string | null>(null);
+  // Settings' Feed removal Undo, shown in the notice stack's Undo slot (#161).
+  const [feedUndo, setFeedUndo] = createSignal<FeedRemovalUndo>();
   const [sendingID, setSendingID] = createSignal("");
   const [feedFilters, setFeedFilters] = createSignal<Feed[]>([]);
   // The Scope cell sits in the grid, so its copy follows the grid's phone edge.
@@ -1710,9 +1717,17 @@ export function App(props: {
               onSendLabel={setSendLabel}
               onToast={toasts.show}
               mayAnimate={inputModality.movesOccasionalSurface}
+              onRemovalUndo={setFeedUndo}
             />
             <NoticeStack mayAnimate={inputModality.movesOccasionalSurface}>
               <ToastMember toasts={toasts} onDismiss={dismissToast} />
+              <NoticeMember
+                name="undo"
+                value={feedUndo()}
+                announce={(offer) => feedRemovedText(offer.count)}
+              >
+                {(offer) => <FeedUndoToast offer={offer()} />}
+              </NoticeMember>
             </NoticeStack>
             <Show when={keysOpen()}>
               <KeyboardMap
