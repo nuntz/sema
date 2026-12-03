@@ -55,7 +55,8 @@ const twenty = Array.from({ length: 20 }, (_, index) =>
   candidate(index, index === 0 ? longTitle : undefined),
 );
 
-type Reply = { status: number; json: unknown };
+/** A reply, sent once `hold` settles when it has one. */
+type Reply = { status: number; json: unknown; hold?: Promise<void> };
 
 async function openAddFeed(
   page: Page,
@@ -88,7 +89,8 @@ async function openAddFeed(
     if (path === "/api/feeds/discover") {
       const reply = discover.shift();
       if (!reply) throw new Error("Unexpected discovery");
-      return route.fulfill(reply);
+      await reply.hold;
+      return route.fulfill({ status: reply.status, json: reply.json });
     }
     if (path === "/api/feeds" && request.method() === "POST") {
       added.push(request.postDataJSON());
@@ -308,3 +310,59 @@ for (const { width, touch } of cells)
         else await expect(primary).toHaveText(`Add ${longTitle}`);
       });
     });
+
+// A discovery that answers after the address changed is dropped, so Add
+// never adds the old address's Feed (#156).
+test("a discovery that answers after the address changed is dropped", async ({
+  page,
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { dialog, added } = await openAddFeed(page, false, {
+    discover: [
+      {
+        status: 200,
+        json: { candidates: [candidate(1, "Old Journal")] },
+        hold: held,
+      },
+      { status: 200, json: { candidates: [candidate(2, "New Journal")] } },
+    ],
+    add: [
+      {
+        status: 202,
+        json: {
+          feed: { ...feed, feed_id: "feed-2", title: "New Journal" },
+          created: true,
+        },
+      },
+    ],
+  });
+  await discover(page, "old.example");
+  await expect(
+    dialog.getByRole("status", { name: "Finding feeds" }),
+  ).toBeVisible();
+  await discover(page, "new.example");
+  const card = dialog.locator(".candidate-card");
+  await expect(card).toContainText("New Journal");
+
+  const stale = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/feeds/discover") &&
+      response.request().postDataJSON()?.url === "old.example",
+  );
+  release();
+  await stale;
+  // Two frames, for the stale reply to land if the dialog took it.
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
+  await expect(card).toContainText("New Journal");
+  await dialog.locator("footer button.primary").click();
+  await expect(dialog).toBeHidden();
+  expect(added).toMatchObject([{ feed_url: candidate(2).feed_url }]);
+});

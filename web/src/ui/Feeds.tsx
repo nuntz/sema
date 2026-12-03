@@ -1270,19 +1270,25 @@ function AddFeedDialog(props: {
   onMount(() => input.focus());
   onCleanup(() => window.clearTimeout(timer));
 
+  /** The latest discovery; one that answers after another started, or after
+   * the address changed, is dropped (#156). */
+  let discovery = 0;
   const resolve = async () => {
     window.clearTimeout(timer);
     const value = address().trim();
     if (!value) return;
+    const request = ++discovery;
     setState("loading");
     setError("");
     setErrorKind("");
     try {
       const result = await props.api.discoverFeed(value);
+      if (request !== discovery) return;
       setCandidates(result);
       setSelected(0);
       setState(discoveredCandidateState(result));
     } catch (caught) {
+      if (request !== discovery) return;
       setCandidates([]);
       setError(caught instanceof Error ? caught.message : "Discovery failed.");
       setErrorKind(caught instanceof APIError ? (caught.kind ?? "") : "");
@@ -1383,6 +1389,7 @@ function AddFeedDialog(props: {
               value={address()}
               placeholder="example.com"
               onInput={(event) => {
+                discovery++;
                 setAddress(event.currentTarget.value);
                 setState("idle");
                 setDirect(false);
