@@ -75,6 +75,8 @@ async function openManager(
     failPatches?: number;
     /** Holds each PATCH until `state.releasePatches()`. */
     holdPatches?: boolean;
+    /** Fails the Feeds requests once a Feed has been deleted. */
+    failFeedsAfterDelete?: boolean;
     /** Holds the Settings view's Feeds requests until `state.releaseFeeds()`,
      * opening Settings without waiting for its rows. */
     holdFeeds?: boolean;
@@ -103,6 +105,8 @@ async function openManager(
     heldFeeds: [] as (() => void)[],
     releaseFeeds: () => {},
     recomputes: 0,
+    /** The Feeds requests made after a delete. */
+    feedsAfterDelete: 0,
     heldPatches: [] as (() => void)[],
     releasePatches: () => {},
   };
@@ -185,6 +189,12 @@ async function openManager(
       // The first request is the grid's; Settings asks again.
       if (options.holdFeeds && ++state.feedRequests > 1)
         await new Promise<void>((release) => state.heldFeeds.push(release));
+      if (state.deletes.length) state.feedsAfterDelete++;
+      if (options.failFeedsAfterDelete && state.deletes.length)
+        return route.fulfill({
+          status: 500,
+          json: { error: "Feeds unavailable" },
+        });
       return route.fulfill({ json: { feeds } });
     }
     if (path.endsWith("/retry")) {
@@ -2054,4 +2064,25 @@ test("the drawer's Remove says when it fails and runs once", async ({
   await other.getByRole("button", { name: "Remove", exact: true }).dblclick();
   await expect(page.locator(".feed-undo")).toContainText("Feed removed");
   expect(state.deletes).toEqual(["feed-1", "feed-10"]);
+});
+
+// A refetch that fails after a removal says so, and the grid still learns
+// the Feeds changed (#156).
+test("a failed refetch after removing a Feed says so and still updates the grid", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const state = await openManager(page, { failFeedsAfterDelete: true });
+  const { drawer } = await openDrawer(page, "mouse", "Journal 010");
+  await drawer.getByRole("button", { name: "Remove feed" }).click();
+  await drawer.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  await expect(page.locator(".link-toast")).toHaveText(
+    "Couldn’t refresh feeds after removing",
+  );
+  // Settings' refetch, then the grid's own.
+  await expect.poll(() => state.feedsAfterDelete).toBe(2);
+  await expect(page.locator(".feed-manage-row")).toHaveCount(319);
+  expect(errors).toEqual([]);
 });

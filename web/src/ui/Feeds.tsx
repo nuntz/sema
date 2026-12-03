@@ -244,7 +244,12 @@ export function Feeds(props: {
       current?.filter((candidate) => candidate.feed_id !== feed.feed_id),
     );
     offerUndo([feed]);
-    void refresh();
+    // The Feed is gone either way, so a failed refetch still tells the grid
+    // (#156).
+    void refresh().catch(() => {
+      props.onFeedsChanged?.();
+      props.onToast("error", "Couldn’t refresh feeds after removing");
+    });
   };
 
   const undoRemove = async (removed: Feed[]) => {
