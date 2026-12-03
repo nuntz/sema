@@ -1698,6 +1698,21 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 /* Save is the Send section's one primary. */
 .destination-actions button[type="submit"] { border-color: transparent; background: var(--primary-button-bg); color: var(--primary-button-ink); font-weight: 600; }
 .destination-settings .destination-status { margin: 0; color: var(--fg-quaternary); font: 400 var(--type-xs)/1.4 "IBM Plex Mono", monospace; }
+.destination-recipe code { font: 400 var(--type-xs)/1.5 "IBM Plex Mono", monospace; overflow-wrap: anywhere; }
+.destination-recipe a { color: inherit; text-underline-offset: 3px; }
+.destination-confirm { min-width: 0; margin: 0; padding: 0; align-items: center; border: 0; }
+.destination-settings .destination-confirm p { flex-basis: 100%; margin: 0; color: var(--fg-secondary); }
+.destination-messages { display: grid; min-width: 0; }
+.destination-settings button[aria-disabled="true"] { cursor: default; opacity: var(--disabled-opacity); }
+.destination-settings .form-message { margin: 0; overflow-wrap: anywhere; }
+/* A narrow row puts the secret on a line of its own, above its buttons. */
+.destination-secret { flex-wrap: wrap; }
+.destination-secret input { flex: 1 1 12rem; }
+/* Touch takes 44px targets (#160). */
+@media (pointer: coarse) {
+  .destination-field input, .destination-secret button, .destination-actions button { height: 44px; }
+  .destination-toggle { min-height: 44px; }
+}
 .key-row { min-width: 0; padding: 7px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-bottom: 1px solid var(--line-faint); }
 .key-row kbd { flex-shrink: 0; white-space: nowrap; min-width: 52px; min-height: 22px; padding: 3px 7px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--line); color: var(--fg-secondary); font: 500 var(--type-chip)/1.2 "IBM Plex Mono", monospace; text-align: center; }
 .key-row span { color: var(--fg-tertiary); font-size: var(--type-sm); }
@@ -2235,7 +2250,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .end-of-feed:not(.finish-card):not(.closed-empty) button:hover, .cold-start button:hover, .grid-state-primary:hover, .original-cta:hover, .add-feed-dialog footer button.primary:hover, .destination-actions button[type="submit"]:hover { background: var(--primary-button-hover); }
 .end-of-feed:not(.finish-card):not(.closed-empty) button:active, .cold-start button:active, .grid-state-primary:active, .original-cta:active, .add-feed-dialog footer button.primary:active, .destination-actions button[type="submit"]:active { background: var(--primary-button-active); }
 .end-of-feed:not(.finish-card) button:focus-visible, .cold-start button:focus-visible, .grid-state-primary:focus-visible, .original-cta:focus-visible, .add-feed-dialog footer button.primary:focus-visible, .destination-actions button[type="submit"]:focus-visible { outline-color: var(--primary-button-ring); }
-.end-of-feed:not(.finish-card) button:disabled, .cold-start button:disabled, .grid-state-primary:disabled, .add-feed-dialog footer button.primary:disabled, .destination-actions button[type="submit"]:disabled { background: var(--primary-button-disabled-bg); color: var(--primary-button-disabled-fg); opacity: 1; }
+.end-of-feed:not(.finish-card) button:disabled, .cold-start button:disabled, .grid-state-primary:disabled, .add-feed-dialog footer button.primary:disabled, .destination-actions button[type="submit"]:is(:disabled, [aria-disabled="true"]) { background: var(--primary-button-disabled-bg); color: var(--primary-button-disabled-fg); opacity: 1; }
 :is(.original-required, .link-original) .original-cta:hover, :is(.original-required, .link-original) .original-cta:active { background: var(--surface-raised-hover); }
 :is(.original-required, .link-original) .original-cta:focus-visible { outline-color: var(--accent); }
 .add-feed-dialog footer button:disabled { opacity: var(--disabled-opacity-muted); }
