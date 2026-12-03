@@ -2218,7 +2218,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .tag-editor > input { min-width: 70px; height: 22px; flex: 1; border: 0; outline: 0; background: transparent; color: var(--fg-primary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 .tag-editor > input::placeholder { color: var(--fg-quaternary); }
 /* A long Tag truncates its label, keeping its × inside the editor (#164). */
-.tag-editor .tag-chip { min-width: 0; max-width: 100%; }
+.tag-editor .tag-chip { min-width: 0; }
 .tag-editor .tag-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tag-editor .tag-chip > button { flex: none; }
 .tag-refusal { margin: 6px 0 0; }
