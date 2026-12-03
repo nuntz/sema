@@ -177,6 +177,14 @@ for (const { width, touch } of cells)
         // An untitled entry is named by its address.
         await expect(entries.nth(1)).toContainText(untitledAddress);
         await expect(entries.nth(1)).toContainText(redditEnded);
+        // A feed's name is bookkeeping, so mono; its reason is a sentence
+        // (The Edge Print Rule).
+        await expect(
+          entries.nth(0).locator(".opml-unsupported-name"),
+        ).toHaveCSS("font-family", /^"IBM Plex Mono"/);
+        await expect(
+          entries.nth(0).locator(".opml-unsupported-reason"),
+        ).toHaveCSS("font-family", /^"Instrument Sans"/);
         await expect.poll(() => overflowingParts(page)).toEqual([]);
         for (const part of await entries.locator("*").all())
           await expect
