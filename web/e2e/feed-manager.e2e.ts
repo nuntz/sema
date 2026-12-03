@@ -876,7 +876,11 @@ for (const { width, input, theme } of focusCells)
       await open();
       await dialog.getByPlaceholder("example.com").fill("new-journal.example");
       await page.keyboard.press("Enter");
-      const add = dialog.getByRole("button", { name: "Add New Journal" });
+      // A phone's primary reads "Add feed" whatever it adds (#163).
+      await expect(dialog.locator(".candidate-card")).toContainText(
+        "New Journal",
+      );
+      const add = dialog.locator("footer .primary");
       await expect(add).toBeEnabled();
       await pressWith(input, add);
       await expect(dialog).toHaveCount(0);
