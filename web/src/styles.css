@@ -1692,6 +1692,22 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .destination-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .destination-actions button[type="submit"] { color: var(--accent); }
 .destination-settings .destination-status { margin: 0; color: var(--fg-quaternary); font: 400 var(--type-xs)/1.4 "IBM Plex Mono", monospace; }
+.destination-recipe code { font: 400 var(--type-xs)/1.5 "IBM Plex Mono", monospace; overflow-wrap: anywhere; }
+.destination-recipe a { color: inherit; text-underline-offset: 3px; }
+.destination-confirm { min-width: 0; margin: 0; padding: 0; align-items: center; border: 0; }
+.destination-settings .destination-confirm p { flex-basis: 100%; margin: 0; color: var(--fg-secondary); }
+.destination-messages { display: grid; min-width: 0; }
+.destination-settings button[aria-disabled="true"] { cursor: default; opacity: var(--disabled-opacity); }
+.destination-settings .form-message { margin: 0; overflow-wrap: anywhere; }
+.destination-settings .form-message:not(.error) { color: var(--fg-secondary); }
+/* A narrow row puts the secret on a line of its own, above its buttons. */
+.destination-secret { flex-wrap: wrap; }
+.destination-secret input { flex: 1 1 12rem; }
+/* Touch takes 44px targets (#160). */
+@media (pointer: coarse) {
+  .destination-field input, .destination-secret button, .destination-actions button { height: 44px; }
+  .destination-toggle { min-height: 44px; }
+}
 .key-row { min-width: 0; padding: 7px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-bottom: 1px solid var(--line-faint); }
 .key-row kbd { flex-shrink: 0; white-space: nowrap; min-width: 52px; min-height: 22px; padding: 3px 7px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--line); color: var(--fg-secondary); font: 500 var(--type-chip)/1.2 "IBM Plex Mono", monospace; text-align: center; }
 .key-row span { color: var(--fg-tertiary); font-size: var(--type-sm); }
