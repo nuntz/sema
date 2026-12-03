@@ -6,6 +6,8 @@ import {
   feedRowFacts,
   feedStatusBlock,
   httpReason,
+  rankingCountsText,
+  tagRefusal,
 } from "./feed-facts";
 import { drawerDescriptor } from "./feed-list";
 
@@ -281,5 +283,38 @@ describe("Extraction", () => {
     expect(extractionText(feed({ item_count: 10, link_item_count: 10 }))).toBe(
       "No Items to extract",
     );
+  });
+});
+
+describe("the Ranking counts line", () => {
+  it("names Signals all-time and Behaviour over 90 days, in GLOSSARY's words", () => {
+    expect(rankingCountsText(340, 12840)).toBe(
+      "340 Signals · Behaviour on 12,840 Items in the last 90 days",
+    );
+    expect(rankingCountsText(1, 1)).toBe(
+      "1 Signal · Behaviour on 1 Item in the last 90 days",
+    );
+    expect(rankingCountsText(0, 0)).toBe(
+      "0 Signals · Behaviour on 0 Items in the last 90 days",
+    );
+  });
+});
+
+describe("a refused Tag", () => {
+  const ten = Array.from({ length: 10 }, (_, index) => `tag-${index}`);
+
+  it("says why an 11th Tag or a long one can't be added", () => {
+    expect(tagRefusal(ten, "fresh")).toBe("A Feed carries up to 10 Tags.");
+    expect(tagRefusal([...ten, "a", "b", "c", "d", "e"], "fresh")).toBe(
+      "A Feed carries up to 10 Tags.",
+    );
+    expect(tagRefusal(["design"], "x".repeat(33))).toBe(
+      "Keep a Tag to 32 characters.",
+    );
+  });
+
+  it("refuses nothing within the limits, counting characters not code units", () => {
+    expect(tagRefusal(ten.slice(0, 9), "x".repeat(32))).toBeUndefined();
+    expect(tagRefusal([], "🎞".repeat(32))).toBeUndefined();
   });
 });
