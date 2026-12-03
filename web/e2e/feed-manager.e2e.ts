@@ -1,4 +1,4 @@
-import type { Feed } from "../src/types";
+import type { Feed, FeedCandidate } from "../src/types";
 import { compactHeaderMaxWidth, phoneViewportMaxWidth } from "../src/viewport";
 import {
   animationsFinished,
@@ -46,11 +46,22 @@ const fixtures: Feed[] = Array.from({ length: 320 }, (_, index) => ({
   extraction_sample: 0,
 }));
 
+/** What Add feed finds at any address. */
+const discovered: FeedCandidate = {
+  feed_url: "https://new-journal.example/feed",
+  title: "New Journal",
+  type: "rss",
+  connector: "rss",
+  item_count: 12,
+};
+
 async function openManager(
   page: Page,
   options: {
     failDelete?: boolean;
     failRetry?: boolean;
+    /** Holds each retry until `state.releaseRetry()`. */
+    holdRetry?: boolean;
     emptyCounts?: boolean;
     failCounts?: boolean;
     redditFeed?: boolean;
@@ -73,6 +84,7 @@ async function openManager(
     patches: [] as Record<string, unknown>[],
     activeRetries: 0,
     maxRetries: 0,
+    releaseRetry: () => {},
   };
   await page.clock.setFixedTime(now);
   await page.addInitScript(() => localStorage.setItem("sema.signed-in", "1"));
@@ -138,6 +150,10 @@ async function openManager(
     if (path.endsWith("/retry")) {
       const id = path.split("/")[3];
       state.retries.push(id);
+      if (options.holdRetry)
+        await new Promise<void>((release) => {
+          state.releaseRetry = release;
+        });
       state.activeRetries++;
       state.maxRetries = Math.max(state.maxRetries, state.activeRetries);
       const failing = options.failRetry && id === "feed-1";
@@ -173,10 +189,15 @@ async function openManager(
       feeds = feeds.filter((feed) => feed.feed_id !== id);
       return route.fulfill({ status: 204 });
     }
+    if (path === "/api/feeds/discover")
+      return route.fulfill({ json: { candidates: [discovered] } });
     if (path === "/api/feeds" && request.method() === "POST") {
       const body = request.postDataJSON();
       state.restored.push(body);
-      const original = fixtures.find((feed) => feed.url === body.feed_url);
+      const original =
+        body.feed_url === discovered.feed_url
+          ? { ...fixtures[10], feed_id: "feed-new", title: discovered.title }
+          : fixtures.find((feed) => feed.url === body.feed_url);
       if (!original) throw new Error("Unknown fixture restore");
       feeds.push(original);
       return route.fulfill({ json: { feed: original } });
@@ -689,3 +710,208 @@ for (const width of overlayWidths)
         ]);
       });
     });
+
+for (const width of [390, 1280])
+  test(`Escape in the drawer's Name or Tag field undoes the typing before it closes, at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const state = await openManager(page);
+    await openDrawer(page, "key", "Journal 010");
+    const drawer = page.locator(".feed-drawer");
+    const heading = drawer.getByRole("heading", { level: 2 });
+    const name = drawer.getByRole("textbox", { name: "NAME" });
+    await name.fill("Kept name");
+    await page.keyboard.press("Tab");
+    await expect(heading).toHaveText("Kept name");
+
+    await name.fill("Half typed");
+    await page.keyboard.press("Escape");
+    await expect(name).toHaveValue("Kept name");
+    await expect(heading).toBeFocused();
+    await expect(drawer).toBeVisible();
+    const tag = drawer.getByRole("textbox", { name: "Add tag" });
+    await tag.fill("draft");
+    await page.keyboard.press("Escape");
+    await expect(tag).toHaveValue("");
+    await expect(heading).toBeFocused();
+    await expect(drawer).toBeVisible();
+    // A later save lands after nothing the two Escapes could have sent.
+    await drawer
+      .getByRole("group", { name: "CADENCE" })
+      .getByRole("button", { name: "3h", exact: true })
+      .click();
+    await expect.poll(() => state.patches.length).toBe(2);
+    expect(state.patches).toEqual([
+      { custom_title: "Kept name" },
+      { fetch_interval_h: 3 },
+    ]);
+
+    await heading.focus();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    await expect(
+      page.locator(".feed-manage-row").filter({ hasText: "Kept name" }),
+    ).toBeFocused();
+    await expect(page.locator(".feeds-view")).toBeVisible();
+  });
+
+/** Presses the scrim beside or above the open Overlay, as `input` would. */
+async function pressScrim(page: Page, input: Input) {
+  if (input === "touch") await page.touchscreen.tap(10, 10);
+  else await page.mouse.click(10, 10);
+}
+
+const focusCells = overlayWidths.flatMap((width) =>
+  (["key", pointerAt(width)] as const).flatMap((input) =>
+    [
+      "dark",
+      ...(width === 390 || width === 1280 ? (["light"] as const) : []),
+    ].map((theme) => ({ width, input, theme })),
+  ),
+);
+
+for (const { width, input, theme } of focusCells)
+  test.describe(() => {
+    test.use({
+      hasTouch: pointerAt(width) === "touch",
+      colorScheme: theme as "dark" | "light",
+    });
+    const pointer = pointerAt(width);
+    const cell = `by ${input} at ${width}px, ${theme}`;
+
+    test(`the Feed drawer closes to the row that opened it, ${cell}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await openManager(page);
+      const drawer = page.locator(".feed-drawer");
+
+      // Escape, or Close by the pointer, returns focus to the row.
+      const { row } = await openDrawer(page, input, "Journal 010");
+      if (input === "key") await page.keyboard.press("Escape");
+      else
+        await pressWith(
+          input,
+          drawer.getByRole("button", { name: "Close feed details" }),
+        );
+      await expect(drawer).toHaveCount(0);
+      await expect(row).toBeFocused();
+
+      // Back closes only the drawer, and Settings stays.
+      await openDrawer(page, input, "Journal 010");
+      await page.goBack();
+      await expect(drawer).toHaveCount(0);
+      await expect(row).toBeFocused();
+      await expect(page.locator(".feeds-view")).toBeVisible();
+
+      // So does a press on the scrim.
+      await openDrawer(page, input, "Journal 010");
+      await pressScrim(page, pointer);
+      await expect(drawer).toHaveCount(0);
+      await expect(page.locator(".feeds-view")).toBeVisible();
+
+      // Cancelling a removal keeps focus on Remove feed.
+      await openDrawer(page, input, "Journal 010");
+      const removeFeed = drawer.getByRole("button", {
+        name: "Remove feed",
+        exact: true,
+      });
+      await pressWith(input, removeFeed);
+      const cancel = drawer.getByRole("button", {
+        name: "Cancel",
+        exact: true,
+      });
+      if (input === "key") await page.keyboard.press("Escape");
+      else await pressWith(input, cancel);
+      await expect(removeFeed).toBeFocused();
+
+      // Removing the Feed moves focus to the row after it.
+      await pressWith(input, removeFeed);
+      await pressWith(
+        input,
+        drawer.getByRole("button", { name: "Remove", exact: true }),
+      );
+      await expect(drawer).toHaveCount(0);
+      await expect(page.locator(".feed-undo")).toContainText("Feed removed");
+      await expect(
+        page.locator(".feed-manage-row").filter({ hasText: "Journal 011" }),
+      ).toBeFocused();
+      await expect(
+        page.locator(".feed-manage-row").filter({ hasText: "Journal 010" }),
+      ).toHaveCount(0);
+    });
+
+    test(`Add feed closes to what opened it, ${cell}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await openManager(page);
+      const opener = page.locator(".feed-add");
+      const dialog = page.getByRole("dialog", { name: "Add feed" });
+      const open = async () => {
+        await pressWith(input, opener);
+        await expect(dialog).toBeVisible();
+      };
+
+      await open();
+      if (input === "key") await page.keyboard.press("Escape");
+      else
+        await pressWith(
+          input,
+          dialog.getByRole("button", { name: "Close add feed" }),
+        );
+      await expect(dialog).toHaveCount(0);
+      await expect(opener).toBeFocused();
+
+      await open();
+      await page.goBack();
+      await expect(dialog).toHaveCount(0);
+      await expect(opener).toBeFocused();
+      await expect(page.locator(".feeds-view")).toBeVisible();
+
+      await open();
+      await pressScrim(page, pointer);
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator(".feeds-view")).toBeVisible();
+
+      // A Feed added returns focus to Add feed too.
+      await open();
+      await dialog.getByPlaceholder("example.com").fill("new-journal.example");
+      await page.keyboard.press("Enter");
+      const add = dialog.getByRole("button", { name: "Add New Journal" });
+      await expect(add).toBeEnabled();
+      await pressWith(input, add);
+      await expect(dialog).toHaveCount(0);
+      await expect(opener).toBeFocused();
+      await expect(
+        page.locator(".feed-manage-row").filter({ hasText: "New Journal" }),
+      ).toHaveCount(1);
+    });
+  });
+
+for (const [width, input] of [
+  [390, "touch"],
+  [1280, "key"],
+  [1280, "mouse"],
+] as const)
+  test.describe(() => {
+    test.use({ hasTouch: input === "touch" });
+    test(`Retry keeps focus while it retries, by ${input} at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const state = await openManager(page, { holdRetry: true });
+      const { drawer } = await openDrawer(page, input, "Journal 003");
+      const retry = drawer.getByRole("button", { name: /Retry now/ });
+      await pressWith(input, retry);
+      const retrying = drawer.getByRole("button", { name: /Retrying…/ });
+      await expect(retrying).toHaveAttribute("aria-disabled", "true");
+      await expect(retrying).toBeFocused();
+      await expect.poll(() => state.retries).toEqual(["feed-3"]);
+      state.releaseRetry();
+      await expect(retry).toBeFocused();
+      await expect(retry).not.toHaveAttribute("aria-disabled");
+      await expect(page.locator(".link-toast")).toHaveText(
+        "Feed queued for retry",
+      );
+    });
+  });
