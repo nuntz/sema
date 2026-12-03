@@ -19,6 +19,7 @@ const fixtures: Feed[] = Array.from({ length: 320 }, (_, index) => ({
       ? ["A List Apart", "Architecture Notes", "Astronomy Journal"][index]
       : `Journal ${String(index).padStart(3, "0")}`,
   url: `https://journal-${index}.example/feed`,
+  site_url: index === 10 ? "https://journal-10.example/" : undefined,
   connector: "rss",
   tags: [index % 2 ? "design" : "technology", `topic-${index % 8}`],
   muted: index === 4,
@@ -29,12 +30,14 @@ const fixtures: Feed[] = Array.from({ length: 320 }, (_, index) => ({
   effective_cadence_h: index === 1 ? 1 : 24,
   link_feed: index === 7,
   link_item_count: index === 7 ? 400 : 0,
+  extraction_success_rate: index === 10 ? 0.92 : undefined,
+  average_extract_quality: index === 10 ? 0.81 : undefined,
   last_fetch_at: index === 5 ? undefined : now.toISOString(),
   last_error: index < 3 ? "HTTP 503 Service Unavailable" : undefined,
   error_count: index < 3 ? 12 : index === 6 ? 3 : index === 3 ? 1 : 0,
   next_fetch_at: "",
-  prior: 0,
-  prior_signals: 0,
+  prior: index === 10 ? 0.05 : 0,
+  prior_signals: index === 10 ? 14 : 0,
   status:
     index < 3 || index === 6
       ? "broken"
@@ -66,9 +69,11 @@ async function openManager(
     emptyCounts?: boolean;
     failCounts?: boolean;
     redditFeed?: boolean;
+    /** The Feeds to serve in place of `fixtures`. */
+    feeds?: Feed[];
   } = {},
 ) {
-  let feeds = fixtures.map((feed) =>
+  let feeds = (options.feeds ?? fixtures).map((feed) =>
     options.redditFeed && feed.feed_id === "feed-8"
       ? {
           ...feed,
@@ -237,13 +242,241 @@ async function openManager(
   await expect.poll(() => state.counts.length).toBe(1);
   await page.keyboard.press("g");
   await page.keyboard.press("s");
-  await expect(page.locator(".feed-manage-row")).toHaveCount(320);
-  if (!options.failCounts)
+  await expect(page.locator(".feed-manage-row")).toHaveCount(feeds.length);
+  if (!options.failCounts && !options.feeds)
     await expect(page.locator(".feed-filters")).toContainText(
       options.emptyCounts ? "Quiet this week 319" : "Quiet this week 4",
     );
   return state;
 }
+
+const hour = 3_600_000;
+const at = (offset: number) => new Date(now.getTime() + offset).toISOString();
+/** The fixtures with a 404 Feed, a Feed Refused for over a week and one
+ * Refused for a day, as the API sends them. */
+const failingFixtures = (): Feed[] =>
+  fixtures.map((feed) => {
+    if (feed.feed_id === "feed-0")
+      return {
+        ...feed,
+        last_error: "feed returned HTTP 404",
+        next_fetch_at: at(18 * hour),
+      };
+    if (feed.feed_id === "feed-1" || feed.feed_id === "feed-2")
+      return {
+        ...feed,
+        status: "broken",
+        error_count: 0,
+        last_error: undefined,
+        last_status: "feed returned HTTP 429",
+        refused_since: at(-(feed.feed_id === "feed-1" ? 194 : 26) * hour),
+        next_fetch_at: at(3 * hour),
+      };
+    return feed;
+  });
+const alarm = { dark: "rgb(255, 95, 109)", light: "rgb(200, 50, 63)" };
+
+// A failing row names its cause and age in one line, "domain · cause · age",
+// and its accessible name says the cause (#158).
+for (const width of [390, 1280])
+  for (const theme of ["dark", "light"] as const)
+    test.describe(() => {
+      test.use({ hasTouch: width < phoneViewportMaxWidth });
+      test(`a failing row names its cause and age at ${width}px (${theme})`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ colorScheme: theme });
+        await openManager(page, { feeds: failingFixtures() });
+        const row = (title: string) =>
+          page.locator(".feed-manage-row").filter({ hasText: title });
+        const facts = (title: string) => row(title).locator(".feed-row-facts");
+        await expect(facts("A List Apart")).toHaveText(
+          "journal-0.example · 404 · 8d",
+        );
+        await expect(facts("Architecture Notes")).toHaveText(
+          "journal-1.example · refused · 8d",
+        );
+        await expect(facts("Astronomy Journal")).toHaveText(
+          "journal-2.example · refused · 1d",
+        );
+        await expect(facts("Journal 003")).toHaveText(
+          "journal-3.example · slowed · now",
+        );
+        await expect(facts("Journal 004")).toHaveText(
+          "journal-4.example · muted",
+        );
+        await expect(facts("Journal 005")).toHaveText(
+          "journal-5.example · never fetched",
+        );
+        await expect(facts("Journal 008")).toHaveText(
+          "journal-8.example · just now",
+        );
+        await expect(
+          page.getByRole("button", {
+            name: "A List Apart, broken: 404 Not Found for 8 days",
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("button", {
+            name: "Astronomy Journal, refused for 1 day",
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("button", {
+            name: "Journal 005, never fetched",
+            exact: true,
+          }),
+        ).toBeVisible();
+
+        // Broken is drawn in Alarm; Refused, even once broken, stays neutral.
+        const cause = (title: string) => row(title).locator(".feed-cause");
+        await expect(cause("A List Apart")).toHaveCSS("color", alarm[theme]);
+        expect(Object.values(alarm)).not.toContain(
+          await cause("Astronomy Journal").evaluate(
+            (el) => getComputedStyle(el).color,
+          ),
+        );
+        // No row carries a Feed Status badge.
+        await expect(page.locator(".feeds-view .feed-status")).toHaveCount(0);
+
+        // A Feed broken by refusals still needs attention, and one Refused
+        // for over a week is in the long-broken banner.
+        await expect(page.locator(".feed-triage")).toContainText(
+          "2 feeds have been failing for over a week.",
+        );
+        await page
+          .getByRole("button", { name: "Needs attention 5", exact: true })
+          .click();
+        await expect(row("Architecture Notes")).toHaveCount(1);
+        await expect(row("Astronomy Journal")).toHaveCount(1);
+      });
+    });
+
+const bone = ["rgb(232, 230, 225)", "rgb(74, 67, 57)"];
+
+// The drawer of a Feed that isn't fetching cleanly leads with what happened,
+// for how long and when Sema tries again, with Retry and Remove beside it and
+// the raw error under Details (#158).
+for (const width of [390, 1280])
+  for (const theme of ["dark", "light"] as const)
+    test.describe(() => {
+      const input = width < phoneViewportMaxWidth ? "touch" : "mouse";
+      test.use({ hasTouch: input === "touch" });
+      test(`the drawer leads a failing Feed with what happened at ${width}px (${theme})`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ colorScheme: theme });
+        await openManager(page, { feeds: failingFixtures() });
+
+        const { drawer } = await openDrawer(page, input, "A List Apart");
+        const block = drawer.locator(".feed-status-block");
+        await expect(block.locator("p")).toHaveText(
+          "Broken for 8 days. The address answered 404 Not Found on the last 12 fetches · next try in 18h.",
+        );
+        // It leads: nothing but the header comes before it.
+        await expect
+          .poll(() =>
+            block.evaluate((el) =>
+              el.previousElementSibling?.matches(".feed-drawer > header"),
+            ),
+          )
+          .toBe(true);
+        const retry = block.getByRole("button", { name: "Retry now" });
+        await expect(retry).toBeVisible();
+        await expect(
+          block.getByRole("button", { name: "Remove feed", exact: true }),
+        ).toBeVisible();
+        const retryInk = await retry.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return [style.color, style.borderTopColor];
+        });
+        for (const ink of retryInk) expect(bone).not.toContain(ink);
+        // The raw error waits under Details.
+        const details = drawer.locator("details", { hasText: "Details" });
+        await expect(details.locator("code")).toBeHidden();
+        await pressWith(input, details.locator("summary"));
+        await expect(details.locator("code")).toHaveText(
+          "feed returned HTTP 404",
+        );
+        await expect(drawer).not.toContainText("LAST ERROR");
+        await pressWith(
+          input,
+          drawer.getByRole("button", { name: "Close feed details" }),
+        );
+        await expect(drawer).toHaveCount(0);
+
+        const refused = (await openDrawer(page, input, "Astronomy Journal"))
+          .drawer;
+        await expect(refused.locator(".feed-status-block p")).toHaveText(
+          "Refused for 1 day. The site is turning Sema away, so Sema keeps asking on its own · next try in 3h.",
+        );
+        await expect(refused).not.toContainText(/error/i);
+        await pressWith(
+          input,
+          refused.getByRole("button", { name: "Close feed details" }),
+        );
+        await expect(refused).toHaveCount(0);
+
+        // A muted Feed offers no Retry, and Remove stays at the end.
+        const muted = (await openDrawer(page, input, "Journal 004")).drawer;
+        await expect(muted.locator(".feed-status-block")).toHaveText(
+          "Muted. Sema isn’t fetching it.",
+        );
+        await expect(muted.getByRole("button", { name: /Retry/ })).toHaveCount(
+          0,
+        );
+        await expect(
+          muted.getByRole("button", { name: "Remove feed", exact: true }),
+        ).toBeVisible();
+      });
+    });
+
+// "LAST ERROR" broke words anywhere in a 48px box, "HTT / P 404" (#158).
+test.describe(() => {
+  test.use({ hasTouch: true });
+  test("Details wraps the raw error at word boundaries at 320px", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    const raw =
+      'Get "https://journal-0.example/feed": feed returned HTTP 404 after following 2 redirects from the old address';
+    await openManager(page, {
+      feeds: failingFixtures().map((feed) =>
+        feed.feed_id === "feed-0" ? { ...feed, last_error: raw } : feed,
+      ),
+    });
+    const { drawer } = await openDrawer(page, "touch", "A List Apart");
+    const details = drawer.locator("details", { hasText: "Details" });
+    await details.locator("summary").tap();
+    const code = details.locator("code");
+    await expect(code).toHaveText(raw);
+    const wrapping = await code.evaluate((el) => {
+      const text = el.firstChild as Text;
+      const lines = new Set<number>();
+      const split: string[] = [];
+      // A word here is a run of letters and digits: a URL may still break
+      // after its slashes, as text does, but "HTTP" never splits.
+      for (const match of text.data.matchAll(/[A-Za-z0-9]+/g)) {
+        const range = document.createRange();
+        range.setStart(text, match.index);
+        range.setEnd(text, match.index + match[0].length);
+        const tops = new Set(
+          [...range.getClientRects()].map((rect) => Math.round(rect.top)),
+        );
+        if (tops.size > 1) split.push(match[0]);
+        for (const top of tops) lines.add(top);
+      }
+      return { lines: lines.size, split };
+    });
+    // It wraps, and never inside a word.
+    expect(wrapping.lines).toBeGreaterThan(1);
+    expect(wrapping.split).toEqual([]);
+  });
+});
 
 for (const width of [1280, 400]) {
   test(`large feed manager at ${width}px`, async ({ page }) => {
@@ -251,8 +484,6 @@ for (const width of [1280, 400]) {
     const state = await openManager(page);
     expect(state.counts).toEqual([""]);
     const first = page.locator(".feed-manage-row").first();
-    await expect(first.locator(".feed-unread")).toHaveText("0");
-    await expect(first.locator(".feed-unread")).toHaveClass(/zero/);
     const chips = page.locator(".feed-filters");
     await expect
       .poll(() =>
@@ -264,21 +495,21 @@ for (const width of [1280, 400]) {
         ),
       )
       .toBe(true);
-    await expect(first.locator("time")).toHaveText("broken 8d");
-    await expect(first.locator("time")).toHaveAttribute("title", /HTTP 503/);
-    await expect(first.locator(".feed-status")).toHaveAttribute(
-      "aria-label",
-      "broken: 12 consecutive fetch failures, failing for 8 days",
+    await expect(first.locator(".feed-row-facts")).toHaveText(
+      "journal-0.example · 503 · 8d",
     );
-    await expect(first.locator("small")).toContainText("nothing this week");
+    await expect(first).toHaveAccessibleName(
+      "A List Apart, broken: 503 Service Unavailable for 8 days",
+    );
     await expect(page.locator(".feed-triage")).toContainText(
       "3 feeds have been failing for over a week.",
     );
     const underThreshold = page
       .locator(".feed-manage-row")
       .filter({ hasText: "Journal 006" });
-    await expect(underThreshold.locator(".feed-status")).toHaveText("broken");
-    await expect(underThreshold.locator("time")).toHaveText("broken 6h");
+    await expect(underThreshold.locator(".feed-row-facts")).toHaveText(
+      "journal-6.example · broken · 6h",
+    );
     await expect
       .poll(() =>
         page
@@ -293,22 +524,9 @@ for (const width of [1280, 400]) {
       .toBe(true);
     await expect
       .poll(() =>
-        first.locator(".feed-unread").evaluate((el) => {
+        first.locator(".feed-row-facts").evaluate((el) => {
           const r = el.getBoundingClientRect();
           return r.left >= 16 && r.right <= innerWidth - 16;
-        }),
-      )
-      .toBe(true);
-    await expect
-      .poll(() =>
-        first.evaluate((el) => {
-          const copy = el
-            .querySelector(".feed-row-copy")
-            ?.getBoundingClientRect();
-          const time = el.querySelector("time")?.getBoundingClientRect();
-          return (
-            copy && time && time.top >= copy.top && time.bottom <= copy.bottom
-          );
         }),
       )
       .toBe(true);
@@ -339,13 +557,18 @@ for (const width of [1280, 400]) {
     await attention.click();
     await expect(page.locator(".feed-manage-row")).toHaveCount(320);
     const sort = page.getByRole("combobox", { name: "Sort feeds" });
-    await sort.selectOption("unread");
+    // No order ranks the list by unread count or Feed Lean (#158).
+    await expect(sort.locator("option")).toHaveText([
+      "Title (A–Z)",
+      "Quietest this week",
+      "Last update",
+      "Errors first",
+      "Extraction",
+    ]);
+    await sort.selectOption("extraction");
     await expect(page.locator(".feed-manage-row").first()).toContainText(
-      "Journal 318",
+      "Journal 010",
     );
-    await expect(
-      page.locator(".feed-manage-row").last().locator(".feed-unread"),
-    ).toHaveText("0");
     await sort.selectOption("quietest");
     await expect(page.locator(".feed-manage-row").first()).toContainText(
       "A List Apart",
@@ -424,9 +647,8 @@ test("empty loaded counts are zero without another request", async ({
   page,
 }) => {
   const state = await openManager(page, { emptyCounts: true });
-  await expect(
-    page.locator(".feed-manage-row").first().locator(".feed-unread"),
-  ).toHaveText("0");
+  const { drawer } = await openDrawer(page, "mouse", "Journal 010");
+  await expect(drawer.locator(".drawer-unread")).toHaveText("0");
   expect(state.counts.filter((query) => !query)).toHaveLength(1);
   expect(state.counts.filter((query) => query)).toHaveLength(0);
 });
@@ -543,7 +765,8 @@ test("the Feeds drawer keeps Tab inside it", async ({ page }) => {
   await expectTabWraps(
     page,
     drawer.getByRole("button", { name: "Close feed details" }),
-    drawer.getByRole("button", { name: "Remove feed", exact: true }),
+    // Retry and Remove lead in the status block; Mute ends the drawer.
+    drawer.getByRole("checkbox", { name: /Mute feed/ }),
   );
 });
 
@@ -615,9 +838,10 @@ test("switching from Today requests all-time counts and restores window counts o
   const before = state.counts.length;
   await page.keyboard.press("g");
   await page.keyboard.press("s");
-  await expect(
-    page.locator(".feed-manage-row").first().locator(".feed-unread"),
-  ).toHaveText("0");
+  const { drawer } = await openDrawer(page, "mouse", "Journal 010");
+  await expect(drawer.locator(".drawer-unread")).toHaveText("11");
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
   expect(state.counts.slice(before).filter((query) => !query)).toHaveLength(1);
   const after = state.counts.length;
   await page.getByRole("searchbox", { name: "Search feeds" }).press("Escape");
@@ -639,17 +863,61 @@ test("failed counts stay unavailable instead of making every feed quiet", async 
   page,
 }) => {
   await openManager(page, { failCounts: true });
-  await expect(page.locator(".feed-unread").first()).toBeEmpty();
   await expect(
     page.getByRole("button", { name: /Quiet this week/ }),
   ).toHaveCount(0);
   const rows = page.locator(".feed-manage-row strong");
   const titles = await rows.allTextContents();
-  for (const sort of ["unread", "quietest"]) {
-    await page.getByRole("combobox", { name: "Sort feeds" }).selectOption(sort);
-    await expect(rows).toHaveText(titles);
-  }
+  await page
+    .getByRole("combobox", { name: "Sort feeds" })
+    .selectOption("quietest");
+  await expect(rows).toHaveText(titles);
+  // The drawer says the count is unavailable rather than none.
+  const { drawer } = await openDrawer(page, "mouse", "Journal 010");
+  await expect(drawer.locator(".drawer-unread")).toHaveText("unavailable");
 });
+
+// The list shows facts, not debt or a score: a row carries no unread count
+// or Feed Lean, and the drawer says both in words (#158).
+for (const width of [390, 1280])
+  test.describe(() => {
+    const input = width < phoneViewportMaxWidth ? "touch" : "mouse";
+    test.use({ hasTouch: input === "touch" });
+    test(`the drawer, not the row, says the unread count, Feed Lean and Extraction at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openManager(page);
+      const row = page
+        .locator(".feed-manage-row")
+        .filter({ hasText: "Journal 010" });
+      await expect(row).not.toContainText("11");
+      await expect(row).not.toContainText("0.05");
+      await expect(page.locator(".feeds-view")).not.toContainText(/prior/i);
+
+      const { drawer } = await openDrawer(page, input, "Journal 010");
+      await expect(drawer.locator(".drawer-unread")).toHaveText("11");
+      await expect(drawer).toContainText(
+        "Your Signals lift this Feed slightly · 14 in 90 days",
+      );
+      await expect(drawer).toContainText("Bodies extracted for 92% of Items");
+      await expect(drawer).not.toContainText("0.81");
+      await expect(page.locator(".feeds-view")).not.toContainText(/prior/i);
+      // The Extraction sentence isn't clipped.
+      const extraction = drawer.getByText("Bodies extracted for 92% of Items");
+      await expect
+        .poll(() =>
+          extraction.evaluate(
+            (el) =>
+              el.scrollWidth <= el.clientWidth &&
+              el.getBoundingClientRect().right <=
+                (el.closest(".feed-drawer")?.getBoundingClientRect().right ??
+                  0),
+          ),
+        )
+        .toBe(true);
+    });
+  });
 
 test("Auto Cadence round-trips and Link Feed rows carry a badge", async ({
   page,
@@ -659,9 +927,10 @@ test("Auto Cadence round-trips and Link Feed rows carry a badge", async ({
     .locator(".feed-manage-row")
     .filter({ hasText: "Journal 007" });
   await expect(row).toContainText("Link Feed");
-  await expect(row).toContainText("Auto · daily");
   await row.click();
   const cadence = page.getByRole("group", { name: "CADENCE" });
+  // The row carries facts only; the drawer says the Cadence (#158).
+  await expect(cadence.locator("small")).toHaveText("Auto · daily");
   await expect(
     cadence.getByRole("button", { name: "Auto", exact: true }),
   ).toHaveClass(/active/);
@@ -669,7 +938,7 @@ test("Auto Cadence round-trips and Link Feed rows carry a badge", async ({
   await expect(
     cadence.getByRole("button", { name: "3h", exact: true }),
   ).toHaveClass(/active/);
-  await expect(row).toContainText("Every 3h");
+  await expect(cadence.locator("small")).toHaveText("Every 3h");
   await cadence.getByRole("button", { name: "Auto", exact: true }).click();
   await expect(
     cadence.getByRole("button", { name: "Auto", exact: true }),
@@ -726,10 +995,18 @@ for (const width of overlayWidths)
         await page.setViewportSize({ width, height: 560 });
         const state = await openManager(page);
         const { drawer } = await openDrawer(page, input, "Journal 010");
-        // Focus lands on the heading, so a phone raises no keyboard.
+        // Focus lands on the heading, so a phone raises no keyboard, and Tab
+        // from it reaches Name first, before the Feed's Visit site.
+        const heading = drawer.getByRole("heading", { name: "Journal 010" });
+        await expect(heading).toBeFocused();
         await expect(
-          drawer.getByRole("heading", { name: "Journal 010" }),
+          drawer.getByRole("link", { name: "Visit site" }),
+        ).toBeVisible();
+        await page.keyboard.press("Tab");
+        await expect(
+          drawer.getByRole("textbox", { name: "NAME" }),
         ).toBeFocused();
+        await heading.focus();
         await animationsFinished(page.locator(".feed-drawer-layer"), {
           subtree: true,
         });
@@ -765,16 +1042,20 @@ for (const width of overlayWidths)
         await expect.poll(scrolled).toBe(scrollTop);
         await expect.poll(drawerMotion).toEqual([]);
 
-        // Muting adds a line above the switch, and the drawer's scroll keeps
+        // Muting adds the status block above the switch, and the drawer's scroll keeps
         // the switch where it was on screen rather than its scrollTop.
         const mute = drawer.getByRole("checkbox", { name: /Mute feed/ });
         const muteRow = drawer.locator(".mute-row");
         const muteTop = () =>
           muteRow.evaluate((element) => element.getBoundingClientRect().top);
+        // In full view first, so the press itself scrolls nothing.
+        await muteRow.scrollIntoViewIfNeeded();
         const muteAt = await muteTop();
         if (input === "key") await pressWith(input, mute, "Space");
         else await pressWith(input, muteRow);
-        await expect(drawer.locator(".paused-copy")).toBeVisible();
+        await expect(drawer.locator(".feed-status-block")).toContainText(
+          "Muted.",
+        );
         await expect(mute).toBeChecked();
         await expect(mute).toBeFocused();
         await expect.poll(sameDrawer).toBe(true);
@@ -1092,5 +1373,200 @@ for (const overlay of overlays)
           .toEqual([]);
         await pressWith(pointer, overlay.close(page));
         await expect(layer).toHaveCount(0);
+      });
+    });
+
+const title40 = "The Quarterly Review of Typographic Arts";
+const title120 =
+  "An Exceedingly Long Newsletter Title About Architecture, Urbanism, Landscape and the Slow History of Public Squares and Parks".slice(
+    0,
+    120,
+  );
+/** 500 Feeds, among them a 40-character title, a 120-character title and a
+ * Feed with no title. */
+const worstCaseFeeds = (): Feed[] => [
+  ...fixtures.map((feed) =>
+    feed.feed_id === "feed-11"
+      ? { ...feed, title: title40 }
+      : feed.feed_id === "feed-12"
+        ? { ...feed, title: title120 }
+        : feed.feed_id === "feed-13"
+          ? { ...feed, title: undefined, url: "https://untitled.example/feed" }
+          : feed,
+  ),
+  ...Array.from({ length: 180 }, (_, index) => ({
+    ...fixtures[8],
+    feed_id: `feed-${320 + index}`,
+    title: `Journal ${320 + index}`,
+    url: `https://journal-${320 + index}.example/feed`,
+  })),
+];
+
+/** How many of `element`'s characters, spaces aside, are drawn inside its
+ * own box, so not cut by an ellipsis or a clamp. */
+const visibleCharacters = (element: Locator) =>
+  element.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const text = el.firstChild as Text;
+    let shown = 0;
+    for (let index = 0; index < text.data.length; index++) {
+      if (/\s/.test(text.data[index])) continue;
+      const range = document.createRange();
+      range.setStart(text, index);
+      range.setEnd(text, index + 1);
+      const rect = range.getBoundingClientRect();
+      if (
+        rect.width > 0 &&
+        rect.left >= box.left - 0.5 &&
+        rect.right <= box.right + 0.5 &&
+        rect.top >= box.top - 0.5 &&
+        rect.bottom <= box.bottom + 0.5
+      )
+        shown++;
+    }
+    return shown;
+  });
+
+/** The distinct lines `element`'s text is drawn on. */
+const textLines = (element: Locator) =>
+  element.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set(
+      [...range.getClientRects()]
+        .filter((rect) => rect.width > 0)
+        .map((rect) => Math.round(rect.top + rect.height / 2)),
+    ).size;
+  });
+
+// Every width in both themes, a mouse from the phone edge and touch below
+// it, over 500 Feeds with the worst titles (#158): the phone gives a title
+// the full width and two lines, the header stays on one line, targets take
+// 44px under touch, and the list holds no live region per row.
+for (const width of overlayWidths)
+  for (const theme of ["dark", "light"] as const)
+    test.describe(() => {
+      const phone = width < phoneViewportMaxWidth;
+      test.use({ hasTouch: phone });
+      test(`rows, header and targets fit 500 Feeds at ${width}px (${theme})`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ colorScheme: theme });
+        await openManager(page, { feeds: worstCaseFeeds() });
+        expect(title40).toHaveLength(40);
+        expect(title120).toHaveLength(120);
+
+        expect(
+          await page.locator(".feeds-view [role='status']").count(),
+        ).toBeLessThanOrEqual(2);
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          )
+          .toBe(true);
+
+        const row = (title: string) =>
+          page.locator(".feed-manage-row").filter({ hasText: title });
+        const title = (name: string) => row(name).locator("strong");
+        await expect
+          .poll(() => visibleCharacters(title(title40)))
+          .toBeGreaterThanOrEqual(24);
+        await expect(title("untitled.example")).toHaveText(
+          "untitled.example/feed",
+        );
+        for (const name of [title40, title120, "untitled.example"]) {
+          const facts = row(name).locator(".feed-row-facts");
+          await expect(facts).toBeVisible();
+          // The facts line sits under the title on one line, inside the row.
+          await expect.poll(() => textLines(facts)).toBe(1);
+          await expect
+            .poll(() =>
+              row(name).evaluate((el) => {
+                const box = el.getBoundingClientRect();
+                const title = el.querySelector("strong");
+                const facts = el.querySelector(".feed-row-facts");
+                if (!title || !facts) return false;
+                const t = title.getBoundingClientRect();
+                const f = facts.getBoundingClientRect();
+                return (
+                  t.right <= box.right + 0.5 &&
+                  f.right <= box.right + 0.5 &&
+                  f.top >= t.bottom - 0.5
+                );
+              }),
+            )
+            .toBe(true);
+        }
+        if (phone) {
+          // The title takes the row's width and up to two lines.
+          await expect
+            .poll(() =>
+              title(title120).evaluate((el) =>
+                Math.round(
+                  el.getBoundingClientRect().height /
+                    Number.parseFloat(getComputedStyle(el).lineHeight),
+                ),
+              ),
+            )
+            .toBe(2);
+          await expect
+            .poll(() => visibleCharacters(title(title40)))
+            .toBe(title40.replaceAll(" ", "").length);
+        }
+
+        // The header: on a phone the crumb reads "/ settings", "? keys" is
+        // hidden, and every control sits on the one line.
+        const header = page.locator(".feeds-header");
+        const crumb = header.locator(".feeds-crumb");
+        await expect(crumb).toHaveText(
+          phone ? "/ settings" : "/ feeds & settings",
+        );
+        await expect(
+          header.getByRole("button", { name: "? keys" }),
+        ).toBeVisible({ visible: !phone });
+        const signOut = header.getByRole("button", { name: "sign out" });
+        await expect.poll(() => textLines(signOut)).toBe(1);
+        await expect.poll(() => textLines(crumb)).toBe(1);
+        await expect
+          .poll(() =>
+            header.evaluate((el) => {
+              const shown = [...el.children].filter(
+                (child) => child.getClientRects().length > 0,
+              );
+              const middles = shown.map((child) => {
+                const rect = child.getBoundingClientRect();
+                return rect.top + rect.height / 2;
+              });
+              return Math.max(...middles) - Math.min(...middles);
+            }),
+          )
+          .toBeLessThanOrEqual(2);
+
+        if (!phone) return;
+        // Under touch each of these takes a 44px target.
+        const height = (locator: Locator) =>
+          locator.evaluate((el) => el.getBoundingClientRect().height);
+        const targets = {
+          "need attention": page
+            .locator(".feed-manager-title")
+            .getByRole("button", { name: /need attention/ }),
+          "View keyboard shortcuts": page.getByRole("button", {
+            name: "View keyboard shortcuts",
+          }),
+        };
+        for (const [name, target] of Object.entries(targets))
+          expect(await height(target), name).toBeGreaterThanOrEqual(44);
+        const { drawer } = await openDrawer(page, "touch", "Journal 010");
+        // Measured once the sheet has risen, not mid-transform.
+        await animationsFinished(page.locator(".feed-drawer-layer"), {
+          subtree: true,
+        });
+        expect(
+          await height(drawer.getByRole("link", { name: "Visit site" })),
+          "Visit site",
+        ).toBeGreaterThanOrEqual(44);
       });
     });

@@ -205,6 +205,10 @@ _Avoid_: Like, upvote, heart, +1
 Explicit feedback that the user wants fewer Items like this one. Never applies to a Kept Item.
 _Avoid_: Dislike, downvote, hide, -1
 
+**Feed Lean**:
+How far a Feed's Items start ahead of or behind other Items in ranking, learned from the Signals on its recent Items.
+_Avoid_: Prior, feed score, weight, bias, boost
+
 ### Video
 
 **Video Item**:

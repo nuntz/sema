@@ -10,9 +10,9 @@ import {
 } from "solid-js";
 import { APIError, type AppAPI } from "../api/client";
 import { archiveSize } from "../archive";
-import { relativeTime, relativeTimeAgo } from "../clock";
+import { clockNow, relativeTimeAgo } from "../clock";
 import { AppMark } from "../components/AppMark";
-import { Icon, type IconName } from "../components/Icon";
+import { Icon } from "../components/Icon";
 import {
   brokenSince,
   cadenceLabel,
@@ -25,7 +25,6 @@ import {
   filterFeeds,
 } from "../feed-manager";
 import { createMediaQuery } from "../media-query";
-import { formatPrior } from "../ranking-display";
 import type { Feed, FeedCandidate, FeedItemCounts } from "../types";
 import { phoneViewportQuery } from "../viewport";
 import { DestinationSettings } from "./DestinationSettings";
@@ -36,12 +35,14 @@ import {
   discoveryErrorMessage,
 } from "./feed-discovery";
 import {
-  domainName,
-  drawerDescriptor,
-  feedDescriptor,
-  feedFetchLabel,
-  upsertFeed,
-} from "./feed-list";
+  extractionShare,
+  extractionText,
+  feedErrorDetails,
+  feedLeanText,
+  feedRowFacts,
+  feedStatusBlock,
+} from "./feed-facts";
+import { domainName, drawerDescriptor, upsertFeed } from "./feed-list";
 import { createFeedsOverlay } from "./feeds-overlay";
 import {
   type OPMLImportOutcome,
@@ -94,6 +95,7 @@ export function Feeds(props: {
   const [feeds, { refetch, mutate: setFeeds }] = createResource(() =>
     props.api.feeds(),
   );
+  const phone = createMediaQuery(phoneViewportQuery);
   const [account, { refetch: refetchAccount, mutate: setAccount }] =
     createResource(() => props.api.me());
   const [filter, setFilter] = createSignal<FeedFilter>("all");
@@ -399,7 +401,10 @@ export function Feeds(props: {
     >
       <header class="feeds-header">
         <AppMark onActivate={props.onBack} />
-        <span>/ feeds &amp; settings</span>
+        {/* A phone's crumb is short enough to keep the header on one line. */}
+        <span class="feeds-crumb">
+          {phone() ? "/ settings" : "/ feeds & settings"}
+        </span>
         <span class="feeds-summary">
           {feeds()?.length ?? 0} feeds · {attention()} need attention
         </span>
@@ -453,12 +458,10 @@ export function Feeds(props: {
               }
             >
               <option value="title">Title (A–Z)</option>
-              <option value="unread">Unread</option>
               <option value="quietest">Quietest this week</option>
               <option value="updated">Last update</option>
               <option value="errors">Errors first</option>
-              <option value="prior">Prior</option>
-              <option value="quality">Extraction quality</option>
+              <option value="extraction">Extraction</option>
             </select>
             <Icon name="chevron-down" class="sort-menu-icon" />
           </label>
@@ -613,11 +616,7 @@ export function Feeds(props: {
               {(id) => (
                 <Show when={feedsByID().get(id)}>
                   {(feed) => (
-                    <FeedRow
-                      feed={feed()}
-                      itemCounts={props.itemCounts}
-                      onOpen={() => setSelectedID(id)}
-                    />
+                    <FeedRow feed={feed()} onOpen={() => setSelectedID(id)} />
                   )}
                 </Show>
               )}
@@ -708,6 +707,7 @@ export function Feeds(props: {
               <FeedDrawer
                 api={props.api}
                 feed={feed()}
+                itemCounts={props.itemCounts}
                 allTags={allTags()}
                 mayAnimate={props.mayAnimate}
                 returnFocus={() => drawerReturn(id)}
@@ -743,6 +743,7 @@ export function Feeds(props: {
 function FeedDrawer(props: {
   api: AppAPI;
   feed: Feed;
+  itemCounts: FeedItemCounts | undefined;
   allTags: string[];
   mayAnimate(): boolean;
   /** Where focus goes as it closes: the row that opened it. */
@@ -772,6 +773,9 @@ function FeedDrawer(props: {
     returnFocus: props.returnFocus,
     onClosed: props.onClose,
   });
+  const block = createMemo(() => feedStatusBlock(props.feed, clockNow()));
+  const tone = () => feedRowFacts(props.feed, clockNow()).tone;
+  const errorDetails = () => feedErrorDetails(props.feed);
   const showConfirm = (shown: boolean) => {
     setConfirming(shown);
     (shown ? confirmRemove : removeFeed)?.focus();
@@ -835,6 +839,65 @@ function FeedDrawer(props: {
     }
   };
 
+  // Retry and Remove: in the status block when it offers Retry, else at the
+  // end, so muting a Feed scrolled to its end moves nothing under the finger.
+  const actions = () => (
+    <Show
+      when={!confirming()}
+      fallback={
+        <fieldset class="remove-confirm" aria-labelledby="feed-remove-question">
+          <strong id="feed-remove-question">Remove feed?</strong>
+          <p>
+            Recent items from this feed will disappear. Kept items stay in the
+            archive.
+          </p>
+          <div>
+            <button type="button" onClick={() => showConfirm(false)}>
+              Cancel
+            </button>
+            <button
+              ref={confirmRemove}
+              type="button"
+              class="remove"
+              onClick={() => void props.onRemove().then(overlay.close)}
+            >
+              <Icon name="remove-feed" />
+              Remove
+            </button>
+          </div>
+        </fieldset>
+      }
+    >
+      <Show when={!props.feed.muted}>
+        <button
+          type="button"
+          class="retry"
+          // Busy, not disabled, so focus stays on it while it retries.
+          aria-disabled={retrying() || undefined}
+          aria-busy={retrying()}
+          onClick={retry}
+        >
+          <Show when={retrying()}>
+            <i aria-hidden="true" />
+          </Show>
+          <Show when={!retrying()}>
+            <Icon name="retry" />
+          </Show>
+          {retrying() ? "Retrying…" : "Retry now"}
+        </button>
+      </Show>
+      <button
+        ref={removeFeed}
+        type="button"
+        class="remove-link"
+        onClick={() => showConfirm(true)}
+      >
+        <Icon name="remove-feed" />
+        Remove feed
+      </button>
+    </Show>
+  );
+
   return (
     <div
       ref={layer}
@@ -867,24 +930,38 @@ function FeedDrawer(props: {
               <h2 id="feed-drawer-title" ref={heading} tabIndex={-1}>
                 {displayTitle(props.feed)}
               </h2>
-              <DrawerStatus feed={props.feed} />
             </div>
             <code class="feed-source-url">{props.feed.url}</code>
-            <Show when={props.feed.site_url}>
-              {(siteURL) => (
-                <a href={siteURL()} target="_blank" rel="noreferrer">
-                  Visit site
-                  <Icon name="open-original" />
-                </a>
-              )}
-            </Show>
             <small>{drawerDescriptor(props.feed)}</small>
           </div>
         </header>
-        <Show when={props.feed.muted}>
-          <p class="paused-copy">
-            muted · {props.feed.item_count} items ingested
-          </p>
+        {/* A Feed that isn't fetching cleanly leads with what happened, for
+            how long and when Sema tries again, Retry and Remove beside it
+            (#158). It carries no live region. */}
+        <Show when={block()}>
+          {(lead) => (
+            <section
+              class="feed-status-block"
+              aria-label="Feed Status"
+              data-tone={tone()}
+            >
+              <p>
+                <strong>{lead().lead}</strong>
+                {lead().detail}
+              </p>
+              <Show when={!props.feed.muted}>
+                <div class="drawer-actions">{actions()}</div>
+              </Show>
+            </section>
+          )}
+        </Show>
+        <Show when={errorDetails()}>
+          {(raw) => (
+            <details class="feed-error-details">
+              <summary>Details</summary>
+              <code>{raw()}</code>
+            </details>
+          )}
         </Show>
 
         <label class="drawer-field">
@@ -907,6 +984,20 @@ function FeedDrawer(props: {
             }}
           />
         </label>
+        {/* After Name, so Tab from the heading reaches Name first (#157). */}
+        <Show when={props.feed.site_url}>
+          {(siteURL) => (
+            <a
+              class="drawer-site-link"
+              href={siteURL()}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Visit site
+              <Icon name="open-original" />
+            </a>
+          )}
+        </Show>
         <div class="drawer-field">
           <span>TAGS</span>
           <TagEditor
@@ -942,12 +1033,34 @@ function FeedDrawer(props: {
         </fieldset>
         <section class="drawer-content">
           <h3>CONTENT</h3>
+          {/* The unread count and Feed Lean live here, in words, never on the
+              row (#158). A count that failed stays unavailable. */}
+          <div class="content-row">
+            <span>
+              <strong>Unread Items</strong>
+              <small>Live Items you haven’t read</small>
+            </span>
+            <span class="drawer-unread">
+              {feedCount(props.itemCounts, props.feed.feed_id)?.unread ??
+                "unavailable"}
+            </span>
+          </div>
+          <div class="content-row">
+            <span>
+              <strong>Feed Lean</strong>
+              <small>{feedLeanText(props.feed)}</small>
+            </span>
+          </div>
           <div class="content-row extraction-row">
             <span>
               <strong>Extraction</strong>
-              <small>All ingested Items · excludes Link Items</small>
+              <small>{extractionText(props.feed)} · excludes Link Items</small>
             </span>
-            <ExtractionQuality feed={props.feed} />
+            <Show when={extractionShare(props.feed) !== undefined}>
+              <i class="extraction-bar" aria-hidden="true">
+                <b style={{ width: `${extractionShare(props.feed)}%` }} />
+              </i>
+            </Show>
           </div>
           <label class="content-row generate-row">
             <span>
@@ -996,85 +1109,22 @@ function FeedDrawer(props: {
             <i />
           </label>
         </Show>
-        <Show when={props.feed.last_error}>
-          <div class="last-error">
-            <span>LAST ERROR</span>
-            <code>{props.feed.last_error}</code>
-          </div>
+        <Show when={!block() || props.feed.muted}>
+          <div class="drawer-actions">{actions()}</div>
         </Show>
-
-        <div class="drawer-actions" aria-live="polite">
-          <Show
-            when={!confirming()}
-            fallback={
-              <div class="remove-confirm">
-                <strong>Remove feed?</strong>
-                <p>
-                  Recent items from this feed will disappear. Kept items stay in
-                  the archive.
-                </p>
-                <div>
-                  <button type="button" onClick={() => showConfirm(false)}>
-                    Cancel
-                  </button>
-                  <button
-                    ref={confirmRemove}
-                    type="button"
-                    class="remove"
-                    onClick={() => void props.onRemove().then(overlay.close)}
-                  >
-                    <Icon name="remove-feed" />
-                    Remove
-                  </button>
-                </div>
-              </div>
-            }
-          >
-            <button
-              type="button"
-              class="retry"
-              disabled={props.feed.muted}
-              // Busy, not disabled, so focus stays on it while it retries.
-              aria-disabled={retrying() || undefined}
-              aria-busy={retrying()}
-              onClick={retry}
-            >
-              <Show when={retrying()}>
-                <i aria-hidden="true" />
-              </Show>
-              <Show when={!retrying()}>
-                <Icon name="retry" />
-              </Show>
-              {retrying() ? "Retrying…" : "Retry now"}
-            </button>
-            <button
-              ref={removeFeed}
-              type="button"
-              class="remove-link"
-              onClick={() => showConfirm(true)}
-            >
-              <Icon name="remove-feed" />
-              Remove feed
-            </button>
-          </Show>
-        </div>
       </aside>
     </div>
   );
 }
 
-function FeedRow(props: {
-  feed: Feed;
-  itemCounts: FeedItemCounts | undefined;
-  onOpen(): void;
-}) {
-  const since = createMemo(() => brokenSince(props.feed));
+function FeedRow(props: { feed: Feed; onOpen(): void }) {
+  const facts = createMemo(() => feedRowFacts(props.feed, clockNow()));
   return (
     <button
       type="button"
       class="feed-manage-row"
       classList={{ muted: props.feed.muted }}
-      aria-label={`${displayTitle(props.feed)}, ${props.feed.status} feed`}
+      aria-label={`${displayTitle(props.feed)}, ${facts().spoken}`}
       data-feed-id={props.feed.feed_id}
       onClick={props.onOpen}
     >
@@ -1089,75 +1139,23 @@ function FeedRow(props: {
             {(tag) => <span class="tag-chip">{tag}</span>}
           </For>
         </div>
-        <small>
-          {feedDescriptor(props.feed)} · {cadenceLabel(props.feed)}
-          {!props.feed.muted &&
-          feedCount(props.itemCounts, props.feed.feed_id)?.all === 0
-            ? " · nothing this week"
-            : ""}
+        {/* One line of facts, "domain · cause · age" (#158). */}
+        <small class="feed-row-facts">
+          <span>{facts().domain}</span>
+          <Show when={facts().cause}>
+            {(cause) => (
+              <>
+                {" · "}
+                <span class="feed-cause" data-tone={facts().tone}>
+                  {cause()}
+                </span>
+              </>
+            )}
+          </Show>
+          <Show when={facts().age}>{(age) => ` · ${age()}`}</Show>
         </small>
       </div>
-      <span
-        class="feed-unread"
-        classList={{
-          zero: feedCount(props.itemCounts, props.feed.feed_id)?.unread === 0,
-        }}
-        title="Unread items"
-      >
-        {feedCount(props.itemCounts, props.feed.feed_id)?.unread}
-      </span>
-      <span class="feed-row-status">
-        <StatusBadge feed={props.feed} since={since()} />
-      </span>
-      <span class="feed-row-prior">
-        <Show when={!props.feed.muted}>
-          <PriorBadge feed={props.feed} />
-        </Show>
-      </span>
-      <time
-        title={
-          since()
-            ? `${new Date(since() ?? "").toLocaleString()}${props.feed.last_error ? ` · ${props.feed.last_error}` : ""}`
-            : undefined
-        }
-      >
-        {feedFetchLabel(
-          props.feed,
-          since()
-            ? relativeTime(since() ?? "")
-            : props.feed.last_fetch_at
-              ? relativeTime(props.feed.last_fetch_at)
-              : undefined,
-        )}
-      </time>
     </button>
-  );
-}
-
-function ExtractionQuality(props: { feed: Feed }) {
-  const available = () =>
-    props.feed.extraction_success_rate !== undefined &&
-    props.feed.average_extract_quality !== undefined;
-  const label = () => {
-    if (available())
-      return `${Math.round((props.feed.extraction_success_rate ?? 0) * 100)}% · ${(props.feed.average_extract_quality ?? 0).toFixed(2)}`;
-    if ((props.feed.item_count ?? 0) > (props.feed.link_item_count ?? 0))
-      return "not yet";
-    return "— · —";
-  };
-  return (
-    <div class="quality-value">
-      <Show when={available()}>
-        <i>
-          <b
-            style={{
-              width: `${Math.round((props.feed.extraction_success_rate ?? 0) * 100)}%`,
-            }}
-          />
-        </i>
-      </Show>
-      <span>{label()}</span>
-    </div>
   );
 }
 
@@ -1612,66 +1610,6 @@ function FeedIcon(props: { feed: Feed; size?: BadgeSize }) {
       size={props.size ?? 20}
       class="feed-icon"
     />
-  );
-}
-
-function DrawerStatus(props: { feed: Feed }) {
-  const name = (): IconName => `status-${props.feed.status}`;
-  return (
-    <span class="drawer-status">
-      <Icon name={name()} />
-      <span>{props.feed.status}</span>
-    </span>
-  );
-}
-
-function StatusBadge(props: { feed: Feed; since?: string }) {
-  const description = () => {
-    const since = props.since;
-    const days = since
-      ? Math.floor((Date.now() - Date.parse(since)) / 86400000)
-      : 0;
-    const duration = since
-      ? `, failing for ${days === 0 ? "less than a day" : `${days} ${days === 1 ? "day" : "days"}`}`
-      : "";
-    if (props.feed.refused_since) return `Refused${duration}`;
-    return `${props.feed.status}: ${props.feed.error_count} consecutive fetch failures${duration}`;
-  };
-  return (
-    <Show when={props.feed.status !== "ok"}>
-      <span
-        role="status"
-        class={`feed-status ${props.feed.status}`}
-        title={description()}
-        aria-label={description()}
-      >
-        {props.feed.status}
-      </span>
-    </Show>
-  );
-}
-
-function PriorBadge(props: { feed: Feed }) {
-  const variant = () =>
-    props.feed.prior > 0.0005
-      ? "positive"
-      : props.feed.prior < -0.0005
-        ? "negative"
-        : "neutral";
-  const description = () =>
-    `${formatPrior(props.feed.prior)}: based on ${props.feed.prior_signals} signals in the last 90 days`;
-  return (
-    <span class="prior-wrap">
-      <span
-        role="status"
-        class="prior-badge"
-        classList={{ [variant()]: true }}
-        title={description()}
-        aria-label={description()}
-      >
-        {formatPrior(props.feed.prior)}
-      </span>
-    </span>
   );
 }
 

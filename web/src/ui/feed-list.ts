@@ -1,5 +1,5 @@
 import { clockNow } from "../clock";
-import { agoPhrase, relativeAgo } from "../relative-time";
+import { relativeAgo } from "../relative-time";
 import type { Feed } from "../types";
 
 export function upsertFeed(
@@ -15,28 +15,16 @@ export function upsertFeed(
   );
 }
 
-export function feedFetchLabel(
-  feed: Pick<Feed, "status">,
-  age?: string,
-): string {
-  if (feed.status === "muted") return "muted";
-  if (feed.status === "slowed" || feed.status === "broken")
-    return age ? `${feed.status} ${age}` : feed.status;
-  return age ? agoPhrase(age) : "never";
-}
-
-export function feedDescriptor(feed: Feed): string {
-  if (feed.connector === "youtube") return "YouTube";
-  return domainName(feed.url);
-}
-
 export function drawerDescriptor(feed: Feed): string {
-  const checked = feed.last_fetch_at
-    ? `checked ${relativeAgo(feed.last_fetch_at, clockNow())}`
-    : "not checked yet";
-  if (feed.connector === "youtube") return `YouTube · uploads · ${checked}`;
-  return feed.last_fetch_at
-    ? `last fetched ${relativeAgo(feed.last_fetch_at, clockNow())}`
+  // A failed attempt was tried, not fetched (#158).
+  const failed = feed.error_count > 0 || Boolean(feed.refused_since);
+  const when = feed.last_fetch_at
+    ? relativeAgo(feed.last_fetch_at, clockNow())
+    : undefined;
+  if (feed.connector === "youtube")
+    return `YouTube · uploads · ${when ? `${failed ? "tried" : "checked"} ${when}` : "not checked yet"}`;
+  return when
+    ? `last ${failed ? "tried" : "fetched"} ${when}`
     : "not fetched yet";
 }
 
