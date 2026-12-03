@@ -604,9 +604,12 @@ export function Feeds(props: {
             <strong>OPML</strong>
             <span>Move titles, tags, mute state, and intervals.</span>
           </div>
+          {/* Import is the control; the input only opens the chooser. */}
           <input
             ref={input}
             type="file"
+            tabindex="-1"
+            aria-hidden="true"
             accept=".opml,.xml,text/xml,application/xml"
             onChange={(event) => importFile(event.currentTarget.files?.[0])}
           />
