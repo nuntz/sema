@@ -1345,10 +1345,11 @@ test("phone floating controls drop by the standalone viewport gap", async ({
   await page.setViewportSize({ width: 390, height: 780 });
   await openFixture(page, "grid");
   // Stand in for WebKit bug 301994: the layout viewport ends 62px above the screen.
+  // The Feed removal Undo rides in the notice stack (#161).
   await page.addStyleTag({ content: ":root { --viewport-gap: 62px; }" });
   const bottoms = await page.evaluate(() =>
     Object.fromEntries(
-      ["notice-stack", "feed-undo", "new-items-pill"].map((name) => {
+      ["notice-stack", "new-items-pill"].map((name) => {
         const probe = document.createElement("div");
         probe.className = name;
         document.body.append(probe);
@@ -1360,7 +1361,6 @@ test("phone floating controls drop by the standalone viewport gap", async ({
   );
   expect(bottoms).toEqual({
     "notice-stack": `${12 - 62}px`,
-    "feed-undo": `${26 - 62}px`,
     "new-items-pill": `${3 - 62}px`,
   });
 });
