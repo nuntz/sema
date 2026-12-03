@@ -228,7 +228,10 @@ for (const { width, touch } of cells)
             { status: 500, json: { error: "internal server error" } },
             {
               status: 400,
-              json: { error: "a feed may have at most 10 tags" },
+              json: {
+                error: "A Feed carries up to 10 Tags.",
+                kind: "too_many_tags",
+              },
             },
             {
               status: 202,
@@ -253,7 +256,7 @@ for (const { width, touch } of cells)
         await expect(page.getByText("Couldn’t add feed")).toHaveCount(0);
 
         await press(touch, primary);
-        await expect(message).toHaveText("a feed may have at most 10 tags");
+        await expect(message).toHaveText("A Feed carries up to 10 Tags.");
         await expect(dialog).toBeVisible();
 
         // Choosing another candidate clears the message.
