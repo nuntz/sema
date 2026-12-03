@@ -1980,3 +1980,26 @@ test("Add feed opened without focusing its button returns focus to it", async ({
   await expect(dialog).toBeHidden();
   await expect(add).toBeFocused();
 });
+
+// A Feed restored by Undo keeps its ID; closing its drawer later returns
+// focus to its own row, not to the neighbour that took focus when it was
+// removed (#156).
+test("closing a restored Feed's drawer focuses its own row", async ({
+  page,
+}) => {
+  await openManager(page);
+  const { drawer } = await openDrawer(page, "key", "Journal 010");
+  await drawer.getByRole("button", { name: "Remove feed" }).click();
+  await drawer.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  await expect(
+    page.locator(".feed-manage-row[data-feed-id='feed-11']"),
+  ).toBeFocused();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  const row = page.locator(".feed-manage-row[data-feed-id='feed-10']");
+  await expect(row).toHaveCount(1);
+  await openDrawer(page, "key", "Journal 010");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(row).toBeFocused();
+});

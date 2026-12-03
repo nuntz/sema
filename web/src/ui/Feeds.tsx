@@ -180,6 +180,9 @@ export function Feeds(props: {
   const drawerReturn = (id: string) => {
     const removal =
       focusAfterRemoval?.removed === id ? focusAfterRemoval : undefined;
+    // Once used: Undo restores a Feed with the same ID, whose drawer then
+    // returns focus to its own row (#156).
+    focusAfterRemoval = undefined;
     return rowFor(removal ? removal.next : id) ?? searchInput;
   };
 
