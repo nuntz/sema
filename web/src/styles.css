@@ -201,6 +201,8 @@
   --settings-header-control-fg: var(--fg-tertiary);
   --settings-header-key-fg: var(--fg-secondary);
   --feed-drawer-bg: var(--panel);
+  /* Settings' 13px bookkeeping: --fg-quaternary falls under 4.5:1 on paper (#162, #165). */
+  --settings-quiet-fg: var(--fg-quaternary);
 
   /* Legacy aliases remain exact in dark and map onto paper surfaces in light. */
   --bg: var(--surface-page);
@@ -538,6 +540,7 @@
   --settings-header-control-fg: var(--chrome-fg-tertiary);
   --settings-header-key-fg: var(--chrome-fg-primary);
   --feed-drawer-bg: var(--surface-page);
+  --settings-quiet-fg: var(--fg-tertiary);
   --raised: #e3e0d9;
   --surface: #ffffff;
   --surface-2: #f4f1ea;
@@ -741,6 +744,7 @@
     --settings-header-control-fg: var(--chrome-fg-tertiary);
     --settings-header-key-fg: var(--chrome-fg-primary);
     --feed-drawer-bg: var(--surface-page);
+    --settings-quiet-fg: var(--fg-tertiary);
     --raised: #e3e0d9;
     --surface: #ffffff;
     --surface-2: #f4f1ea;
@@ -1697,6 +1701,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .key-row span { color: var(--fg-tertiary); font-size: var(--type-sm); }
 
 .feeds-view { height: 100%; overflow: auto; background: var(--bg); }
+/* Every quiet line in Settings, the drawer and Add feed included, is 13px
+   bookkeeping, so it reads Settings' quiet colour, which clears 4.5:1 on paper. */
+.feeds-view { --fg-quaternary: var(--settings-quiet-fg); }
 .feeds-header { height: calc(var(--hdr-h) + var(--safe-top)); min-height: calc(var(--hdr-h) + var(--safe-top)); padding: var(--safe-top) var(--hdr-pad-x) 0; display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--settings-header-rule); background: var(--settings-header-bg); }
 .feeds-header .app-mark { color: var(--accent-loud); --sema-mark-rows: var(--chrome-fg-tertiary); }
 .feeds-header .app-mark > span { color: var(--chrome-fg-primary); }
@@ -2078,7 +2085,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .feed-manage-list { min-height: 70px; border-bottom: 1px solid var(--line); }
 .feed-manage-row { width: 100%; min-height: 60px; padding: 13px 2px; display: grid; grid-template-columns: 18px minmax(0, 1fr) minmax(2ch, auto) auto auto max-content; align-items: center; gap: 12px; border-top: 1px solid var(--line); border-radius: 0; background: transparent; text-align: left; cursor: pointer; transition: background 100ms ease; }
 .feed-manage-row:hover, .feed-manage-row:focus-visible { margin: 0 -10px; padding-right: 12px; padding-left: 12px; background: var(--control-wash-faint); }
-.feed-manage-row.muted { opacity: .55; }
+/* A muted row dims only its title, which keeps 4.5:1 in both themes. */
+.feed-manage-row.muted .feed-row-copy strong { color: var(--fg-quaternary); }
 .feed-icon { width: 18px; height: 18px; flex: none; border-radius: 4px; object-fit: cover; }
 .feed-icon.fallback { display: grid; place-items: center; background: var(--surface-fallback); color: var(--fg-quaternary); font-style: normal; }
 .feed-row-copy { min-width: 0; }
@@ -2114,7 +2122,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .feed-drawer { position: relative; width: min(420px, 100%); height: 100%; padding: calc(24px + var(--safe-top)) 24px 30px; overflow-y: auto; background: var(--feed-drawer-bg); box-shadow: var(--shadow-drawer); animation: drawer-in 180ms ease-out; }
 @keyframes drawer-in { from { transform: translateX(20px); opacity: .8; } }
 @keyframes drawer-scrim-in { from { background: transparent; } }
-.drawer-close { position: absolute; top: calc(15px + var(--safe-top)); right: 15px; width: 30px; height: 30px; display: grid; place-items: center; background: transparent; color: var(--fg-disabled); }
+.drawer-close { position: absolute; top: calc(15px + var(--safe-top)); right: 15px; width: 30px; height: 30px; display: grid; place-items: center; background: transparent; color: var(--fg-quaternary); }
 .feed-drawer > header { padding: 2px 34px 20px 0; display: flex; gap: 12px; border-bottom: 1px solid var(--line); }
 .feed-drawer > header .feed-icon { width: 24px; height: 24px; }
 .feed-drawer > header > div { min-width: 0; flex: 1; }
@@ -2191,7 +2199,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .add-feed-dialog > header { display: flex; justify-content: space-between; gap: 20px; }
 .add-feed-dialog h2 { margin: 0; color: var(--fg-primary); font: 400 var(--type-xl)/1.2 "Newsreader", Georgia, serif; }
 .add-feed-dialog header p { margin: 5px 0 0; color: var(--fg-tertiary); font-size: var(--type-sm); }
-.add-feed-dialog header button { width: 30px; height: 30px; display: grid; place-items: center; background: transparent; color: var(--fg-disabled); }
+.add-feed-dialog header button { width: 30px; height: 30px; display: grid; place-items: center; background: transparent; color: var(--fg-quaternary); }
 .add-address { margin-top: 20px; display: block; }
 .add-address > div { position: relative; }
 .add-address .field-spinner { position: absolute; top: 11px; right: 11px; }
