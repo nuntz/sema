@@ -607,9 +607,11 @@ export function Feeds(props: {
             <strong>OPML</strong>
             <span>Move titles, Tags, Mute and Cadence.</span>
           </div>
+          {/* Import is the control; the input only opens the chooser. */}
           <input
             ref={input}
             type="file"
+            hidden
             accept=".opml,.xml,text/xml,application/xml"
             onChange={(event) => importFile(event.currentTarget.files?.[0])}
           />
@@ -628,7 +630,8 @@ export function Feeds(props: {
 
         <section class="keyboard-preference" aria-label="Keyboard settings">
           <h2>Keyboard</h2>
-          <label>
+          <label class="settings-toggle">
+            <span>Letter and symbol shortcuts</span>
             <input
               type="checkbox"
               checked={props.characterShortcuts ?? true}
@@ -636,7 +639,7 @@ export function Feeds(props: {
                 props.onCharacterShortcuts?.(event.currentTarget.checked)
               }
             />
-            Letter and symbol shortcuts
+            <i />
           </label>
           <p>
             Use letters and sequences such as g → t. Turn off for speech input.
@@ -862,6 +865,7 @@ function FeedDrawer(props: {
                   classList={{
                     active: cadencePin(props.feed) === interval,
                   }}
+                  aria-pressed={cadencePin(props.feed) === interval}
                   onClick={() => void patch({ fetch_interval_h: interval })}
                 >
                   {interval === null ? "Auto" : `${interval}h`}
