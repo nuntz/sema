@@ -1560,6 +1560,10 @@ for (const width of overlayWidths)
         for (const [name, target] of Object.entries(targets))
           expect(await height(target), name).toBeGreaterThanOrEqual(44);
         const { drawer } = await openDrawer(page, "touch", "Journal 010");
+        // Measured once the sheet has risen, not mid-transform.
+        await animationsFinished(page.locator(".feed-drawer-layer"), {
+          subtree: true,
+        });
         expect(
           await height(drawer.getByRole("link", { name: "Visit site" })),
           "Visit site",
