@@ -95,6 +95,7 @@ export function Feeds(props: {
   const [feeds, { refetch, mutate: setFeeds }] = createResource(() =>
     props.api.feeds(),
   );
+  const phone = createMediaQuery(phoneViewportQuery);
   const [account, { refetch: refetchAccount, mutate: setAccount }] =
     createResource(() => props.api.me());
   const [filter, setFilter] = createSignal<FeedFilter>("all");
@@ -400,7 +401,10 @@ export function Feeds(props: {
     >
       <header class="feeds-header">
         <AppMark onActivate={props.onBack} />
-        <span>/ feeds &amp; settings</span>
+        {/* A phone's crumb is short enough to keep the header on one line. */}
+        <span class="feeds-crumb">
+          {phone() ? "/ settings" : "/ feeds & settings"}
+        </span>
         <span class="feeds-summary">
           {feeds()?.length ?? 0} feeds · {attention()} need attention
         </span>

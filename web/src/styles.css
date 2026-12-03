@@ -1722,7 +1722,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .feeds-header > span { color: var(--settings-header-fg); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 .feeds-header .feeds-summary { margin-left: auto; font-size: var(--type-xs); }
 .feeds-header .keys-chip { border-color: var(--settings-header-control-border); background: var(--settings-header-control-bg); color: var(--settings-header-key-fg); }
-.signout { height: 30px; padding: 0 10px; border-radius: 6px; background: var(--settings-header-control-bg); color: var(--settings-header-control-fg); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; }
+.signout { height: 30px; padding: 0 10px; white-space: nowrap; border-radius: 6px; background: var(--settings-header-control-bg); color: var(--settings-header-control-fg); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 .feeds-header :is(.keys-chip, .signout):hover { background: var(--settings-header-control-hover-bg); }
 /* Success is neutral and an error is Alarm: lime marks state, not outcomes. */
 .form-message { color: var(--fg-secondary); font: 400 var(--type-xs)/1.5 "IBM Plex Mono", monospace; }
@@ -2018,6 +2018,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .key-groups { grid-template-columns: 1fr; }
   .feeds-header { height: calc(var(--hdr-h-compact) + var(--safe-top)); min-height: calc(var(--hdr-h-compact) + var(--safe-top)); padding: var(--safe-top) var(--hdr-pad-x-mobile) 0; }
   .feeds-summary { display: none; }
+  /* The phone header holds the mark, "/ settings" and sign out on one line;
+     the Keyboard section stays in the body (#158). */
+  .feeds-header .keys-chip { display: none; }
+  .feeds-header .signout { margin-left: auto; }
   .cold-start { padding: 0 12px; }
   .archive-empty, .grid-state { min-height: calc(100vh - var(--hdr-h-compact) - var(--safe-top)); }
   .archive-empty h1, .grid-state h1 { font-size: var(--type-xl); }
@@ -2096,6 +2100,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .feed-row-copy { min-width: 0; }
 .feed-row-copy > div { min-width: 0; display: flex; align-items: center; gap: 7px; }
 .feed-row-copy strong { overflow: hidden; color: var(--fg-primary); font: 500 var(--type-md)/1.3 "Instrument Sans", sans-serif; white-space: nowrap; text-overflow: ellipsis; }
+.feeds-crumb { white-space: nowrap; }
 /* The row's facts are bookkeeping, so mono (the Edge Print Rule): broken in
    Alarm, refused and slowed neutral, muted faint (#158). */
 .feed-row-copy small { max-width: 100%; margin-top: 3px; display: block; overflow: hidden; color: var(--fg-quaternary); font: 400 var(--type-xs)/1.4 "IBM Plex Mono", monospace; white-space: nowrap; text-overflow: ellipsis; }
@@ -2467,6 +2472,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .feed-sort > .sort-menu-icon { display: none; }
   .feed-manage-row { min-height: 56px; gap: 9px; }
   .feed-row-copy .tag-chip { display: none; }
+  /* A phone gives the title the row's width and up to two lines (#158). */
+  .feed-row-copy strong { display: -webkit-box; white-space: normal; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   .feed-transfer { align-items: flex-end; }
   .feed-transfer span { display: none; }
   .feed-operations > div { align-items: flex-start; flex-direction: column; gap: 8px; }
@@ -3028,6 +3035,12 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 @media (max-width: 723px) { .article .reader-sources { margin-bottom: 18px; } }
 
 .feed-manager-title p button { padding: 0; background: transparent; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+@media (pointer: coarse) {
+  /* Under touch the counts line's button and View keyboard shortcuts take
+     44px targets (#158). */
+  .feed-manager-title p { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0.3em; }
+  .feed-manager-title p button, .keyboard-preference > button { min-height: var(--touch-min); }
+}
 .feed-filters { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 7px; overflow-x: auto; scrollbar-width: none; padding: 3px 0 14px; }
 .feed-filters::-webkit-scrollbar { display: none; }
 .feed-filters .tag-chip { flex: none; height: 32px; background: transparent; }

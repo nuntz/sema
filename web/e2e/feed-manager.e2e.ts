@@ -1375,3 +1375,194 @@ for (const overlay of overlays)
         await expect(layer).toHaveCount(0);
       });
     });
+
+const title40 = "The Quarterly Review of Typographic Arts";
+const title120 =
+  "An Exceedingly Long Newsletter Title About Architecture, Urbanism, Landscape and the Slow History of Public Squares and Parks".slice(
+    0,
+    120,
+  );
+/** 500 Feeds, among them a 40-character title, a 120-character title and a
+ * Feed with no title. */
+const worstCaseFeeds = (): Feed[] => [
+  ...fixtures.map((feed) =>
+    feed.feed_id === "feed-11"
+      ? { ...feed, title: title40 }
+      : feed.feed_id === "feed-12"
+        ? { ...feed, title: title120 }
+        : feed.feed_id === "feed-13"
+          ? { ...feed, title: undefined, url: "https://untitled.example/feed" }
+          : feed,
+  ),
+  ...Array.from({ length: 180 }, (_, index) => ({
+    ...fixtures[8],
+    feed_id: `feed-${320 + index}`,
+    title: `Journal ${320 + index}`,
+    url: `https://journal-${320 + index}.example/feed`,
+  })),
+];
+
+/** How many of `element`'s characters, spaces aside, are drawn inside its
+ * own box, so not cut by an ellipsis or a clamp. */
+const visibleCharacters = (element: Locator) =>
+  element.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const text = el.firstChild as Text;
+    let shown = 0;
+    for (let index = 0; index < text.data.length; index++) {
+      if (/\s/.test(text.data[index])) continue;
+      const range = document.createRange();
+      range.setStart(text, index);
+      range.setEnd(text, index + 1);
+      const rect = range.getBoundingClientRect();
+      if (
+        rect.width > 0 &&
+        rect.left >= box.left - 0.5 &&
+        rect.right <= box.right + 0.5 &&
+        rect.top >= box.top - 0.5 &&
+        rect.bottom <= box.bottom + 0.5
+      )
+        shown++;
+    }
+    return shown;
+  });
+
+/** The distinct lines `element`'s text is drawn on. */
+const textLines = (element: Locator) =>
+  element.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set(
+      [...range.getClientRects()]
+        .filter((rect) => rect.width > 0)
+        .map((rect) => Math.round(rect.top + rect.height / 2)),
+    ).size;
+  });
+
+// Every width in both themes, a mouse from the phone edge and touch below
+// it, over 500 Feeds with the worst titles (#158): the phone gives a title
+// the full width and two lines, the header stays on one line, targets take
+// 44px under touch, and the list holds no live region per row.
+for (const width of overlayWidths)
+  for (const theme of ["dark", "light"] as const)
+    test.describe(() => {
+      const phone = width < phoneViewportMaxWidth;
+      test.use({ hasTouch: phone });
+      test(`rows, header and targets fit 500 Feeds at ${width}px (${theme})`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ colorScheme: theme });
+        await openManager(page, { feeds: worstCaseFeeds() });
+        expect(title40).toHaveLength(40);
+        expect(title120).toHaveLength(120);
+
+        expect(
+          await page.locator(".feeds-view [role='status']").count(),
+        ).toBeLessThanOrEqual(2);
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          )
+          .toBe(true);
+
+        const row = (title: string) =>
+          page.locator(".feed-manage-row").filter({ hasText: title });
+        const title = (name: string) => row(name).locator("strong");
+        await expect
+          .poll(() => visibleCharacters(title(title40)))
+          .toBeGreaterThanOrEqual(24);
+        await expect(title("untitled.example")).toHaveText(
+          "untitled.example/feed",
+        );
+        for (const name of [title40, title120, "untitled.example"]) {
+          const facts = row(name).locator(".feed-row-facts");
+          await expect(facts).toBeVisible();
+          // The facts line sits under the title on one line, inside the row.
+          await expect.poll(() => textLines(facts)).toBe(1);
+          await expect
+            .poll(() =>
+              row(name).evaluate((el) => {
+                const box = el.getBoundingClientRect();
+                const title = el.querySelector("strong");
+                const facts = el.querySelector(".feed-row-facts");
+                if (!title || !facts) return false;
+                const t = title.getBoundingClientRect();
+                const f = facts.getBoundingClientRect();
+                return (
+                  t.right <= box.right + 0.5 &&
+                  f.right <= box.right + 0.5 &&
+                  f.top >= t.bottom - 0.5
+                );
+              }),
+            )
+            .toBe(true);
+        }
+        if (phone) {
+          // The title takes the row's width and up to two lines.
+          await expect
+            .poll(() =>
+              title(title120).evaluate((el) =>
+                Math.round(
+                  el.getBoundingClientRect().height /
+                    Number.parseFloat(getComputedStyle(el).lineHeight),
+                ),
+              ),
+            )
+            .toBe(2);
+          await expect
+            .poll(() => visibleCharacters(title(title40)))
+            .toBe(title40.replaceAll(" ", "").length);
+        }
+
+        // The header: on a phone the crumb reads "/ settings", "? keys" is
+        // hidden, and every control sits on the one line.
+        const header = page.locator(".feeds-header");
+        const crumb = header.locator(".feeds-crumb");
+        await expect(crumb).toHaveText(
+          phone ? "/ settings" : "/ feeds & settings",
+        );
+        await expect(
+          header.getByRole("button", { name: "? keys" }),
+        ).toBeVisible({ visible: !phone });
+        const signOut = header.getByRole("button", { name: "sign out" });
+        await expect.poll(() => textLines(signOut)).toBe(1);
+        await expect.poll(() => textLines(crumb)).toBe(1);
+        await expect
+          .poll(() =>
+            header.evaluate((el) => {
+              const shown = [...el.children].filter(
+                (child) => child.getClientRects().length > 0,
+              );
+              const middles = shown.map((child) => {
+                const rect = child.getBoundingClientRect();
+                return rect.top + rect.height / 2;
+              });
+              return Math.max(...middles) - Math.min(...middles);
+            }),
+          )
+          .toBeLessThanOrEqual(2);
+
+        if (!phone) return;
+        // Under touch each of these takes a 44px target.
+        const height = (locator: Locator) =>
+          locator.evaluate((el) => el.getBoundingClientRect().height);
+        const targets = {
+          "need attention": page
+            .locator(".feed-manager-title")
+            .getByRole("button", { name: /need attention/ }),
+          "View keyboard shortcuts": page.getByRole("button", {
+            name: "View keyboard shortcuts",
+          }),
+        };
+        for (const [name, target] of Object.entries(targets))
+          expect(await height(target), name).toBeGreaterThanOrEqual(44);
+        const { drawer } = await openDrawer(page, "touch", "Journal 010");
+        expect(
+          await height(drawer.getByRole("link", { name: "Visit site" })),
+          "Visit site",
+        ).toBeGreaterThanOrEqual(44);
+      });
+    });
