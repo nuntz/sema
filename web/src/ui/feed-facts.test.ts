@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Feed } from "../types";
-import { feedRowFacts, feedStatusBlock, httpReason } from "./feed-facts";
+import {
+  extractionText,
+  feedLeanText,
+  feedRowFacts,
+  feedStatusBlock,
+  httpReason,
+} from "./feed-facts";
 import { drawerDescriptor } from "./feed-list";
 
 const now = Date.parse("2026-09-13T12:00:00Z");
@@ -240,5 +246,40 @@ describe("the drawer's fetch line", () => {
         }),
       ),
     ).toBe("last fetched 2h ago");
+  });
+});
+
+describe("Feed Lean", () => {
+  it.each([
+    [0.05, 14, "Your Signals lift this Feed slightly · 14 in 90 days"],
+    [0.24, 30, "Your Signals lift this Feed · 30 in 90 days"],
+    [-0.041, 3, "Your Signals lower this Feed slightly · 3 in 90 days"],
+    [-0.1, 1, "Your Signals lower this Feed · 1 in 90 days"],
+    [0, 0, "No lean yet"],
+    [0.0002, 2, "No lean yet"],
+  ])(
+    "reads a lean of %f from %i Signals as a sentence",
+    (prior, signals, text) => {
+      expect(feedLeanText(feed({ prior, prior_signals: signals }))).toBe(text);
+    },
+  );
+});
+
+describe("Extraction", () => {
+  it("says the share of Items with a body, without the quality average", () => {
+    expect(
+      extractionText(
+        feed({ extraction_success_rate: 0.92, average_extract_quality: 0.81 }),
+      ),
+    ).toBe("Bodies extracted for 92% of Items");
+  });
+
+  it("says when nothing is measured yet, or there is nothing to extract", () => {
+    expect(extractionText(feed({ item_count: 10, link_item_count: 2 }))).toBe(
+      "Not measured yet",
+    );
+    expect(extractionText(feed({ item_count: 10, link_item_count: 10 }))).toBe(
+      "No Items to extract",
+    );
   });
 });

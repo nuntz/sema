@@ -71,13 +71,13 @@ export function feedFilterCounts(
   return counts;
 }
 
+/** The list's orders. A row shows no unread count or Feed Lean, so neither
+ * orders it (#158). */
 export type FeedSort =
   | "title"
   | "updated"
   | "errors"
-  | "prior"
-  | "quality"
-  | "unread"
+  | "extraction"
   | "quietest";
 export function compareFeeds(
   sort: FeedSort,
@@ -86,13 +86,11 @@ export function compareFeeds(
   return (first, second) => {
     const title = () =>
       displayFeedTitle(first).localeCompare(displayFeedTitle(second));
-    if (sort === "unread" || sort === "quietest") {
+    if (sort === "quietest") {
       const a = feedCount(counts, first.feed_id);
       const b = feedCount(counts, second.feed_id);
       if (!a || !b) return title();
-      return (
-        (sort === "unread" ? b.unread - a.unread : a.all - b.all) || title()
-      );
+      return a.all - b.all || title();
     }
     switch (sort) {
       case "updated":
@@ -103,15 +101,11 @@ export function compareFeeds(
         );
       case "errors":
         return statusWeight(second) - statusWeight(first) || title();
-      case "prior":
-        return second.prior - first.prior || title();
-      case "quality":
+      case "extraction":
+        // The lowest share first; a Feed not measured yet last.
         return (
           (first.extraction_success_rate ?? 2) -
-            (second.extraction_success_rate ?? 2) ||
-          (first.average_extract_quality ?? 2) -
-            (second.average_extract_quality ?? 2) ||
-          title()
+            (second.extraction_success_rate ?? 2) || title()
         );
       default:
         return title();

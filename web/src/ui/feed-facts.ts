@@ -272,3 +272,28 @@ function nextTry(at: string, now: number): string {
 export function feedErrorDetails(feed: Feed): string | undefined {
   return feed.last_error || (feed.refused_since ? feed.last_status : undefined);
 }
+
+/** A Feed's Lean as the drawer says it, never as a score (#158). Under 0.10
+ * either way the Signals move it "slightly". */
+export function feedLeanText(feed: Feed): string {
+  const lean = feed.prior;
+  if (Math.abs(lean) < 0.0005) return "No lean yet";
+  const way = lean > 0 ? "lift" : "lower";
+  const slightly = Math.abs(lean) < 0.1 ? " slightly" : "";
+  return `Your Signals ${way} this Feed${slightly} · ${feed.prior_signals} in 90 days`;
+}
+
+/** The share of a Feed's Items whose body Sema extracted. */
+export function extractionShare(feed: Feed): number | undefined {
+  return feed.extraction_success_rate === undefined
+    ? undefined
+    : Math.round(feed.extraction_success_rate * 100);
+}
+
+export function extractionText(feed: Feed): string {
+  const share = extractionShare(feed);
+  if (share !== undefined) return `Bodies extracted for ${share}% of Items`;
+  if ((feed.item_count ?? 0) > (feed.link_item_count ?? 0))
+    return "Not measured yet";
+  return "No Items to extract";
+}

@@ -25,7 +25,6 @@ import {
   filterFeeds,
 } from "../feed-manager";
 import { createMediaQuery } from "../media-query";
-import { formatPrior } from "../ranking-display";
 import type { Feed, FeedCandidate, FeedItemCounts } from "../types";
 import { phoneViewportQuery } from "../viewport";
 import { DestinationSettings } from "./DestinationSettings";
@@ -35,7 +34,14 @@ import {
   discoveredCandidateState,
   discoveryErrorMessage,
 } from "./feed-discovery";
-import { feedErrorDetails, feedRowFacts, feedStatusBlock } from "./feed-facts";
+import {
+  extractionShare,
+  extractionText,
+  feedErrorDetails,
+  feedLeanText,
+  feedRowFacts,
+  feedStatusBlock,
+} from "./feed-facts";
 import { domainName, drawerDescriptor, upsertFeed } from "./feed-list";
 import { createFeedsOverlay } from "./feeds-overlay";
 import {
@@ -448,12 +454,10 @@ export function Feeds(props: {
               }
             >
               <option value="title">Title (A–Z)</option>
-              <option value="unread">Unread</option>
               <option value="quietest">Quietest this week</option>
               <option value="updated">Last update</option>
               <option value="errors">Errors first</option>
-              <option value="prior">Prior</option>
-              <option value="quality">Extraction quality</option>
+              <option value="extraction">Extraction</option>
             </select>
             <Icon name="chevron-down" class="sort-menu-icon" />
           </label>
@@ -608,11 +612,7 @@ export function Feeds(props: {
               {(id) => (
                 <Show when={feedsByID().get(id)}>
                   {(feed) => (
-                    <FeedRow
-                      feed={feed()}
-                      itemCounts={props.itemCounts}
-                      onOpen={() => setSelectedID(id)}
-                    />
+                    <FeedRow feed={feed()} onOpen={() => setSelectedID(id)} />
                   )}
                 </Show>
               )}
@@ -703,6 +703,7 @@ export function Feeds(props: {
               <FeedDrawer
                 api={props.api}
                 feed={feed()}
+                itemCounts={props.itemCounts}
                 allTags={allTags()}
                 mayAnimate={props.mayAnimate}
                 returnFocus={() => drawerReturn(id)}
@@ -738,6 +739,7 @@ export function Feeds(props: {
 function FeedDrawer(props: {
   api: AppAPI;
   feed: Feed;
+  itemCounts: FeedItemCounts | undefined;
   allTags: string[];
   mayAnimate(): boolean;
   /** Where focus goes as it closes: the row that opened it. */
@@ -1027,12 +1029,34 @@ function FeedDrawer(props: {
         </fieldset>
         <section class="drawer-content">
           <h3>CONTENT</h3>
+          {/* The unread count and Feed Lean live here, in words, never on the
+              row (#158). A count that failed stays unavailable. */}
+          <div class="content-row">
+            <span>
+              <strong>Unread Items</strong>
+              <small>Live Items you haven’t read</small>
+            </span>
+            <span class="drawer-unread">
+              {feedCount(props.itemCounts, props.feed.feed_id)?.unread ??
+                "unavailable"}
+            </span>
+          </div>
+          <div class="content-row">
+            <span>
+              <strong>Feed Lean</strong>
+              <small>{feedLeanText(props.feed)}</small>
+            </span>
+          </div>
           <div class="content-row extraction-row">
             <span>
               <strong>Extraction</strong>
-              <small>All ingested Items · excludes Link Items</small>
+              <small>{extractionText(props.feed)} · excludes Link Items</small>
             </span>
-            <ExtractionQuality feed={props.feed} />
+            <Show when={extractionShare(props.feed) !== undefined}>
+              <i class="extraction-bar" aria-hidden="true">
+                <b style={{ width: `${extractionShare(props.feed)}%` }} />
+              </i>
+            </Show>
           </div>
           <label class="content-row generate-row">
             <span>
@@ -1089,11 +1113,7 @@ function FeedDrawer(props: {
   );
 }
 
-function FeedRow(props: {
-  feed: Feed;
-  itemCounts: FeedItemCounts | undefined;
-  onOpen(): void;
-}) {
+function FeedRow(props: { feed: Feed; onOpen(): void }) {
   const facts = createMemo(() => feedRowFacts(props.feed, clockNow()));
   return (
     <button
@@ -1131,48 +1151,7 @@ function FeedRow(props: {
           <Show when={facts().age}>{(age) => ` · ${age()}`}</Show>
         </small>
       </div>
-      <span
-        class="feed-unread"
-        classList={{
-          zero: feedCount(props.itemCounts, props.feed.feed_id)?.unread === 0,
-        }}
-        title="Unread items"
-      >
-        {feedCount(props.itemCounts, props.feed.feed_id)?.unread}
-      </span>
-      <span class="feed-row-prior">
-        <Show when={!props.feed.muted}>
-          <PriorBadge feed={props.feed} />
-        </Show>
-      </span>
     </button>
-  );
-}
-
-function ExtractionQuality(props: { feed: Feed }) {
-  const available = () =>
-    props.feed.extraction_success_rate !== undefined &&
-    props.feed.average_extract_quality !== undefined;
-  const label = () => {
-    if (available())
-      return `${Math.round((props.feed.extraction_success_rate ?? 0) * 100)}% · ${(props.feed.average_extract_quality ?? 0).toFixed(2)}`;
-    if ((props.feed.item_count ?? 0) > (props.feed.link_item_count ?? 0))
-      return "not yet";
-    return "— · —";
-  };
-  return (
-    <div class="quality-value">
-      <Show when={available()}>
-        <i>
-          <b
-            style={{
-              width: `${Math.round((props.feed.extraction_success_rate ?? 0) * 100)}%`,
-            }}
-          />
-        </i>
-      </Show>
-      <span>{label()}</span>
-    </div>
   );
 }
 
@@ -1627,30 +1606,6 @@ function FeedIcon(props: { feed: Feed; size?: BadgeSize }) {
       size={props.size ?? 20}
       class="feed-icon"
     />
-  );
-}
-
-function PriorBadge(props: { feed: Feed }) {
-  const variant = () =>
-    props.feed.prior > 0.0005
-      ? "positive"
-      : props.feed.prior < -0.0005
-        ? "negative"
-        : "neutral";
-  const description = () =>
-    `${formatPrior(props.feed.prior)}: based on ${props.feed.prior_signals} signals in the last 90 days`;
-  return (
-    <span class="prior-wrap">
-      <span
-        role="status"
-        class="prior-badge"
-        classList={{ [variant()]: true }}
-        title={description()}
-        aria-label={description()}
-      >
-        {formatPrior(props.feed.prior)}
-      </span>
-    </span>
   );
 }
 

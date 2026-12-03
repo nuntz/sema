@@ -30,12 +30,14 @@ const fixtures: Feed[] = Array.from({ length: 320 }, (_, index) => ({
   effective_cadence_h: index === 1 ? 1 : 24,
   link_feed: index === 7,
   link_item_count: index === 7 ? 400 : 0,
+  extraction_success_rate: index === 10 ? 0.92 : undefined,
+  average_extract_quality: index === 10 ? 0.81 : undefined,
   last_fetch_at: index === 5 ? undefined : now.toISOString(),
   last_error: index < 3 ? "HTTP 503 Service Unavailable" : undefined,
   error_count: index < 3 ? 12 : index === 6 ? 3 : index === 3 ? 1 : 0,
   next_fetch_at: "",
-  prior: 0,
-  prior_signals: 0,
+  prior: index === 10 ? 0.05 : 0,
+  prior_signals: index === 10 ? 14 : 0,
   status:
     index < 3 || index === 6
       ? "broken"
@@ -482,8 +484,6 @@ for (const width of [1280, 400]) {
     const state = await openManager(page);
     expect(state.counts).toEqual([""]);
     const first = page.locator(".feed-manage-row").first();
-    await expect(first.locator(".feed-unread")).toHaveText("0");
-    await expect(first.locator(".feed-unread")).toHaveClass(/zero/);
     const chips = page.locator(".feed-filters");
     await expect
       .poll(() =>
@@ -524,7 +524,7 @@ for (const width of [1280, 400]) {
       .toBe(true);
     await expect
       .poll(() =>
-        first.locator(".feed-unread").evaluate((el) => {
+        first.locator(".feed-row-facts").evaluate((el) => {
           const r = el.getBoundingClientRect();
           return r.left >= 16 && r.right <= innerWidth - 16;
         }),
@@ -557,13 +557,18 @@ for (const width of [1280, 400]) {
     await attention.click();
     await expect(page.locator(".feed-manage-row")).toHaveCount(320);
     const sort = page.getByRole("combobox", { name: "Sort feeds" });
-    await sort.selectOption("unread");
+    // No order ranks the list by unread count or Feed Lean (#158).
+    await expect(sort.locator("option")).toHaveText([
+      "Title (A–Z)",
+      "Quietest this week",
+      "Last update",
+      "Errors first",
+      "Extraction",
+    ]);
+    await sort.selectOption("extraction");
     await expect(page.locator(".feed-manage-row").first()).toContainText(
-      "Journal 318",
+      "Journal 010",
     );
-    await expect(
-      page.locator(".feed-manage-row").last().locator(".feed-unread"),
-    ).toHaveText("0");
     await sort.selectOption("quietest");
     await expect(page.locator(".feed-manage-row").first()).toContainText(
       "A List Apart",
@@ -642,9 +647,8 @@ test("empty loaded counts are zero without another request", async ({
   page,
 }) => {
   const state = await openManager(page, { emptyCounts: true });
-  await expect(
-    page.locator(".feed-manage-row").first().locator(".feed-unread"),
-  ).toHaveText("0");
+  const { drawer } = await openDrawer(page, "mouse", "Journal 010");
+  await expect(drawer.locator(".drawer-unread")).toHaveText("0");
   expect(state.counts.filter((query) => !query)).toHaveLength(1);
   expect(state.counts.filter((query) => query)).toHaveLength(0);
 });
@@ -834,9 +838,10 @@ test("switching from Today requests all-time counts and restores window counts o
   const before = state.counts.length;
   await page.keyboard.press("g");
   await page.keyboard.press("s");
-  await expect(
-    page.locator(".feed-manage-row").first().locator(".feed-unread"),
-  ).toHaveText("0");
+  const { drawer } = await openDrawer(page, "mouse", "Journal 010");
+  await expect(drawer.locator(".drawer-unread")).toHaveText("11");
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
   expect(state.counts.slice(before).filter((query) => !query)).toHaveLength(1);
   const after = state.counts.length;
   await page.getByRole("searchbox", { name: "Search feeds" }).press("Escape");
@@ -858,17 +863,61 @@ test("failed counts stay unavailable instead of making every feed quiet", async 
   page,
 }) => {
   await openManager(page, { failCounts: true });
-  await expect(page.locator(".feed-unread").first()).toBeEmpty();
   await expect(
     page.getByRole("button", { name: /Quiet this week/ }),
   ).toHaveCount(0);
   const rows = page.locator(".feed-manage-row strong");
   const titles = await rows.allTextContents();
-  for (const sort of ["unread", "quietest"]) {
-    await page.getByRole("combobox", { name: "Sort feeds" }).selectOption(sort);
-    await expect(rows).toHaveText(titles);
-  }
+  await page
+    .getByRole("combobox", { name: "Sort feeds" })
+    .selectOption("quietest");
+  await expect(rows).toHaveText(titles);
+  // The drawer says the count is unavailable rather than none.
+  const { drawer } = await openDrawer(page, "mouse", "Journal 010");
+  await expect(drawer.locator(".drawer-unread")).toHaveText("unavailable");
 });
+
+// The list shows facts, not debt or a score: a row carries no unread count
+// or Feed Lean, and the drawer says both in words (#158).
+for (const width of [390, 1280])
+  test.describe(() => {
+    const input = width < phoneViewportMaxWidth ? "touch" : "mouse";
+    test.use({ hasTouch: input === "touch" });
+    test(`the drawer, not the row, says the unread count, Feed Lean and Extraction at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openManager(page);
+      const row = page
+        .locator(".feed-manage-row")
+        .filter({ hasText: "Journal 010" });
+      await expect(row).not.toContainText("11");
+      await expect(row).not.toContainText("0.05");
+      await expect(page.locator(".feeds-view")).not.toContainText(/prior/i);
+
+      const { drawer } = await openDrawer(page, input, "Journal 010");
+      await expect(drawer.locator(".drawer-unread")).toHaveText("11");
+      await expect(drawer).toContainText(
+        "Your Signals lift this Feed slightly · 14 in 90 days",
+      );
+      await expect(drawer).toContainText("Bodies extracted for 92% of Items");
+      await expect(drawer).not.toContainText("0.81");
+      await expect(page.locator(".feeds-view")).not.toContainText(/prior/i);
+      // The Extraction sentence isn't clipped.
+      const extraction = drawer.getByText("Bodies extracted for 92% of Items");
+      await expect
+        .poll(() =>
+          extraction.evaluate(
+            (el) =>
+              el.scrollWidth <= el.clientWidth &&
+              el.getBoundingClientRect().right <=
+                (el.closest(".feed-drawer")?.getBoundingClientRect().right ??
+                  0),
+          ),
+        )
+        .toBe(true);
+    });
+  });
 
 test("Auto Cadence round-trips and Link Feed rows carry a badge", async ({
   page,
@@ -999,6 +1048,8 @@ for (const width of overlayWidths)
         const muteRow = drawer.locator(".mute-row");
         const muteTop = () =>
           muteRow.evaluate((element) => element.getBoundingClientRect().top);
+        // In full view first, so the press itself scrolls nothing.
+        await muteRow.scrollIntoViewIfNeeded();
         const muteAt = await muteTop();
         if (input === "key") await pressWith(input, mute, "Space");
         else await pressWith(input, muteRow);

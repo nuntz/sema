@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { archiveSize } from "../archive";
 import { cadenceLabel } from "../feed-manager";
-import { formatPrior, whyText } from "../ranking-display";
+import { whyText } from "../ranking-display";
 import type { Feed, FeedCandidate, Item } from "../types";
 import {
   discoveredCandidateState,
@@ -18,12 +18,6 @@ describe("archive storage estimate", () => {
 });
 
 describe("ranking diagnostics", () => {
-  it("formats signed priors with a typographic minus", () => {
-    expect(formatPrior(0.091)).toBe("+0.09");
-    expect(formatPrior(0)).toBe("0.00");
-    expect(formatPrior(-0.041)).toBe("−0.04");
-  });
-
   it("uses the approved text, feed, and image why phrasings", () => {
     const item = { why: { title: "A story" } } as Item;
     expect(whyText(item)).toBe("Because you liked: A story");

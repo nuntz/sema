@@ -112,26 +112,18 @@ describe("compareFeeds", () => {
     Beta: { all: 3, unread: 3 },
     Alpha: { all: 3, unread: 3 },
   };
-  it("sorts unread descending with omitted feeds at zero and title ties", () => {
-    expect(
-      [...entries].sort(compareFeeds("unread", counts)).map((f) => f.feed_id),
-    ).toEqual(["Zulu", "Alpha", "Beta", "Absent", "Missing"]);
-  });
   it("sorts quietest ascending with omitted feeds first and title ties", () => {
     expect(
       [...entries].sort(compareFeeds("quietest", counts)).map((f) => f.feed_id),
     ).toEqual(["Absent", "Missing", "Alpha", "Beta", "Zulu"]);
   });
-  it.each(["unread", "quietest"] as const)(
-    "uses title order for %s when unavailable or empty-but-loaded",
-    (sort) => {
-      for (const map of [undefined, {}])
-        expect(
-          [...entries].sort(compareFeeds(sort, map)).map((f) => f.feed_id),
-        ).toEqual(["Absent", "Alpha", "Beta", "Missing", "Zulu"]);
-    },
-  );
-  it.each(["title", "updated", "errors", "prior", "quality"] as const)(
+  it("uses title order for quietest when unavailable or empty-but-loaded", () => {
+    for (const map of [undefined, {}])
+      expect(
+        [...entries].sort(compareFeeds("quietest", map)).map((f) => f.feed_id),
+      ).toEqual(["Absent", "Alpha", "Beta", "Missing", "Zulu"]);
+  });
+  it.each(["title", "updated", "errors", "extraction"] as const)(
     "breaks %s ties by title",
     (sort) => {
       expect(
@@ -139,28 +131,28 @@ describe("compareFeeds", () => {
       ).toEqual(["Absent", "Alpha", "Beta", "Missing", "Zulu"]);
     },
   );
-  it("preserves update, error, prior and extraction ordering", () => {
+  it("preserves update, error and extraction ordering", () => {
     const a = feed("Alpha"),
       b = feed("Beta", {
         status: "broken",
-        prior: 1,
         last_fetch_at: "2026-09-02T00:00:00Z",
         extraction_success_rate: 0.1,
       });
-    for (const sort of ["updated", "errors", "prior", "quality"] as const)
+    for (const sort of ["updated", "errors", "extraction"] as const)
       expect([a, b].sort(compareFeeds(sort))).toEqual([b, a]);
+    // Extraction sorts on the share alone; the 0–1 quality average is gone.
     expect(
       [
-        feed("Alpha", {
-          extraction_success_rate: 0.5,
-          average_extract_quality: 0.8,
-        }),
         feed("Beta", {
           extraction_success_rate: 0.5,
           average_extract_quality: 0.2,
         }),
-      ].sort(compareFeeds("quality"))[0].title,
-    ).toBe("Beta");
+        feed("Alpha", {
+          extraction_success_rate: 0.5,
+          average_extract_quality: 0.8,
+        }),
+      ].sort(compareFeeds("extraction"))[0].title,
+    ).toBe("Alpha");
     expect(
       [
         feed("ok"),
