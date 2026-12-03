@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { APIError } from "../api/client";
 import {
   type DestinationForm,
   destinationInput,
   destinationStatus,
+  failureMessage,
   generateSecret,
   pingMessage,
   validateDestination,
@@ -17,20 +19,29 @@ const form = (patch: Partial<DestinationForm> = {}): DestinationForm => ({
   ...patch,
 });
 
+const badURL = {
+  field: "url",
+  message: "Use an https:// URL without a username or password.",
+};
+
 describe("destination form", () => {
   it.each([
     [form(), undefined],
-    [form({ url: "http://receiver.example/hook" }), "Use an https:// URL"],
+    [form({ url: "http://receiver.example/hook" }), badURL],
+    [form({ url: "https://user:pw@receiver.example/hook" }), badURL],
+    [form({ url: "not a url" }), badURL],
     [
-      form({ url: "https://user:pw@receiver.example/hook" }),
-      "Use an https:// URL",
+      form({ secretSet: false }),
+      { field: "secret", message: "Enter or generate a secret." },
     ],
-    [form({ url: "not a url" }), "Use an https:// URL"],
-    [form({ secretSet: false }), "Enter or generate a secret"],
-    [form({ secret: "short" }), "Secrets need 32 to 256 characters"],
-    [form({ label: "x".repeat(25) }), "Keep the label to 24 characters"],
+    [
+      form({ secret: "short" }),
+      { field: "secret", message: "Secrets need 32 to 256 characters." },
+    ],
+    // maxlength stops typing at 24, so the label has no message of its own.
+    [form({ label: "x".repeat(25) }), undefined],
   ])("validates %o", (value, error) => {
-    expect(validateDestination(value)).toBe(error);
+    expect(validateDestination(value)).toEqual(error);
   });
 
   it("sends a new secret only when one was entered", () => {
@@ -65,46 +76,84 @@ describe("destination form", () => {
     );
   });
 
-  it("describes the last delivery", () => {
+  it("describes the last Send in plain words", () => {
     const now = Date.parse("2026-09-26T18:10:00Z");
-    expect(destinationStatus(undefined, now)).toBe("No deliveries yet");
-    expect(
+    const at = (status: string, time: string) =>
       destinationStatus(
-        {
-          last_status: "202",
-          last_delivery_at: "2026-09-26T18:07:00.000000000Z",
-        },
+        { last_status: status, last_delivery_at: `2026-09-26T${time}Z` },
         now,
-      ),
-    ).toBe("Last delivery: 202 · 3 min ago");
-    expect(
-      destinationStatus(
-        {
-          last_status: "timeout",
-          last_delivery_at: "2026-09-26T18:09:50.000000000Z",
-        },
-        now,
-      ),
-    ).toBe("Last delivery: timeout · just now");
-    expect(
-      destinationStatus(
-        {
-          last_status: "cancelled",
-          last_delivery_at: "2026-09-26T15:00:00.000000000Z",
-        },
-        now,
-      ),
-    ).toBe("Last delivery: cancelled · 3 h ago");
+      );
+    expect(destinationStatus(undefined, now)).toBe("No Sends yet");
+    expect(at("204", "17:50:00.000000000")).toBe(
+      "Last Send: accepted · 20 min ago",
+    );
+    expect(at("500", "18:07:00")).toBe("Last Send: HTTP 500 · 3 min ago");
+    expect(at("timeout", "18:09:50")).toBe("Last Send: no answer · just now");
+    expect(at("dns", "15:00:00")).toBe("Last Send: host not found · 3 h ago");
+    expect(at("tls", "18:00:00")).toBe(
+      "Last Send: no secure connection · 10 min ago",
+    );
+    expect(at("network", "18:00:00")).toBe(
+      "Last Send: unreachable · 10 min ago",
+    );
+    expect(at("blocked address", "18:00:00")).toBe(
+      "Last Send: private address · 10 min ago",
+    );
+    expect(at("invalid url", "18:00:00")).toBe(
+      "Last Send: invalid address · 10 min ago",
+    );
+    expect(at("cancelled", "18:00:00")).toBe(
+      "Last Send: cancelled · 10 min ago",
+    );
   });
 
   it.each([
-    [{ outcome: "sent", status: 200 }, "Test delivered: 200"],
-    [{ outcome: "failed", status: 401 }, "Test refused: 401"],
+    [
+      { outcome: "sent", status: 204 },
+      "Your Destination accepted the test · HTTP 204.",
+    ],
+    [
+      { outcome: "failed", status: 500 },
+      "Your Destination answered HTTP 500, so the test didn’t land.",
+    ],
+    [
+      { outcome: "failed", reason: "timeout" },
+      "Your Destination didn’t answer within 10 seconds.",
+    ],
+    [{ outcome: "failed", reason: "dns" }, "Sema couldn’t find that host."],
+    [
+      { outcome: "failed", reason: "tls" },
+      "Sema couldn’t make a secure connection to that address.",
+    ],
+    [
+      { outcome: "failed", reason: "network" },
+      "Sema couldn’t reach that address.",
+    ],
     [
       { outcome: "failed", reason: "blocked address" },
-      "Test failed: blocked address",
+      "That address points into a private network, which Sema doesn’t Send to.",
     ],
-  ] as const)("describes the ping result %o", (result, message) => {
+    [
+      { outcome: "failed", reason: "invalid url" },
+      "Use an https:// URL without a username or password.",
+    ],
+    [{ outcome: "failed" }, "Sema couldn’t reach that address."],
+  ] as const)("describes the test result %o", (result, message) => {
     expect(pingMessage(result)).toBe(message);
+  });
+
+  it.each([
+    [
+      new APIError("too many sends", 429),
+      "That’s 60 Sends this hour. Try again later.",
+    ],
+    [
+      new APIError("url must be an https URL without credentials", 400),
+      "Use an https:// URL without a username or password.",
+    ],
+    [new APIError("internal error", 500), "Couldn’t save."],
+    [new TypeError("Failed to fetch"), "Couldn’t save."],
+  ])("words a failed request %o", (error, message) => {
+    expect(failureMessage(error, "Couldn’t save.")).toBe(message);
   });
 });

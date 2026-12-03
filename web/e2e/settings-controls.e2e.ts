@@ -200,8 +200,11 @@ for (const theme of ["dark", "light"] as const)
     const send = page.getByRole("region", { name: "Send to settings" });
     await send.getByRole("textbox").first().fill("http://hooks.example");
     await send.getByRole("button", { name: "Save", exact: true }).click();
-    const message = send.locator(".form-message");
-    await expect(message).toHaveText("Use an https:// URL");
+    // The URL's own error, tied to its field (#160).
+    const message = send.locator("#destination-url-error");
+    await expect(message).toHaveText(
+      "Use an https:// URL without a username or password.",
+    );
     await expect(message).toHaveCSS("color", alarm[theme]);
   });
 
@@ -238,10 +241,10 @@ for (const width of [390, 1280])
         "a muted row's title": page
           .locator(".feed-manage-row.muted .feed-row-copy strong")
           .first(),
-        "Last delivery": page.locator(".destination-status"),
+        "Last Send": page.locator(".destination-status"),
         "Ranking & storage": page.getByText("Ranking & storage"),
       };
-      await expect(text["Last delivery"]).toContainText("Last delivery");
+      await expect(text["Last Send"]).toContainText("Last Send");
       for (const [name, locator] of Object.entries(text))
         expect(await textContrast(locator), name).toBeGreaterThanOrEqual(4.5);
 

@@ -1,5 +1,6 @@
 // Package send builds, signs, and delivers Send payloads to a user's
-// Destination. The wire format is a versioned public contract.
+// Destination. The wire format is a versioned public contract, documented
+// for Destinations in docs/send.md.
 package send
 
 import (
