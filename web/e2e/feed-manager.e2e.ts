@@ -764,19 +764,16 @@ async function pressScrim(page: Page, input: Input) {
 
 const focusCells = overlayWidths.flatMap((width) =>
   (["key", pointerAt(width)] as const).flatMap((input) =>
-    [
-      "dark",
-      ...(width === 390 || width === 1280 ? (["light"] as const) : []),
-    ].map((theme) => ({ width, input, theme })),
+    (width === 390 || width === 1280
+      ? (["dark", "light"] as const)
+      : (["dark"] as const)
+    ).map((theme) => ({ width, input, theme })),
   ),
 );
 
 for (const { width, input, theme } of focusCells)
   test.describe(() => {
-    test.use({
-      hasTouch: pointerAt(width) === "touch",
-      colorScheme: theme as "dark" | "light",
-    });
+    test.use({ hasTouch: pointerAt(width) === "touch" });
     const pointer = pointerAt(width);
     const cell = `by ${input} at ${width}px, ${theme}`;
 
@@ -784,6 +781,7 @@ for (const { width, input, theme } of focusCells)
       page,
     }) => {
       await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme: theme });
       await openManager(page);
       const drawer = page.locator(".feed-drawer");
 
@@ -844,6 +842,7 @@ for (const { width, input, theme } of focusCells)
 
     test(`Add feed closes to what opened it, ${cell}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme: theme });
       await openManager(page);
       const opener = page.locator(".feed-add");
       const dialog = page.getByRole("dialog", { name: "Add feed" });
@@ -915,3 +914,99 @@ for (const [width, input] of [
       );
     });
   });
+
+// Motion follows the input behind each change (#157): a pointer or a finger
+// enters the drawer and Add feed and fades them out, a key opens and closes
+// them in place, and reduced motion moves nothing.
+const overlays = [
+  {
+    name: "the Feed drawer",
+    layer: ".feed-drawer-layer",
+    panel: "feed-drawer",
+    opener: (page: Page) =>
+      page.locator(".feed-manage-row").filter({ hasText: "Journal 010" }),
+    close: (page: Page) =>
+      page.getByRole("button", { name: "Close feed details" }),
+    desktop: "translateX(100%)",
+  },
+  {
+    name: "Add feed",
+    layer: ".add-feed-layer",
+    panel: "add-feed-dialog",
+    opener: (page: Page) => page.locator(".feed-add"),
+    close: (page: Page) => page.getByRole("button", { name: "Close add feed" }),
+    desktop: "translateY(12px)",
+  },
+];
+
+for (const overlay of overlays)
+  for (const width of overlayWidths)
+    test.describe(() => {
+      const pointer = pointerAt(width);
+      test.use({ hasTouch: pointer === "touch" });
+      test(`${overlay.name} moves for ${pointer} and stays put for a key at ${width}px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await openManager(page);
+        const layer = page.locator(overlay.layer);
+        const opened = page.locator(`.${overlay.panel}`);
+        const motion = (frames: string) =>
+          startedAnimations(layer, { durations: true, frames });
+        const hold = await animationTimeline(page);
+        await hold(true);
+
+        await pressWith(pointer, overlay.opener(page));
+        await expect(opened).toBeVisible();
+        await expect
+          .poll(() => motion("transform"))
+          .toEqual([
+            `animate() on .${overlay.panel} for 180ms transform ${width < phoneViewportMaxWidth ? "translateY(100%)" : overlay.desktop} → none`,
+            `animate() on ${overlay.layer} for 180ms transform undefined → undefined`,
+          ]);
+        await hold(false);
+        await animationsFinished(layer, { subtree: true });
+        await hold(true);
+        await page.keyboard.press("Escape");
+        // Held, a fade would keep it mounted.
+        await expect(layer).toHaveCount(0);
+
+        await pressWith("key", overlay.opener(page));
+        await expect(opened).toBeVisible();
+        await expect.poll(() => motion("transform")).toEqual([]);
+        await pressWith(pointer, overlay.close(page));
+        await expect
+          .poll(() => motion("opacity"))
+          .toEqual([`animate() on ${overlay.layer} for 140ms opacity 1 → 0`]);
+        await hold(false);
+        await expect(layer).toHaveCount(0);
+      });
+    });
+
+for (const overlay of overlays)
+  for (const width of [390, 1280])
+    test.describe(() => {
+      const pointer = pointerAt(width);
+      test.use({ hasTouch: pointer === "touch" });
+      test(`${overlay.name} moves nothing under reduced motion, by ${pointer} at ${width}px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await openManager(page);
+        const layer = page.locator(overlay.layer);
+        const hold = await animationTimeline(page);
+        await hold(true);
+        await pressWith(pointer, overlay.opener(page));
+        await expect(page.locator(`.${overlay.panel}`)).toBeVisible();
+        // Reduced motion's 0.01ms rule (styles.css) turns Add feed's field
+        // taking focus into transitions of its ring, which never move.
+        await expect
+          .poll(() =>
+            startedAnimations(layer, { except: [".add-address input"] }),
+          )
+          .toEqual([]);
+        await pressWith(pointer, overlay.close(page));
+        await expect(layer).toHaveCount(0);
+      });
+    });
