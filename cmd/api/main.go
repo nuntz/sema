@@ -1691,7 +1691,7 @@ func main() {
 		panic("RESCORE_FUNCTION_NAME is required")
 	}
 	invoker := &lambdaInvoker{config: config, function: rescoreFunction, client: &http.Client{Timeout: 28 * time.Second}}
-	discoveryHTTP := httpx.New(4*time.Second, 5<<20)
+	discoveryHTTP := httpx.New(discoveryFetchTimeout, 5<<20)
 	vectorBucket, vectorIndex := strings.TrimSpace(os.Getenv("VECTOR_BUCKET")), strings.TrimSpace(os.Getenv("VECTOR_INDEX"))
 	if vectorBucket == "" || vectorIndex == "" {
 		panic("VECTOR_BUCKET and VECTOR_INDEX are required")

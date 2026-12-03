@@ -219,7 +219,7 @@ func (d *Discoverer) get(ctx context.Context, rawURL string) (httpx.Response, er
 		return httpx.Response{}, fmt.Errorf("GET %s: %w", rawURL, err)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return httpx.Response{}, fmt.Errorf("GET %s: HTTP %d", rawURL, response.StatusCode)
+		return httpx.Response{}, &httpx.StatusError{URL: rawURL, StatusCode: response.StatusCode}
 	}
 	if response.FinalURL == nil {
 		response.FinalURL, _ = url.Parse(rawURL)
@@ -318,7 +318,7 @@ func normalizeURL(raw string) (string, error) {
 	}
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.Host == "" || parsed.User != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return "", fmt.Errorf("invalid HTTP URL %q", raw)
+		return "", fmt.Errorf("%w %q", httpx.ErrNotHTTPURL, raw)
 	}
 	parsed.Fragment = ""
 	return parsed.String(), nil
