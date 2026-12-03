@@ -15,7 +15,6 @@ export type FeedCondition =
   | { kind: "refused"; since?: string }
   | { kind: "broken" | "slowed"; since?: string; failure: FeedFailure }
   | { kind: "never" }
-  | { kind: "queued" }
   | { kind: "ok"; fetched: string };
 
 export function feedCondition(feed: Feed, now: number): FeedCondition {
@@ -29,7 +28,7 @@ export function feedCondition(feed: Feed, now: number): FeedCondition {
       failure: feedFailure(feed.last_error || feed.last_status),
     };
   if (!feed.last_fetch_at) return { kind: "never" };
-  if (feed.last_status === "queued") return { kind: "queued" };
+  // A Feed queued for a fetch, after a Retry or an unmute, is ok (#156).
   return { kind: "ok", fetched: feed.last_fetch_at };
 }
 
@@ -156,8 +155,6 @@ export function feedRowFacts(feed: Feed, now: number): FeedRowFacts {
       );
     case "never":
       return facts("never fetched", undefined, "neutral", "never fetched");
-    case "queued":
-      return facts("queued", undefined, "neutral", "queued for a fetch");
     case "ok":
       return facts(
         undefined,
@@ -191,12 +188,15 @@ export function longDuration(ms: number): string {
 
 /** The drawer's lead for a Feed that isn't fetching cleanly: what happened,
  * for how long, and when Sema tries again (#158). `lead` is the first
- * sentence or phrase, `detail` the rest. */
+ * sentence or phrase, `detail` the rest. A queued Feed is ok and has none,
+ * unless `retried`: Retry in this drawer queued it, and is reported as
+ * queued (#156). */
 export type FeedStatusBlock = { lead: string; detail: string };
 
 export function feedStatusBlock(
   feed: Feed,
   now: number,
+  { retried = false } = {},
 ): FeedStatusBlock | undefined {
   const condition = feedCondition(feed, now);
   const next = (word: string) =>
@@ -223,10 +223,10 @@ export function feedStatusBlock(
       };
     case "never":
       return { lead: "Not fetched yet", detail: ` · ${next("first")}` };
-    case "queued":
-      return { lead: "Queued for a fetch", detail: ` · ${next("next")}` };
     case "ok":
-      return undefined;
+      return retried && feed.last_status === "queued"
+        ? { lead: "Queued for a fetch", detail: ` · ${next("next")}` }
+        : undefined;
   }
 }
 

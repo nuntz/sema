@@ -257,6 +257,14 @@ async function openManager(
           ? {
               ...feed,
               ...patch,
+              // Unmuting queues a fetch, as feedstatus.Unmute does.
+              ...(patch.muted === false
+                ? {
+                    status: "ok",
+                    last_status: "queued",
+                    next_fetch_at: now.toISOString(),
+                  }
+                : {}),
               ...(Object.hasOwn(patch, "fetch_interval_h")
                 ? {
                     cadence_pin_h: patch.fetch_interval_h,
@@ -1895,3 +1903,62 @@ test("an edit made while another saves is kept and saved after it", async ({
     page.locator(".feed-manage-row").filter({ hasText: "Second name" }),
   ).toHaveCount(1);
 });
+
+// A queued Feed is ok: its row shows its age and its drawer no status block,
+// except "Queued for a fetch" once Retry in that drawer queued it. Retry
+// moving into that block keeps focus, and unmuting moves nothing (#156).
+for (const [width, input] of [
+  [390, "touch"],
+  [1280, "key"],
+  [1280, "mouse"],
+] as const)
+  test.describe(() => {
+    test.use({ hasTouch: input === "touch" });
+    test(`Retry on a healthy Feed keeps focus as it moves into the block, by ${input} at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const state = await openManager(page);
+      const { drawer } = await openDrawer(page, input, "Journal 010");
+      const block = drawer.locator(".feed-status-block");
+      await expect(block).toHaveCount(0);
+      await pressWith(input, drawer.getByRole("button", { name: "Retry now" }));
+      await expect.poll(() => state.retries).toEqual(["feed-10"]);
+      await expect(block).toContainText("Queued for a fetch");
+      await expect(
+        block.getByRole("button", { name: "Retry now" }),
+      ).toBeFocused();
+      await expect(drawer.locator(".drawer-actions")).toHaveCount(1);
+
+      const row = page.locator(".feed-manage-row[data-feed-id='feed-10']");
+      await expect(row.locator(".feed-row-facts")).not.toContainText("queued");
+      await page.keyboard.press("Escape");
+      await expect(drawer).toBeHidden();
+      await openDrawer(page, input, "Journal 010");
+      await expect(block).toHaveCount(0);
+    });
+
+    test(`unmuting a Feed adds no block and moves nothing, by ${input} at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const state = await openManager(page);
+      const { drawer } = await openDrawer(page, input, "Journal 004");
+      const mute = drawer.getByRole("checkbox", { name: /Mute feed/ });
+      const muteRow = drawer.locator(".mute-row");
+      await muteRow.scrollIntoViewIfNeeded();
+      if (input === "key") await pressWith(input, mute, "Space");
+      else await pressWith(input, muteRow);
+      await expect.poll(() => state.patches).toEqual([{ muted: false }]);
+      await expect(mute).not.toBeChecked();
+      await expect(mute).toBeFocused();
+      await expect(drawer.locator(".feed-status-block")).toHaveCount(0);
+      const end = drawer.locator(":scope > .drawer-actions");
+      await expect(
+        end.getByRole("button", { name: "Retry now" }),
+      ).toBeVisible();
+      await expect(
+        end.getByRole("button", { name: "Remove feed" }),
+      ).toBeVisible();
+    });
+  });

@@ -116,6 +116,13 @@ describe("a Feed row's facts", () => {
       "fetched 2h ago",
       undefined,
     ],
+    [
+      "a Feed queued for a fetch",
+      feed({ last_status: "queued" }),
+      "journal.example · 2h ago",
+      "fetched 2h ago",
+      undefined,
+    ],
   ] as const)("names %s", (_, subject, line, spoken, tone) => {
     const facts = feedRowFacts(subject, now);
     expect(facts.line).toBe(line);
@@ -190,12 +197,6 @@ describe("the drawer's status block", () => {
       " · first try in 40 min.",
     ],
     [
-      "a Feed queued after a Retry",
-      feed({ last_status: "queued", next_fetch_at: hoursAgo(0) }),
-      "Queued for a fetch",
-      " · next try soon.",
-    ],
-    [
       "a muted Feed",
       feed({ muted: true, status: "muted" }),
       "Muted.",
@@ -207,6 +208,18 @@ describe("the drawer's status block", () => {
 
   it("is absent for a healthy Feed", () => {
     expect(feedStatusBlock(feed({ last_status: "200" }), now)).toBeUndefined();
+  });
+
+  it("is absent for a queued Feed, which is ok, until Retry queued it", () => {
+    const queued = feed({ last_status: "queued", next_fetch_at: hoursAgo(0) });
+    expect(feedStatusBlock(queued, now)).toBeUndefined();
+    expect(feedStatusBlock(queued, now, { retried: true })).toEqual({
+      lead: "Queued for a fetch",
+      detail: " · next try soon.",
+    });
+    expect(
+      feedStatusBlock(feed({ last_status: "200" }), now, { retried: true }),
+    ).toBeUndefined();
   });
 
   it("counts a single failed fetch in the singular", () => {
