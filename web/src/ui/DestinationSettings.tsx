@@ -235,7 +235,8 @@ export function DestinationSettings(props: {
         </a>
       </p>
       <form noValidate onSubmit={(event) => void save(event)}>
-        <label class="destination-toggle">
+        <label class="destination-toggle settings-toggle">
+          <span>Show the Send action</span>
           <input
             type="checkbox"
             checked={current().enabled}
@@ -243,7 +244,7 @@ export function DestinationSettings(props: {
               update({ enabled: event.currentTarget.checked })
             }
           />
-          Show the Send action
+          <i />
         </label>
         <div class="destination-field">
           <label for="destination-url">URL</label>
