@@ -73,6 +73,8 @@ async function openManager(
     feeds?: Feed[];
     /** Fails this many PATCHes, the first ones, with a 500. */
     failPatches?: number;
+    /** Holds each PATCH until `state.releasePatches()`. */
+    holdPatches?: boolean;
     /** Holds the Settings view's Feeds requests until `state.releaseFeeds()`,
      * opening Settings without waiting for its rows. */
     holdFeeds?: boolean;
@@ -101,6 +103,11 @@ async function openManager(
     heldFeeds: [] as (() => void)[],
     releaseFeeds: () => {},
     recomputes: 0,
+    heldPatches: [] as (() => void)[],
+    releasePatches: () => {},
+  };
+  state.releasePatches = () => {
+    for (const release of state.heldPatches.splice(0)) release();
   };
   state.releaseFeeds = () => {
     for (const release of state.heldFeeds.splice(0)) release();
@@ -238,6 +245,8 @@ async function openManager(
     if (path.startsWith("/api/feeds/") && request.method() === "PATCH") {
       const patch = request.postDataJSON();
       state.patches.push(patch);
+      if (options.holdPatches)
+        await new Promise<void>((release) => state.heldPatches.push(release));
       if (state.patches.length <= (options.failPatches ?? 0))
         return route.fulfill({
           status: 500,
@@ -1839,4 +1848,50 @@ test("Settings speaks GLOSSARY's words", async ({ page }) => {
   await expect(drawer.locator(".remove-confirm p")).toHaveText(
     "Its live Items vanish now. Kept Items stay in the Archive.",
   );
+});
+
+// An edit made while another saves waits its turn rather than being dropped
+// (#156): a Cadence pressed while Name saves, a Name typed while a switch
+// saves.
+test("an edit made while another saves is kept and saved after it", async ({
+  page,
+}) => {
+  const state = await openManager(page, { holdPatches: true });
+  await openDrawer(page, "mouse", "Journal 010");
+  // Named by its title, the drawer is renamed as Name saves.
+  const drawer = page.locator(".feed-drawer");
+  const name = drawer.getByRole("textbox", { name: "NAME" });
+  await name.fill("Kept name");
+  await drawer.getByRole("button", { name: "3h", exact: true }).click();
+  await expect
+    .poll(() => state.patches)
+    .toEqual([{ custom_title: "Kept name" }]);
+  state.releasePatches();
+  await expect
+    .poll(() => state.patches)
+    .toEqual([{ custom_title: "Kept name" }, { fetch_interval_h: 3 }]);
+  state.releasePatches();
+  await expect(
+    drawer.getByRole("button", { name: "3h", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(name).toHaveValue("Kept name");
+
+  const always = drawer.getByRole("checkbox", {
+    name: /Always generate summaries/,
+  });
+  await always.click();
+  await expect.poll(() => state.patches).toHaveLength(3);
+  await name.fill("Second name");
+  await name.blur();
+  await expect(name).toHaveValue("Second name");
+  state.releasePatches();
+  await expect
+    .poll(() => state.patches.slice(2))
+    .toEqual([{ always_generate: true }, { custom_title: "Second name" }]);
+  state.releasePatches();
+  await expect(always).toBeChecked();
+  await expect(name).toHaveValue("Second name");
+  await expect(
+    page.locator(".feed-manage-row").filter({ hasText: "Second name" }),
+  ).toHaveCount(1);
 });

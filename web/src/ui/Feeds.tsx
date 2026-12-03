@@ -772,7 +772,6 @@ function FeedDrawer(props: {
 }) {
   const [retrying, setRetrying] = createSignal(false);
   const [confirming, setConfirming] = createSignal(false);
-  const [working, setWorking] = createSignal(false);
   let layer!: HTMLDivElement;
   let panel!: HTMLElement;
   let heading!: HTMLHeadingElement;
@@ -817,7 +816,10 @@ function FeedDrawer(props: {
     onCleanup(() => window.removeEventListener("keydown", dismiss, true));
   });
 
-  const patch = async (
+  // Saves run one at a time in the order they were made, so an edit made
+  // while another saves waits its turn rather than being dropped (#156).
+  let saving: Promise<unknown> = Promise.resolve();
+  const patch = (
     value: Partial<
       Pick<
         Feed,
@@ -830,19 +832,19 @@ function FeedDrawer(props: {
       >
     > & { fetch_interval_h?: Feed["fetch_interval_h"] | null },
   ) => {
-    if (working()) return false;
-    setWorking(true);
-    let saved = false;
-    try {
-      await props.api.patchFeed(props.feed.feed_id, value);
-      saved = true;
-      await props.onChanged();
-    } catch {
-      props.onToast("error", "Couldn’t update feed");
-    } finally {
-      setWorking(false);
-    }
-    return saved;
+    const save = saving.then(async () => {
+      let saved = false;
+      try {
+        await props.api.patchFeed(props.feed.feed_id, value);
+        saved = true;
+        await props.onChanged();
+      } catch {
+        props.onToast("error", "Couldn’t update feed");
+      }
+      return saved;
+    });
+    saving = save;
+    return save;
   };
 
   const retry = async () => {
@@ -1097,8 +1099,6 @@ function FeedDrawer(props: {
             <input
               type="checkbox"
               checked={props.feed.always_generate}
-              aria-disabled={working() || undefined}
-              onClick={holdWhile(working)}
               onChange={saveSwitch(
                 () => props.feed.always_generate,
                 (always_generate) => patch({ always_generate }),
@@ -1107,11 +1107,7 @@ function FeedDrawer(props: {
             <i />
           </label>
         </section>
-        <MuteControl
-          feed={props.feed}
-          working={working()}
-          onChange={(muted) => patch({ muted })}
-        />
+        <MuteControl feed={props.feed} onChange={(muted) => patch({ muted })} />
         <Show when={props.feed.connector === "youtube"}>
           <label class="mute-row shorts-row">
             <Icon name="play" />
@@ -1122,8 +1118,6 @@ function FeedDrawer(props: {
             <input
               type="checkbox"
               checked={props.feed.hide_shorts}
-              aria-disabled={working() || undefined}
-              onClick={holdWhile(working)}
               onChange={saveSwitch(
                 () => props.feed.hide_shorts,
                 (hide_shorts) => patch({ hide_shorts }),
@@ -1492,7 +1486,6 @@ function CandidateCard(props: { candidate: FeedCandidate; compact?: boolean }) {
 
 function MuteControl(props: {
   feed: Feed;
-  working: boolean;
   onChange(muted: boolean): Promise<boolean>;
 }) {
   return (
@@ -1507,8 +1500,6 @@ function MuteControl(props: {
       <input
         type="checkbox"
         checked={props.feed.muted}
-        aria-disabled={props.working || undefined}
-        onClick={holdWhile(() => props.working)}
         onChange={saveSwitch(() => props.feed.muted, props.onChange)}
       />
       <i />
@@ -1696,13 +1687,5 @@ function saveSwitch(
     void save(box.checked).then((saved) => {
       if (!saved) box.checked = stored();
     });
-  };
-}
-
-/** While a save is in flight a switch keeps focus but ignores presses:
- * disabling it would drop focus to the page (#157). */
-function holdWhile(busy: () => boolean) {
-  return (event: MouseEvent) => {
-    if (busy()) event.preventDefault();
   };
 }
