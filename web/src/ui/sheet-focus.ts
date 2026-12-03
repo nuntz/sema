@@ -1,7 +1,12 @@
-/** What Tab stops at inside a sheet or Overlay: its enabled buttons and its
- * links, such as an external Item's Open and a Reddit Item's discussion, that
- * render; a Similar cell's action row, hidden under touch, holds none. */
-const tabStops = "button:not(:disabled), a[href]";
+/** What Tab stops at inside a sheet, Overlay or dialog: its enabled buttons
+ * and form fields, such as the Feeds drawer's Name and the keymap's checkbox,
+ * and its links, such as an external Item's Open and a Reddit Item's
+ * discussion, that render; a Similar cell's action row, hidden under touch,
+ * holds none. */
+const tabStops = ["button", "input", "select", "textarea"]
+  .map((control) => `${control}:not(:disabled)`)
+  .concat("a[href]")
+  .join(", ");
 
 /** Keeps Tab inside an open sheet: Tab from its last stop wraps to its first,
  * Shift+Tab from its first wraps to its last, and either from outside the

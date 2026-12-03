@@ -1,5 +1,6 @@
 import { For, onCleanup, onMount } from "solid-js";
 import { lightboxBindings } from "./lightbox-keys";
+import { keepTabInside } from "./sheet-focus";
 
 const groups = [
   {
@@ -104,20 +105,7 @@ export function KeyboardMap(props: {
             event.preventDefault();
             event.stopPropagation();
             props.onClose();
-          } else if (event.key === "Tab") {
-            const controls = Array.from(
-              dialog.querySelectorAll<HTMLElement>("button, input"),
-            );
-            const first = controls[0];
-            const last = controls.at(-1);
-            if (event.shiftKey && document.activeElement === first) {
-              event.preventDefault();
-              last?.focus();
-            } else if (!event.shiftKey && document.activeElement === last) {
-              event.preventDefault();
-              first?.focus();
-            }
-          }
+          } else keepTabInside(dialog, event);
         }}
         role="dialog"
         aria-modal="true"

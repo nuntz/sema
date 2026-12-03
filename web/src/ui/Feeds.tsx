@@ -40,6 +40,7 @@ import {
 } from "./feed-list";
 import { closeOverlay, pushOverlay } from "./overlay-history";
 import { type BadgeSize, SourceBadge } from "./SourceBadge";
+import { keepTabInside } from "./sheet-focus";
 import { displayFeedTitle as displayTitle } from "./tag-options";
 
 export function Feeds(props: {
@@ -782,23 +783,6 @@ function FeedDrawer(props: {
     }
   };
 
-  const trap = (event: KeyboardEvent) => {
-    if (event.key !== "Tab") return;
-    const controls = [
-      ...panel.querySelectorAll<HTMLElement>(focusSelector),
-    ].filter((element) => !element.hasAttribute("disabled"));
-    if (controls.length === 0) return;
-    const first = controls[0];
-    const last = controls.at(-1);
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last?.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
-
   return (
     <div class="feed-drawer-layer">
       <aside
@@ -807,7 +791,7 @@ function FeedDrawer(props: {
         role="dialog"
         aria-modal="true"
         aria-labelledby="feed-drawer-title"
-        onKeyDown={trap}
+        onKeyDown={(event) => keepTabInside(panel, event)}
       >
         <button
           type="button"
@@ -1048,6 +1032,7 @@ function AddFeedDialog(props: {
   const [direct, setDirect] = createSignal(false);
   const [adding, setAdding] = createSignal(false);
   let timer: number | undefined;
+  let dialog!: HTMLElement;
   let input!: HTMLInputElement;
   let errorPanel: HTMLDivElement | undefined;
 
@@ -1121,15 +1106,17 @@ function AddFeedDialog(props: {
   return (
     <div class="add-feed-layer">
       <section
+        ref={dialog}
         class="add-feed-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-feed-title"
         onKeyDown={(event) => {
-          if (event.key !== "Escape") return;
-          event.preventDefault();
-          event.stopPropagation();
-          props.onClose();
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            props.onClose();
+          } else keepTabInside(dialog, event);
         }}
       >
         <header>

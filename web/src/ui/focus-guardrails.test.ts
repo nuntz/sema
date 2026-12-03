@@ -48,10 +48,6 @@ const modalElsewhere: Record<string, string> = {
   "ui/Lightbox.tsx": "makes everything outside it inert",
   "ui/VideoPeek.tsx":
     "cycles Tab through its strip's buttons and the player's iframe",
-  "ui/KeyboardMap.tsx":
-    "known gap: its own Tab loop counts hidden stops (#155)",
-  "ui/Feeds.tsx":
-    "known gap: the drawer's own Tab loop, and Add feed has none (#155)",
 };
 
 describe("keyboard guardrails", () => {

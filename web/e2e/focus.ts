@@ -32,3 +32,17 @@ export const presses = {
     await control.click();
   },
 };
+
+/** Tab from `last`, a modal surface's last visible stop, wraps to `first`,
+ * and Shift+Tab from `first` wraps back to `last`. */
+export async function expectTabWraps(
+  page: Page,
+  first: Locator,
+  last: Locator,
+): Promise<void> {
+  await last.focus();
+  await page.keyboard.press("Tab");
+  await expect(first).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(last).toBeFocused();
+}

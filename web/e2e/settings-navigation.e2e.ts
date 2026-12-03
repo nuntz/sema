@@ -1,4 +1,5 @@
 import { phoneViewportMaxWidth } from "../src/viewport";
+import { expectTabWraps } from "./focus";
 import { nextPageTop, pageUpLanding } from "./grid-paging";
 import { resizeGrid } from "./grid-resize";
 import { openReader } from "./reader";
@@ -1099,6 +1100,18 @@ test("Settings inputs consume Escape and suppress g s while typing", async ({
   await expect(page.locator(".feeds-view")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".grid-scroll")).toBeVisible();
+});
+
+// The keymap keeps Tab inside it with keepTabInside (#155).
+test("the keymap keeps Tab inside it", async ({ page }) => {
+  await openApp(page);
+  await page.keyboard.press("?");
+  const keymap = page.getByRole("dialog", { name: "Keyboard", exact: true });
+  await expectTabWraps(
+    page,
+    keymap.getByRole("button", { name: "Close · Esc" }),
+    keymap.getByRole("checkbox", { name: "Letter and symbol shortcuts" }),
+  );
 });
 
 test("Add feed explains that Sema can't follow subreddits", async ({

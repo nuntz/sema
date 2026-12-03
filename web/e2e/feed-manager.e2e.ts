@@ -1,4 +1,5 @@
 import type { Feed } from "../src/types";
+import { expectTabWraps } from "./focus";
 import { expect, type Page, test } from "./test";
 
 test.use({ timezoneId: "UTC" });
@@ -421,6 +422,38 @@ test("single-feed removal uses the same undo restoration", async ({ page }) => {
   expect(state.patches).toEqual([
     { muted: false, always_generate: true, fetch_interval_h: 24 },
   ]);
+});
+
+// The drawer and Add feed keep Tab inside with keepTabInside (#155): Add
+// feed had no Tab loop, so Tab walked out into the page behind it.
+test("the Feeds drawer keeps Tab inside it", async ({ page }) => {
+  await openManager(page);
+  await page
+    .locator(".feed-manage-row")
+    .filter({ hasText: "Journal 003" })
+    .click();
+  const drawer = page.getByRole("dialog");
+  await expectTabWraps(
+    page,
+    drawer.getByRole("button", { name: "Close feed details" }),
+    drawer.getByRole("button", { name: "Remove feed", exact: true }),
+  );
+});
+
+test("Add feed keeps Tab inside it, past its disabled Add", async ({
+  page,
+}) => {
+  await openManager(page);
+  await page.getByRole("button", { name: "Add feed" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add feed" });
+  await expect(
+    dialog.getByRole("button", { name: "Add feed", exact: true }),
+  ).toBeDisabled();
+  await expectTabWraps(
+    page,
+    dialog.getByRole("button", { name: "Close add feed" }),
+    dialog.getByRole("button", { name: "Cancel", exact: true }),
+  );
 });
 
 // Reddit ended its public feeds (ADR 0009): a Reddit Feed still present until
