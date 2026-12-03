@@ -1681,7 +1681,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .keys-preference { margin-bottom: 24px; }
 .keyboard-preference { margin-top: 24px; padding: 16px 0; border-top: 1px solid var(--line); }
 .keyboard-preference h2 { margin: 0 0 12px; font-size: var(--type-lg); }
-.keyboard-preference button { background: transparent; color: var(--accent); font-size: var(--type-sm); }
+.keyboard-preference button { padding: 0; background: transparent; color: var(--fg-secondary); font-size: var(--type-sm); text-decoration: underline; text-underline-offset: 3px; }
+.keyboard-preference button:hover { color: var(--fg-primary); }
 .destination-settings { margin-top: 8px; padding: 16px 0; border-top: 1px solid var(--line); }
 .destination-settings h2 { margin: 0 0 12px; font-size: var(--type-lg); }
 .destination-settings p { margin: 0 0 12px; color: var(--fg-tertiary); font-size: var(--type-sm); line-height: 1.5; }
@@ -1694,7 +1695,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .destination-secret input { flex: 1; }
 .destination-secret button, .destination-actions button { height: 34px; padding: 0 12px; flex-shrink: 0; border: 1px solid var(--control-wash-strong); border-radius: 6px; background: transparent; color: var(--fg-secondary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 .destination-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.destination-actions button[type="submit"] { color: var(--accent); }
+/* Save is the Send section's one primary. */
+.destination-actions button[type="submit"] { border-color: transparent; background: var(--primary-button-bg); color: var(--primary-button-ink); font-weight: 600; }
 .destination-settings .destination-status { margin: 0; color: var(--fg-quaternary); font: 400 var(--type-xs)/1.4 "IBM Plex Mono", monospace; }
 .key-row { min-width: 0; padding: 7px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-bottom: 1px solid var(--line-faint); }
 .key-row kbd { flex-shrink: 0; white-space: nowrap; min-width: 52px; min-height: 22px; padding: 3px 7px; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--line); color: var(--fg-secondary); font: 500 var(--type-chip)/1.2 "IBM Plex Mono", monospace; text-align: center; }
@@ -2037,7 +2039,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .cell-actions button.heart.selected::before { background: var(--cell-action-kept-bg); }
   .cell-actions button.heart.selected:hover::before { background: var(--cell-action-kept-hover-bg); }
   .feeds-header button, .tag-suggestions button, .drawer-close, .drawer-actions button, .feed-transfer button, .interval-field button, .feed-add, .feed-sort select { min-width: var(--touch-min); min-height: var(--touch-min); }
-  .feed-search, .drawer-field > input, .tag-editor, .generate-row, .mute-row { min-height: var(--touch-min); }
+  .feed-search, .drawer-field > input, .tag-editor, .generate-row, .mute-row, .settings-toggle { min-height: var(--touch-min); }
   .tag-chip button { width: 44px; height: 44px; margin: -11px -11px -11px -5px; }
   .media-card-external { width: 44px; height: 44px; right: 1px; pointer-events: none; }
   .original-cta, .original-required button, .article-next button { min-height: var(--touch-min); }
@@ -2109,7 +2111,6 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .feed-transfer > div { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
 .feed-transfer strong { color: var(--fg-primary); font-size: var(--type-sm); }
 .feed-transfer span { color: var(--fg-quaternary); font: 400 var(--type-xs)/1.3 "IBM Plex Mono", monospace; }
-.feed-transfer input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .feed-transfer button, .feed-operations button { height: 30px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--control-wash-strong); border-radius: 6px; background: transparent; color: var(--fg-tertiary); font-size: var(--type-xs); }
 .feed-operations { margin-top: 14px; border-top: 1px solid var(--line-soft); color: var(--fg-quaternary); font: 400 var(--type-xs)/1.4 "IBM Plex Mono", monospace; }
 .feed-operations summary { padding: 12px 0; cursor: pointer; }
@@ -2129,7 +2130,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .feed-drawer > header > div > div { display: flex; align-items: center; gap: 8px; }
 .feed-drawer h2 { min-width: 0; margin: 0; overflow: hidden; color: var(--fg-primary); font: 400 var(--type-lg)/1.3 "Newsreader", Georgia, serif; white-space: nowrap; text-overflow: ellipsis; }
 .feed-drawer header a, .feed-source-url { margin-top: 5px; display: block; overflow: hidden; color: var(--fg-tertiary); font: 400 var(--type-sm)/1.4 "Instrument Sans", sans-serif; text-decoration: none; white-space: nowrap; text-overflow: ellipsis; }
-.feed-drawer header a { color: var(--accent); }
+.feed-drawer header a { color: var(--fg-secondary); }
+.feed-drawer header a:hover { color: var(--fg-primary); }
 .feed-drawer header a .icon { margin-left: 4px; }
 .feed-drawer header small { margin-top: 3px; display: block; color: var(--fg-quaternary); font: 400 var(--type-xs)/1.3 "IBM Plex Mono", monospace; }
 .drawer-status { display: inline-flex; align-items: center; gap: 5px; color: var(--fg-tertiary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; }
@@ -2153,23 +2155,20 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .quality-value > i { width: 52px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--control-wash-medium); }
 .quality-value > i > b { height: 100%; display: block; border-radius: inherit; background: var(--fg-tertiary); }
 .quality-value > span { width: 70px; color: var(--fg-tertiary); font: 400 var(--type-sm)/1 "IBM Plex Mono", monospace; text-align: right; white-space: nowrap; }
-.generate-row { cursor: pointer; }
-.generate-row input { position: absolute; opacity: 0; }
-.generate-row > i { position: relative; width: 34px; height: 19px; flex: none; border-radius: 10px; background: var(--line-subtle); }
-.generate-row > i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 13px; height: 13px; border-radius: 50%; background: var(--fg-quaternary); transition: transform 120ms ease; }
-.generate-row input:checked + i { background: var(--keep-line); }
-.generate-row input:checked + i::after { background: var(--bone); transform: translateX(15px); }
-.generate-row input:focus-visible + i { box-shadow: 0 0 0 2px var(--accent-wash-50); }
+/* The one toggle: the drawer's switches and Settings' own (#162). */
+.generate-row, .settings-toggle { cursor: pointer; }
+.generate-row input, .mute-row input, .settings-toggle input { position: absolute; opacity: 0; }
+.generate-row > i, .mute-row > i, .settings-toggle > i { position: relative; width: 34px; height: 19px; flex: none; border-radius: 10px; background: var(--line-subtle); }
+.generate-row > i::after, .mute-row > i::after, .settings-toggle > i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 13px; height: 13px; border-radius: 50%; background: var(--fg-quaternary); transition: transform 120ms ease; }
+.generate-row input:checked + i, .mute-row input:checked + i, .settings-toggle input:checked + i { background: var(--keep-line); }
+.generate-row input:checked + i::after, .mute-row input:checked + i::after, .settings-toggle input:checked + i::after { background: var(--bone); transform: translateX(15px); }
+.generate-row input:focus-visible + i, .mute-row input:focus-visible + i, .settings-toggle input:focus-visible + i { box-shadow: 0 0 0 2px var(--accent-wash-50); }
+.settings-toggle { max-width: 560px; }
+.settings-toggle > span { flex: 1; }
 .mute-row { margin-top: 20px; padding: 15px 0; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); cursor: pointer; }
 .mute-row > span { flex: 1; display: flex; flex-direction: column; gap: 4px; }
 .mute-row strong { color: var(--fg-primary); font-size: var(--type-sm); }
 .mute-row small { color: var(--fg-tertiary); font-size: var(--type-sm); }
-.mute-row input { position: absolute; opacity: 0; }
-.mute-row > i { position: relative; width: 34px; height: 19px; border-radius: 10px; background: var(--line-subtle); }
-.mute-row > i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 13px; height: 13px; border-radius: 50%; background: var(--fg-quaternary); transition: transform 120ms ease; }
-.mute-row input:checked + i { background: var(--keep-line); }
-.mute-row input:checked + i::after { background: var(--bone); transform: translateX(15px); }
-.mute-row input:focus-visible + i { box-shadow: 0 0 0 2px var(--accent-wash-50); }
 .last-error { margin-top: 20px; }
 .last-error code { padding: 10px 11px; display: block; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface-page); color: var(--fg-tertiary); font: 400 var(--type-xs)/1.6 "IBM Plex Mono", monospace; word-break: break-all; }
 .drawer-actions { min-height: 54px; margin-top: 24px; padding-top: 18px; display: flex; align-items: center; gap: 14px; border-top: 1px solid var(--line); }
@@ -2224,10 +2223,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .add-feed-dialog footer button { height: 34px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: 7px; background: transparent; color: var(--fg-tertiary); font-size: var(--type-xs); }
 .add-feed-dialog footer button.primary { max-width: 260px; overflow: hidden; background: var(--primary-button-bg); color: var(--primary-button-ink); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .add-feed-dialog footer button.primary .icon, .add-feed-dialog footer button.primary:hover .icon { color: currentColor; }
-.end-of-feed:not(.finish-card):not(.closed-empty) button:hover, .cold-start button:hover, .grid-state-primary:hover, .original-cta:hover, .add-feed-dialog footer button.primary:hover { background: var(--primary-button-hover); }
-.end-of-feed:not(.finish-card):not(.closed-empty) button:active, .cold-start button:active, .grid-state-primary:active, .original-cta:active, .add-feed-dialog footer button.primary:active { background: var(--primary-button-active); }
-.end-of-feed:not(.finish-card) button:focus-visible, .cold-start button:focus-visible, .grid-state-primary:focus-visible, .original-cta:focus-visible, .add-feed-dialog footer button.primary:focus-visible { outline-color: var(--primary-button-ring); }
-.end-of-feed:not(.finish-card) button:disabled, .cold-start button:disabled, .grid-state-primary:disabled, .add-feed-dialog footer button.primary:disabled { background: var(--primary-button-disabled-bg); color: var(--primary-button-disabled-fg); opacity: 1; }
+.end-of-feed:not(.finish-card):not(.closed-empty) button:hover, .cold-start button:hover, .grid-state-primary:hover, .original-cta:hover, .add-feed-dialog footer button.primary:hover, .destination-actions button[type="submit"]:hover { background: var(--primary-button-hover); }
+.end-of-feed:not(.finish-card):not(.closed-empty) button:active, .cold-start button:active, .grid-state-primary:active, .original-cta:active, .add-feed-dialog footer button.primary:active, .destination-actions button[type="submit"]:active { background: var(--primary-button-active); }
+.end-of-feed:not(.finish-card) button:focus-visible, .cold-start button:focus-visible, .grid-state-primary:focus-visible, .original-cta:focus-visible, .add-feed-dialog footer button.primary:focus-visible, .destination-actions button[type="submit"]:focus-visible { outline-color: var(--primary-button-ring); }
+.end-of-feed:not(.finish-card) button:disabled, .cold-start button:disabled, .grid-state-primary:disabled, .add-feed-dialog footer button.primary:disabled, .destination-actions button[type="submit"]:disabled { background: var(--primary-button-disabled-bg); color: var(--primary-button-disabled-fg); opacity: 1; }
 :is(.original-required, .link-original) .original-cta:hover, :is(.original-required, .link-original) .original-cta:active { background: var(--surface-raised-hover); }
 :is(.original-required, .link-original) .original-cta:focus-visible { outline-color: var(--accent); }
 .add-feed-dialog footer button:disabled { opacity: var(--disabled-opacity-muted); }
@@ -2386,9 +2385,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .video-chapters > div > span { min-width: 0; }
 
 .mute-row { min-height: 44px; }
-.mute-row > i { width: 38px; height: 22px; border-radius: 11px; }
-.mute-row > i::after { width: 16px; height: 16px; }
-.mute-row input:checked + i::after { transform: translateX(16px); }
+.mute-row > i, .settings-toggle > i { width: 38px; height: 22px; border-radius: 11px; }
+.mute-row > i::after, .settings-toggle > i::after { width: 16px; height: 16px; }
+.mute-row input:checked + i::after, .settings-toggle input:checked + i::after { transform: translateX(16px); }
 .shorts-row { margin-top: 0; border-top: 0; }
 
 /* Drop 7 Reddit cells preserve the existing grid geometry. */
@@ -2463,9 +2462,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .add-feed-dialog footer { flex-direction: column-reverse; }
   .add-feed-dialog footer button, .add-feed-dialog footer button.primary { width: 100%; max-width: none; height: 44px; }
   .mute-row { min-height: 48px; }
-  .mute-row > i { width: 40px; height: 24px; border-radius: 12px; }
-  .mute-row > i::after { top: 3px; left: 3px; width: 18px; height: 18px; }
-  .mute-row input:checked + i::after { transform: translateX(16px); }
+  .mute-row > i, .settings-toggle > i { width: 40px; height: 24px; border-radius: 12px; }
+  .mute-row > i::after, .settings-toggle > i::after { top: 3px; left: 3px; width: 18px; height: 18px; }
+  .mute-row input:checked + i::after, .settings-toggle input:checked + i::after { transform: translateX(16px); }
   .video-media-band { max-height: 250px; }
   .video-provider-strip { padding: 0 10px; gap: 8px; }
   :where(.search-results, .similar-overlay) .reddit-cell { --reddit-discussion-size: 28px; --reddit-discussion-inset: 6px; }

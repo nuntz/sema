@@ -129,7 +129,8 @@ export function DestinationSettings(props: {
         request with your secret so the receiver can check it came from you.
       </p>
       <form onSubmit={(event) => void save(event)}>
-        <label class="destination-toggle">
+        <label class="destination-toggle settings-toggle">
+          <span>Show the Send action</span>
           <input
             type="checkbox"
             checked={current().enabled}
@@ -137,7 +138,7 @@ export function DestinationSettings(props: {
               update({ enabled: event.currentTarget.checked })
             }
           />
-          Show the Send action
+          <i />
         </label>
         <label class="destination-field">
           <span>URL</span>
@@ -223,11 +224,7 @@ export function DestinationSettings(props: {
           </Show>
         </div>
         <Show when={message()}>
-          <p
-            class="form-message"
-            classList={{ error: failed() }}
-            role="status"
-          >
+          <p class="form-message" classList={{ error: failed() }} role="status">
             {message()}
           </p>
         </Show>
