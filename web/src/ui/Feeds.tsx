@@ -38,6 +38,11 @@ import {
   feedFetchLabel,
   upsertFeed,
 } from "./feed-list";
+import {
+  type OPMLImportOutcome,
+  OPMLImportReport,
+  opmlImportError,
+} from "./OPMLImportReport";
 import { closeOverlay, pushOverlay } from "./overlay-history";
 import { type BadgeSize, SourceBadge } from "./SourceBadge";
 import { keepTabInside } from "./sheet-focus";
@@ -73,7 +78,7 @@ export function Feeds(props: {
   const [sort, setSort] = createSignal<FeedSort>("title");
   const [selectedID, setSelectedID] = createSignal("");
   const [adding, setAdding] = createSignal(false);
-  const [message, setMessage] = createSignal("");
+  const [importOutcome, setImportOutcome] = createSignal<OPMLImportOutcome>();
   const [busy, setBusy] = createSignal(false);
   const [recomputing, setRecomputing] = createSignal(false);
   const [undoFeeds, setUndoFeeds] = createSignal<Feed[]>([]);
@@ -121,15 +126,13 @@ export function Feeds(props: {
   const importFile = async (file?: File) => {
     if (!file) return;
     setBusy(true);
-    setMessage("");
+    setImportOutcome(undefined);
     try {
       const result = await props.api.importOPML(file);
-      setMessage(
-        `${result.imported} ${result.imported === 1 ? "feed" : "feeds"} imported.`,
-      );
+      setImportOutcome({ result });
       await refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Import failed.");
+      setImportOutcome({ error: opmlImportError(error) });
     } finally {
       setBusy(false);
       input.value = "";
@@ -602,7 +605,7 @@ export function Feeds(props: {
         <div class="feed-transfer">
           <div>
             <strong>OPML</strong>
-            <span>Move titles, tags, mute state, and intervals.</span>
+            <span>Move titles, Tags, Mute and Cadence.</span>
           </div>
           <input
             ref={input}
@@ -619,10 +622,8 @@ export function Feeds(props: {
             Export
           </button>
         </div>
-        <Show when={message()}>
-          <p class="form-message" role="status">
-            {message()}
-          </p>
+        <Show when={importOutcome()}>
+          {(outcome) => <OPMLImportReport outcome={outcome()} />}
         </Show>
 
         <section class="keyboard-preference" aria-label="Keyboard settings">
