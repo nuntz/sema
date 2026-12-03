@@ -15,11 +15,6 @@ export function upsertFeed(
   );
 }
 
-export function feedDescriptor(feed: Feed): string {
-  if (feed.connector === "youtube") return "YouTube";
-  return domainName(feed.url);
-}
-
 export function drawerDescriptor(feed: Feed): string {
   // A failed attempt was tried, not fetched (#158).
   const failed = feed.error_count > 0 || Boolean(feed.refused_since);

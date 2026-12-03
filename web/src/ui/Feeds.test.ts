@@ -7,7 +7,7 @@ import {
   discoveredCandidateState,
   discoveryErrorMessage,
 } from "./feed-discovery";
-import { drawerDescriptor, feedDescriptor, upsertFeed } from "./feed-list";
+import { drawerDescriptor, upsertFeed } from "./feed-list";
 
 describe("archive storage estimate", () => {
   it("uses the specified 300 KB per kept item estimate", () => {
@@ -86,7 +86,6 @@ describe("a Reddit Feed's settings", () => {
   } as Feed;
 
   it("names no sort listing", () => {
-    expect(feedDescriptor(reddit)).toBe("reddit.com/r/programming/top.rss");
     expect(drawerDescriptor(reddit)).toBe("not fetched yet");
   });
 
