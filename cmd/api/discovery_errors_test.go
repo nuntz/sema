@@ -3,6 +3,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -135,5 +138,118 @@ func TestAddFeedRefusesANonWebAddressInPlainWords(t *testing.T) {
 	}
 	if saved {
 		t.Fatal("refused add saved a Feed")
+	}
+}
+
+// refusedConnection is the error a dial to a closed port returns.
+func refusedConnection(t *testing.T) error {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := listener.Addr().String()
+	listener.Close()
+	_, err = http.Get("http://" + address)
+	if err == nil {
+		t.Fatal("closed port answered")
+	}
+	return err
+}
+
+// untrustedCertificate is the error a request to a site whose certificate
+// Sema doesn't trust returns.
+func untrustedCertificate(t *testing.T) error {
+	t.Helper()
+	site := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(site.Close)
+	_, err := http.Get(site.URL)
+	if err == nil {
+		t.Fatal("untrusted site answered")
+	}
+	return err
+}
+
+// DNS, TLS, a refused connection and a page that holds no feed each get a
+// plain sentence and a stable kind; anything else a plain one too (#163).
+func TestDiscoveryNetworkFailuresSayWhyInPlainWords(t *testing.T) {
+	missingHost := fmt.Errorf("resolve nowhere.example: %w", &net.DNSError{Err: "no such host", Name: "nowhere.example", IsNotFound: true})
+	cases := []struct {
+		name, url string
+		fetcher   scriptedFetcher
+		want      string
+		kind      string
+	}{
+		{"an unknown host", "https://nowhere.example", scriptedFetcher{err: missingHost},
+			"Sema couldn't find that host.", "unknown_host"},
+		{"an untrusted certificate", "https://self-signed.example", scriptedFetcher{err: untrustedCertificate(t)},
+			"Sema couldn't make a secure connection to that address.", "insecure_connection"},
+		{"a refused connection", "https://closed.example", scriptedFetcher{err: refusedConnection(t)},
+			"Sema couldn't reach that address.", "unreachable"},
+		{"a YouTube page that names no channel", "https://www.youtube.com/@nobody", scriptedFetcher{status: http.StatusOK},
+			"That address didn't return a feed Sema can read.", "not_a_feed"},
+		{"any other failure", "https://odd.example", scriptedFetcher{err: errors.New("stream error: stream ID 3; INTERNAL_ERROR")},
+			"Sema couldn't read that address.", "discovery_failed"},
+		{"an address with a password", "https://reader:secret@example.com/feed", scriptedFetcher{status: http.StatusOK},
+			"Use an address without a username or password.", "address_has_credentials"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			server := &server{store: &fakeAPIStore{}, discover: discovery.New(test.fetcher, true)}
+			body, _ := json.Marshal(map[string]string{"url": test.url})
+			got := server.discoverFeeds(context.Background(), string(body))
+			message, kind := discoveryFailure(t, got.StatusCode, got.Body)
+			if message != test.want || kind != test.kind {
+				t.Fatalf("error = %q, kind = %q; want %q, %q", message, kind, test.want, test.kind)
+			}
+		})
+	}
+}
+
+// Add feed says truthfully why it refuses an address, a Tag or a title, each
+// with a stable kind (#163).
+func TestAddFeedRefusalsSayWhyInPlainWords(t *testing.T) {
+	longTag := strings.Repeat("x", 33)
+	eleven := make([]string, 11)
+	for index := range eleven {
+		eleven[index] = fmt.Sprintf("tag-%d", index)
+	}
+	elevenJSON, _ := json.Marshal(eleven)
+	cases := []struct {
+		name, body, want, kind string
+	}{
+		{"a username and password", `{"feed_url":"https://reader:secret@example.com/feed"}`,
+			"Use an address without a username or password.", "address_has_credentials"},
+		{"no site name", `{"feed_url":"https:///feed.xml"}`,
+			"That address is missing its site name.", "address_missing_host"},
+		{"a feed:// address", `{"feed_url":"feed://example.com/feed"}`,
+			"Sema reads only web addresses (http or https).", "not_web_address"},
+		{"a long Tag", `{"feed_url":"https://example.com/feed","tags":["` + longTag + `"]}`,
+			"Keep a Tag to 32 characters.", "tag_too_long"},
+		{"eleven Tags", `{"feed_url":"https://example.com/feed","tags":` + string(elevenJSON) + `}`,
+			"A Feed carries up to 10 Tags.", "too_many_tags"},
+		{"a long title", `{"feed_url":"https://example.com/feed","title":"` + strings.Repeat("t", 201) + `"}`,
+			"That feed's title runs past the 200 characters Sema keeps.", "title_too_long"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			saved := false
+			state := &fakeSnapshotStore{putFeed: func(context.Context, domain.Feed) error { saved = true; return nil }}
+			server := &server{store: &fakeAPIStore{}, snapshotStore: state, queue: &apiQueue{}}
+			got := server.addFeed(context.Background(), server.requestSnapshot("user"), test.body)
+			var payload struct {
+				Error string `json:"error"`
+				Kind  string `json:"kind"`
+			}
+			if err := json.Unmarshal([]byte(got.Body), &payload); err != nil {
+				t.Fatal(err)
+			}
+			if got.StatusCode != http.StatusBadRequest || payload.Error != test.want || payload.Kind != test.kind {
+				t.Fatalf("status = %d, body = %s", got.StatusCode, got.Body)
+			}
+			if saved {
+				t.Fatal("refused add saved a Feed")
+			}
+		})
 	}
 }

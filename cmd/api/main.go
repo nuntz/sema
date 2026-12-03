@@ -1586,7 +1586,13 @@ func (s *server) failure(operation string, err error) events.APIGatewayV2HTTPRes
 	return response(http.StatusInternalServerError, map[string]string{"error": "internal server error"})
 }
 
+// badRequest answers a 400 with the error's words, and its kind when it is a
+// refusal.
 func badRequest(err error) events.APIGatewayV2HTTPResponse {
+	var reason *refusal
+	if errors.As(err, &reason) {
+		return refused(http.StatusBadRequest, reason)
+	}
 	return response(http.StatusBadRequest, map[string]string{"error": err.Error()})
 }
 
