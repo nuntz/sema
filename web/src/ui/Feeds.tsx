@@ -10,7 +10,7 @@ import {
 } from "solid-js";
 import { APIError, type AppAPI } from "../api/client";
 import { archiveSize } from "../archive";
-import { relativeTime, relativeTimeAgo } from "../clock";
+import { clockNow, relativeTimeAgo } from "../clock";
 import { AppMark } from "../components/AppMark";
 import { Icon, type IconName } from "../components/Icon";
 import {
@@ -35,13 +35,8 @@ import {
   discoveredCandidateState,
   discoveryErrorMessage,
 } from "./feed-discovery";
-import {
-  domainName,
-  drawerDescriptor,
-  feedDescriptor,
-  feedFetchLabel,
-  upsertFeed,
-} from "./feed-list";
+import { feedRowFacts } from "./feed-facts";
+import { domainName, drawerDescriptor, upsertFeed } from "./feed-list";
 import { createFeedsOverlay } from "./feeds-overlay";
 import {
   type OPMLImportOutcome,
@@ -1074,13 +1069,13 @@ function FeedRow(props: {
   itemCounts: FeedItemCounts | undefined;
   onOpen(): void;
 }) {
-  const since = createMemo(() => brokenSince(props.feed));
+  const facts = createMemo(() => feedRowFacts(props.feed, clockNow()));
   return (
     <button
       type="button"
       class="feed-manage-row"
       classList={{ muted: props.feed.muted }}
-      aria-label={`${displayTitle(props.feed)}, ${props.feed.status} feed`}
+      aria-label={`${displayTitle(props.feed)}, ${facts().spoken}`}
       data-feed-id={props.feed.feed_id}
       onClick={props.onOpen}
     >
@@ -1095,12 +1090,20 @@ function FeedRow(props: {
             {(tag) => <span class="tag-chip">{tag}</span>}
           </For>
         </div>
-        <small>
-          {feedDescriptor(props.feed)} · {cadenceLabel(props.feed)}
-          {!props.feed.muted &&
-          feedCount(props.itemCounts, props.feed.feed_id)?.all === 0
-            ? " · nothing this week"
-            : ""}
+        {/* One line of facts, "domain · cause · age" (#158). */}
+        <small class="feed-row-facts">
+          <span>{facts().domain}</span>
+          <Show when={facts().cause}>
+            {(cause) => (
+              <>
+                {" · "}
+                <span class="feed-cause" data-tone={facts().tone}>
+                  {cause()}
+                </span>
+              </>
+            )}
+          </Show>
+          <Show when={facts().age}>{(age) => ` · ${age()}`}</Show>
         </small>
       </div>
       <span
@@ -1112,30 +1115,11 @@ function FeedRow(props: {
       >
         {feedCount(props.itemCounts, props.feed.feed_id)?.unread}
       </span>
-      <span class="feed-row-status">
-        <StatusBadge feed={props.feed} since={since()} />
-      </span>
       <span class="feed-row-prior">
         <Show when={!props.feed.muted}>
           <PriorBadge feed={props.feed} />
         </Show>
       </span>
-      <time
-        title={
-          since()
-            ? `${new Date(since() ?? "").toLocaleString()}${props.feed.last_error ? ` · ${props.feed.last_error}` : ""}`
-            : undefined
-        }
-      >
-        {feedFetchLabel(
-          props.feed,
-          since()
-            ? relativeTime(since() ?? "")
-            : props.feed.last_fetch_at
-              ? relativeTime(props.feed.last_fetch_at)
-              : undefined,
-        )}
-      </time>
     </button>
   );
 }
@@ -1628,32 +1612,6 @@ function DrawerStatus(props: { feed: Feed }) {
       <Icon name={name()} />
       <span>{props.feed.status}</span>
     </span>
-  );
-}
-
-function StatusBadge(props: { feed: Feed; since?: string }) {
-  const description = () => {
-    const since = props.since;
-    const days = since
-      ? Math.floor((Date.now() - Date.parse(since)) / 86400000)
-      : 0;
-    const duration = since
-      ? `, failing for ${days === 0 ? "less than a day" : `${days} ${days === 1 ? "day" : "days"}`}`
-      : "";
-    if (props.feed.refused_since) return `Refused${duration}`;
-    return `${props.feed.status}: ${props.feed.error_count} consecutive fetch failures${duration}`;
-  };
-  return (
-    <Show when={props.feed.status !== "ok"}>
-      <span
-        role="status"
-        class={`feed-status ${props.feed.status}`}
-        title={description()}
-        aria-label={description()}
-      >
-        {props.feed.status}
-      </span>
-    </Show>
   );
 }
 

@@ -67,9 +67,11 @@ async function openManager(
     emptyCounts?: boolean;
     failCounts?: boolean;
     redditFeed?: boolean;
+    /** The Feeds to serve in place of `fixtures`. */
+    feeds?: Feed[];
   } = {},
 ) {
-  let feeds = fixtures.map((feed) =>
+  let feeds = (options.feeds ?? fixtures).map((feed) =>
     options.redditFeed && feed.feed_id === "feed-8"
       ? {
           ...feed,
@@ -238,13 +240,118 @@ async function openManager(
   await expect.poll(() => state.counts.length).toBe(1);
   await page.keyboard.press("g");
   await page.keyboard.press("s");
-  await expect(page.locator(".feed-manage-row")).toHaveCount(320);
-  if (!options.failCounts)
+  await expect(page.locator(".feed-manage-row")).toHaveCount(feeds.length);
+  if (!options.failCounts && !options.feeds)
     await expect(page.locator(".feed-filters")).toContainText(
       options.emptyCounts ? "Quiet this week 319" : "Quiet this week 4",
     );
   return state;
 }
+
+const hour = 3_600_000;
+const at = (offset: number) => new Date(now.getTime() + offset).toISOString();
+/** The fixtures with a 404 Feed, a Feed Refused for over a week and one
+ * Refused for a day, as the API sends them. */
+const failingFixtures = (): Feed[] =>
+  fixtures.map((feed) => {
+    if (feed.feed_id === "feed-0")
+      return {
+        ...feed,
+        last_error: "feed returned HTTP 404",
+        next_fetch_at: at(18 * hour),
+      };
+    if (feed.feed_id === "feed-1" || feed.feed_id === "feed-2")
+      return {
+        ...feed,
+        status: "broken",
+        error_count: 0,
+        last_error: undefined,
+        last_status: "feed returned HTTP 429",
+        refused_since: at(-(feed.feed_id === "feed-1" ? 194 : 26) * hour),
+        next_fetch_at: at(3 * hour),
+      };
+    return feed;
+  });
+const alarm = { dark: "rgb(255, 95, 109)", light: "rgb(200, 50, 63)" };
+
+// A failing row names its cause and age in one line, "domain · cause · age",
+// and its accessible name says the cause (#158).
+for (const width of [390, 1280])
+  for (const theme of ["dark", "light"] as const)
+    test.describe(() => {
+      test.use({ hasTouch: width < phoneViewportMaxWidth });
+      test(`a failing row names its cause and age at ${width}px (${theme})`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ colorScheme: theme });
+        await openManager(page, { feeds: failingFixtures() });
+        const row = (title: string) =>
+          page.locator(".feed-manage-row").filter({ hasText: title });
+        const facts = (title: string) => row(title).locator(".feed-row-facts");
+        await expect(facts("A List Apart")).toHaveText(
+          "journal-0.example · 404 · 8d",
+        );
+        await expect(facts("Architecture Notes")).toHaveText(
+          "journal-1.example · refused · 8d",
+        );
+        await expect(facts("Astronomy Journal")).toHaveText(
+          "journal-2.example · refused · 1d",
+        );
+        await expect(facts("Journal 003")).toHaveText(
+          "journal-3.example · slowed · now",
+        );
+        await expect(facts("Journal 004")).toHaveText(
+          "journal-4.example · muted",
+        );
+        await expect(facts("Journal 005")).toHaveText(
+          "journal-5.example · never fetched",
+        );
+        await expect(facts("Journal 008")).toHaveText(
+          "journal-8.example · just now",
+        );
+        await expect(
+          page.getByRole("button", {
+            name: "A List Apart, broken: 404 Not Found for 8 days",
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("button", {
+            name: "Astronomy Journal, refused for 1 day",
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("button", {
+            name: "Journal 005, never fetched",
+            exact: true,
+          }),
+        ).toBeVisible();
+
+        // Broken is drawn in Alarm; Refused, even once broken, stays neutral.
+        const cause = (title: string) => row(title).locator(".feed-cause");
+        await expect(cause("A List Apart")).toHaveCSS("color", alarm[theme]);
+        expect(Object.values(alarm)).not.toContain(
+          await cause("Astronomy Journal").evaluate(
+            (el) => getComputedStyle(el).color,
+          ),
+        );
+        // No row carries a Feed Status badge.
+        await expect(page.locator(".feeds-view .feed-status")).toHaveCount(0);
+
+        // A Feed broken by refusals still needs attention, and one Refused
+        // for over a week is in the long-broken banner.
+        await expect(page.locator(".feed-triage")).toContainText(
+          "2 feeds have been failing for over a week.",
+        );
+        await page
+          .getByRole("button", { name: "Needs attention 5", exact: true })
+          .click();
+        await expect(row("Architecture Notes")).toHaveCount(1);
+        await expect(row("Astronomy Journal")).toHaveCount(1);
+      });
+    });
 
 for (const width of [1280, 400]) {
   test(`large feed manager at ${width}px`, async ({ page }) => {
@@ -265,21 +372,21 @@ for (const width of [1280, 400]) {
         ),
       )
       .toBe(true);
-    await expect(first.locator("time")).toHaveText("broken 8d");
-    await expect(first.locator("time")).toHaveAttribute("title", /HTTP 503/);
-    await expect(first.locator(".feed-status")).toHaveAttribute(
-      "aria-label",
-      "broken: 12 consecutive fetch failures, failing for 8 days",
+    await expect(first.locator(".feed-row-facts")).toHaveText(
+      "journal-0.example · 503 · 8d",
     );
-    await expect(first.locator("small")).toContainText("nothing this week");
+    await expect(first).toHaveAccessibleName(
+      "A List Apart, broken: 503 Service Unavailable for 8 days",
+    );
     await expect(page.locator(".feed-triage")).toContainText(
       "3 feeds have been failing for over a week.",
     );
     const underThreshold = page
       .locator(".feed-manage-row")
       .filter({ hasText: "Journal 006" });
-    await expect(underThreshold.locator(".feed-status")).toHaveText("broken");
-    await expect(underThreshold.locator("time")).toHaveText("broken 6h");
+    await expect(underThreshold.locator(".feed-row-facts")).toHaveText(
+      "journal-6.example · broken · 6h",
+    );
     await expect
       .poll(() =>
         page
@@ -297,19 +404,6 @@ for (const width of [1280, 400]) {
         first.locator(".feed-unread").evaluate((el) => {
           const r = el.getBoundingClientRect();
           return r.left >= 16 && r.right <= innerWidth - 16;
-        }),
-      )
-      .toBe(true);
-    await expect
-      .poll(() =>
-        first.evaluate((el) => {
-          const copy = el
-            .querySelector(".feed-row-copy")
-            ?.getBoundingClientRect();
-          const time = el.querySelector("time")?.getBoundingClientRect();
-          return (
-            copy && time && time.top >= copy.top && time.bottom <= copy.bottom
-          );
         }),
       )
       .toBe(true);
@@ -660,9 +754,10 @@ test("Auto Cadence round-trips and Link Feed rows carry a badge", async ({
     .locator(".feed-manage-row")
     .filter({ hasText: "Journal 007" });
   await expect(row).toContainText("Link Feed");
-  await expect(row).toContainText("Auto · daily");
   await row.click();
   const cadence = page.getByRole("group", { name: "CADENCE" });
+  // The row carries facts only; the drawer says the Cadence (#158).
+  await expect(cadence.locator("small")).toHaveText("Auto · daily");
   await expect(
     cadence.getByRole("button", { name: "Auto", exact: true }),
   ).toHaveClass(/active/);
@@ -670,7 +765,7 @@ test("Auto Cadence round-trips and Link Feed rows carry a badge", async ({
   await expect(
     cadence.getByRole("button", { name: "3h", exact: true }),
   ).toHaveClass(/active/);
-  await expect(row).toContainText("Every 3h");
+  await expect(cadence.locator("small")).toHaveText("Every 3h");
   await cadence.getByRole("button", { name: "Auto", exact: true }).click();
   await expect(
     cadence.getByRole("button", { name: "Auto", exact: true }),

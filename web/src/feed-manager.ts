@@ -129,7 +129,12 @@ function statusWeight(feed: Feed): number {
 }
 
 export function brokenSince(feed: Feed, now = Date.now()): string | undefined {
-  if (feed.status !== "broken") return undefined;
+  return feed.status === "broken" ? failingSince(feed, now) : undefined;
+}
+
+/** When a failing Feed began failing: when it was first Refused, or else
+ * estimated from its error count and its latest attempt. */
+export function failingSince(feed: Feed, now = Date.now()): string | undefined {
   if (feed.refused_since) {
     const refused = Date.parse(feed.refused_since);
     if (Number.isFinite(refused) && refused <= now) return feed.refused_since;

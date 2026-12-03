@@ -1,5 +1,5 @@
 import { clockNow } from "../clock";
-import { agoPhrase, relativeAgo } from "../relative-time";
+import { relativeAgo } from "../relative-time";
 import type { Feed } from "../types";
 
 export function upsertFeed(
@@ -13,16 +13,6 @@ export function upsertFeed(
   return feeds.map((feed, index) =>
     index === existing ? { ...feed, ...incoming } : feed,
   );
-}
-
-export function feedFetchLabel(
-  feed: Pick<Feed, "status">,
-  age?: string,
-): string {
-  if (feed.status === "muted") return "muted";
-  if (feed.status === "slowed" || feed.status === "broken")
-    return age ? `${feed.status} ${age}` : feed.status;
-  return age ? agoPhrase(age) : "never";
 }
 
 export function feedDescriptor(feed: Feed): string {
