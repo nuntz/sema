@@ -12,7 +12,7 @@ import { APIError, type AppAPI } from "../api/client";
 import { archiveSize } from "../archive";
 import { clockNow, relativeTimeAgo } from "../clock";
 import { AppMark } from "../components/AppMark";
-import { Icon, type IconName } from "../components/Icon";
+import { Icon } from "../components/Icon";
 import {
   brokenSince,
   cadenceLabel,
@@ -35,7 +35,7 @@ import {
   discoveredCandidateState,
   discoveryErrorMessage,
 } from "./feed-discovery";
-import { feedRowFacts } from "./feed-facts";
+import { feedErrorDetails, feedRowFacts, feedStatusBlock } from "./feed-facts";
 import { domainName, drawerDescriptor, upsertFeed } from "./feed-list";
 import { createFeedsOverlay } from "./feeds-overlay";
 import {
@@ -767,6 +767,9 @@ function FeedDrawer(props: {
     returnFocus: props.returnFocus,
     onClosed: props.onClose,
   });
+  const block = createMemo(() => feedStatusBlock(props.feed, clockNow()));
+  const tone = () => feedRowFacts(props.feed, clockNow()).tone;
+  const errorDetails = () => feedErrorDetails(props.feed);
   const showConfirm = (shown: boolean) => {
     setConfirming(shown);
     (shown ? confirmRemove : removeFeed)?.focus();
@@ -830,6 +833,65 @@ function FeedDrawer(props: {
     }
   };
 
+  // Retry and Remove: in the status block when it offers Retry, else at the
+  // end, so muting a Feed scrolled to its end moves nothing under the finger.
+  const actions = () => (
+    <Show
+      when={!confirming()}
+      fallback={
+        <fieldset class="remove-confirm" aria-labelledby="feed-remove-question">
+          <strong id="feed-remove-question">Remove feed?</strong>
+          <p>
+            Recent items from this feed will disappear. Kept items stay in the
+            archive.
+          </p>
+          <div>
+            <button type="button" onClick={() => showConfirm(false)}>
+              Cancel
+            </button>
+            <button
+              ref={confirmRemove}
+              type="button"
+              class="remove"
+              onClick={() => void props.onRemove().then(overlay.close)}
+            >
+              <Icon name="remove-feed" />
+              Remove
+            </button>
+          </div>
+        </fieldset>
+      }
+    >
+      <Show when={!props.feed.muted}>
+        <button
+          type="button"
+          class="retry"
+          // Busy, not disabled, so focus stays on it while it retries.
+          aria-disabled={retrying() || undefined}
+          aria-busy={retrying()}
+          onClick={retry}
+        >
+          <Show when={retrying()}>
+            <i aria-hidden="true" />
+          </Show>
+          <Show when={!retrying()}>
+            <Icon name="retry" />
+          </Show>
+          {retrying() ? "Retrying…" : "Retry now"}
+        </button>
+      </Show>
+      <button
+        ref={removeFeed}
+        type="button"
+        class="remove-link"
+        onClick={() => showConfirm(true)}
+      >
+        <Icon name="remove-feed" />
+        Remove feed
+      </button>
+    </Show>
+  );
+
   return (
     <div
       ref={layer}
@@ -862,16 +924,38 @@ function FeedDrawer(props: {
               <h2 id="feed-drawer-title" ref={heading} tabIndex={-1}>
                 {displayTitle(props.feed)}
               </h2>
-              <DrawerStatus feed={props.feed} />
             </div>
             <code class="feed-source-url">{props.feed.url}</code>
             <small>{drawerDescriptor(props.feed)}</small>
           </div>
         </header>
-        <Show when={props.feed.muted}>
-          <p class="paused-copy">
-            muted · {props.feed.item_count} items ingested
-          </p>
+        {/* A Feed that isn't fetching cleanly leads with what happened, for
+            how long and when Sema tries again, Retry and Remove beside it
+            (#158). It carries no live region. */}
+        <Show when={block()}>
+          {(lead) => (
+            <section
+              class="feed-status-block"
+              aria-label="Feed Status"
+              data-tone={tone()}
+            >
+              <p>
+                <strong>{lead().lead}</strong>
+                {lead().detail}
+              </p>
+              <Show when={!props.feed.muted}>
+                <div class="drawer-actions">{actions()}</div>
+              </Show>
+            </section>
+          )}
+        </Show>
+        <Show when={errorDetails()}>
+          {(raw) => (
+            <details class="feed-error-details">
+              <summary>Details</summary>
+              <code>{raw()}</code>
+            </details>
+          )}
         </Show>
 
         <label class="drawer-field">
@@ -997,68 +1081,9 @@ function FeedDrawer(props: {
             <i />
           </label>
         </Show>
-        <Show when={props.feed.last_error}>
-          <div class="last-error">
-            <span>LAST ERROR</span>
-            <code>{props.feed.last_error}</code>
-          </div>
+        <Show when={!block() || props.feed.muted}>
+          <div class="drawer-actions">{actions()}</div>
         </Show>
-
-        <div class="drawer-actions" aria-live="polite">
-          <Show
-            when={!confirming()}
-            fallback={
-              <div class="remove-confirm">
-                <strong>Remove feed?</strong>
-                <p>
-                  Recent items from this feed will disappear. Kept items stay in
-                  the archive.
-                </p>
-                <div>
-                  <button type="button" onClick={() => showConfirm(false)}>
-                    Cancel
-                  </button>
-                  <button
-                    ref={confirmRemove}
-                    type="button"
-                    class="remove"
-                    onClick={() => void props.onRemove().then(overlay.close)}
-                  >
-                    <Icon name="remove-feed" />
-                    Remove
-                  </button>
-                </div>
-              </div>
-            }
-          >
-            <button
-              type="button"
-              class="retry"
-              disabled={props.feed.muted}
-              // Busy, not disabled, so focus stays on it while it retries.
-              aria-disabled={retrying() || undefined}
-              aria-busy={retrying()}
-              onClick={retry}
-            >
-              <Show when={retrying()}>
-                <i aria-hidden="true" />
-              </Show>
-              <Show when={!retrying()}>
-                <Icon name="retry" />
-              </Show>
-              {retrying() ? "Retrying…" : "Retry now"}
-            </button>
-            <button
-              ref={removeFeed}
-              type="button"
-              class="remove-link"
-              onClick={() => showConfirm(true)}
-            >
-              <Icon name="remove-feed" />
-              Remove feed
-            </button>
-          </Show>
-        </div>
       </aside>
     </div>
   );
@@ -1602,16 +1627,6 @@ function FeedIcon(props: { feed: Feed; size?: BadgeSize }) {
       size={props.size ?? 20}
       class="feed-icon"
     />
-  );
-}
-
-function DrawerStatus(props: { feed: Feed }) {
-  const name = (): IconName => `status-${props.feed.status}`;
-  return (
-    <span class="drawer-status">
-      <Icon name={name()} />
-      <span>{props.feed.status}</span>
-    </span>
   );
 }
 

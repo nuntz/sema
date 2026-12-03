@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Feed } from "../types";
-import { feedRowFacts } from "./feed-facts";
+import { feedRowFacts, feedStatusBlock, httpReason } from "./feed-facts";
+import { drawerDescriptor } from "./feed-list";
 
 const now = Date.parse("2026-09-13T12:00:00Z");
 const hoursAgo = (hours: number) =>
@@ -124,5 +125,120 @@ describe("a Feed row's facts", () => {
         now,
       ).line,
     ).toBe("YouTube · 2h ago");
+  });
+});
+
+describe("the drawer's status block", () => {
+  it.each([
+    [
+      "a Refused Feed",
+      feed({
+        status: "broken",
+        refused_since: hoursAgo(26),
+        last_status: "feed returned HTTP 429",
+      }),
+      "Refused for 1 day.",
+      " The site is turning Sema away, so Sema keeps asking on its own · next try in 3h.",
+    ],
+    [
+      "a Feed broken by a 404",
+      feed({
+        status: "broken",
+        error_count: 12,
+        last_fetch_at: hoursAgo(0),
+        last_error: "feed returned HTTP 404",
+        next_fetch_at: hoursAhead(18),
+      }),
+      "Broken for 8 days.",
+      " The address answered 404 Not Found on the last 12 fetches · next try in 18h.",
+    ],
+    [
+      "a Feed whose site doesn't answer",
+      feed({
+        status: "broken",
+        error_count: 4,
+        last_fetch_at: hoursAgo(34),
+        last_error: 'Get "https://journal.example/feed.xml": i/o timeout',
+        next_fetch_at: hoursAhead(5),
+      }),
+      "Broken for 2 days.",
+      " The site didn’t answer: timeout · next try in 5h.",
+    ],
+    [
+      "a slowed Feed",
+      feed({
+        status: "slowed",
+        error_count: 1,
+        last_error: "feed returned HTTP 503",
+        next_fetch_at: hoursAhead(2),
+      }),
+      "Slowed.",
+      " The last fetch failed: HTTP 503 · next try in 2h.",
+    ],
+    [
+      "a Feed never fetched",
+      feed({ last_fetch_at: undefined, next_fetch_at: hoursAhead(40 / 60) }),
+      "Not fetched yet",
+      " · first try in 40 min.",
+    ],
+    [
+      "a Feed queued after a Retry",
+      feed({ last_status: "queued", next_fetch_at: hoursAgo(0) }),
+      "Queued for a fetch",
+      " · next try soon.",
+    ],
+    [
+      "a muted Feed",
+      feed({ muted: true, status: "muted" }),
+      "Muted.",
+      " Sema isn’t fetching it.",
+    ],
+  ] as const)("explains %s", (_, subject, lead, detail) => {
+    expect(feedStatusBlock(subject, now)).toEqual({ lead, detail });
+  });
+
+  it("is absent for a healthy Feed", () => {
+    expect(feedStatusBlock(feed({ last_status: "200" }), now)).toBeUndefined();
+  });
+
+  it("counts a single failed fetch in the singular", () => {
+    expect(
+      feedStatusBlock(
+        feed({
+          status: "broken",
+          error_count: 1,
+          last_error: "feed returned HTTP 410",
+        }),
+        now,
+      )?.detail,
+    ).toBe(
+      " The address answered 410 Gone on the last fetch · next try in 3h.",
+    );
+  });
+
+  it("names the reason phrase of a known status code only", () => {
+    expect(httpReason(503)).toBe("503 Service Unavailable");
+    expect(httpReason(418)).toBe("HTTP 418");
+  });
+});
+
+describe("the drawer's fetch line", () => {
+  it("says a failed attempt was tried, not fetched", () => {
+    expect(
+      drawerDescriptor(
+        feed({
+          status: "slowed",
+          error_count: 1,
+          last_fetch_at: new Date(Date.now() - 2.5 * 3_600_000).toISOString(),
+        }),
+      ),
+    ).toBe("last tried 2h ago");
+    expect(
+      drawerDescriptor(
+        feed({
+          last_fetch_at: new Date(Date.now() - 2.5 * 3_600_000).toISOString(),
+        }),
+      ),
+    ).toBe("last fetched 2h ago");
   });
 });

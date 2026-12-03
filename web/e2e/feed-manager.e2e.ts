@@ -353,6 +353,129 @@ for (const width of [390, 1280])
       });
     });
 
+const bone = ["rgb(232, 230, 225)", "rgb(74, 67, 57)"];
+
+// The drawer of a Feed that isn't fetching cleanly leads with what happened,
+// for how long and when Sema tries again, with Retry and Remove beside it and
+// the raw error under Details (#158).
+for (const width of [390, 1280])
+  for (const theme of ["dark", "light"] as const)
+    test.describe(() => {
+      const input = width < phoneViewportMaxWidth ? "touch" : "mouse";
+      test.use({ hasTouch: input === "touch" });
+      test(`the drawer leads a failing Feed with what happened at ${width}px (${theme})`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ colorScheme: theme });
+        await openManager(page, { feeds: failingFixtures() });
+
+        const { drawer } = await openDrawer(page, input, "A List Apart");
+        const block = drawer.locator(".feed-status-block");
+        await expect(block.locator("p")).toHaveText(
+          "Broken for 8 days. The address answered 404 Not Found on the last 12 fetches · next try in 18h.",
+        );
+        // It leads: nothing but the header comes before it.
+        await expect
+          .poll(() =>
+            block.evaluate((el) =>
+              el.previousElementSibling?.matches(".feed-drawer > header"),
+            ),
+          )
+          .toBe(true);
+        const retry = block.getByRole("button", { name: "Retry now" });
+        await expect(retry).toBeVisible();
+        await expect(
+          block.getByRole("button", { name: "Remove feed", exact: true }),
+        ).toBeVisible();
+        const retryInk = await retry.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return [style.color, style.borderTopColor];
+        });
+        for (const ink of retryInk) expect(bone).not.toContain(ink);
+        // The raw error waits under Details.
+        const details = drawer.locator("details", { hasText: "Details" });
+        await expect(details.locator("code")).toBeHidden();
+        await pressWith(input, details.locator("summary"));
+        await expect(details.locator("code")).toHaveText(
+          "feed returned HTTP 404",
+        );
+        await expect(drawer).not.toContainText("LAST ERROR");
+        await pressWith(
+          input,
+          drawer.getByRole("button", { name: "Close feed details" }),
+        );
+        await expect(drawer).toHaveCount(0);
+
+        const refused = (await openDrawer(page, input, "Astronomy Journal"))
+          .drawer;
+        await expect(refused.locator(".feed-status-block p")).toHaveText(
+          "Refused for 1 day. The site is turning Sema away, so Sema keeps asking on its own · next try in 3h.",
+        );
+        await expect(refused).not.toContainText(/error/i);
+        await pressWith(
+          input,
+          refused.getByRole("button", { name: "Close feed details" }),
+        );
+        await expect(refused).toHaveCount(0);
+
+        // A muted Feed offers no Retry, and Remove stays at the end.
+        const muted = (await openDrawer(page, input, "Journal 004")).drawer;
+        await expect(muted.locator(".feed-status-block")).toHaveText(
+          "Muted. Sema isn’t fetching it.",
+        );
+        await expect(muted.getByRole("button", { name: /Retry/ })).toHaveCount(
+          0,
+        );
+        await expect(
+          muted.getByRole("button", { name: "Remove feed", exact: true }),
+        ).toBeVisible();
+      });
+    });
+
+// "LAST ERROR" broke words anywhere in a 48px box, "HTT / P 404" (#158).
+test.describe(() => {
+  test.use({ hasTouch: true });
+  test("Details wraps the raw error at word boundaries at 320px", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    const raw =
+      'Get "https://journal-0.example/feed": feed returned HTTP 404 after following 2 redirects from the old address';
+    await openManager(page, {
+      feeds: failingFixtures().map((feed) =>
+        feed.feed_id === "feed-0" ? { ...feed, last_error: raw } : feed,
+      ),
+    });
+    const { drawer } = await openDrawer(page, "touch", "A List Apart");
+    const details = drawer.locator("details", { hasText: "Details" });
+    await details.locator("summary").tap();
+    const code = details.locator("code");
+    await expect(code).toHaveText(raw);
+    const wrapping = await code.evaluate((el) => {
+      const text = el.firstChild as Text;
+      const lines = new Set<number>();
+      const split: string[] = [];
+      // A word here is a run of letters and digits: a URL may still break
+      // after its slashes, as text does, but "HTTP" never splits.
+      for (const match of text.data.matchAll(/[A-Za-z0-9]+/g)) {
+        const range = document.createRange();
+        range.setStart(text, match.index);
+        range.setEnd(text, match.index + match[0].length);
+        const tops = new Set(
+          [...range.getClientRects()].map((rect) => Math.round(rect.top)),
+        );
+        if (tops.size > 1) split.push(match[0]);
+        for (const top of tops) lines.add(top);
+      }
+      return { lines: lines.size, split };
+    });
+    // It wraps, and never inside a word.
+    expect(wrapping.lines).toBeGreaterThan(1);
+    expect(wrapping.split).toEqual([]);
+  });
+});
+
 for (const width of [1280, 400]) {
   test(`large feed manager at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -638,7 +761,8 @@ test("the Feeds drawer keeps Tab inside it", async ({ page }) => {
   await expectTabWraps(
     page,
     drawer.getByRole("button", { name: "Close feed details" }),
-    drawer.getByRole("button", { name: "Remove feed", exact: true }),
+    // Retry and Remove lead in the status block; Mute ends the drawer.
+    drawer.getByRole("checkbox", { name: /Mute feed/ }),
   );
 });
 
@@ -869,7 +993,7 @@ for (const width of overlayWidths)
         await expect.poll(scrolled).toBe(scrollTop);
         await expect.poll(drawerMotion).toEqual([]);
 
-        // Muting adds a line above the switch, and the drawer's scroll keeps
+        // Muting adds the status block above the switch, and the drawer's scroll keeps
         // the switch where it was on screen rather than its scrollTop.
         const mute = drawer.getByRole("checkbox", { name: /Mute feed/ });
         const muteRow = drawer.locator(".mute-row");
@@ -878,7 +1002,9 @@ for (const width of overlayWidths)
         const muteAt = await muteTop();
         if (input === "key") await pressWith(input, mute, "Space");
         else await pressWith(input, muteRow);
-        await expect(drawer.locator(".paused-copy")).toBeVisible();
+        await expect(drawer.locator(".feed-status-block")).toContainText(
+          "Muted.",
+        );
         await expect(mute).toBeChecked();
         await expect(mute).toBeFocused();
         await expect.poll(sameDrawer).toBe(true);

@@ -188,3 +188,87 @@ export function longDuration(ms: number): string {
   if (minutes < 1440) return plural(Math.floor(minutes / 60), "hour");
   return plural(Math.floor(minutes / 1440), "day");
 }
+
+/** The drawer's lead for a Feed that isn't fetching cleanly: what happened,
+ * for how long, and when Sema tries again (#158). `lead` is the first
+ * sentence or phrase, `detail` the rest. */
+export type FeedStatusBlock = { lead: string; detail: string };
+
+export function feedStatusBlock(
+  feed: Feed,
+  now: number,
+): FeedStatusBlock | undefined {
+  const condition = feedCondition(feed, now);
+  const next = (word: string) =>
+    `${word} try ${nextTry(feed.next_fetch_at, now)}.`;
+  const lasted = (since: string | undefined) =>
+    since ? ` for ${longDuration(now - Date.parse(since))}` : "";
+  switch (condition.kind) {
+    case "muted":
+      return { lead: "Muted.", detail: " Sema isn’t fetching it." };
+    case "refused":
+      return {
+        lead: `Refused${lasted(condition.since)}.`,
+        detail: ` The site is turning Sema away, so Sema keeps asking on its own · ${next("next")}`,
+      };
+    case "broken":
+      return {
+        lead: `Broken${lasted(condition.since)}.`,
+        detail: ` ${brokenCause(condition.failure, feed.error_count)} · ${next("next")}`,
+      };
+    case "slowed":
+      return {
+        lead: "Slowed.",
+        detail: ` The last fetch failed${slowedCause(condition.failure)} · ${next("next")}`,
+      };
+    case "never":
+      return { lead: "Not fetched yet", detail: ` · ${next("first")}` };
+    case "queued":
+      return { lead: "Queued for a fetch", detail: ` · ${next("next")}` };
+    case "ok":
+      return undefined;
+  }
+}
+
+function brokenCause(failure: FeedFailure, errors: number): string {
+  const fetches = errors > 1 ? `the last ${errors} fetches` : "the last fetch";
+  switch (failure.kind) {
+    case "http":
+      return `The address answered ${httpReason(failure.code)} on ${fetches}`;
+    case "network":
+      return `The site didn’t answer: ${failure.cause}`;
+    case "unreadable":
+      return "The address didn’t return a feed Sema can read";
+    case "unknown":
+      return `The last fetch failed${errors > 1 ? `, as did ${errors - 1} before it` : ""}`;
+  }
+}
+
+function slowedCause(failure: FeedFailure): string {
+  switch (failure.kind) {
+    case "http":
+      return `: HTTP ${failure.code}`;
+    case "network":
+      return `: ${failure.cause}`;
+    case "unreadable":
+      return ": not a feed Sema can read";
+    case "unknown":
+      return "";
+  }
+}
+
+/** "in 3h", "in 40 min", "in 2d", or "soon" once it is due. */
+function nextTry(at: string, now: number): string {
+  const ms = Date.parse(at) - now;
+  if (!Number.isFinite(ms) || ms < 60_000) return "soon";
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return `in ${minutes} min`;
+  if (minutes < 1440) return `in ${Math.floor(minutes / 60)}h`;
+  return `in ${Math.floor(minutes / 1440)}d`;
+}
+
+/** The raw error behind a failing Feed, for the drawer's Details: the last
+ * error, or for a Refused Feed, which records none, its last status. */
+export function feedErrorDetails(feed: Feed): string | undefined {
+  return feed.last_error || (feed.refused_since ? feed.last_status : undefined);
+}
