@@ -1,4 +1,5 @@
 import {
+  createEffect,
   createMemo,
   createResource,
   createSignal,
@@ -48,6 +49,26 @@ import { type BadgeSize, SourceBadge } from "./SourceBadge";
 import { keepTabInside } from "./sheet-focus";
 import { displayFeedTitle as displayTitle } from "./tag-options";
 
+/** The Feeds the last removals took while their Undo lasts: one Feed's
+ * removal or a bulk removal, which `undo` restores together. */
+export type FeedRemovalUndo = { count: number; undo(): void };
+
+/** The Feed removal Undo, which App shows in the bottom notice stack's Undo
+ * slot, so it clears the home indicator (#161). */
+export function FeedUndoToast(props: { offer: FeedRemovalUndo }) {
+  return (
+    <div class="feed-undo">
+      <span>{feedRemovedText(props.offer.count)}</span>
+      <button type="button" onClick={() => props.offer.undo()}>
+        Undo
+      </button>
+    </div>
+  );
+}
+
+export const feedRemovedText = (count: number) =>
+  count === 1 ? "Feed removed" : `${count} feeds removed`;
+
 export function Feeds(props: {
   api: AppAPI;
   itemCounts: FeedItemCounts | undefined;
@@ -62,6 +83,8 @@ export function Feeds(props: {
   onFeedsChanged?(): void;
   onSendLabel?(label: string | null): void;
   onToast(kind: "success" | "error", message: string): void;
+  /** Called with the removal Undo on offer, or undefined once it ends. */
+  onRemovalUndo(offer: FeedRemovalUndo | undefined): void;
 }) {
   const [feeds, { refetch, mutate: setFeeds }] = createResource(() =>
     props.api.feeds(),
@@ -302,7 +325,18 @@ export function Feeds(props: {
     }
   };
 
-  onCleanup(() => window.clearTimeout(undoTimer));
+  createEffect(() => {
+    const removed = undoFeeds();
+    props.onRemovalUndo(
+      removed.length
+        ? { count: removed.length, undo: () => void undoRemove(removed) }
+        : undefined,
+    );
+  });
+  onCleanup(() => {
+    window.clearTimeout(undoTimer);
+    props.onRemovalUndo(undefined);
+  });
 
   return (
     <main
@@ -678,18 +712,6 @@ export function Feeds(props: {
         </details>
       </section>
 
-      <Show when={undoFeeds().length > 0}>
-        <div class="feed-undo" role="status">
-          <span>
-            {undoFeeds().length === 1
-              ? "Feed removed"
-              : `${undoFeeds().length} feeds removed`}
-          </span>
-          <button type="button" onClick={() => void undoRemove(undoFeeds())}>
-            Undo
-          </button>
-        </div>
-      </Show>
       <Show when={selected()} keyed>
         {(feed) => (
           <FeedDrawer
