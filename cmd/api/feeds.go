@@ -555,13 +555,27 @@ func discoveryFailed(ctx context.Context, err error) events.APIGatewayV2HTTPResp
 	var network net.Error
 	switch {
 	case errors.As(err, &status):
-		return failure(fmt.Sprintf("That address answered %d %s.", status.StatusCode, http.StatusText(status.StatusCode)), "http_status")
+		return failure(answeredStatus(status.StatusCode), "http_status")
 	case errors.Is(err, httpx.ErrNotHTTPURL):
 		return failure(notWebAddress, "not_web_address")
-	case ctx.Err() != nil:
-		return failure(fmt.Sprintf("The site didn't answer within %d seconds.", int(discoveryTimeout.Seconds())), "timeout")
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return failure(didntAnswerWithin(discoveryTimeout), "timeout")
 	case errors.As(err, &network) && network.Timeout():
-		return failure(fmt.Sprintf("The site didn't answer within %d seconds.", int(discoveryFetchTimeout.Seconds())), "timeout")
+		return failure(didntAnswerWithin(discoveryFetchTimeout), "timeout")
 	}
 	return response(http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+}
+
+// answeredStatus names a status code with its reason phrase where Go knows
+// one: "That address answered 404 Not Found.", "That address answered 520.".
+func answeredStatus(code int) string {
+	if phrase := http.StatusText(code); phrase != "" {
+		return fmt.Sprintf("That address answered %d %s.", code, phrase)
+	}
+	return fmt.Sprintf("That address answered %d.", code)
+}
+
+// didntAnswerWithin says the site ran out the given time.
+func didntAnswerWithin(limit time.Duration) string {
+	return fmt.Sprintf("The site didn't answer within %d seconds.", int(limit.Seconds()))
 }

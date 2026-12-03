@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -92,6 +93,26 @@ func TestDiscoveryFailuresSayWhyInPlainWords(t *testing.T) {
 				t.Fatalf("error = %q, kind = %q; want %q, %q", message, kind, test.want, test.kind)
 			}
 		})
+	}
+}
+
+// A status code with no reason phrase is named by its code alone, and a
+// discovery the caller gave up on is not reported as the site timing out.
+func TestDiscoveryFailureNamesAnUnknownStatusAndIgnoresACancel(t *testing.T) {
+	unknown := &server{store: &fakeAPIStore{}, discover: discovery.New(scriptedFetcher{status: 520}, true)}
+	got := unknown.discoverFeeds(context.Background(), `{"url":"https://example.com"}`)
+	message, kind := discoveryFailure(t, got.StatusCode, got.Body)
+	if message != "That address answered 520." || kind != "http_status" {
+		t.Fatalf("error = %q, kind = %q", message, kind)
+	}
+
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	steady := &server{store: &fakeAPIStore{}, discover: discovery.New(scriptedFetcher{status: http.StatusOK}, true)}
+	got = steady.discoverFeeds(canceled, `{"url":"https://example.com"}`)
+	message, kind = discoveryFailure(t, got.StatusCode, got.Body)
+	if kind == "timeout" || strings.Contains(message, "seconds") {
+		t.Fatalf("a canceled discovery reads as a timeout: %q, %q", message, kind)
 	}
 }
 
