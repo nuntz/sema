@@ -79,6 +79,7 @@ Front Page, Chrono, Scope and Archive cells share one anatomy (#48). Phone heigh
 ### Safe areas and the installed iOS app
 
 - Every header adds the top safe-area inset above the heights above. _(e2e)_
+- Every bottom sheet adds the bottom safe-area inset under its last control. _(e2e: `web/e2e/feed-manager.e2e.ts`, the Feeds drawer and Add feed in standalone at 320 and 390px)_
 - In the installed iOS app, the root background matches the bar on top, because iOS tints the status bar from it. _(e2e: standalone tint)_
 
 ## Web
