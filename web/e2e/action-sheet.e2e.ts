@@ -132,6 +132,28 @@ test("the grid's action sheet takes focus, keeps Tab and returns it to the cell"
   await expect(cell.locator(".cell-main")).toBeFocused();
 });
 
+test("the reader's More sheet keeps Tab inside", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openGrid(page);
+  await page.keyboard.press("Enter");
+  const more = openReader(page)
+    .locator(".reader-bottom-actions")
+    .getByRole("button", { name: "More actions" });
+  await more.focus();
+  await page.keyboard.press("Enter");
+  const sheet = page.locator(".reader-action-sheet");
+  await expect(sheet).toBeVisible();
+  const rows = sheet.getByRole("button");
+  await rows.first().focus();
+
+  // Shift+Tab from the first row wraps to the last, and Tab from the last
+  // comes back to the first, never reaching the reader under the sheet.
+  await page.keyboard.press("Shift+Tab");
+  await expect(rows.last()).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(rows.first()).toBeFocused();
+});
+
 // A tap on the scrim closes the sheet and nothing under it: closing on the
 // press handed the rest of the tap to the cell under the scrim, which opened
 // its reader (#147 S3).

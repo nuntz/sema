@@ -59,6 +59,7 @@ import { type PreparedReaderBody, prepareReaderBody } from "./reader-content";
 import { mountReaderVideos } from "./reader-videos";
 import { SourceBadge } from "./SourceBadge";
 import { StorySources } from "./StorySources";
+import { keepTabInside } from "./sheet-focus";
 import {
   expandToolbar,
   initialToolbarCollapseState,
@@ -986,6 +987,7 @@ export function Reader(props: ReaderProps) {
       event.preventDefault();
       return;
     }
+    if (sheetOpen()) keepTabInside(sheetPanel, event);
     if (overflowOpen()) {
       onMenuKey(event);
       return;
