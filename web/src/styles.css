@@ -1707,7 +1707,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .feeds-header .keys-chip { border-color: var(--settings-header-control-border); background: var(--settings-header-control-bg); color: var(--settings-header-key-fg); }
 .signout { height: 30px; padding: 0 10px; border-radius: 6px; background: var(--settings-header-control-bg); color: var(--settings-header-control-fg); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 .feeds-header :is(.keys-chip, .signout):hover { background: var(--settings-header-control-hover-bg); }
-.form-message { color: var(--accent); font: 400 var(--type-xs)/1.5 "IBM Plex Mono", monospace; }
+/* Success is neutral and an error is Alarm: lime marks state, not outcomes. */
+.form-message { color: var(--fg-secondary); font: 400 var(--type-xs)/1.5 "IBM Plex Mono", monospace; }
+.form-message.error { color: var(--error); }
 .feed-row { display: grid; grid-template-columns: 1fr 100px 100px 72px 62px; gap: 14px; align-items: center; }
 .feed-row { min-height: 58px; padding: 10px 12px; border-bottom: 1px solid var(--line-faint); color: var(--fg-tertiary); font: 400 var(--type-xs)/1.25 "IBM Plex Mono", monospace; }
 .feed-source { min-width: 0; display: flex; align-items: center; gap: 10px; }

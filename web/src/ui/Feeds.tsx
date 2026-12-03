@@ -74,6 +74,7 @@ export function Feeds(props: {
   const [selectedID, setSelectedID] = createSignal("");
   const [adding, setAdding] = createSignal(false);
   const [message, setMessage] = createSignal("");
+  const [messageFailed, setMessageFailed] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [recomputing, setRecomputing] = createSignal(false);
   const [undoFeeds, setUndoFeeds] = createSignal<Feed[]>([]);
@@ -122,6 +123,7 @@ export function Feeds(props: {
     if (!file) return;
     setBusy(true);
     setMessage("");
+    setMessageFailed(false);
     try {
       const result = await props.api.importOPML(file);
       setMessage(
@@ -130,6 +132,7 @@ export function Feeds(props: {
       await refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Import failed.");
+      setMessageFailed(true);
     } finally {
       setBusy(false);
       input.value = "";
@@ -623,7 +626,11 @@ export function Feeds(props: {
           </button>
         </div>
         <Show when={message()}>
-          <p class="form-message" role="status">
+          <p
+            class="form-message"
+            classList={{ error: messageFailed() }}
+            role="status"
+          >
             {message()}
           </p>
         </Show>

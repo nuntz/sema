@@ -43,6 +43,11 @@ export function DestinationSettings(props: {
   const [reveal, setReveal] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [message, setMessage] = createSignal("");
+  const [failed, setFailed] = createSignal(false);
+  const report = (text: string, error = true) => {
+    setMessage(text);
+    setFailed(error);
+  };
   // Seed the form once from the stored Destination; later refetches only
   // refresh the delivery status line.
   let seeded = false;
@@ -63,7 +68,7 @@ export function DestinationSettings(props: {
     event.preventDefault();
     const error = validateDestination(current());
     if (error) {
-      setMessage(error);
+      report(error);
       return;
     }
     setBusy(true);
@@ -78,7 +83,7 @@ export function DestinationSettings(props: {
       publishLabel(destination);
       props.onToast("success", "Send settings saved");
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Couldn't save");
+      report(caught instanceof Error ? caught.message : "Couldn't save");
     } finally {
       setBusy(false);
     }
@@ -88,10 +93,11 @@ export function DestinationSettings(props: {
     setBusy(true);
     setMessage("");
     try {
-      setMessage(pingMessage(await props.api.pingDestination()));
+      const result = await props.api.pingDestination();
+      report(pingMessage(result), result.outcome !== "sent");
       void refetch();
     } catch (caught) {
-      setMessage(
+      report(
         caught instanceof Error ? caught.message : "Couldn't send the test",
       );
     } finally {
@@ -109,7 +115,7 @@ export function DestinationSettings(props: {
       publishLabel(null);
       props.onToast("success", "Send removed");
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Couldn't remove");
+      report(caught instanceof Error ? caught.message : "Couldn't remove");
     } finally {
       setBusy(false);
     }
@@ -217,7 +223,11 @@ export function DestinationSettings(props: {
           </Show>
         </div>
         <Show when={message()}>
-          <p class="form-message" role="status">
+          <p
+            class="form-message"
+            classList={{ error: failed() }}
+            role="status"
+          >
             {message()}
           </p>
         </Show>
