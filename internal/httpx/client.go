@@ -19,6 +19,20 @@ const DefaultUserAgent = "Sema/0.1 (+https://sema.app)"
 // private, loopback, link-local, or otherwise non-public address.
 var ErrBlockedAddress = errors.New("refusing non-public address")
 
+// ErrNotHTTPURL marks an address that isn't an absolute http or https URL.
+var ErrNotHTTPURL = errors.New("invalid HTTP URL")
+
+// StatusError is an address that answered outside 2xx, for callers that
+// treat any such answer as a failure.
+type StatusError struct {
+	URL        string
+	StatusCode int
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("GET %s: HTTP %d", e.URL, e.StatusCode)
+}
+
 type Client struct {
 	http    *http.Client
 	maxBody int64
@@ -104,7 +118,7 @@ type Response struct {
 func (c *Client) Get(ctx context.Context, rawURL string, headers http.Header) (Response, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-		return Response{}, fmt.Errorf("invalid HTTP URL %q", rawURL)
+		return Response{}, fmt.Errorf("%w %q", ErrNotHTTPURL, rawURL)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
@@ -140,7 +154,7 @@ func (c *Client) Get(ctx context.Context, rawURL string, headers http.Header) (R
 func (c *Client) Head(ctx context.Context, rawURL string, headers http.Header) (Response, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-		return Response{}, fmt.Errorf("invalid HTTP URL %q", rawURL)
+		return Response{}, fmt.Errorf("%w %q", ErrNotHTTPURL, rawURL)
 	}
 	if c.http.Timeout > 0 {
 		var cancel context.CancelFunc
@@ -172,7 +186,7 @@ func (c *Client) Head(ctx context.Context, rawURL string, headers http.Header) (
 func (c *Client) Post(ctx context.Context, rawURL string, headers http.Header, body []byte) (Response, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-		return Response{}, fmt.Errorf("invalid HTTP URL %q", rawURL)
+		return Response{}, fmt.Errorf("%w %q", ErrNotHTTPURL, rawURL)
 	}
 	if c.http.Timeout > 0 {
 		var cancel context.CancelFunc
