@@ -228,7 +228,7 @@ test("Send test words each outcome plainly, success politely and failures assert
   });
   const sendTest = section.getByRole("button", { name: "Send test" });
   const polite = section.getByRole("status");
-  const assertive = section.getByRole("alert");
+  const assertive = section.locator('[aria-live="assertive"]');
 
   await sendTest.click();
   await expect(polite).toHaveText(

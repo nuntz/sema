@@ -57,7 +57,8 @@ export function DestinationSettings(props: {
   const [reveal, setReveal] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [fieldError, setFieldError] = createSignal<FieldError>();
-  // Success is said politely; a server or test failure assertively.
+  // Success is said politely; a server or test failure assertively, from a
+  // live region rather than role="alert", so an empty one names no alert.
   const [notice, setNotice] = createSignal<{
     kind: "success" | "error";
     text: string;
@@ -392,7 +393,11 @@ export function DestinationSettings(props: {
           <p class="form-message" role="status">
             {notice()?.kind === "success" ? notice()?.text : ""}
           </p>
-          <p class="form-message error" role="alert">
+          <p
+            class="form-message error"
+            aria-live="assertive"
+            aria-atomic="true"
+          >
             {notice()?.kind === "error" ? notice()?.text : ""}
           </p>
         </div>
