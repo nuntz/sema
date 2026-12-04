@@ -21,7 +21,16 @@ if [ "${#specs[@]}" -eq 0 ]; then
 fi
 
 cd web
+# Each leg's counts are printed again at the end, so a reader of the output's tail sees every leg's
+# result, not only the last one's (#156).
+summary=()
+log="$(mktemp)"
+trap 'rm -f "$log"; if ((${#summary[@]})); then printf "== %s\n" "${summary[@]}"; fi' EXIT
 for mode in resize animation; do
   echo "== SEMA_E2E_STRESS=$mode, $repeat runs each: ${specs[*]}"
-  SEMA_E2E_STRESS="$mode" bunx playwright test "${specs[@]}" --repeat-each="$repeat" --reporter=line
+  status=0
+  SEMA_E2E_STRESS="$mode" bunx playwright test "${specs[@]}" --repeat-each="$repeat" --reporter=line | tee "$log" || status=$?
+  counts="$(sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' "$log" | grep -E '^ +[0-9]+ (passed|failed|flaky|skipped|interrupted|did not run)' | sed -E 's/^ +//' | paste -sd ';' - | sed 's/;/, /g' || true)"
+  summary+=("SEMA_E2E_STRESS=$mode: ${counts:-no result}")
+  if ((status != 0)); then exit "$status"; fi
 done

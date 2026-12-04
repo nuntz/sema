@@ -31,6 +31,7 @@ check:
 	@want="$$(cat .bun-version)"; have="$$(bun --version)"; if [ "$$have" != "$$want" ]; then echo "Bun $$have, but CI runs $$want (.bun-version). Install it: curl -fsSL https://bun.sh/install | bash -s bun-v$$want" >&2; exit 1; fi
 	bash scripts/lint-ci-files.sh
 	bash scripts/lint-doc-paths.sh
+	bash scripts/lint-large-files.sh
 	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "gofmt needed: $$unformatted" >&2; exit 1; fi
 	GOCACHE=$(GO_CACHE) GOMODCACHE=$(GO_MOD_CACHE) go vet ./...
 	cd infra && GOCACHE=$(GO_CACHE) GOMODCACHE=$(GO_MOD_CACHE) go vet ./...

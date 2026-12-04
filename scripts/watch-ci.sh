@@ -7,7 +7,8 @@
 # Usage: BRANCH=<branch> scripts/watch-ci.sh [sha]; without a sha it watches the tip of
 # origin/BRANCH, which is the commit just pushed or the merge GitHub just made (a squash merge
 # isn't local HEAD). scripts/watch-deploy.sh is this on master.
-# QUEUE_LIMIT (default 600) and TIMEOUT (default 1800) are in seconds.
+# QUEUE_LIMIT (default 600) and TIMEOUT (default 2700) are in seconds; the e2e-stress-animation
+# leg alone took 32 minutes on 2026-12-03.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -15,13 +16,13 @@ BRANCH="${BRANCH:-master}"
 if [ -n "${1:-}" ]; then
   SHA="$(git rev-parse "$1")"
 else
-  git fetch -q origin "$BRANCH"
-  SHA="$(git rev-parse "origin/$BRANCH")"
+  # ls-remote writes no ref, so it can't race a git fetch run beside it, as a fetch here did (#156).
+  SHA="$(git ls-remote --exit-code origin "refs/heads/$BRANCH" | cut -f1)"
 fi
 # Only a master push deploys; CI skips deploy on every other branch.
 if [[ "$BRANCH" == master ]]; then outcome="is not deployed"; else outcome="did not pass CI"; fi
 QUEUE_LIMIT="${QUEUE_LIMIT:-600}"
-TIMEOUT="${TIMEOUT:-1800}"
+TIMEOUT="${TIMEOUT:-2700}"
 POLL="${POLL:-30}"
 started="$(date +%s)"
 
