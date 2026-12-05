@@ -7,8 +7,9 @@
 # Usage: BRANCH=<branch> scripts/watch-ci.sh [sha]; without a sha it watches the tip of
 # origin/BRANCH, which is the commit just pushed or the merge GitHub just made (a squash merge
 # isn't local HEAD). scripts/watch-deploy.sh is this on master.
-# QUEUE_LIMIT (default 600) and TIMEOUT (default 2700) are in seconds; the e2e-stress-animation
-# leg alone took 32 minutes on 2026-12-03.
+# QUEUE_LIMIT (default 600) and TIMEOUT (default 1800) are in seconds. With each e2e leg split into
+# three jobs (#167), a whole run, deploy included, took 14 minutes on 2026-12-05; a runner can be
+# 40% slower than another.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -22,7 +23,7 @@ fi
 # Only a master push deploys; CI skips deploy on every other branch.
 if [[ "$BRANCH" == master ]]; then outcome="is not deployed"; else outcome="did not pass CI"; fi
 QUEUE_LIMIT="${QUEUE_LIMIT:-600}"
-TIMEOUT="${TIMEOUT:-2700}"
+TIMEOUT="${TIMEOUT:-1800}"
 POLL="${POLL:-30}"
 started="$(date +%s)"
 
