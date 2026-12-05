@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Reads Playwright's JSON reports (web/playwright.config.ts) and prints, per report, the pass
 # counts, each failing test with its error, and the slowest tests by share of their timeout, the
-# share web/e2e/test.ts fails past half (#65). CI uploads one report per e2e leg and run attempt.
+# share web/e2e/test.ts fails past half (#65). CI uploads one report per e2e job (a leg's shard)
+# and run attempt.
 # Under each failing or flaky test it prints where its trace.zip is: a run's results artifact to
 # download, or a local path. The trace's DOM snapshots show the page before and after each step,
 # so a CI-only failure shows what moved, such as a height that changed after the test read it (#83).
@@ -14,7 +15,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 if [[ $# -lt 1 || $# -gt 2 ]]; then
-  sed -n '2,12p' "$0" >&2
+  sed -n '2,13p' "$0" >&2
   exit 2
 fi
 source="$1"
@@ -43,7 +44,7 @@ status=0
 for report in "${reports[@]}"; do
   name="$(basename "$(dirname "$report")")"
   echo "== $name"
-  # A run's reports sit beside results artifacts of the same leg and attempt, which hold the traces.
+  # A run's reports sit beside results artifacts of the same job and attempt, which hold the traces.
   run=""
   if [[ ! -f "$source" ]]; then run="$source"; fi
   results="${name/playwright-report/playwright-results}"

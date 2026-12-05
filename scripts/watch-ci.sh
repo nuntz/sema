@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# After pushing BRANCH (default master): waits for the CI run of a commit and fails unless test,
-# e2e and every e2e-stress-* leg succeeded, and on master deploy too, so "pushed" is never mistaken
-# for "green" or "deployed". It polls rather than `gh run watch`, which can exit before the e2e
-# jobs finish (#126). A run still queued after QUEUE_LIMIT seconds fails too: GitHub can leave a
-# push's run queued with no jobs, uncancellable, for hours.
+# After pushing BRANCH (default master): waits for the CI run of a commit and fails unless test and
+# every e2e job (each leg's shards) succeeded, and on master deploy too, so "pushed" is never
+# mistaken for "green" or "deployed". It polls rather than `gh run watch`, which can exit before
+# the e2e jobs finish (#126). A run still queued after QUEUE_LIMIT seconds fails too: GitHub can
+# leave a push's run queued with no jobs, uncancellable, for hours.
 # Usage: BRANCH=<branch> scripts/watch-ci.sh [sha]; without a sha it watches the tip of
 # origin/BRANCH, which is the commit just pushed or the merge GitHub just made (a squash merge
 # isn't local HEAD). scripts/watch-deploy.sh is this on master.
@@ -88,15 +88,20 @@ succeeded() {
   fi
 }
 succeeded test
-succeeded e2e
-# One e2e-stress-<mode> job per SEMA_E2E_STRESS matrix leg, matched by name rather than listed. A
-# run with none fails too. They come before deploy, which CI skips when one fails.
-stress="$(grep -oE '^e2e-stress-[^ ]+' <<<"$jobs" || true)"
-if [[ -z "$stress" ]]; then
+# One e2e job per SEMA_E2E_STRESS leg and shard (e2e-1of3, e2e-stress-resize-2of3; before #167 a
+# leg was one job, e2e or e2e-stress-resize), matched by name rather than listed. A run without a
+# plain e2e job or an e2e-stress one fails too. They come before deploy, which CI skips when one
+# fails.
+e2e="$(grep -oE '^e2e[^ ]*' <<<"$jobs" || true)"
+if ! grep -qE '^e2e(-[0-9]+of[0-9]+)?$' <<<"$e2e"; then
+  echo "no e2e leg ran, so ${SHA:0:7} $outcome" >&2
+  exit 1
+fi
+if ! grep -qE '^e2e-stress-' <<<"$e2e"; then
   echo "no e2e-stress leg ran, so ${SHA:0:7} $outcome" >&2
   exit 1
 fi
-while read -r job; do succeeded "$job"; done <<<"$stress"
+while read -r job; do succeeded "$job"; done <<<"$e2e"
 if [[ "$BRANCH" == master ]]; then
   succeeded deploy
   echo "${SHA:0:7} is deployed."

@@ -24,7 +24,7 @@ test:
 
 # check runs everything CI's test job runs (CI calls it), so a green check is a green CI test job.
 # It runs the unit tests against DynamoDB Local (scripts/with-dynamodb-local.sh), starting a
-# container when DYNAMODB_ENDPOINT isn't set. The browser tests are CI's separate e2e job: make e2e.
+# container when DYNAMODB_ENDPOINT isn't set. The browser tests are CI's separate e2e leg: make e2e.
 check:
 	@# The unit tests run on Bun's runtime (bun --bun vitest), so a green check needs CI's Bun:
 	@# Node 26 here passed a listener test CI's Node 24 failed, twice (#88).
@@ -60,7 +60,8 @@ check-reproducible:
 		if [ "$$built" != "$(GO_TOOLCHAIN)" ]; then echo "$$bootstrap was built with $$built, not $(GO_TOOLCHAIN) from go.mod" >&2; exit 1; fi; \
 	done
 
-# e2e is CI's e2e job: every Playwright spec except those tagged @local. e2e-all runs them all.
+# e2e is CI's e2e leg: every Playwright spec except those tagged @local, which CI splits into
+# three jobs with SEMA_E2E_SHARD (web/playwright.config.ts). e2e-all runs them all.
 e2e:
 	cd web && bun install --frozen-lockfile
 	cd web && bunx playwright test --grep-invert @local

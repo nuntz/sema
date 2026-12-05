@@ -6,6 +6,19 @@ const portOverride = process.env.SEMA_E2E_PORT;
 const port = Number(portOverride ?? 4173);
 const origin = `http://127.0.0.1:${port}`;
 
+// SEMA_E2E_SHARD=<current>/<total> runs one contiguous share of the tests.
+// CI splits every e2e leg in three (.github/workflows/ci.yml): unsplit, the
+// suite's growth took the animation leg past 30 minutes (#167).
+const shardOverride = process.env.SEMA_E2E_SHARD;
+const shardMatch = shardOverride?.match(/^(\d+)\/(\d+)$/);
+if (shardOverride && !shardMatch)
+  throw new Error(
+    `SEMA_E2E_SHARD "${shardOverride}" is not <current>/<total>, such as 1/3.`,
+  );
+const shard = shardMatch
+  ? { current: Number(shardMatch[1]), total: Number(shardMatch[2]) }
+  : null;
+
 export default defineConfig({
   testDir: "./e2e",
   testMatch: "*.e2e.ts",
@@ -16,7 +29,8 @@ export default defineConfig({
   workers: process.env.SEMA_E2E_WORKERS
     ? Number(process.env.SEMA_E2E_WORKERS)
     : undefined,
-  // CI uploads the JSON report from every e2e leg, and
+  shard,
+  // CI uploads the JSON report from every e2e job, and
   // scripts/ci-e2e-report.sh reads a run's failures and slowest tests from it.
   reporter: [
     ["line"],

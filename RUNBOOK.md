@@ -12,7 +12,7 @@ requests run the tests and the workflow and shell-script lint (`scripts/lint-ci-
 runnable locally with podman or docker) but never deploy.
 
 A push is not a deploy until its run finishes: after pushing `master`, run
-`bash scripts/watch-deploy.sh`, which fails unless test, e2e, every e2e-stress-* leg and deploy all succeed for the tip of `origin/master`
+`bash scripts/watch-deploy.sh`, which fails unless test, every e2e job (the three shards of each leg) and deploy all succeed for the tip of `origin/master`
 (pass a sha to watch another commit).
 GitHub can leave a push's run queued with no jobs for hours, and it can't be cancelled or re-run;
 the script fails on a run queued over ten minutes, and `gh workflow run ci.yml --ref master` starts
