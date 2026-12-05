@@ -9,11 +9,24 @@ export const themeColor = {
   light: "#14161a",
 } as const satisfies Record<ResolvedTheme, string>;
 
+/** The page's own colour (`--bg`), for the bar over a screen with no chrome
+ * on top, such as sign-in (#173). index.html's first-paint script repeats
+ * both maps. */
+export const pageThemeColor = {
+  dark: "#0b0c0e",
+  light: "#edebe6",
+} as const satisfies Record<ResolvedTheme, string>;
+
+/** What sits under the browser's bar: the app's chrome or a bare page. */
+export type TopSurface = "chrome" | "page";
+
 export interface ThemeController {
   preference: Accessor<ThemePreference>;
   resolvedTheme: Accessor<ResolvedTheme>;
   setPreference(preference: ThemePreference): void;
   cyclePreference(): void;
+  /** Tints theme-color from what is on top: the chrome by default. */
+  setTopSurface(surface: TopSurface): void;
 }
 
 type ThemeEnvironment = {
@@ -74,6 +87,7 @@ export function createThemeController(
     readPreference(environment.storage),
   );
   const [systemIsLight, setSystemIsLight] = createSignal(media.matches);
+  let topSurface: TopSurface = "chrome";
   const resolvedTheme = createMemo<ResolvedTheme>(() => {
     const choice = preference();
     return choice === "system" ? (systemIsLight() ? "light" : "dark") : choice;
@@ -87,7 +101,10 @@ export function createThemeController(
     const meta = environment.document.querySelector<HTMLMetaElement>(
       'meta[name="theme-color"]',
     );
-    meta?.setAttribute("content", themeColor[resolved]);
+    meta?.setAttribute(
+      "content",
+      (topSurface === "page" ? pageThemeColor : themeColor)[resolved],
+    );
   };
 
   applyTheme(preference(), resolvedTheme());
@@ -127,5 +144,9 @@ export function createThemeController(
     resolvedTheme,
     setPreference,
     cyclePreference: () => setPreference(nextThemePreference(preference())),
+    setTopSurface: (surface) => {
+      topSurface = surface;
+      applyTheme(preference(), resolvedTheme());
+    },
   };
 }

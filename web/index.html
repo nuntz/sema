@@ -16,11 +16,19 @@
             : matchMedia("(prefers-color-scheme: light)").matches
               ? "light"
               : "dark";
+          // Signed out, sign-in's page is under the bar, not the chrome
+          // (theme.ts: themeColor, pageThemeColor).
+          // "sema.signed-in" is google.tsx's signedInKey.
+          const signedIn = localStorage.getItem("sema.signed-in") === "1";
           document
             .querySelector('meta[name="theme-color"]')
             ?.setAttribute(
               "content",
-              resolved === "light" ? "#14161a" : "#0b0c0e",
+              resolved === "light"
+                ? signedIn
+                  ? "#14161a"
+                  : "#edebe6"
+                : "#0b0c0e",
             );
         } catch {
           // CSS still resolves the system theme when storage is unavailable.
@@ -39,7 +47,7 @@
     <title>Sema</title>
   </head>
   <body>
-    <noscript>Sema needs JavaScript to render your feed.</noscript>
+    <noscript>Sema needs JavaScript.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/index.tsx"></script>
   </body>

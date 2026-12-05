@@ -13,6 +13,7 @@ import {
   untrack,
 } from "solid-js";
 import { APIError, type AppAPI, UnauthorizedError } from "./api/client";
+import type { SignOutReason } from "./auth/google";
 import {
   type BehaviourEvent,
   linkBehaviourEvent,
@@ -95,6 +96,7 @@ import {
 } from "./ui/keyboard";
 import { NoticeMember, NoticeStack, pauseWhileHeld } from "./ui/NoticeStack";
 import {
+  clearOverlays,
   closeOverlay,
   keyOwnership,
   pushOverlay,
@@ -146,7 +148,7 @@ type HeldUnkeep = { item: Item; expires: boolean; place?: ArchivePlace };
 const READER_EXIT_MS = 220;
 
 export function App(props: {
-  signOut(): void;
+  signOut(reason: SignOutReason): void;
   theme: ThemeController;
   api: AppAPI;
 }) {
@@ -192,6 +194,9 @@ export function App(props: {
   const [readerLeavesInPlace, setReaderLeavesInPlace] = createSignal(false);
   const inputModality = createInputModality();
   onCleanup(() => inputModality.dispose());
+  // A sign-out unmounts App: its overlays go with it, so the first Back on
+  // sign-in doesn't land on a stale entry (#173).
+  onCleanup(clearOverlays);
   const [keysOpen, setKeysOpen] = createSignal(false);
   const [characterShortcuts, setCharacterShortcuts] = createSignal(
     readCharacterShortcuts(),
@@ -403,7 +408,7 @@ export function App(props: {
       ),
   ) => {
     if (caught instanceof UnauthorizedError) {
-      props.signOut();
+      props.signOut("lapsed");
       return;
     }
     show();
@@ -1137,7 +1142,7 @@ export function App(props: {
       acceptKeptCount(result.heart_count);
     } catch (caught) {
       replaceItem(item.item_id, { hearted: previous, signal: item.signal });
-      if (caught instanceof UnauthorizedError) props.signOut();
+      if (caught instanceof UnauthorizedError) props.signOut("lapsed");
       else
         toasts.show(
           "error",
@@ -1221,7 +1226,7 @@ export function App(props: {
       replaceItem(item.item_id, { hearted: true, signal: item.signal });
       setHeartCount((count) => count + 1);
       returnToArchiveGrid(item, place, false);
-      if (caught instanceof UnauthorizedError) props.signOut();
+      if (caught instanceof UnauthorizedError) props.signOut("lapsed");
       else toasts.show("error", `Couldn't Unkeep ${item.title}`);
     } finally {
       heartsInFlight.delete(item.item_id);
@@ -1291,7 +1296,7 @@ export function App(props: {
 
   // Those who leave send what they Unkept, then sign out.
   const signOut = () => {
-    void unkeeps.release().finally(props.signOut);
+    void unkeeps.release().finally(() => props.signOut("requested"));
   };
 
   const queueEvent = (itemID: string, event: BehaviourEvent) => {

@@ -1,4 +1,11 @@
-import { createSignal, type JSX, onCleanup, onMount, Show } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  type JSX,
+  onCleanup,
+  onMount,
+  Show,
+} from "solid-js";
 import { clearSessionBootstrap, primeSessionBootstrap } from "../api/client";
 import type { MeResponse } from "../types";
 
@@ -9,7 +16,11 @@ declare global {
         id: {
           initialize(config: {
             client_id: string;
-            callback: (response: { credential: string }) => void;
+            callback: (response: {
+              credential: string;
+              /** "auto" when One Tap signed in without a click. */
+              select_by?: string;
+            }) => void;
             auto_select?: boolean;
           }): void;
           renderButton(
@@ -34,17 +45,42 @@ function hasSessionFlag(): boolean {
   }
 }
 
+/** Sema's server turned a Google credential away (401). It accepts any Google
+ * account, so the token failed validation, never the wrong account (#173). */
+export class CredentialRejected extends Error {}
+
+/** Exchanges a Google credential for a session. Each failure throws an Error
+ * whose message says what happened and what to do (#173 SI2). */
 export async function signInWithCredential(
   credential: string,
   storage?: Pick<Storage, "setItem">,
 ): Promise<void> {
-  const response = await fetch("/api/session", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ credential }),
-  });
-  if (!response.ok) throw new Error("Google Sign-In was not accepted.");
-  const bootstrap = (await response.json()) as MeResponse;
+  let response: Response;
+  try {
+    response = await fetch("/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ credential }),
+    });
+  } catch {
+    throw new Error(
+      "Sema can't reach its server. Check the connection and try again.",
+    );
+  }
+  if (response.status === 401)
+    throw new CredentialRejected(
+      "Google's sign-in was refused by Sema's server. Try again; if it repeats, this build's Google client ID doesn't match the server's.",
+    );
+  if (!response.ok)
+    throw new Error(
+      `Sema's server failed (${response.status}). Try again in a minute.`,
+    );
+  let bootstrap: MeResponse;
+  try {
+    bootstrap = (await response.json()) as MeResponse;
+  } catch {
+    throw new Error("Sema's server sent a reply it couldn't read.");
+  }
   try {
     (storage ?? localStorage).setItem(signedInKey, "1");
   } catch {
@@ -67,40 +103,71 @@ export async function deleteSession(
     throw new Error("Sema could not end the session.");
 }
 
+/** Why App signs out: the user asked, or a request found the session
+ * lapsed. Only "requested" turns One Tap's auto-select off. */
+export type SignOutReason = "requested" | "lapsed";
+
+const lapsedCopy = "Your session ended. Sign in again.";
+const scriptFailedCopy =
+  "Google Sign-In couldn't load. Check the connection or a content blocker, then retry.";
+
 export function AuthGate(props: {
-  children: (signOut: () => void) => JSX.Element;
+  children: (signOut: (reason: SignOutReason) => void) => JSX.Element;
+  /** Called with each change of state, and the first: the installed app's
+   * bar tint follows it. */
+  onSignedInChange: (signedIn: boolean) => void;
 }) {
+  const clientID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
   const [signedIn, setSignedIn] = createSignal(hasSessionFlag());
   const [ready, setReady] = createSignal(false);
   const [error, setError] = createSignal("");
+  // The lapse line shares the error's slot; an error replaces it.
+  const [lapsed, setLapsed] = createSignal(false);
+  createEffect(() => props.onSignedInChange(signedIn()));
+  const [scriptFailed, setScriptFailed] = createSignal(false);
   let button: HTMLDivElement | undefined;
+  let script: HTMLScriptElement | undefined;
+  let scriptLoading = false;
+  // Off for the rest of the page load once the server refuses a token One Tap
+  // picked, so a lapse can't loop through it (#173).
+  let autoSelect = true;
+  // Google's script waits for a sign-out's DELETE, so One Tap can't sign in
+  // while the old session is still being ended.
+  let sessionEnded: Promise<unknown> = Promise.resolve();
 
-  const accept = async (credential: string) => {
+  const fail = (message: string) => {
+    setLapsed(false);
+    setError(message);
+  };
+
+  const accept = async (credential: string, auto: boolean) => {
     setError("");
     try {
       await signInWithCredential(credential);
+      setLapsed(false);
       setSignedIn(true);
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Google Sign-In failed.",
-      );
+      fail(caught instanceof Error ? caught.message : "Google Sign-In failed.");
+      if (auto && autoSelect && caught instanceof CredentialRejected) {
+        autoSelect = false;
+        configure();
+      }
     }
   };
 
-  const initialize = () => {
-    const clientID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-    if (!clientID) {
-      setError("VITE_GOOGLE_CLIENT_ID is not configured.");
-      setReady(true);
-      return;
-    }
-    if (!window.google) return;
-    window.google.accounts.id.initialize({
+  const configure = () =>
+    window.google?.accounts.id.initialize({
       client_id: clientID,
-      callback: (response) => void accept(response.credential),
-      auto_select: true,
+      callback: (response) =>
+        void accept(response.credential, response.select_by === "auto"),
+      auto_select: autoSelect,
     });
-    if (button && !signedIn())
+
+  const initialize = () => {
+    if (!window.google) return;
+    configure();
+    if (signedIn()) return;
+    if (button)
       window.google.accounts.id.renderButton(button, {
         theme: "filled_black",
         size: "large",
@@ -108,30 +175,68 @@ export function AuthGate(props: {
         width: 260,
       });
     setReady(true);
-    if (!signedIn()) window.google.accounts.id.prompt();
+    window.google.accounts.id.prompt();
+  };
+
+  // Injects Google's script, again on Retry or a sign-out that finds it
+  // missing; a failure says so and offers Retry in the button's place (#173).
+  const loadScript = () => {
+    script?.remove();
+    scriptLoading = true;
+    setScriptFailed(false);
+    setError("");
+    setReady(false);
+    const next = document.createElement("script");
+    next.src = "https://accounts.google.com/gsi/client";
+    next.async = true;
+    next.onload = () => {
+      scriptLoading = false;
+      void sessionEnded.then(initialize);
+    };
+    next.onerror = () => {
+      scriptLoading = false;
+      setScriptFailed(true);
+      fail(scriptFailedCopy);
+      setReady(true);
+    };
+    script = next;
+    document.head.append(next);
   };
 
   onMount(() => {
-    const script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client";
-    script.async = true;
-    script.onload = initialize;
-    script.onerror = () => {
-      setError("Google Sign-In could not be loaded.");
+    if (!clientID) {
+      setError("VITE_GOOGLE_CLIENT_ID is not configured.");
       setReady(true);
-    };
-    document.head.append(script);
-    onCleanup(() => script.remove());
+      return;
+    }
+    loadScript();
+    onCleanup(() => script?.remove());
   });
 
-  const signOut = () => {
-    window.google?.accounts.id.disableAutoSelect();
+  // Once per session, however many requests found it lapsed. Only the
+  // user's own Sign out stops One Tap signing straight back in (#173).
+  const signOut = (reason: SignOutReason) => {
+    if (!signedIn()) return;
+    if (reason === "requested") window.google?.accounts.id.disableAutoSelect();
     setSignedIn(false);
     setReady(false);
     setError("");
-    void deleteSession()
-      .catch(() => undefined)
-      .finally(() => queueMicrotask(initialize));
+    setLapsed(false);
+    // A script that failed while signed in loads again below; until then
+    // the slot shows busy, not a Retry with nothing said.
+    setScriptFailed(false);
+    // Set once the line's live region is on the page, so it's announced.
+    if (reason === "lapsed")
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (!signedIn() && !error()) setLapsed(true);
+        }),
+      );
+    sessionEnded = deleteSession().catch(() => undefined);
+    void sessionEnded.then(() => {
+      if (window.google) initialize();
+      else if (!scriptLoading) loadScript();
+    });
   };
 
   return (
@@ -144,13 +249,43 @@ export function AuthGate(props: {
               <img src="/sema-mark.svg" alt="" aria-hidden="true" />
             </div>
             <h1>Sema</h1>
-            <p>Your feed, shaped around what deserves your attention.</p>
-            <div ref={button} class="google-button" aria-busy={!ready()} />
-            <Show when={error()}>
-              <p class="form-error" role="alert">
-                {error()}
-              </p>
+            <Show
+              when={scriptFailed()}
+              fallback={
+                // biome-ignore lint/a11y/useSemanticElements: Google renders its button into this div; it names the slot only while busy, not a form fieldset.
+                <div
+                  ref={button}
+                  class="google-button"
+                  role="group"
+                  aria-busy={!ready()}
+                  aria-label={ready() ? undefined : "Loading Google Sign-In"}
+                />
+              }
+            >
+              {/* on:click, not onClick: delegation would touch window as the
+                  module loads, and google.test.ts imports it under node. */}
+              <button
+                type="button"
+                class="signin-retry"
+                on:click={() => loadScript()}
+              >
+                Retry
+              </button>
             </Show>
+            <div class="signin-message">
+              <Show
+                when={error()}
+                fallback={
+                  <p class="signin-reason" role="status">
+                    {lapsed() ? lapsedCopy : ""}
+                  </p>
+                }
+              >
+                <p class="signin-error" role="alert">
+                  {error()}
+                </p>
+              </Show>
+            </div>
           </section>
         </main>
       }

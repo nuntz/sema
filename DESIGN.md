@@ -10,7 +10,7 @@ colors:
   bone: "#e8e6e1"
   bone-deep: "#4a4339"
   alarm: "#ff5f6d"
-  alarm-deep: "#c8323f"
+  alarm-deep: "#bb2c39"
   darkroom: "#0b0c0e"
   darkroom-sunken: "#101113"
   darkroom-raised: "#17181a"
@@ -188,7 +188,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 - **Bone** (`bone`): the Keep colour. It's used for the Kept marker, the Keep wash, a pressed Keep in the grid and the reader, the header Scope chip, the header's Archive control and the Play glyph. On Proof Paper it darkens to `bone-deep`, except over a photo and on the dark chrome, where it stays `bone`. The reader lends it to nothing else: a reader control that isn't about Keep, such as Open original beside a missing body, takes a neutral raised fill.
 
 ### Tertiary
-- **Alarm** (`alarm`): errors, and an Item about to Expire. On Proof Paper it deepens to `alarm-deep`. It's rare by design.
+- **Alarm** (`alarm`): errors, and an Item about to Expire. On Proof Paper it deepens to `alarm-deep`, deep enough for small error text: 4.99:1 on the page, 4.51:1 on sunken wells, 5.95:1 on white. It's rare by design.
 
 ### Neutral
 - **Darkroom** (`darkroom`): the dark page, and the chrome in the dark theme. Tonal steps lift from it for wells (`darkroom-sunken`), cells and controls (`darkroom-raised`), hover (`darkroom-hover`) and selection (`darkroom-selected`).

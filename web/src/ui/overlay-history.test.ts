@@ -220,3 +220,36 @@ it("keeps the Reader as the base owner while its closing animation finishes", ()
   });
   expect(overlays.keyboard(false, "grid").owner).toBe("grid");
 });
+
+// #173 SI3: App unmounting on a lapsed session drops its overlays, so the
+// first Back on sign-in doesn't land on a stale entry.
+it("clears every overlay in one step back without closing any of them", () => {
+  const browser = new FakeBrowser();
+  const overlays = createOverlayHistory(browser, browser);
+  const closed: string[] = [];
+  overlays.pushOverlay("reader", () => closed.push("reader"));
+  overlays.pushOverlay("feeds-dialog", () => closed.push("dialog"), false);
+  overlays.pushOverlay("similar", () => closed.push("similar"));
+
+  overlays.clear();
+
+  expect(browser.gone).toEqual([-2]);
+  expect(overlays.keyboard().owner).toBe("grid");
+  browser.goTo(0);
+  expect(closed).toEqual([]);
+  overlays.pushOverlay("reader", () => closed.push("reader"));
+  expect(browser.pushes).toBe(3);
+  browser.goTo(0);
+  expect(closed).toEqual(["reader"]);
+});
+
+it("steps back once to clear a single overlay, and not at all for none", () => {
+  const browser = new FakeBrowser();
+  const overlays = createOverlayHistory(browser, browser);
+  overlays.clear();
+  expect(browser.backs).toBe(0);
+  expect(browser.gone).toEqual([]);
+  overlays.pushOverlay("reader", () => undefined);
+  overlays.clear();
+  expect(browser.backs).toBe(1);
+});

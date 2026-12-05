@@ -64,7 +64,8 @@
       },
       "alarm-deep": {
         "role": "tertiary",
-        "displayName": "Alarm (on paper)"
+        "displayName": "Alarm (on paper)",
+        "canonical": "oklch(52.4% 0.179 21)"
       },
       "darkroom": {
         "role": "neutral",

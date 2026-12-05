@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearSessionBootstrap } from "../api/client";
-import { deleteSession, signedInKey, signInWithCredential } from "./google";
+import {
+  CredentialRejected,
+  deleteSession,
+  signedInKey,
+  signInWithCredential,
+} from "./google";
 
 afterEach(() => {
   clearSessionBootstrap();
@@ -43,7 +48,41 @@ describe("Google session exchange", () => {
 
     await expect(
       signInWithCredential("rejected-token", storage),
-    ).rejects.toThrow("not accepted");
+    ).rejects.toThrow(CredentialRejected);
+    expect(storage.setItem).not.toHaveBeenCalled();
+  });
+
+  // #173 SI2: each failure says what happened and what to do.
+  it.each([
+    [
+      "a refusal",
+      async () => new Response("{}", { status: 401 }),
+      "Google's sign-in was refused by Sema's server. Try again; if it repeats, this build's Google client ID doesn't match the server's.",
+    ],
+    [
+      "a server failure, with its status",
+      async () => new Response("{}", { status: 503 }),
+      "Sema's server failed (503). Try again in a minute.",
+    ],
+    [
+      "an unreachable server",
+      async () => {
+        throw new TypeError("Failed to fetch");
+      },
+      "Sema can't reach its server. Check the connection and try again.",
+    ],
+    [
+      "an unreadable reply",
+      async () => new Response("<!doctype html>", { status: 200 }),
+      "Sema's server sent a reply it couldn't read.",
+    ],
+  ])("explains %s", async (_, response, message) => {
+    const storage = { setItem: vi.fn() };
+    vi.stubGlobal("fetch", vi.fn(response));
+
+    await expect(signInWithCredential("token", storage)).rejects.toThrow(
+      new Error(message),
+    );
     expect(storage.setItem).not.toHaveBeenCalled();
   });
 

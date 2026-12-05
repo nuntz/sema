@@ -52,7 +52,6 @@
   --type-lg: 1.1875rem;
   --type-xl: 1.375rem;
   --type-2xl: 1.6875rem;
-  --type-display: 2rem;
   --type-chip: 0.8125rem;
   /* Grid cell titles by role (#97): an L Item, a Story Lead, a photo M
      Item, a text M Item, an S Item, and a Story's Headline. */
@@ -212,7 +211,6 @@
   --surface-fallback: #2a2f36;
   --surface-hatch: #3d4247;
   --scrollbar-thumb: #2d3137;
-  --signin-glow: #1a1d1c;
   --muted: var(--fg-tertiary);
   --faint: var(--fg-quaternary);
   --accent: var(--fg-accent);
@@ -451,10 +449,10 @@
   --keep: #4a4339;
   --keep-wash: rgba(74, 67, 57, 0.1);
   --keep-line: rgba(74, 67, 57, 0.22);
-  --error: #c8323f;
-  --error-wash: rgba(200, 50, 63, 0.09);
-  --error-line: rgba(200, 50, 63, 0.3);
-  --error-banner-fg: #c8323f;
+  --error: #bb2c39;
+  --error-wash: rgba(187, 44, 57, 0.09);
+  --error-line: rgba(187, 44, 57, 0.3);
+  --error-banner-fg: #bb2c39;
   --border-control: #c9c5bc;
   --border-hairline: #dcd8d0;
   --card-inner-rule: #ebe8e1;
@@ -544,7 +542,6 @@
   --surface-fallback: #d5d0c7;
   --surface-hatch: #c9c5bc;
   --scrollbar-thumb: #c9c5bc;
-  --signin-glow: #f4f1ea;
   --badge-ring: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
   --badge-fallback-bg: rgba(0, 0, 0, 0.06);
   --article-body-fg: #24272c;
@@ -653,10 +650,10 @@
     --keep: #4a4339;
     --keep-wash: rgba(74, 67, 57, 0.1);
     --keep-line: rgba(74, 67, 57, 0.22);
-    --error: #c8323f;
-    --error-wash: rgba(200, 50, 63, 0.09);
-    --error-line: rgba(200, 50, 63, 0.3);
-    --error-banner-fg: #c8323f;
+    --error: #bb2c39;
+    --error-wash: rgba(187, 44, 57, 0.09);
+    --error-line: rgba(187, 44, 57, 0.3);
+    --error-banner-fg: #bb2c39;
     --border-control: #c9c5bc;
     --border-hairline: #dcd8d0;
     --card-inner-rule: #ebe8e1;
@@ -746,7 +743,6 @@
     --surface-fallback: #d5d0c7;
     --surface-hatch: #c9c5bc;
     --scrollbar-thumb: #c9c5bc;
-    --signin-glow: #f4f1ea;
     --badge-ring: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
     --badge-fallback-bg: rgba(0, 0, 0, 0.06);
     --article-body-fg: #24272c;
@@ -802,6 +798,8 @@ body { background: var(--bg); }
 /* iOS 26+ tints the status bar and its edge blur from the root background, not theme-color. */
 @media (display-mode: standalone) {
   :root, body { background: var(--surface-chrome); }
+  /* Sign-in has no chrome: the bar sits over its page (#173). */
+  :root:has(.signin-shell), :root:has(.signin-shell) body { background: var(--bg); }
 }
 /* Phone reader and Peek bars carry small text, so they sit below the strongest part of
    the iOS 26+ edge blur (only under a status bar), and the tint follows whatever is on top:
@@ -1365,7 +1363,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .cold-mark img, .signin-mark img { width: 100%; height: 100%; display: block; }
 .cold-start h1 { margin: 0 0 10px; color: var(--fg-primary); font: 400 var(--type-2xl)/1.25 "Newsreader", Georgia, serif; }
 .cold-start p { margin: 0 0 22px; color: var(--fg-tertiary); font: 400 var(--type-sm)/1.6 "Instrument Sans", sans-serif; }
-.cold-start button, .grid-state-primary { min-height: 34px; padding: 0 15px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 7px; background: var(--primary-button-bg); color: var(--primary-button-ink); font-weight: 600; font-size: var(--type-xs); }
+.cold-start button, .signin-retry, .grid-state-primary { min-height: 34px; padding: 0 15px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 7px; background: var(--primary-button-bg); color: var(--primary-button-ink); font-weight: 600; font-size: var(--type-xs); }
 .cold-start button .icon, .cold-start button:hover .icon { color: currentColor; }
 .cold-start small { margin-top: 20px; color: var(--fg-quaternary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 
@@ -1737,12 +1735,17 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .feed-row .error { color: var(--error); }
 .feed-row > button { background: transparent; color: var(--fg-quaternary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 
-.signin-shell { min-height: 100%; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 50% 25%, var(--signin-glow), var(--bg) 48%); }
-.signin-card { width: min(400px, 100%); display: flex; flex-direction: column; align-items: center; text-align: center; }
-.signin-card h1 { margin: 0 0 8px; color: var(--fg-primary); font: 400 var(--type-display)/1.2 "Newsreader", Georgia, serif; }
-.signin-card > p { margin: 0 0 24px; color: var(--muted); font-size: var(--type-sm); line-height: 1.6; }
+/* The sign-in screen scrolls on its own, as the document can't (#173), and
+   margin: auto centres the card without pushing its top out of reach. */
+.signin-shell { height: 100%; overflow-y: auto; display: flex; padding: 24px; background: var(--bg); }
+.signin-card { width: min(400px, 100%); margin: auto; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.signin-card h1 { margin: 0 0 24px; color: var(--fg-primary); font: 400 var(--type-2xl)/1.25 "Newsreader", Georgia, serif; }
 .google-button { min-height: 44px; }
-.form-error { margin-top: 14px !important; color: var(--error) !important; font: 400 var(--type-xs)/1.5 "IBM Plex Mono", monospace !important; }
+/* One line is kept for a message, so the card holds still when one appears. */
+.signin-message { min-height: calc(var(--type-sm) * 1.5); margin-top: 14px; }
+.signin-message p { margin: 0; font: 400 var(--type-sm)/1.5 "Instrument Sans", sans-serif; }
+.signin-error { color: var(--error); }
+.signin-reason { color: var(--fg-tertiary); }
 
 @media (max-width: 1199px) {
   .reader-slot { margin-left: var(--crumb-lead); }
@@ -1925,7 +1928,6 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
     --type-lg: 1.25rem;
     --type-xl: 1.5rem;
     --type-2xl: 1.875rem;
-    --type-display: 2rem;
     --type-chip: 0.875rem;
     --type-cell-l: 1.1875rem;
     --type-cell-lead: 1.375rem;
@@ -1960,7 +1962,6 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   --type-lg: 1.25rem;
   --type-xl: 1.5rem;
   --type-2xl: 1.875rem;
-  --type-display: 2rem;
   --type-chip: 0.875rem;
   --type-cell-l: 1.1875rem;
   --type-cell-lead: 1.375rem;
@@ -2263,9 +2264,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .add-feed-dialog footer button.primary { min-width: 0; max-width: 260px; background: var(--primary-button-bg); color: var(--primary-button-ink); font-weight: 600; white-space: nowrap; }
 .add-feed-dialog footer button.primary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .add-feed-dialog footer button.primary .icon, .add-feed-dialog footer button.primary:hover .icon { color: currentColor; }
-.end-of-feed:not(.finish-card):not(.closed-empty) button:hover, .cold-start button:hover, .grid-state-primary:hover, .original-cta:hover, .add-feed-dialog footer button.primary:hover, .destination-actions button[type="submit"]:hover { background: var(--primary-button-hover); }
-.end-of-feed:not(.finish-card):not(.closed-empty) button:active, .cold-start button:active, .grid-state-primary:active, .original-cta:active, .add-feed-dialog footer button.primary:active, .destination-actions button[type="submit"]:active { background: var(--primary-button-active); }
-.end-of-feed:not(.finish-card) button:focus-visible, .cold-start button:focus-visible, .grid-state-primary:focus-visible, .original-cta:focus-visible, .add-feed-dialog footer button.primary:focus-visible, .destination-actions button[type="submit"]:focus-visible { outline-color: var(--primary-button-ring); }
+.end-of-feed:not(.finish-card):not(.closed-empty) button:hover, .cold-start button:hover, .signin-retry:hover, .grid-state-primary:hover, .original-cta:hover, .add-feed-dialog footer button.primary:hover, .destination-actions button[type="submit"]:hover { background: var(--primary-button-hover); }
+.end-of-feed:not(.finish-card):not(.closed-empty) button:active, .cold-start button:active, .signin-retry:active, .grid-state-primary:active, .original-cta:active, .add-feed-dialog footer button.primary:active, .destination-actions button[type="submit"]:active { background: var(--primary-button-active); }
+.end-of-feed:not(.finish-card) button:focus-visible, .cold-start button:focus-visible, .signin-retry:focus-visible, .grid-state-primary:focus-visible, .original-cta:focus-visible, .add-feed-dialog footer button.primary:focus-visible, .destination-actions button[type="submit"]:focus-visible { outline-color: var(--primary-button-ring); }
 .end-of-feed:not(.finish-card) button:disabled, .cold-start button:disabled, .grid-state-primary:disabled, .add-feed-dialog footer button.primary:disabled, .destination-actions button[type="submit"]:is(:disabled, [aria-disabled="true"]) { background: var(--primary-button-disabled-bg); color: var(--primary-button-disabled-fg); opacity: 1; }
 :is(.original-required, .link-original) .original-cta:hover, :is(.original-required, .link-original) .original-cta:active { background: var(--surface-raised-hover); }
 :is(.original-required, .link-original) .original-cta:focus-visible { outline-color: var(--accent); }

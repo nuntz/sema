@@ -56,7 +56,12 @@ export default defineConfig({
   },
   webServer: {
     command: `bun run dev --host 127.0.0.1 --port ${port} --strictPort`,
-    env: { SEMA_E2E_SERVER: "1" },
+    // A placeholder client ID, so sign-in gets past "not configured" and
+    // loads Google's script, which web/e2e/google-stub.ts stands in for.
+    env: {
+      SEMA_E2E_SERVER: "1",
+      VITE_GOOGLE_CLIENT_ID: "e2e.apps.googleusercontent.com",
+    },
     url: `${origin}/e2e/header-fixture.html`,
     reuseExistingServer: false,
   },

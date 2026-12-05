@@ -11,7 +11,11 @@ if (!root) throw new Error("Sema root element is missing");
 render(() => {
   const theme = createThemeController();
   return (
-    <AuthGate>
+    <AuthGate
+      onSignedInChange={(signedIn) =>
+        theme.setTopSurface(signedIn ? "chrome" : "page")
+      }
+    >
       {(signOut) => (
         <App signOut={signOut} theme={theme} api={new APIClient()} />
       )}

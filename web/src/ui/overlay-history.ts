@@ -60,6 +60,10 @@ export interface OverlayHistory {
   stackOverlay(kind: OverlayKind, onPop: () => void): void;
   keyboard(transient?: boolean, base?: "grid" | "reader"): KeyOwnership;
   closeOverlay(kind: OverlayKind): void;
+  /** Drops every overlay without closing it, in one step back through their
+   * history entries: App calls it as it unmounts, so the first Back on
+   * sign-in doesn't land on a stale entry (#173). */
+  clear(): void;
   destroy(): void;
 }
 
@@ -128,6 +132,15 @@ export function createOverlayHistory(
       popped[index].onPop();
   };
 
+  // One step back through every pushed entry, so one popstate answers it.
+  const stepBack = (closing: OverlayEntry[]) => {
+    const pushed = closing.filter((entry) => entry.pushed).length;
+    if (pushed === 0) return;
+    programmaticPops++;
+    if (pushed === 1) history.back();
+    else history.go(-pushed);
+  };
+
   events.addEventListener("popstate", onPopState);
 
   return {
@@ -172,12 +185,13 @@ export function createOverlayHistory(
         ...entries.filter((entry) => entry.kind !== kind),
       );
       publish();
-      const pushed = closing.filter((entry) => entry.pushed).length;
-      if (pushed === 0) return;
-      // One step back through every entry, so one popstate answers it.
-      programmaticPops++;
-      if (pushed === 1) history.back();
-      else history.go(-pushed);
+      stepBack(closing);
+    },
+
+    clear() {
+      const closing = entries.splice(0);
+      publish();
+      stepBack(closing);
     },
 
     destroy() {
@@ -210,6 +224,10 @@ export function stackOverlay(kind: OverlayKind, onPop: () => void): void {
 
 export function closeOverlay(kind: OverlayKind): void {
   browserHistory().closeOverlay(kind);
+}
+
+export function clearOverlays(): void {
+  browserHistory().clear();
 }
 
 export function keyOwnership(
