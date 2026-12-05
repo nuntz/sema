@@ -8,14 +8,15 @@
 # so a CI-only failure shows what moved, such as a height that changed after the test read it (#83).
 # Usage: scripts/ci-e2e-report.sh <run-id|report.json> [slowest count, default 5]
 #   A run ID downloads that CI run's reports with gh; a path reads a local report, such as
-#   /tmp/sema-playwright-report.json after `make e2e`.
+#   /tmp/sema-playwright-report.json after `make e2e`. Each report prints when its run started: a
+#   playwright run whose --reporter replaces the config's leaves the last report in place.
 # Exit codes: 0 when every report has no failures, 1 when any has one, 2 for a usage error or a
 # run with no reports (one from before the reports were uploaded, or still in progress).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 if [[ $# -lt 1 || $# -gt 2 ]]; then
-  sed -n '2,13p' "$0" >&2
+  sed -n '2,14p' "$0" >&2
   exit 2
 fi
 source="$1"
@@ -61,7 +62,7 @@ for report in "${reports[@]}"; do
       (.suites[]? | specs(path + [.title]));
     [.suites[] | specs([])] as $tests
     | .stats as $stats
-    | "\($stats.expected) passed, \($stats.unexpected) failed, \($stats.flaky) flaky, \($stats.skipped) skipped",
+    | "\($stats.expected) passed, \($stats.unexpected) failed, \($stats.flaky) flaky, \($stats.skipped) skipped; started \($stats.startTime)",
       ($tests[] | select(.status == "unexpected" or .status == "flaky")
         | "\n\(.status | ascii_upcase) \(.where) › \(.title)",
           (.result.errors[]?.message // "" | split("\n")[:12][] | "    " + .),

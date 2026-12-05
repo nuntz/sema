@@ -19,6 +19,9 @@ the script fails on a run queued over ten minutes, and `gh workflow run ci.yml -
 a fresh one. When an e2e leg fails on a test the push didn't touch, `bash scripts/ci-e2e-report.sh
 <run-id>` prints its error. If it's a flaky test, file it as an issue with its error and a command
 that reproduces it, then `gh run rerun <run-id> --failed` and run `watch-deploy.sh` again.
+A job's minutes swing by up to 40% between runners on the same code (#167), so a slower leg is
+not by itself a regression: `bash scripts/ci-e2e-compare.sh <base-run-id> <run-id>` separates
+the suite's growth, per spec, from the runner's speed.
 
 A stack of PRs, each based on the one below, lands one PR at a time from the bottom:
 `bash scripts/land-stacked-pr.sh <pr> --apply` merges it, retargets and rebases the PRs above it,
