@@ -6,6 +6,7 @@ import {
   startedAnimations,
 } from "./animations";
 import { expectTabWraps } from "./focus";
+import { alarm } from "./palette";
 import { activateStandalone, simulateSafeArea } from "./standalone";
 import { expect, type Locator, type Page, test } from "./test";
 
@@ -344,7 +345,6 @@ const failingFixtures = (): Feed[] =>
       };
     return feed;
   });
-const alarm = { dark: "rgb(255, 95, 109)", light: "rgb(187, 44, 57)" };
 
 // A failing row names its cause and age in one line, "domain · cause · age",
 // and its accessible name says the cause (#158).

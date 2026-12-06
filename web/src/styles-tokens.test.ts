@@ -263,3 +263,42 @@ describe("styles.css viewport phone edge", () => {
     expect(literal).toEqual([]);
   });
 });
+
+// DESIGN.md, Buttons: a primary button has a hover step, a pressed step and the
+// ring around its lime fill. Each selector that takes the primary fill joins
+// the shared state rules, or a copied base rule leaves it without them (#173).
+describe("styles.css primary buttons", () => {
+  const rules = [
+    ...styles
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .matchAll(/([^{}]+)\{([^{}]*)\}/g),
+  ].map(([, selector, body]) => ({
+    selectors: selector.split(",").map((part) => part.trim()),
+    body,
+  }));
+  // Selectors of rules whose body uses `token`, less `state` and any :not().
+  const using = (token: string, state = "") =>
+    rules
+      .filter((rule) => rule.body.includes(token))
+      .flatMap((rule) => rule.selectors)
+      .filter((selector) => selector.endsWith(state))
+      .map((selector) =>
+        selector
+          .slice(0, selector.length - state.length)
+          .replace(/:not\([^)]*\)/g, ""),
+      );
+  const filled = using("background: var(--primary-button-bg)");
+
+  it("finds the primary fill", () => {
+    expect(filled).toContain(".signin-retry");
+  });
+
+  it.each([
+    [":hover", "var(--primary-button-hover)"],
+    [":active", "var(--primary-button-active)"],
+    [":focus-visible", "var(--primary-button-ring)"],
+  ])("gives every primary fill its %s state", (state, token) => {
+    const stated = new Set(using(token, state));
+    expect(filled.filter((selector) => !stated.has(selector))).toEqual([]);
+  });
+});

@@ -1,0 +1,12 @@
+language js
+
+// startedAnimations reads one instant, and an animation a step starts can land
+// after it: CODING_STANDARDS.md (Flaky tests) has the step hold the timeline
+// and poll the whole list (#89, #173 retro).
+`expect($read)` as $oneShot where {
+  $read <: contains `startedAnimations($...)`,
+  register_diagnostic(
+    span = $oneShot,
+    message = "A one-shot startedAnimations read misses an animation that starts after it. Hold the timeline (animationTimeline) before the step, then expect.poll(() => startedAnimations(…))."
+  )
+}

@@ -1,6 +1,7 @@
 import { animationTimeline, startedAnimations } from "./animations";
 import { textContrast } from "./contrast";
 import { stubGoogle } from "./google-stub";
+import { chromeThemeColor, pageThemeColor } from "./palette";
 import { openReader } from "./reader";
 import { activateStandalone, rootTint, simulateStatusBar } from "./standalone";
 import { expect, type Page, type Route, test } from "./test";
@@ -400,9 +401,6 @@ test("the user's own Sign out turns auto-select off and shows no lapse line", as
   expect(api.deletes()).toBe(1);
 });
 
-const pageColor = { light: "#edebe6", dark: "#0b0c0e" };
-const chromeColor = { light: "#14161a", dark: "#0b0c0e" };
-
 for (const theme of ["light", "dark"] as const)
   test(`installed at 390 in ${theme}, the status bar is tinted from the page under it`, async ({
     page,
@@ -424,11 +422,14 @@ for (const theme of ["light", "dark"] as const)
       .evaluate((element) => getComputedStyle(element).backgroundColor);
     expect(await rootTint(page)).toEqual([pageBackground, pageBackground]);
     const themeColor = page.locator('meta[name="theme-color"]');
-    await expect(themeColor).toHaveAttribute("content", pageColor[theme]);
+    await expect(themeColor).toHaveAttribute("content", pageThemeColor[theme]);
 
     await google.signIn();
     await expect(page.locator(".signin-shell")).toHaveCount(0);
-    await expect(themeColor).toHaveAttribute("content", chromeColor[theme]);
+    await expect(themeColor).toHaveAttribute(
+      "content",
+      chromeThemeColor[theme],
+    );
   });
 
 test("at 200% text in landscape, sign-in scrolls to its error and back to its name", async ({
