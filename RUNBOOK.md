@@ -138,8 +138,8 @@ missing, so the first build after a bump or a reboot needs the network.
 
 `infra/go.mod` repeats the root `toolchain` line, so the Pulumi program and the infra tests never
 build with an older Go than the Lambdas; unlike the Makefile, Go treats that line as a minimum, so
-a newer Go on your `PATH` still wins there. Nothing checks that the two lines agree: bump them
-together.
+a newer Go on your `PATH` still wins there. Bump the two lines together: `make check` fails when
+they disagree (`scripts/lint-go-modules.sh`).
 
 To target another organization's copy of the stack, pass `PULUMI_ORG=<org>`; every Make target
 that reads stack outputs (`rescore`, `replay`, `redrive`, `redrive-deliveries`, the backfills) uses
