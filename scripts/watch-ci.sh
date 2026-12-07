@@ -2,8 +2,10 @@
 # After pushing BRANCH (default master): waits for the CI run of a commit and fails unless test and
 # every e2e job (each leg's shards) succeeded, and on master deploy too, so "pushed" is never
 # mistaken for "green" or "deployed". It polls rather than `gh run watch`, which can exit before
-# the e2e jobs finish (#126). A run still queued after QUEUE_LIMIT seconds fails too: GitHub can
-# leave a push's run queued with no jobs, uncancellable, for hours.
+# the e2e jobs finish (#126). A run still queued after QUEUE_LIMIT seconds with none of its jobs
+# started fails too: GitHub can leave a push's run queued with no jobs, uncancellable, for hours.
+# It also reports a running run queued while the next job waits for a runner, deploy after the e2e
+# legs included, so a run with a started job is still running (#174's retro).
 # Usage: BRANCH=<branch> scripts/watch-ci.sh [sha]; without a sha it watches the tip of
 # origin/BRANCH, which is the commit just pushed or the merge GitHub just made (a squash merge
 # isn't local HEAD). scripts/watch-deploy.sh is this on master.
@@ -36,6 +38,12 @@ latest_run() {
     -q '.[0] | select(.) | "\(.databaseId)|\(.status)|\(.conclusion)|\(.createdAt)|\(.startedAt)"' 2>/dev/null || true
 }
 
+# started_jobs prints how many of run $id's jobs have left the queue, or nothing when GitHub didn't
+# answer, which counts as started: the next poll asks again.
+started_jobs() {
+  gh run view "$id" --json jobs -q '[.jobs[] | select(.status != "queued")] | length' 2>/dev/null || true
+}
+
 while :; do
   now="$(date +%s)"
   if ((now - started > TIMEOUT)); then
@@ -53,7 +61,7 @@ while :; do
   attempt_since="$(date -d "${attempt_started:-$created}" +%s 2>/dev/null || echo 0)"
   ((attempt_since > queued_since)) && queued_since="$attempt_since"
   age=$((now - queued_since))
-  if [[ "$status" == queued ]] && ((age > QUEUE_LIMIT)); then
+  if [[ "$status" == queued ]] && ((age > QUEUE_LIMIT)) && [[ "$(started_jobs)" == 0 ]]; then
     echo "ci run $id for ${SHA:0:7} has been queued for ${age}s without starting." >&2
     echo "It can't be cancelled; start a fresh run: gh workflow run ci.yml --ref $BRANCH" >&2
     exit 1

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests scripts/watch-ci.sh's verdicts against made-up runs: a stand-in gh, first on PATH, answers
-# with a finished run whose jobs are $JOBS. watch-ci.sh decides whether a push counts as green or
+# with a finished run whose jobs are $JOBS, or with the run states $RUNS lists, one per poll (the
+# last repeats), and $STARTED jobs started. watch-ci.sh decides whether a push counts as green or
 # deployed by the job names .github/workflows/ci.yml gives, so the first case reads the e2e job
 # names from ci.yml's matrix: renaming a job there without watch-ci.sh fails here, rather than
 # failing every green push (#167). make check runs it.
@@ -12,8 +13,16 @@ trap 'rm -rf "$stand_in"' EXIT
 cat >"$stand_in/gh" <<'EOF'
 #!/usr/bin/env bash
 case "$1 $2" in
-  "run list") echo "1|completed|success|2026-12-05T00:00:00Z|2026-12-05T00:00:00Z" ;;
-  "run view") if [[ "$*" != *databaseId* ]]; then printf '%s\n' "$JOBS"; fi ;;
+  "run list")
+    polls="$(dirname "$0")/polls"
+    echo x >>"$polls"
+    runs="${RUNS:-1|completed|success|2026-12-05T00:00:00Z|2026-12-05T00:00:00Z}"
+    count="$(wc -l <"$polls")"
+    sed -n "$((count < $(wc -l <<<"$runs") ? count : $(wc -l <<<"$runs")))p" <<<"$runs"
+    ;;
+  "run view")
+    if [[ "$*" == *'"queued"'* ]]; then echo "${STARTED:-0}"; elif [[ "$*" != *databaseId* ]]; then printf '%s\n' "$JOBS"; fi
+    ;;
 esac
 EOF
 chmod +x "$stand_in/gh"
@@ -44,14 +53,16 @@ run_jobs() {
 }
 
 failed=0
-# check runs watch-ci.sh on the jobs in $3 and fails the test unless it exits with $2.
+# check runs watch-ci.sh on the jobs in $3 and fails the test unless it exits with $2 and, when $4
+# is given, prints it.
 check() {
   local out code=0
-  out="$(PATH="$stand_in:$PATH" JOBS="$3" POLL=0 bash scripts/watch-ci.sh HEAD 2>&1)" || code=$?
-  if [[ "$code" == "$2" ]]; then
+  rm -f "$stand_in/polls"
+  out="$(PATH="$stand_in:$PATH" JOBS="$3" POLL=0 TIMEOUT=10 bash scripts/watch-ci.sh HEAD 2>&1)" || code=$?
+  if [[ "$code" == "$2" && "$out" == *"${4:-}"* ]]; then
     echo "ok   $1"
   else
-    echo "FAIL $1: watch-ci.sh exited $code, not $2" >&2
+    echo "FAIL $1: watch-ci.sh exited $code, wanted $2${4:+ and \"$4\"}" >&2
     while IFS= read -r line; do echo "     $line"; done <<<"$out" >&2
     failed=1
   fi
@@ -68,4 +79,12 @@ check "no stress job" 1 "$(run_jobs none success <<<"$(grep -v stress <<<"$shard
 check "no plain e2e job" 1 "$(run_jobs none success <<<"$(grep stress <<<"$sharded")")"
 check "no e2e job" 1 "$(run_jobs none success </dev/null)"
 check "deploy failed" 1 "$(run_jobs none failure <<<"$sharded")"
+# GitHub reports a run queued while its next job waits for a runner, deploy after the e2e legs
+# included; only a run none of whose jobs has started is stuck.
+queued="1|queued||2026-12-05T00:00:00Z|2026-12-05T00:00:00Z"
+finished="1|completed|success|2026-12-05T00:00:00Z|2026-12-05T00:00:00Z"
+RUNS="$queued"$'\n'"$finished" STARTED=11 \
+  check "queued past the limit between jobs, then green" 0 "$(run_jobs none success <<<"$sharded")"
+RUNS="$queued" STARTED=0 \
+  check "queued past the limit with no job started" 1 "$(run_jobs none success <<<"$sharded")" "without starting"
 exit "$failed"
