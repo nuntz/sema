@@ -5,8 +5,13 @@ import {
   wideReaderMinWidth,
 } from "../src/viewport";
 import { animationsFinished } from "./animations";
-import { itemCounts, scopeNameFit, stubGridAPI } from "./grid-header";
-import { expect, type Page, test } from "./test";
+import {
+  itemCounts,
+  scopeNameFit,
+  stubGridAPI,
+  touchTargets,
+} from "./grid-header";
+import { expect, type Locator, type Page, test } from "./test";
 
 // The desktop grid header gives up space in a fixed order until every control
 // fits (#192): while Search is open the order, Window and Unread controls
@@ -789,3 +794,56 @@ for (const [name, profile] of Object.entries(scopes)) {
     await expect.poll(() => largeTextRow(page, width)).toEqual(holds);
   });
 }
+
+/** Whether each visible header control's touch target is finger-sized. */
+async function headerTargets(page: Page) {
+  const header = page.locator(".app-header");
+  const controls: Record<string, Locator> = {};
+  for (const control of await header
+    .locator("button, input, [role=switch]")
+    .all())
+    if (await control.isVisible())
+      controls[
+        (await control.getAttribute("aria-label")) ??
+          (await control.textContent()) ??
+          ""
+      ] = control;
+  const targets = await touchTargets(controls);
+  return Object.fromEntries(
+    Object.entries(targets).map(([name, { target }]) => [name, target]),
+  );
+}
+
+test.describe("the phone header at 200% text under a coarse pointer", () => {
+  test.use({ hasTouch: true });
+
+  for (const [name, profile] of Object.entries(scopes)) {
+    test(`keeps every control on screen with a 44px target with ${name} at 390px`, async ({
+      page,
+    }) => {
+      const width = 390;
+      await page.setViewportSize({ width, height: 844 });
+      await doubleTextSize(page);
+      await openGrid(page, profile);
+      const header = page.locator(".app-header");
+      await expect(
+        header.getByRole("button", { name: "Search", exact: true }),
+      ).toBeVisible();
+      if (name !== "no Scope")
+        await expect(
+          header.getByRole("button", { name: "Show all feeds" }),
+        ).toBeVisible();
+      await expect.poll(() => largeTextRow(page, width)).toEqual(holds);
+      await expect
+        .poll(async () => {
+          const targets = await headerTargets(page);
+          return Object.keys(targets).length
+            ? Object.entries(targets).filter(
+                ([, target]) => target !== "finger-sized",
+              )
+            : ["no controls"];
+        })
+        .toEqual([]);
+    });
+  }
+});

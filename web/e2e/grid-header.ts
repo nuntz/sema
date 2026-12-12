@@ -156,7 +156,7 @@ export async function touchTargets(controls: Record<string, Locator>) {
   const entries = await Promise.all(
     Object.entries(controls).map(async ([name, control]) => [
       name,
-      await control.evaluate((element) => {
+      await control.evaluate((element): TouchTarget => {
         const box = element.getBoundingClientRect();
         const x = Math.floor(box.left + box.width / 2);
         const y = Math.floor(box.top + box.height / 2);
@@ -196,7 +196,14 @@ export async function touchTargets(controls: Record<string, Locator>) {
       }),
     ]),
   );
-  return Object.fromEntries(entries);
+  return Object.fromEntries(entries) as Record<string, TouchTarget>;
+}
+
+interface TouchTarget {
+  width: number;
+  height: number;
+  /** "finger-sized", or the runs across and down that fall short. */
+  target: string;
 }
 
 /** A 44px target around a control drawn `height` tall, and `width` wide when given. */

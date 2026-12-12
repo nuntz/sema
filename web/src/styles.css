@@ -2326,6 +2326,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .add-feed-dialog footer button:disabled { opacity: var(--disabled-opacity-muted); }
 
 .grid-tag-filter { position: relative; flex: none; }
+/* The Scope chip sits on no text line, so at large text the line's height
+   never pushes it off the header's centre, out of the header (#198). */
+.grid-tag-filter:not(.is-open) { display: flex; align-items: center; }
 .tag-chip-hash { color: var(--fg-tertiary); font: var(--chrome-font); }
 /* From 860px the header's fit sets the name's width (#192). */
 .tag-chip-name { max-width: var(--scope-name-w, 14ch); overflow: hidden; color: var(--fg-primary); font: var(--chrome-font); white-space: nowrap; text-overflow: ellipsis; }
