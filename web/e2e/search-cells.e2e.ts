@@ -657,7 +657,8 @@ test.describe("at 1280px", () => {
     await keptBury(kept).click({ force: true });
 
     // The Archive's Kept Item, Boosted as every Kept Item is, shows its
-    // Keep alone, and its Open label speaks no Signal.
+    // Keep alone, and its Open label speaks no Signal, and no "kept": every
+    // Archive Item is Kept, as on the Archive's grid (#184).
     const archived = resultCell(page, "kept-reddit");
     await archived.hover();
     await expect(
@@ -669,7 +670,7 @@ test.describe("at 1280px", () => {
     ).toHaveCount(0);
     await expect(archived.locator(".cell-main")).toHaveAttribute(
       "aria-label",
-      `Open Kept Reddit ${long}, kept`,
+      `Open Kept Reddit ${long}`,
     );
 
     await openSimilar(page);

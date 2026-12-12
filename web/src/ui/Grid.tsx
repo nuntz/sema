@@ -52,7 +52,7 @@ import {
   shouldLoadToFillViewport,
   shouldShowEndCard,
 } from "../layout/read-state";
-import { openLabel } from "../open-label";
+import { cellKept, openLabel } from "../open-label";
 import { whyText } from "../ranking-display";
 import type { ReadGeometry } from "../read-state";
 import { externalHost, isRedditItem, redditPrimaryRoute } from "../reddit-item";
@@ -1333,8 +1333,7 @@ function GridContent(props: GridProps) {
                         title: headlineText(item().title),
                         host,
                         signal: cellSignal(),
-                        // Every Archive Item is Kept, so there it goes unsaid.
-                        kept: item().hearted && !props.model.archive,
+                        kept: cellKept(item(), props.model.archive),
                         unread: readVisuals().unreadDot,
                         read: item().read && !props.model.archive,
                         expiry: expiring()

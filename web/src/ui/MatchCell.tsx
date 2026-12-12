@@ -3,7 +3,7 @@ import { relativeTime } from "../clock";
 import { Icon, type IconName } from "../components/Icon";
 import { feedbackEligibility } from "../feedback";
 import { gridSourceName, headlineText } from "../grid-display";
-import { openLabel } from "../open-label";
+import { cellKept, openLabel } from "../open-label";
 import {
   externalHost,
   isRedditItem,
@@ -119,7 +119,7 @@ export function MatchCell(props: {
       title: headlineText(item().title),
       host: external() ? externalHost(item().external_url) : undefined,
       signal: signal(),
-      kept: item().hearted,
+      kept: cellKept(item(), !!props.archive),
       unread: unread(),
       read: item().read && !props.archive,
     });
