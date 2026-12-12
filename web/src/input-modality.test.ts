@@ -51,6 +51,16 @@ describe("input modality", () => {
     expect(policy()).toEqual([true, true]);
   });
 
+  it("counts a wheel as the mouse, since a hand moved it (#195)", () => {
+    const target = new EventTarget();
+    const modality = createInputModality(target);
+
+    target.dispatchEvent(new Event("keydown"));
+    target.dispatchEvent(new Event("wheel"));
+    expect(modality.last()).toBe("mouse");
+    expect(modality.movesOccasionalSurface()).toBe(true);
+  });
+
   it("sees a key that a later capture listener stops", () => {
     const target = new EventTarget();
     const modality = createInputModality(target);
@@ -73,6 +83,7 @@ describe("input modality", () => {
       new Event("keydown"),
       pointerDown("touch"),
       new Event("touchstart"),
+      new Event("wheel"),
     ]) {
       target.dispatchEvent(event);
       expect(modality.last(), event.type).toBeUndefined();

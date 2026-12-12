@@ -10,7 +10,8 @@ export type InputKind = "keyboard" | "mouse" | "touch";
 /** Which input the user last reached for, and the motion policy it sets (#88). A
  * surface moves or stays put by the last input anywhere, not only the one
  * that triggered it. Enter on a focused button counts as a key, though it
- * arrives as a click, and a pen counts as touch, since it swipes. Listening
+ * arrives as a click, a pen counts as touch, since it swipes, and a wheel or
+ * a trackpad counts as the mouse, though it presses nothing (#195). Listening
  * in the capture phase on the window, before any Overlay's own capture
  * listener, sees keys that an Overlay stops.
  *
@@ -31,13 +32,17 @@ export function createInputModality(target: EventTarget = window) {
   const onTouch = () => {
     last = "touch";
   };
+  const onWheel = () => {
+    last = "mouse";
+  };
   // Each removal passes the options object its listener was added with:
   // Node 24's EventTarget keeps a capture listener removed with `true`.
   const capture = { capture: true };
-  const touchOptions = { capture: true, passive: true };
+  const passive = { capture: true, passive: true };
   target.addEventListener("keydown", onKey, capture);
   target.addEventListener("pointerdown", onPointer, capture);
-  target.addEventListener("touchstart", onTouch, touchOptions);
+  target.addEventListener("touchstart", onTouch, passive);
+  target.addEventListener("wheel", onWheel, passive);
   return {
     last: () => last,
     /** Core navigation, the reader, slides only for touch: its swipe-back
@@ -55,7 +60,8 @@ export function createInputModality(target: EventTarget = window) {
     dispose() {
       target.removeEventListener("keydown", onKey, capture);
       target.removeEventListener("pointerdown", onPointer, capture);
-      target.removeEventListener("touchstart", onTouch, touchOptions);
+      target.removeEventListener("touchstart", onTouch, passive);
+      target.removeEventListener("wheel", onWheel, passive);
     },
   };
 }

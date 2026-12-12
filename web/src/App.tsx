@@ -28,7 +28,11 @@ import {
 } from "./components/ThemeToggle";
 import { Tooltip } from "./components/Tooltip";
 import { UpdateNotice } from "./components/UpdateNotice";
-import type { PauseReason } from "./countdown";
+import {
+  createPausableCountdown,
+  type PauseReason,
+  UNDO_MS,
+} from "./countdown";
 import { storyCursorID } from "./cursor";
 import { pastLiveWindow } from "./expiry";
 import { feedbackEligibility, feedbackPatch } from "./feedback";
@@ -74,6 +78,7 @@ import { FilterSheet } from "./ui/FilterSheet";
 import {
   filterSummaryDescription,
   filterSummaryLabel,
+  watchHiddenDeparture,
 } from "./ui/filter-summary";
 import {
   frontPageEntriesForState,
@@ -236,13 +241,14 @@ export function App(props: {
   const [scopeCollapse, setScopeCollapse] = createSignal(
     initialToolbarCollapseState(),
   );
-  // The update notice follows the Tag strip; whether it slides is settled by
-  // the input behind each collapse or return.
-  const [updateNoticeSlides, setUpdateNoticeSlides] = createSignal(true);
+  // Whether the Tag strip, and the update notice that follows it, slide as the
+  // strip collapses or returns: in place for a key, a slide for a wheel or a
+  // finger, settled by the input behind each change (#195).
+  const [stripSlides, setStripSlides] = createSignal(true);
   createEffect(
     on(
       () => scopeCollapse().collapsed,
-      () => setUpdateNoticeSlides(inputModality.movesOccasionalSurface()),
+      () => setStripSlides(inputModality.movesOccasionalSurface()),
       { defer: true },
     ),
   );
@@ -279,6 +285,20 @@ export function App(props: {
   let searchInput!: HTMLInputElement;
   const pendingEvents = new Map<string, BehaviourEvent>();
   const heartsInFlight = new Set<string>();
+  // A dropped Scope's Undo (#193), offered once the grid has reloaded without
+  // the Scope. It holds the notice stack's one Undo, as a clear's and an
+  // Unkeep's do, for their 8s, and the next grid reload ends it.
+  const [scopeUndo, setScopeUndo] = createSignal<ScopeUndo>();
+  const scopeUndoCountdown = createPausableCountdown(() =>
+    setScopeUndo(undefined),
+  );
+  const discardScopeUndo = () => {
+    scopeUndoCountdown.cancel();
+    setScopeUndo(undefined);
+  };
+  onCleanup(() => scopeUndoCountdown.cancel());
+  // Counts grid reloads, so an Undo offered after one knows if another began.
+  let reloads = 0;
   const session = createItemSession(api, {
     onError: (error, retry) => handleLoadError(error, { retry }),
     changed: () => {
@@ -286,9 +306,12 @@ export function App(props: {
     },
     beforeReload: () => {
       setLoadFailure((current) => (current?.startup ? current : undefined));
-      // A reload ends the Undo: a clear's becomes final, and a held Unkeep is
-      // sent, or the reloaded grid would list its Item as Kept.
+      reloads++;
+      // A reload ends the Undo: a clear's becomes final, a held Unkeep is
+      // sent, or the reloaded grid would list its Item as Kept, and a dropped
+      // Scope stays dropped.
       discardFinishUndo();
+      discardScopeUndo();
       void unkeeps.release();
       setExpandedStoryIDs(new Set<string>());
     },
@@ -525,8 +548,17 @@ export function App(props: {
   const compactControls = createMemo(
     () => compactDisplayControls() && mode() === "live" && !searchActive(),
   );
+  // Whether the filter summary's words yielded past a departure the user
+  // chose, which the dot on its icon then marks (#194).
+  const [departureCut, setDepartureCut] = createSignal(false);
+  // An Unread toggle reaches the strip with the counts loaded after it, so
+  // its chips hold still while those load and change once (#195).
   const stripTagOptions = createMemo(() =>
-    feedTagOptions(feedFilters(), unreadCounts.feedCounts(), unreadOnly()),
+    feedTagOptions(
+      feedFilters(),
+      unreadCounts.feedCounts(),
+      unreadCounts.countedUnreadOnly(),
+    ),
   );
   const stripTagKey = createMemo(() => tagSetKey(feedFilters()));
   // Frozen per session so chips never move after a tap; re-ranked only when
@@ -534,7 +566,12 @@ export function App(props: {
   const [stripOrder, setStripOrder] = createSignal<string[]>([]);
   createEffect(
     on(
-      [itemWindow, unreadOnly, stripTagKey, unreadCounts.ready],
+      [
+        itemWindow,
+        unreadCounts.countedUnreadOnly,
+        stripTagKey,
+        unreadCounts.ready,
+      ],
       ([, , , ready]) => {
         if (ready) setStripOrder(rankStripTags(untrack(stripTagOptions)));
       },
@@ -790,7 +827,7 @@ export function App(props: {
         !event.altKey &&
         (event.metaKey || event.ctrlKey) &&
         event.key.toLowerCase() === "z" &&
-        (unkeeps.held() || finishUndo()) &&
+        (unkeeps.held() || finishUndo() || scopeUndo()) &&
         view() === "grid" &&
         allowsAppShortcut("undo", keyboard())
       ) {
@@ -1250,6 +1287,7 @@ export function App(props: {
   // Unkeep holds the one Undo, so a clear's becomes final.
   const holdUnkeep = (item: Item) => {
     discardFinishUndo();
+    discardScopeUndo();
     replaceItem(item.item_id, feedbackPatch(item, "unkeep") ?? {});
     setHeartCount((count) => Math.max(0, count - 1));
     unkeeps.hold({
@@ -1277,7 +1315,7 @@ export function App(props: {
   // u, Ctrl+Z and the toast's Undo undo what the Undo toast shows; with no
   // toast, u undoes the live grid's last read batch.
   const undoLatest = () => {
-    if (undoUnkeep()) return;
+    if (undoUnkeep() || undoScope()) return;
     if (mode() === "live") undoLast();
   };
 
@@ -1462,11 +1500,67 @@ export function App(props: {
   const toggleOrder = () =>
     selectOrder(order() === "chrono" ? "interest" : "chrono");
 
+  // A Scope change by key whose control goes with it (the chip's ×, a picker
+  // choice, a Tag strip chip) leaves focus on the Scope control as it now
+  // stands: the chip's body when scoped, else the Scope trigger, which below
+  // 860px is the Tag strip's `#` (#193). Focus elsewhere, such as on a grid
+  // cell that pressed Esc, stays.
+  const focusScopeControl = () => {
+    const header = document.querySelector(".app-header");
+    const control =
+      header?.querySelector<HTMLElement>(".tag-chip-body, .tag-trigger") ??
+      document.querySelector<HTMLElement>(".tag-strip__chip--hash");
+    if (control?.closest(".tag-strip")) setScopeCollapse(expandToolbar);
+    control?.focus();
+  };
+  // Notes the control that has focus as a change begins; `settle`, once the
+  // change has rendered, moves focus to `target` if a key made the change and
+  // that control went with it.
+  const holdFocus = (target: () => void) => {
+    const had =
+      inputModality.last() === "keyboard" ? document.activeElement : null;
+    return () => {
+      if (had && had !== document.body && !had.isConnected) target();
+    };
+  };
+
+  // Reloads the grid in `nextScope`. A Scope dropped by the user, by any
+  // route, offers its Undo once the grid has reloaded without it, unless
+  // another reload began meanwhile; a lapse sets the Scope by itself and
+  // offers none (#193).
+  const reloadScope = async (dropped: GridScope, nextScope: GridScope) => {
+    const reloaded = reload(order(), unreadOnly(), mode(), nextScope);
+    const started = reloads;
+    await reloaded;
+    if (!dropped || started !== reloads) return;
+    setScopeUndo({ dropped });
+    scopeUndoCountdown.start(UNDO_MS);
+  };
+
+  // Brings a dropped Scope back and saves it to the profile again. The toast
+  // goes at once; the Scope's reload, which ends the Undo, follows.
+  const undoScope = () => {
+    const offer = scopeUndo();
+    if (!offer) return false;
+    // Applied first, so focus on the toast's Undo is noted before it goes.
+    void applyScope(offer.dropped);
+    discardScopeUndo();
+    return true;
+  };
+
   const applyTag = async (tag: string) => {
     const nextScope: GridScope = tag ? { kind: "tag", value: tag } : null;
-    if (sameGridScope(scope(), nextScope)) return;
+    const settleFocus = holdFocus(focusScopeControl);
+    if (sameGridScope(scope(), nextScope)) {
+      // The picker closes after its choice, so a choice of the Scope in
+      // place settles once it has.
+      queueMicrotask(settleFocus);
+      return;
+    }
     await flushRead();
+    const dropped = nextScope ? null : scope();
     setScope(nextScope);
+    settleFocus();
     closeReader();
     setProfile((current) =>
       current
@@ -1478,16 +1572,22 @@ export function App(props: {
         : current,
     );
     api.patchMe({ tag_pref: tag }).catch(handleError);
-    await reload(order(), unreadOnly(), mode(), nextScope);
+    await reloadScope(dropped, nextScope);
   };
 
   const applyFeed = async (feedID: string) => {
     const nextScope: GridScope = feedID
       ? { kind: "feed", value: feedID }
       : null;
-    if (sameGridScope(scope(), nextScope)) return;
+    const settleFocus = holdFocus(focusScopeControl);
+    if (sameGridScope(scope(), nextScope)) {
+      queueMicrotask(settleFocus);
+      return;
+    }
     await flushRead();
+    const dropped = nextScope ? null : scope();
     setScope(nextScope);
+    settleFocus();
     closeReader();
     setProfile((current) =>
       current
@@ -1499,7 +1599,7 @@ export function App(props: {
         : current,
     );
     api.patchMe({ feed_pref: feedID }).catch(handleError);
-    await reload(order(), unreadOnly(), mode(), nextScope);
+    await reloadScope(dropped, nextScope);
   };
 
   const applyScope = (nextScope: GridScope) => {
@@ -1575,10 +1675,25 @@ export function App(props: {
     await leaveFeedsAndSettings();
   };
 
+  // Leave the Archive by key hands focus to the control that takes the Archive
+  // control's slot: the filter summary below 860px, from 860px the order
+  // group's Tab stop, else the Window group's while a Feed Scope locks the
+  // order (#193).
+  const focusArchiveSlot = () =>
+    document
+      .querySelector<HTMLElement>(
+        compactDisplayControls()
+          ? ".app-header .header-filter-summary"
+          : ".app-header .header-display-controls .segmented__item[tabindex='0']:not(:disabled)",
+      )
+      ?.focus();
+
   const toggleArchive = async () => {
+    const settleFocus = holdFocus(focusArchiveSlot);
     await flushRead();
     const next = mode() === "live" ? "archive" : "live";
     setMode(next);
+    if (next === "live") settleFocus();
     if (view() === "feeds") closeOverlay("feeds");
     setView("grid");
     closeReader();
@@ -1989,10 +2104,18 @@ export function App(props: {
                       gridOrder(),
                       itemWindow(),
                       unreadOnly(),
+                      feedScoped(),
                     )}
                   >
                     {(label) => (
-                      <span class="header-filter-summary__label">
+                      <span
+                        class="header-filter-summary__label"
+                        ref={(element) =>
+                          onCleanup(
+                            watchHiddenDeparture(element, setDepartureCut),
+                          )
+                        }
+                      >
                         {label()}
                       </span>
                     )}
@@ -2004,6 +2127,9 @@ export function App(props: {
                   </Show>
                   <Show when={!scope()}>
                     <Icon name="chevron-down" size={13} />
+                  </Show>
+                  <Show when={departureCut()}>
+                    <i class="header-filter-summary__mark" aria-hidden="true" />
                   </Show>
                 </button>
               </Show>
@@ -2143,8 +2269,8 @@ export function App(props: {
           <Show when={compactControls()}>
             <TagStrip
               chips={stripChips()}
-              scope={scope()}
               collapsed={scopeCollapse().collapsed}
+              slides={stripSlides()}
               onTag={(tag) => void applyTag(tag)}
               onOpenPalette={openTagPalette}
             />
@@ -2154,7 +2280,7 @@ export function App(props: {
           >
             <UpdateNotice
               state={updateState() as UpdateState}
-              slides={updateNoticeSlides()}
+              slides={stripSlides()}
               announcedBuilds={announcedUpdateBuilds}
               onReload={() => {
                 void updateNotice?.reload();
@@ -2327,8 +2453,10 @@ export function App(props: {
                   }}
                   onPassed={readState.onPassed}
                   onFinishAndClear={() => {
-                    // The clear takes the Undo, so a held Unkeep is sent.
+                    // The clear takes the Undo, so a held Unkeep is sent and
+                    // a dropped Scope stays dropped.
                     void unkeeps.release();
+                    discardScopeUndo();
                     finishAndClear();
                   }}
                   onReachedEnd={loadMore}
@@ -2518,13 +2646,16 @@ export function App(props: {
             <ToastMember toasts={toasts} onDismiss={dismissToast} />
             <NoticeMember
               name="undo"
-              value={unkeeps.held() ?? finishUndo()}
+              value={unkeeps.held() ?? finishUndo() ?? scopeUndo()}
               announce={(operation) => undoMessage(undoCopy(operation))}
             >
               {(operation) => {
                 // The toast's 8s belong to what it shows.
                 const pause = (reason: PauseReason, on: boolean) => {
-                  if (isUnkeep(operation())) unkeeps.pause(reason, on);
+                  const shown = operation();
+                  if (isUnkeep(shown)) unkeeps.pause(reason, on);
+                  else if (isScopeUndo(shown))
+                    scopeUndoCountdown.pause(reason, on);
                   else readState.pauseUndo(reason, on);
                 };
                 return (
@@ -2637,11 +2768,17 @@ function ToastMember(props: {
   );
 }
 
-/** What the Undo toast holds: a clear, or an Unkeep (#141). */
-type UndoOperation = HeldUnkeep | { count: number };
+/** A dropped Scope, which its Undo brings back (#193). */
+type ScopeUndo = { dropped: Exclude<GridScope, null> };
+
+/** What the Undo toast holds: a clear, an Unkeep (#141), or a dropped Scope. */
+type UndoOperation = HeldUnkeep | ScopeUndo | { count: number };
 
 const isUnkeep = (operation: UndoOperation): operation is HeldUnkeep =>
   "item" in operation;
+
+const isScopeUndo = (operation: UndoOperation): operation is ScopeUndo =>
+  "dropped" in operation;
 
 /** What the Undo toast says: what happened, then what follows from it, if
  * anything. Past its Live Window an Unkept Item Expires once the toast
@@ -2650,6 +2787,7 @@ function undoCopy(operation: UndoOperation): {
   done: string;
   detail?: string;
 } {
+  if (isScopeUndo(operation)) return { done: "Showing all feeds" };
   if (isUnkeep(operation))
     return operation.expires
       ? { done: "Unkept", detail: "Expires when this closes" }

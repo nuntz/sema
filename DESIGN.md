@@ -181,7 +181,7 @@ Motion is short and mechanical (90–220ms), follows the input that caused it, a
 A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-lime marker.
 
 ### Primary
-- **Marker Lime** (`marker-lime`): the grease pencil. It fills the active segment in the header, the unread dot, primary buttons, focus rings and the scope count. Hover and pressed states step down to `marker-lime-hover` and `marker-lime-active`. Text set on it is always `marker-ink`.
+- **Marker Lime** (`marker-lime`): the grease pencil. It fills the active segment in the header, the unread dot, the filter summary's departure dot, primary buttons, focus rings and the scope count. Hover and pressed states step down to `marker-lime-hover` and `marker-lime-active`. Text set on it is always `marker-ink`.
 - **Deep Marker** (`deep-marker`): Marker Lime's stand-in wherever the accent is text or a line on Proof Paper. Pure lime has no contrast on paper.
 
 ### Secondary
@@ -242,7 +242,7 @@ The grid is a justified grid whose row geometry belongs to `web/src/layout/justi
   - An L Story is a 200px Lead plus a 52px strip per shown Headline.
   - At 430px and below the grid header drops to 44px, with a 52px Tag strip under it that collapses on scroll.
 - **Reader:** the article runs at a 640px measure. At 1200px and wider, the reader's identity aligns to that measure.
-- **Controls** are 30px tall on desktop with 44px touch targets. Groups use 7px inner gaps and 21px outer gaps.
+- **Controls** are 30px tall on desktop with 44px touch targets at every width. Groups use 7px inner gaps and 21px outer gaps.
 - **Safe areas:** every header adds the top safe-area inset above these heights.
 
 The exact contracts, with their e2e coverage, are in `CODING_STANDARDS.md` under "UI contracts". That file is the authority for chrome geometry, and this section summarises it.
@@ -283,6 +283,7 @@ The header's main switches: Front Page or Chrono, and the Window (Today, Yesterd
 ### Chips
 - **Tag chip:** a 22px capsule (11px radius) with a strong hairline border and mono 0.8125rem text, `print-mid`.
 - **Header Scope chip:** a Bone fill with Marker Ink text. The active Scope is the one bone object in the live grid's header.
+- **Filter summary:** below 860px, the control after the Scope chip: the Filter icon, the departures the user chose from the launch defaults, and the count. Its words yield before the Scope's name; while that hides a departure, a 7px Marker Lime dot sits on the icon's top right, ringed in the header's surface. The dot marks state, so the Grease Pencil Rule allows it.
 - **Archive control:** in the Archive, a chip drawn like the Scope chip, "Archive" with a × that returns to the live grid, takes the slot of the live-only controls: the segments from 860px, the filter summary below 860px, where it leads with the Archive icon. Bone is the Keep colour, and the Archive holds the Kept Items.
 - **Cell labels** (age, Source count): 4px radius on a dark 62% scrim, mono label type in `print-grey`. They stay dark in both themes.
 
@@ -307,7 +308,7 @@ A 7px Marker Lime circle. It enters in 100ms and leaves with a 140ms scale-and-f
 - **Header fit:** from 860px the grid header gives up space in a fixed order until every control fits: while Search is open the segmented switches and Unread leave the row, then the Scope's name shrinks to no fewer than 10 characters, then Theme, Archive and Settings move into More, in that order, so the controls used most stay longest. Search, More and the Scope control never leave. With room to spare the Scope's name runs to 32 characters.
 - **More:** shows only once something has moved into it, at the row's end with the phone's More icon. From 724px it opens a menu under its button on the raised surface with the menu shadow; its rows are 32px with their keys set right, as a Tooltip names them, and under a coarse pointer 44px with no keys. Below 724px it is the action sheet.
 - **Phone:** a 44px translucent nav bar with a toolbar in the same material and 0.5px hairlines, and content scrolling under both. In the reader both are page material and follow the theme (The Dark Frame Rule).
-- **Tag strip:** 52px, holding 36px chips, under the phone grid header.
+- **Tag strip:** 52px, holding 36px chips, under the phone grid header. It moves only when a hand moved the grid: a key collapses and returns it in place, a wheel or a finger slides it. It keeps its scroll across a Scope change.
 
 ### Overlays
 - **Action sheet** (phone): rises from the bottom on the panel surface, with 14px top corners, a 34×4px grabber and 48px rows. Scrim at 46%. The reader's More sheet shares the phone bars' material instead: translucent page, 7px top corners and no shadow, so it reads as the toolbar opening rather than a card over it.
