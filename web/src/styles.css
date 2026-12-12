@@ -353,6 +353,10 @@
   --chrome-font-regular: 400 var(--type-xs)/1 "IBM Plex Mono", monospace;
   --chrome-tracking: 0.01em;
   --wordmark-tracking: -0.02em;
+  /* The wordmark is the logotype, so it keeps its drawn size, --type-md at
+     the default text size, whatever text size the reader sets: at 200% it
+     still ends inside the brand-to-next gap, clear of the next control (#198). */
+  --wordmark-size: 17px;
   --transition: 220ms ease;
   --media-ratio: 16 / 9;
   --media-radius: 8px;
@@ -834,7 +838,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .app-shell { position: relative; height: 100%; display: flex; flex-direction: column; background: var(--bg); }
 .app-mark { height: 44px; min-width: 20px; display: inline-flex; align-items: center; gap: 9px; color: var(--fg-tertiary); text-decoration: none; }
 .app-mark > .icon, .app-mark:hover > .icon { width: 20px; height: 20px; display: block; flex: none; color: currentColor; }
-.app-mark > span { color: var(--fg-primary); font-family: "Instrument Sans", sans-serif; font-size: var(--type-md); font-weight: 600; letter-spacing: var(--wordmark-tracking); }
+.app-mark > span { color: var(--fg-primary); font-family: "Instrument Sans", sans-serif; font-size: var(--wordmark-size); font-weight: 600; letter-spacing: var(--wordmark-tracking); }
 .app-mark:focus-visible { outline: 0; border-radius: 7px; box-shadow: 0 0 0 2px var(--accent); }
 .app-header { position: relative; z-index: 30; height: calc(var(--header-h) + var(--safe-top)); min-height: calc(var(--header-h) + var(--safe-top)); padding: var(--safe-top) var(--header-pad-x) 0; display: flex; align-items: center; gap: 0; background: var(--surface-chrome); font-family: "IBM Plex Mono", monospace; }
 /* The band is drawn over the header's bottom edge; taps pass through it to the controls. */
@@ -1982,6 +1986,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
     --type-cell-m: 0.9375rem;
     --type-cell-s: 0.9375rem;
     --type-cell-headline: 0.875rem;
+    /* --type-md on the phone scale, in px, as above. */
+    --wordmark-size: 18px;
   }
   .search-results { padding: 0 14px 34px; }
   .search-cell-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2320,6 +2326,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .add-feed-dialog footer button:disabled { opacity: var(--disabled-opacity-muted); }
 
 .grid-tag-filter { position: relative; flex: none; }
+/* The Scope chip sits on no text line, so at large text the line's height
+   never pushes it off the header's centre, out of the header (#198). */
+.grid-tag-filter:not(.is-open) { display: flex; align-items: center; }
 .tag-chip-hash { color: var(--fg-tertiary); font: var(--chrome-font); }
 /* From 860px the header's fit sets the name's width (#192). */
 .tag-chip-name { max-width: var(--scope-name-w, 14ch); overflow: hidden; color: var(--fg-primary); font: var(--chrome-font); white-space: nowrap; text-overflow: ellipsis; }

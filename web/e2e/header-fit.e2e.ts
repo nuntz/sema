@@ -5,8 +5,13 @@ import {
   wideReaderMinWidth,
 } from "../src/viewport";
 import { animationsFinished } from "./animations";
-import { itemCounts, scopeNameFit, stubGridAPI } from "./grid-header";
-import { expect, type Page, test } from "./test";
+import {
+  itemCounts,
+  scopeNameFit,
+  stubGridAPI,
+  touchTargets,
+} from "./grid-header";
+import { expect, type Locator, type Page, test } from "./test";
 
 // The desktop grid header gives up space in a fixed order until every control
 // fits (#192): while Search is open the order, Window and Unread controls
@@ -690,4 +695,155 @@ test.describe("the compact header's More below the phone edge", () => {
       header.getByRole("button", { name: "Leave the Archive" }),
     ).toBeVisible();
   });
+});
+
+/** Sets the root font size to 200% before the app renders, as a reader's
+ * large text setting does. */
+async function doubleTextSize(page: Page) {
+  await page.addInitScript(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync("html { font-size: 200%; }");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
+}
+
+/** At large text: whether the wordmark ends before the first control after
+ * the brand slot, and which visible header controls run past the viewport,
+ * leave the header's height, or spill out of their own box (a Tooltip
+ * aside). */
+function largeTextRow(page: Page, width: number) {
+  return page.locator(".app-header").evaluate(async (header, width) => {
+    await document.fonts.ready;
+    const slot = header.querySelector(":scope > .tooltip-wrap:first-child");
+    const wordmark = slot?.querySelector(".app-header__brand > span");
+    if (!slot || !wordmark) throw new Error("missing the wordmark");
+    const shows = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return (
+        box.width > 0 &&
+        box.height > 0 &&
+        getComputedStyle(element).visibility !== "hidden"
+      );
+    };
+    const controls = [
+      ...header.querySelectorAll("button, input, [role=switch]"),
+    ].filter((control) => !slot.contains(control) && shows(control));
+    const rows = header.getBoundingClientRect();
+    const name = (control: Element) =>
+      control.getAttribute("aria-label") || control.textContent?.trim();
+    const outside: string[] = [];
+    const spills: string[] = [];
+    for (const control of controls) {
+      const box = control.getBoundingClientRect();
+      if (box.left < -0.5 || box.right > width + 0.5)
+        outside.push(`${name(control)} | viewport`);
+      if (box.top < rows.top - 0.5 || box.bottom > rows.bottom + 0.5)
+        outside.push(`${name(control)} | header`);
+      const spilt = [...control.querySelectorAll("*")].some((part) => {
+        if (part.closest(".tooltip-bubble") || !shows(part)) return false;
+        const own = part.getBoundingClientRect();
+        return (
+          own.left < box.left - 0.5 ||
+          own.right > box.right + 0.5 ||
+          own.top < box.top - 0.5 ||
+          own.bottom > box.bottom + 0.5
+        );
+      });
+      if (spilt) spills.push(`${name(control)}`);
+    }
+    const next = Math.min(
+      ...controls.map((control) => control.getBoundingClientRect().left),
+    );
+    return {
+      wordmarkClear: wordmark.getBoundingClientRect().right < next,
+      outside,
+      spills,
+    };
+  }, width);
+}
+
+const holds = { wordmarkClear: true, outside: [], spills: [] };
+
+// At 200% text the header holds: the wordmark keeps its drawn size, so it
+// never covers the order segments, and the fit makes room for the larger
+// chrome type, so every control stays on screen (#198).
+for (const [name, profile] of Object.entries(scopes)) {
+  test(`at 200% text at 1280px with ${name}, the wordmark clears the segments and every control stays in the header`, async ({
+    page,
+  }) => {
+    const width = 1280;
+    await page.setViewportSize({ width, height: 800 });
+    await doubleTextSize(page);
+    await openGrid(page, profile);
+    const header = page.locator(".app-header");
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => getComputedStyle(document.documentElement).fontSize,
+        ),
+      )
+      .toBe("32px");
+    if (name !== "no Scope")
+      await expect(
+        header.getByRole("button", { name: "Show all feeds" }),
+      ).toBeVisible();
+    await expect.poll(() => largeTextRow(page, width)).toEqual(holds);
+
+    await header.getByRole("button", { name: "Search", exact: true }).click();
+    await animationsFinished(header.locator(".search-slot"));
+    await expect.poll(() => largeTextRow(page, width)).toEqual(holds);
+  });
+}
+
+/** Whether each visible header control's touch target is finger-sized. */
+async function headerTargets(page: Page) {
+  const header = page.locator(".app-header");
+  const controls: Record<string, Locator> = {};
+  for (const control of await header
+    .locator("button, input, [role=switch]")
+    .all())
+    if (await control.isVisible())
+      controls[
+        (await control.getAttribute("aria-label")) ??
+          (await control.textContent()) ??
+          ""
+      ] = control;
+  const targets = await touchTargets(controls);
+  return Object.fromEntries(
+    Object.entries(targets).map(([name, { target }]) => [name, target]),
+  );
+}
+
+test.describe("the phone header at 200% text under a coarse pointer", () => {
+  test.use({ hasTouch: true });
+
+  for (const [name, profile] of Object.entries(scopes)) {
+    test(`keeps every control on screen with a 44px target with ${name} at 390px`, async ({
+      page,
+    }) => {
+      const width = 390;
+      await page.setViewportSize({ width, height: 844 });
+      await doubleTextSize(page);
+      await openGrid(page, profile);
+      const header = page.locator(".app-header");
+      await expect(
+        header.getByRole("button", { name: "Search", exact: true }),
+      ).toBeVisible();
+      if (name !== "no Scope")
+        await expect(
+          header.getByRole("button", { name: "Show all feeds" }),
+        ).toBeVisible();
+      await expect.poll(() => largeTextRow(page, width)).toEqual(holds);
+      await expect
+        .poll(async () => {
+          const targets = await headerTargets(page);
+          return Object.keys(targets).length
+            ? Object.entries(targets).filter(
+                ([, target]) => target !== "finger-sized",
+              )
+            : ["no controls"];
+        })
+        .toEqual([]);
+    });
+  }
 });
