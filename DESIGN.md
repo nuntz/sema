@@ -305,7 +305,7 @@ A 7px Marker Lime circle. It enters in 100ms and leaves with a 140ms scale-and-f
 ### Navigation
 - **Header:** a 56px dark shell. The brand mark sits left, then the segmented switches; Filter, Search, Archive, Theme and Settings icons trail on the right (icons that navigate elsewhere trail; icons that act on the current Item lead). Icons are Lucide at 14–24px, with stroke 2–2.5 depending on size.
 - **Phone:** a 44px translucent nav bar with a toolbar in the same material and 0.5px hairlines, and content scrolling under both. In the reader both are page material and follow the theme (The Dark Frame Rule).
-- **Tag strip:** 52px, holding 36px chips, under the phone grid header.
+- **Tag strip:** 52px, holding 36px chips, under the phone grid header. It moves only when a hand moved the grid: a key collapses and returns it in place, a wheel or a finger slides it. It keeps its scroll across a Scope change.
 
 ### Overlays
 - **Action sheet** (phone): rises from the bottom on the panel surface, with 14px top corners, a 34×4px grabber and 48px rows. Scrim at 46%. The reader's More sheet shares the phone bars' material instead: translucent page, 7px top corners and no shadow, so it reads as the toolbar opening rather than a card over it.

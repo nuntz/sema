@@ -109,3 +109,54 @@ test("choosing a chip leaves the strip scrolled where it was", async ({
       .toBe(160);
   }
 });
+
+test("the strip holds its chips while counts reload after an Unread toggle", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  let release = () => {};
+  let held = 0;
+  const reply = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await openStrip(page, () => {
+    held++;
+    return reply;
+  });
+  const ranked = tags.map((tag, index) => `${tag}${70 - index * 10}`);
+  await expect(chips(page)).toHaveText(ranked);
+  // Every distinct layout of the strip's chips, frame by frame.
+  await scroller(page).evaluate((element) => {
+    const layouts: string[] = [];
+    (window as unknown as { stripLayouts: string[] }).stripLayouts = layouts;
+    const record = () => {
+      const layout = [...element.querySelectorAll(".tag-strip__chip")]
+        .map(
+          (chip) =>
+            `${chip.textContent}@${Math.round(chip.getBoundingClientRect().left)}`,
+        )
+        .join(" ");
+      if (layouts.at(-1) !== layout) layouts.push(layout);
+      requestAnimationFrame(record);
+    };
+    record();
+  });
+  const layouts = () =>
+    page.evaluate(
+      () => (window as unknown as { stripLayouts: string[] }).stripLayouts,
+    );
+
+  const reloaded = page.waitForResponse("**/api/items?*");
+  await page.keyboard.press("a");
+  await reloaded;
+  await expect.poll(() => held).toBeGreaterThan(0);
+  await expect(chips(page)).toHaveText(ranked);
+  expect(await layouts()).toHaveLength(1);
+
+  // Once the counts arrive, the strip ranks them with read, in one change.
+  release();
+  await expect(chips(page)).toHaveText(
+    [...tags].reverse().map((tag, index) => `${tag}${340 - index * 40}`),
+  );
+  expect(await layouts()).toHaveLength(2);
+});

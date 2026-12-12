@@ -515,8 +515,14 @@ export function App(props: {
   const compactControls = createMemo(
     () => compactDisplayControls() && mode() === "live" && !searchActive(),
   );
+  // An Unread toggle reaches the strip with the counts loaded after it, so
+  // its chips hold still while those load and change once (#195).
   const stripTagOptions = createMemo(() =>
-    feedTagOptions(feedFilters(), unreadCounts.feedCounts(), unreadOnly()),
+    feedTagOptions(
+      feedFilters(),
+      unreadCounts.feedCounts(),
+      unreadCounts.countedUnreadOnly(),
+    ),
   );
   const stripTagKey = createMemo(() => tagSetKey(feedFilters()));
   // Frozen per session so chips never move after a tap; re-ranked only when
@@ -524,7 +530,12 @@ export function App(props: {
   const [stripOrder, setStripOrder] = createSignal<string[]>([]);
   createEffect(
     on(
-      [itemWindow, unreadOnly, stripTagKey, unreadCounts.ready],
+      [
+        itemWindow,
+        unreadCounts.countedUnreadOnly,
+        stripTagKey,
+        unreadCounts.ready,
+      ],
       ([, , , ready]) => {
         if (ready) setStripOrder(rankStripTags(untrack(stripTagOptions)));
       },

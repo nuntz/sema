@@ -39,6 +39,8 @@ export function createUnreadCounts(
   // The range the counts on hand were fetched for, which Read's adjustment
   // must match even after the clock moves past it.
   const [countsWindow, setCountsWindow] = createSignal<FetchWindow>();
+  // The unread setting when the counts on hand were requested.
+  const [countedUnread, setCountedUnread] = createSignal<boolean>();
   const [windowCounts, setWindowCounts] = createSignal<
     Partial<Record<ItemWindow, FeedItemCounts>>
   >({});
@@ -56,6 +58,7 @@ export function createUnreadCounts(
     const itemWindow = feedsScreen ? "all" : view.itemWindow();
     const window = windowRange(itemWindow);
     const key = windowKey(itemWindow);
+    const unreadOnly = view.unreadOnly();
     if (countsKey() !== key) setCountsKey(undefined);
     try {
       const snapshot = await reads.settledSnapshot(
@@ -66,6 +69,7 @@ export function createUnreadCounts(
       snapshot.accept((latest) => {
         setCounts(latest);
         setCountsWindow(window);
+        setCountedUnread(unreadOnly);
         setWindowCounts((cached) => ({ ...cached, [itemWindow]: latest }));
         setCountsKey(key);
       });
@@ -110,6 +114,12 @@ export function createUnreadCounts(
     ready,
     /** The active Scope's header model, optimistic for Read and Undo. */
     scopeCell,
+    /**
+     * The unread setting as of the counts on hand: it follows an Unread
+     * toggle once the counts loaded after it arrive, so the Tag strip, which
+     * ranks by count, holds still while they load and changes once (#195).
+     */
+    countedUnreadOnly: () => countedUnread() ?? view.unreadOnly(),
     /** Per-Feed counts for the Tag strip and Scope picker, optimistic for Read. */
     feedCounts: () => optimistic(counts()),
     /** Per-Feed All counts for the Feeds screen, once known. */
