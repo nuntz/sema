@@ -1,4 +1,9 @@
-import { compactHeaderMaxWidth, wideReaderMinWidth } from "../src/viewport";
+import {
+  compactHeaderMaxWidth,
+  phoneViewportMaxWidth,
+  smallPhoneMaxWidth,
+  wideReaderMinWidth,
+} from "../src/viewport";
 import { animationsFinished } from "./animations";
 import { itemCounts, scopeNameFit, stubGridAPI } from "./grid-header";
 import { expect, type Page, test } from "./test";
@@ -65,6 +70,7 @@ async function openGrid(
     feeds: () => feeds,
     counts: () => itemCounts(feeds),
     items: () => [item("Verge one", "verge"), item("Other one", "other")],
+    archive: () => [item("Kept one", "verge")],
   });
   await page.goto("/");
   await expect(page.locator(".grid-scroll")).toBeVisible();
@@ -327,4 +333,361 @@ test("the Search placeholder fits its field in IBM Plex Mono", async ({
       }),
     )
     .toEqual({ face: "loaded", advance: 0.6, fits: true, overflow: 0 });
+});
+
+// From 431 to 859px the compact header fits by the same rule, less its first
+// step: the Scope's name shrinks to 10 characters, then the theme toggle,
+// Archive and Feeds & settings move into More (#196).
+const compactWidths = [
+  smallPhoneMaxWidth,
+  smallPhoneMaxWidth + 9,
+  smallPhoneMaxWidth + 49,
+];
+
+for (const touch of [false, true]) {
+  test.describe(`the compact header${touch ? " under a coarse pointer" : ""}`, () => {
+    test.use({ hasTouch: touch });
+
+    for (const width of compactWidths) {
+      for (const name of ["a Feed Scope", "a Tag Scope"] as const) {
+        test(`keeps 10 characters of ${name}'s name, every control on screen, at ${width}px`, async ({
+          page,
+        }) => {
+          await page.setViewportSize({ width, height: 800 });
+          await openGrid(page, scopes[name]);
+          await expect(
+            page.locator(".app-header").getByRole("button", {
+              name: "Show all feeds",
+            }),
+          ).toBeVisible();
+          const fits = () =>
+            expect
+              .poll(async () => {
+                const row = await headerRow(page, width);
+                const fit = await scopeNameFit(page, width);
+                return {
+                  outside: row.outside,
+                  scrolled: row.scrolled,
+                  overflow: fit.overflow,
+                  tenShown: fit.nameShown >= 10,
+                };
+              })
+              .toEqual({
+                outside: [],
+                scrolled: 0,
+                overflow: [],
+                tenShown: true,
+              });
+          await fits();
+          // The filter summary's words yield before the name.
+          await page.keyboard.press("g");
+          await page.keyboard.press("y");
+          await expect(
+            page.getByRole("button", { name: /^Filter: / }),
+          ).toContainText("Yesterday");
+          await fits();
+        });
+      }
+    }
+  });
+}
+
+/** Whether the Archive control reads as the Archive: its icon and its ×
+ * whole inside it and inside the `width` viewport. Its word yields before
+ * the Scope's name (#104), so it may be gone. */
+function archiveControlShown(page: Page, width: number) {
+  return page.locator(".app-header .archive-chip").evaluate((chip, width) => {
+    const own = chip.getBoundingClientRect();
+    const whole = (element: Element | null) => {
+      const box = element?.getBoundingClientRect();
+      return Boolean(
+        box &&
+          box.width > 0 &&
+          box.left >= Math.max(own.left, 0) - 0.5 &&
+          box.right <= Math.min(own.right, width) + 0.5,
+      );
+    };
+    return {
+      icon: whole(chip.querySelector(":scope > .icon")),
+      close: whole(chip.querySelector("button")),
+    };
+  }, width);
+}
+
+for (const touch of [false, true]) {
+  test.describe(`the compact header in the Archive${touch ? " under a coarse pointer" : ""}`, () => {
+    test.use({ hasTouch: touch });
+
+    for (const width of compactWidths) {
+      for (const name of ["a Feed Scope", "a Tag Scope"] as const) {
+        test(`shows the Archive control and 10 characters of ${name}'s name at ${width}px`, async ({
+          page,
+        }) => {
+          await page.setViewportSize({ width, height: 800 });
+          await openGrid(page, scopes[name]);
+          await page.keyboard.press("Shift+A");
+          await expect(
+            page.getByRole("button", { name: "Leave the Archive" }),
+          ).toBeVisible();
+          await expect(page.locator('[data-item-id="Kept one"]')).toBeVisible();
+          await expect
+            .poll(async () => {
+              const row = await headerRow(page, width);
+              const fit = await scopeNameFit(page, width);
+              return {
+                outside: row.outside,
+                scrolled: row.scrolled,
+                overflow: fit.overflow,
+                tenShown: fit.nameShown >= 10,
+                archive: await archiveControlShown(page, width),
+              };
+            })
+            .toEqual({
+              outside: [],
+              scrolled: 0,
+              overflow: [],
+              tenShown: true,
+              archive: { icon: true, close: true },
+            });
+        });
+      }
+    }
+  });
+}
+
+/** The header's visible controls, each with its box rounded to the pixel, and
+ * the open Search field's ends against the brand's and the header's. */
+function headerControls(page: Page) {
+  return page.locator(".app-header").evaluate((header) => {
+    const round = (box: DOMRect) =>
+      [box.left, box.top, box.width, box.height].map(Math.round).join(",");
+    const controls = [
+      ...header.querySelectorAll<HTMLElement>(
+        "button, input, [role=switch], .search-field",
+      ),
+    ]
+      .filter((control) => {
+        const box = control.getBoundingClientRect();
+        return (
+          box.width > 0 &&
+          getComputedStyle(control).visibility !== "hidden" &&
+          !control.matches(".search-field *")
+        );
+      })
+      .map(
+        (control) =>
+          `${control.getAttribute("aria-label") || control.className} ${round(control.getBoundingClientRect())}`,
+      );
+    const field = header
+      .querySelector(".search-field")
+      ?.getBoundingClientRect();
+    const brand = header
+      .querySelector(":scope > .tooltip-wrap:first-child")
+      ?.getBoundingClientRect();
+    const style = getComputedStyle(header);
+    const end =
+      header.getBoundingClientRect().right -
+      Number.parseFloat(style.paddingRight);
+    return {
+      controls,
+      field:
+        field && brand
+          ? {
+              fromBrand: Math.round(field.left - brand.right),
+              toEnd: Math.round(end - field.right),
+            }
+          : undefined,
+    };
+  });
+}
+
+// From 431 to 859px an open Search takes the row after the brand, as it does
+// below 431px, and closing it brings the row back as it was (#196).
+for (const touch of [false, true]) {
+  test.describe(`Search in the compact header${touch ? " under a coarse pointer" : ""}`, () => {
+    test.use({ hasTouch: touch });
+
+    for (const [width, archive] of [
+      [smallPhoneMaxWidth, false],
+      [smallPhoneMaxWidth + 49, false],
+      [phoneViewportMaxWidth - 1, false],
+      [phoneViewportMaxWidth, false],
+      [compactHeaderMaxWidth - 1, false],
+      [smallPhoneMaxWidth, true],
+    ] as const) {
+      test(`fills the row and gives it back on close${archive ? " in the Archive" : ""} at ${width}px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await openGrid(page, scopes["a Tag Scope"]);
+        const header = page.locator(".app-header");
+        if (archive) {
+          await page.keyboard.press("Shift+A");
+          await expect(
+            header.getByRole("button", { name: "Leave the Archive" }),
+          ).toBeVisible();
+        }
+        await expect(
+          header.getByRole("button", { name: "Show all feeds" }),
+        ).toBeVisible();
+        await expect.poll(() => headerRow(page, width)).toEqual(settled);
+        const closed = await headerControls(page);
+        expect(closed.field).toBeUndefined();
+
+        await header
+          .getByRole("button", { name: "Search", exact: true })
+          .click();
+        const field = header.getByRole("searchbox", {
+          name: "Search live and Kept Items",
+        });
+        await expect(field).toBeFocused();
+        await animationsFinished(header.locator(".search-slot"));
+        // Only the field follows the brand, across the row to its end.
+        await expect
+          .poll(async () => {
+            const open = await headerControls(page);
+            return { count: open.controls.length, field: open.field };
+          })
+          .toEqual({ count: 1, field: { fromBrand: 24, toEnd: 0 } });
+
+        await field.press("Escape");
+        await expect(field).toHaveCount(0);
+        await animationsFinished(header.locator(".search-slot"));
+        await expect.poll(() => headerControls(page)).toEqual(closed);
+      });
+    }
+  });
+}
+
+/** The header's state once the fit has settled after a resize: two reads a
+ * quarter second apart agree, past the resize stress leg's delay. */
+async function settledFit(page: Page, width: number) {
+  let last = "";
+  let now = "";
+  await expect
+    .poll(
+      async () => {
+        const shown = await page.locator(".app-header").evaluate((header) =>
+          [
+            ["theme", ".theme-toggle"],
+            ["archive", ".archive-toggle"],
+            ["settings", ".settings-trigger"],
+            ["more", ".grid-overflow-trigger"],
+          ]
+            .filter(([, selector]) => {
+              const control = header.querySelector(selector);
+              return Boolean(control?.getClientRects().length);
+            })
+            .map(([name]) => name),
+        );
+        const fit = await scopeNameFit(page, width);
+        const row = await headerRow(page, width);
+        now = JSON.stringify({
+          inRow: shown.filter((name) => name !== "more"),
+          more: shown.includes("more"),
+          nameShown: fit.nameShown,
+          outside: row.outside,
+        });
+        const same = now === last;
+        last = now;
+        return same;
+      },
+      { intervals: [150] },
+    )
+    .toBe(true);
+  return JSON.parse(now) as {
+    inRow: string[];
+    more: boolean;
+    nameShown: number;
+    outside: string[];
+  };
+}
+
+for (const touch of [false, true]) {
+  test.describe(`the compact header's More${touch ? " under a coarse pointer" : ""}`, () => {
+    test.use({ hasTouch: touch });
+
+    test("takes the theme toggle, Archive and Feeds & settings in order, each only once the name is at its floor", async ({
+      page,
+    }) => {
+      test.slow();
+      const step = 12;
+      const widths: number[] = [];
+      // From the phone edge, where a 32-character Tag leaves every icon in
+      // the row, down to 431px.
+      for (
+        let width = phoneViewportMaxWidth;
+        width >= smallPhoneMaxWidth;
+        width -= step
+      )
+        widths.push(width);
+      widths.push(smallPhoneMaxWidth);
+      await page.setViewportSize({ width: widths[0], height: 800 });
+      await openGrid(page, scopes["a Tag Scope"]);
+      await expect(
+        page.locator(".app-header").getByRole("button", {
+          name: "Show all feeds",
+        }),
+      ).toBeVisible();
+      const order = ["theme", "archive", "settings"];
+      const errors: string[] = [];
+      type Step = { width: number; moved: number; nameShown: number };
+      let wider: Step | undefined;
+      let first: Step | undefined;
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 800 });
+        const state = await settledFit(page, width);
+        const moved = order.length - state.inRow.length;
+        // What stays in the row is what's left once the first `moved` go.
+        if (state.inRow.join() !== order.slice(moved).join())
+          errors.push(`${width}px: ${state.inRow.join()} in the row`);
+        if (state.more !== moved > 0)
+          errors.push(`${width}px: More ${state.more ? "shown" : "hidden"}`);
+        if (state.outside.length)
+          errors.push(`${width}px: ${state.outside.join()} off screen`);
+        if (state.nameShown < 10)
+          errors.push(`${width}px: ${state.nameShown} characters`);
+        if (wider) {
+          if (moved < wider.moved)
+            errors.push(`${width}px: fewer moved than ${wider.width}px`);
+          // Nothing moves while the name has room above its floor: just
+          // wider, the name showed no more than its floor and a step (12px,
+          // under two characters).
+          if (moved > wider.moved && wider.nameShown > 12)
+            errors.push(
+              `${width}px: moved with ${wider.nameShown} characters at ${wider.width}px`,
+            );
+        }
+        wider = { width, moved, nameShown: state.nameShown };
+        first ??= wider;
+      }
+      expect(errors).toEqual([]);
+      // The sweep started with nothing moved and reached every step.
+      expect(first?.moved).toBe(0);
+      expect(wider?.moved).toBe(3);
+    });
+  });
+}
+
+test.describe("the compact header's More below the phone edge", () => {
+  test.use({ hasTouch: true });
+
+  test("is the action sheet, listing what moved into it in order", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: smallPhoneMaxWidth, height: 800 });
+    await openGrid(page, scopes["a Tag Scope"]);
+    const header = page.locator(".app-header");
+    await expect.poll(() => moreState(page)).toEqual({ inRow: [], more: true });
+    await header.getByRole("button", { name: "More" }).tap();
+    const sheet = page.getByRole("dialog", { name: "More options" });
+    await expect(sheet).toBeVisible();
+    await expect(
+      sheet.getByRole("button").and(sheet.locator(":not([aria-label^=Close])")),
+    ).toHaveText(["Theme: system", "Archive", "Feeds & settings"]);
+    await sheet.getByRole("button", { name: "Archive" }).tap();
+    await expect(
+      header.getByRole("button", { name: "Leave the Archive" }),
+    ).toBeVisible();
+  });
 });

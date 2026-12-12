@@ -1,4 +1,5 @@
 import { createEffect, createSignal, onCleanup } from "solid-js";
+import { compactHeaderMaxWidth } from "../viewport";
 import {
   fitHeaderRow,
   type HeaderFit,
@@ -93,6 +94,9 @@ function measure(header: HTMLElement) {
     const width = outer(element) + gap;
     const control = movable(element);
     if (control) widths[control] += width;
+    // The divider before the theme toggle and Feeds & settings leaves with
+    // the last of them (#196).
+    else if (element.matches(".header-tools-divider")) widths.settings += width;
     else if (element.matches(".grid-overflow-trigger")) widths.more += width;
     else if (
       element.matches(".header-display-controls:has(.header-segments)")
@@ -102,7 +106,14 @@ function measure(header: HTMLElement) {
       widths.fixed += px(style.marginLeft);
     } else if (element.matches(".header-spacer"))
       widths.fixed += px(style.minWidth) + gap;
-    else if (element.matches(".search-slot")) {
+    else if (element.matches(".header-filter-summary, .archive-chip")) {
+      // Their words yield before the Scope's name (#102, #104), so the fit
+      // counts them without.
+      const words = element.querySelector(
+        ":scope > :is(.header-filter-summary__label, .archive-chip__label)",
+      );
+      widths.fixed += width - (words && laidOut(words) ? outer(words) : 0);
+    } else if (element.matches(".search-slot")) {
       // Its width may be mid-transition, so it counts the width it is going to.
       const open = element.classList.contains("open");
       widths.searchOpen = open;
@@ -142,7 +153,9 @@ function measure(header: HTMLElement) {
  * anything is in it. The Scope's name takes `--scope-name-w`. To measure, the
  * header briefly takes `data-fit="measure"`, every step undone and More shown,
  * within one task, so nothing paints between. Inactive, the header carries
- * neither and the fit reads as nothing moved.
+ * neither and the fit reads as nothing moved. From 431 to 859px it counts
+ * the filter summary and the Archive control without their words, which
+ * yield first, and holds while an open Search takes the row (#196).
  */
 export function createGridHeaderFit(
   header: () => HTMLElement | undefined,
@@ -163,6 +176,13 @@ export function createGridHeaderFit(
         setFit(unfit);
         return;
       }
+      // Below 860px an open Search takes the whole row (#196): the fit holds
+      // what it found for the closed row, which comes back as Search closes.
+      if (
+        window.innerWidth < compactHeaderMaxWidth &&
+        element.querySelector(".search-slot.open")
+      )
+        return;
       element.dataset.fit = "measure";
       const { widths, capped } = measure(element);
       const next = fitHeaderRow(widths);

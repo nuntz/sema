@@ -261,11 +261,9 @@ export function App(props: {
   );
   const phoneViewport = createMediaQuery(phoneViewportQuery);
   const [gridHeader, setGridHeader] = createSignal<HTMLElement>();
-  // From 860px the header fits its row by giving up space in order (#192).
-  const headerFit = createGridHeaderFit(
-    gridHeader,
-    () => !compactDisplayControls(),
-  );
+  // From 431px the header fits its row by giving up space in order (#192,
+  // #196); below it the small phone's header keeps its own layout.
+  const headerFit = createGridHeaderFit(gridHeader, () => !phoneHeader());
   // Under touch a header control steps its background on a press (#197).
   createEffect(() => {
     const header = gridHeader();

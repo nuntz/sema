@@ -1669,30 +1669,52 @@ test.describe("header controls under a coarse pointer", () => {
         )
         .toBe(true);
       const header = page.locator(".app-header");
-      await expect
-        .poll(() =>
-          touchTargets({
-            search: header.getByRole("button", { name: "Search", exact: true }),
-            archive: header.getByRole("button", {
-              name: "Archive",
-              exact: true,
-            }),
-            theme: header.getByRole("button", { name: /^Theme:/ }),
-            settings: header.getByRole("button", { name: "Feeds & settings" }),
-            clearScope: header.getByRole("button", { name: "Show all feeds" }),
-            chip: header.locator(".tag-chip-body"),
-            summary: header.locator(".header-filter-summary"),
-          }),
-        )
-        .toEqual({
-          search: fingerSized(30, 30),
-          archive: fingerSized(30, 30),
-          theme: fingerSized(30, 30),
-          settings: fingerSized(30, 30),
-          clearScope: fingerSized(32, 32),
-          chip: fingerSized(32),
-          summary: fingerSized(30),
-        });
+      // The header's fit may move the theme toggle, Archive and Feeds &
+      // settings into More (#196), so each control is checked where it shows.
+      const controls = {
+        search: header.getByRole("button", { name: "Search", exact: true }),
+        archive: header
+          .getByRole("button", { name: "Archive", exact: true })
+          .and(header.locator(".header-icon-button")),
+        theme: header.getByRole("button", { name: /^Theme:/ }),
+        settings: header.getByRole("button", { name: "Feeds & settings" }),
+        more: header.getByRole("button", { name: "More" }),
+        clearScope: header.getByRole("button", { name: "Show all feeds" }),
+        chip: header.locator(".tag-chip-body"),
+        summary: header.locator(".header-filter-summary"),
+      };
+      const drawn: Record<keyof typeof controls, unknown> = {
+        search: fingerSized(30, 30),
+        archive: fingerSized(30, 30),
+        theme: fingerSized(30, 30),
+        settings: fingerSized(30, 30),
+        more: fingerSized(30, 30),
+        clearScope: fingerSized(32, 32),
+        chip: fingerSized(32),
+        summary: fingerSized(30),
+      };
+      await expect(async () => {
+        const shown: Partial<Record<keyof typeof controls, Locator>> = {};
+        for (const [name, control] of Object.entries(controls) as [
+          keyof typeof controls,
+          Locator,
+        ][])
+          if (await control.isVisible()) shown[name] = control;
+        const names = Object.keys(shown) as (keyof typeof controls)[];
+        // Search and the Scope's controls never leave; More shows once
+        // anything has moved into it.
+        expect(
+          ["search", "clearScope", "chip", "summary"].filter(
+            (name) => !(name in shown),
+          ),
+        ).toEqual([]);
+        expect("more" in shown).toBe(
+          !["archive", "theme", "settings"].every((name) => name in shown),
+        );
+        expect(await touchTargets(shown as Record<string, Locator>)).toEqual(
+          Object.fromEntries(names.map((name) => [name, drawn[name]])),
+        );
+      }).toPass({ timeout: 5000 });
     });
   }
 
@@ -1834,14 +1856,19 @@ test.describe("header controls under a coarse pointer", () => {
 /** Whether the wordmark ends before the first visible control after the brand
  * slot, how far past the slot's end that control starts, and which visible
  * controls overlap one another, spill out of their own box or run past the
- * header's content box. */
+ * header's content box. An open Search field counts as one control. */
 function headerRow(page: Page) {
   return page.locator(".app-header").evaluate((header) => {
     const slot = header.querySelector(":scope > .tooltip-wrap:first-child");
     const wordmark = slot?.querySelector(".app-header__brand > span");
     if (!slot || !wordmark) return undefined;
-    const controls = [...header.querySelectorAll("button, input, a")]
-      .filter((control) => !slot.contains(control))
+    const controls = [
+      ...header.querySelectorAll("button, input, a, .search-field"),
+    ]
+      .filter(
+        (control) =>
+          !slot.contains(control) && !control.matches(".search-field *"),
+      )
       .map((control) => ({
         name: control.getAttribute("aria-label") ?? control.textContent?.trim(),
         box: control.getBoundingClientRect(),

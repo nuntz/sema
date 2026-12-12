@@ -886,13 +886,18 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
    is a token of data-fit. While Search is open from 860px the order, Window
    and Unread controls leave, keeping the brand-to-next gap in the spacer; the
    theme toggle, Archive and Feeds & settings move into More, which shows only
-   then and sits at the row's end. "measure" shows More while the fit reads it. */
+   then and sits at the row's end. "measure" shows More while the fit reads it.
+   From 431 to 859px the same steps apply, less the segments' (#196). */
 .app-header[data-fit~="segments"] .header-display-controls { display: none; }
 .app-header[data-fit~="segments"] .header-spacer { min-width: calc(var(--brand-to-next) + 8px); }
 .app-header[data-fit~="theme"] .tooltip-wrap:has(> .theme-toggle), .app-header[data-fit~="archive"] .tooltip-wrap:has(> .archive-toggle), .app-header[data-fit~="settings"] .tooltip-wrap:has(> .settings-trigger) { display: none; }
+/* The divider before the theme toggle and Feeds & settings goes with the last
+   of them (#196). */
+.app-header[data-fit~="settings"] .header-tools-divider { display: none; }
 .app-header[data-fit~="measure"] .grid-overflow-trigger.is-hidden { display: flex !important; }
 .app-header:is([data-fit~="more"], [data-fit~="measure"]) .tooltip-wrap + .grid-overflow-trigger { margin-left: var(--group-gap-icon); }
-.app-header[data-fit~="settings"] .grid-overflow-trigger { margin-left: 0; }
+/* With Feeds & settings and the divider gone, More follows the tools. */
+.app-header[data-fit~="settings"] .tooltip-wrap + .grid-overflow-trigger { margin-left: var(--group-gap-icon); }
 /* More from 724px: a menu under its button, drawn as the header's other menus. */
 .header-more-menu { position: absolute; top: calc(100% + 6px); right: var(--header-pad-x); z-index: 40; min-width: 200px; padding: 5px; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--border-control); border-radius: var(--control-radius); background: var(--surface-raised); box-shadow: var(--shadow-menu); }
 .header-more-menu > button { height: 32px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 4px; background: transparent; color: var(--fg-tertiary); font: var(--chrome-font-regular); white-space: nowrap; }
@@ -1798,8 +1803,16 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .app-header .header-filter-summary > :not(:first-child) { margin-left: 8px; }
   .header-filter-summary__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .app-header > .grid-tag-filter:not(.is-open) + .header-spacer { min-width: 6px; }
-  .search-open .header-filter-summary { display: none; }
-  .search-open .search-slot.open { min-width: 0; flex: 0 1 auto; }
+  /* The fit reads the summary and the Archive control with their words
+     whole, to take the words off, and counts the tools from their first
+     child: their auto margin is only the words' room (#196). */
+  .app-shell .app-header[data-fit~="measure"] .header-tools { width: max-content; max-width: none; margin-left: 0; flex: none; }
+  /* An open Search takes the row after the brand, as below 431px: the Scope
+     chip, the summary or Archive control, and the icons hide until it closes,
+     and the fit holds what it found for the closed row (#196). */
+  .search-open .app-header:not(.app-header--reader) :is(.grid-tag-filter, .header-spacer, .header-tools > :not(.search-slot), .header-tools-divider, .grid-overflow-trigger), .search-open .app-header:not(.app-header--reader) > .tooltip-wrap:not(:first-child) { display: none; }
+  .search-open .app-header:not(.app-header--reader) .header-tools { margin-left: var(--brand-to-next); flex: 1; }
+  .search-open .app-header .header-tools > .search-slot.open { min-width: 0; margin-left: 0; flex: 1; width: 100%; }
   .search-open .search-field { width: 100%; }
 }
 
@@ -1938,6 +1951,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .tooltip-bubble { display: none !important; }
   .search-open .app-header > .tooltip-wrap, .search-open .header-display-controls, .search-open .header-spacer, .search-open .grid-tag-filter, .search-open .header-filter-summary, .search-open .archive-toggle, .search-open .settings-trigger, .search-open .header-tools-divider, .search-open .grid-overflow-trigger { display: none; }
   .search-open .header-tools { width: 100%; flex: 1; }
+  .search-open .app-header:not(.app-header--reader) .header-tools { margin-left: 0; }
   .search-open .search-slot.open { width: 100%; flex: 1; }
   .search-open .search-field { width: 100%; }
   .tag-filter-open .app-header > .tooltip-wrap, .tag-filter-open .header-display-controls, .tag-filter-open .header-spacer, .tag-filter-open .search-slot, .tag-filter-open .header-filter-summary, .tag-filter-open .archive-toggle, .tag-filter-open .settings-trigger, .tag-filter-open .header-tools-divider, .tag-filter-open .grid-overflow-trigger { display: none; }
@@ -2374,7 +2388,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   /* More, when the fit shows it, ends the icon run: Feeds & settings keeps its
      outward reach up to it, and More reaches outward in its place (#192). */
   .app-header:is([data-fit~="more"], [data-fit~="measure"]) .tooltip-wrap + .grid-overflow-trigger { margin-left: calc(2 * var(--touch-reach)); }
-  .app-header[data-fit~="settings"] .grid-overflow-trigger { margin-left: 0; }
+  /* With Feeds & settings and the divider gone, More follows Search, which
+     reaches only inward, and reaches outward itself, so a reach between them
+     keeps their targets apart (#196). */
+  .app-header[data-fit~="settings"] .tooltip-wrap + .grid-overflow-trigger { margin-left: var(--touch-reach); }
   .app-header .grid-overflow-trigger::after { right: calc(-2 * var(--touch-reach)); left: 0; }
   .header-segments > .chrome-btn, .header-segments > .tooltip-wrap > .chrome-btn, .active-tag-chip .tag-chip-body { position: relative; }
   .segmented__item::after, .header-segments > .chrome-btn::after, .header-segments > .tooltip-wrap > .chrome-btn::after { content: ""; position: absolute; inset: calc(0px - var(--touch-reach)) 0; }
