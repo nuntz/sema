@@ -59,6 +59,9 @@
   --type-cell-m: 1.0625rem;
   --type-cell-s: 0.9375rem;
   --type-cell-headline: 0.84375rem;
+  /* A grid cell's feed line, and the Signal line under it, which takes the
+     feed line's size by sharing it (#181). */
+  --type-cell-meta: 12px;
 
   --icon-14: 14px;
   --icon-16: 16px;
@@ -2569,7 +2572,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .refined-grid :is(.story-meta, .cell-meta) > .source-badge { width: 14px; height: 14px; flex: none; border-radius: 3px; }
 .refined-grid .grid-row > .grid-cell :is(.story-meta > span:not(.source-badge), .story-meta small, .cell-meta > span:not(.source-badge), .cell-meta > .cell-source-count, .cell-feed-filter) {
   color: var(--fg-tertiary);
-  font: 400 12px/1.2 "IBM Plex Mono", monospace;
+  font: 400 var(--type-cell-meta)/1.2 "IBM Plex Mono", monospace;
 }
 .refined-grid :is(.refined-age, .refined-read-label) { flex: none; }
 .refined-grid .refined-read-label { display: inline-flex; align-items: center; gap: 4px; }
@@ -2630,7 +2633,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .mobile-refined-grid .grid-row > .grid-cell .cell-meta { margin-top: 9px; padding-top: 0; display: flex; flex-wrap: wrap; gap: 5px; }
 .mobile-refined-grid .cell-meta > .source-badge { display: none; }
 .mobile-refined-grid .grid-row > .grid-cell .cell-meta > span:not(.source-badge),
-.mobile-refined-grid .grid-row > .grid-cell .cell-feed-filter { font-size: 12px; line-height: 1.2; letter-spacing: 0; }
+.mobile-refined-grid .grid-row > .grid-cell .cell-feed-filter { font-size: var(--type-cell-meta); line-height: 1.2; letter-spacing: 0; }
 .mobile-refined-grid .grid-row > .grid-cell .cell-meta > span:not(:is(.unread-dot, .refined-age, .refined-read-label, .source-badge)),
 .mobile-refined-grid .grid-row > .grid-cell .cell-feed-filter { flex: 1 1 calc(100% - 16px); }
 .mobile-refined-grid .cell-feed-filter { min-height: 24px; }
@@ -2701,8 +2704,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .refined-grid .grid-row > .grid-cell.text-cell.size-s:not(.story-card) > .cell-corner { top: 7px; }
 .refined-grid .grid-row > .grid-cell.text-cell:not(.story-card) > .kept-marker { top: 7px; }
 .refined-grid .grid-row > .grid-cell.text-cell:not(.story-card)[data-signal="1"] > .kept-marker { top: 14px; left: 42px; }
-/* Right of an S cell's Boost and Bury. */
-.refined-grid .grid-row > .grid-cell.text-cell.size-s:not(.story-card) > .kept-marker { top: 12px; left: calc(var(--cell-inset) + 2 * (var(--cell-action-size-s) + var(--cell-action-gap))); }
+/* Right of an S cell's full row: Boost, Bury and More (#179). */
+.refined-grid .grid-row > .grid-cell.text-cell.size-s:not(.story-card) > .kept-marker { top: 12px; left: calc(var(--cell-inset) + 3 * (var(--cell-action-size-s) + var(--cell-action-gap))); }
 .mobile-refined-grid .grid-row > .grid-cell.text-cell:not(.story-card):where([data-signal="1"], [data-signal="-1"], :has(.kept-marker), :has(> .cell-corner .has-expiry)):is(.size-m, .size-s) .cell-copy h2 { -webkit-line-clamp: 3; }
 .mobile-refined-grid .grid-row > .grid-cell.text-cell:not(.story-card):where([data-signal="1"], [data-signal="-1"]):is(.size-l, .size-m, .size-s) .cell-copy h2,
 .mobile-refined-grid .grid-row > .grid-cell.text-cell.size-s:not(.story-card):where(:has(.kept-marker), :has(> .cell-corner .has-expiry)) .cell-copy h2 { -webkit-line-clamp: 2; }
@@ -2761,7 +2764,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) :is(.cell-feed-filter, .cell-meta > span),
 .refined-grid .grid-row > .story-card:not(.no-media) .story-meta > .story-feed {
   flex: 0 1 auto; min-width: 0; min-height: 0; overflow: hidden; color: var(--media-fg-secondary);
-  font: 400 12px/1.2 "IBM Plex Mono", monospace; white-space: nowrap; text-overflow: ellipsis;
+  font: 400 var(--type-cell-meta)/1.2 "IBM Plex Mono", monospace; white-space: nowrap; text-overflow: ellipsis;
 }
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) .cell-feed-filter:hover { color: var(--media-fg-primary); }
 /* In All a Read cell keeps its look, and its feed line ends on the read mark,
@@ -2902,7 +2905,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .grid-cell::after { content: ""; position: absolute; inset: 0; z-index: 3; background: transparent; pointer-events: none; transition: background 120ms ease-out; }
 .grid-cell[data-signal="1"]::after { background: var(--signal-boost-wash); transition-duration: 160ms; }
 .grid-cell[data-signal="1"][data-signal-fresh]::after { background: var(--signal-boost-pulse); }
-.refined-grid .grid-cell .why-hint.has-signal { display: block; opacity: 1; position: absolute; bottom: 2px; left: 14px; right: 14px; z-index: 4; margin: 0; pointer-events: auto; font-size: .75rem; }
+.refined-grid .grid-cell .why-hint.has-signal { display: block; opacity: 1; position: absolute; bottom: 2px; left: 14px; right: 14px; z-index: 4; margin: 0; pointer-events: auto; font-size: var(--type-cell-meta); }
 /* The Signal line ends the bottom line in the feed line's size, from the
    copy's own inset, so its short form fits a narrow M cell whole (#181). */
 .refined-grid .grid-cell .cell-copy > .why-hint.has-signal { left: 0; right: 0; padding-inline: inherit; }
@@ -2973,16 +2976,20 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   /* Shown actions cover the start of a text-only title, so they sit on a tray
      of the cell's own surface, Signal surfaces included, rather than over
      loose words (#55). It grows around the buttons by the cell inset wherever
-     the expiry rules put them, so at the cell's edge only its inner corner
-     shows. */
+     the measured band puts them, a wrapped or dropped row's included (#179),
+     so at the cell's edge only its inner corner shows. */
   .refined-grid .grid-row > .grid-cell:is(.text-cell, .story-card.no-media) .story-lead-shell { background-color: inherit; }
   .refined-grid .grid-row > .grid-cell:is(.text-cell, .story-card.no-media) .signal-actions { margin: calc(-1 * var(--cell-inset)); padding: var(--cell-inset); border-radius: 10px; transition: background-color 120ms ease-out; }
   .refined-grid .grid-row > .grid-cell:is(.text-cell, .story-card.no-media):is(:hover, :focus-within) .signal-actions { background-color: inherit; }
   .refined-grid .grid-row > .grid-cell[data-signal="1"]:is(.text-cell, .story-card.no-media):is(:hover, :focus-within) .signal-actions { background-image: linear-gradient(var(--signal-boost-wash), var(--signal-boost-wash)); }
-  /* The Reason takes the feed line's place, unless a key has reached the
-     feed name, and a click on it opens the Item (#181). */
-  .refined-grid .grid-row > .grid-cell:is(:hover, :focus-within) .cell-meta[data-reason="whole"]:not(:focus-within) > :not(.cell-reason) { opacity: 0; pointer-events: none; }
-  .refined-grid .grid-row > .grid-cell:is(:hover, :focus-within) .cell-meta[data-reason="whole"]:not(:focus-within) > .cell-reason { visibility: visible; }
+  /* The Reason takes the feed line's place, and a click on it opens the
+     Item, until the pointer reaches the feed name or a key does: the feed
+     name keeps its pointer events under the Reason, so pointing at it hovers
+     the line, which brings the feed line back for the click that Scopes by
+     Feed (#97, #181). */
+  .refined-grid .grid-row > .grid-cell:is(:hover, :focus-within) .cell-meta[data-reason="whole"]:not(:hover, :focus-within) > :not(.cell-reason) { opacity: 0; }
+  .refined-grid .grid-row > .grid-cell:is(:hover, :focus-within) .cell-meta[data-reason="whole"]:not(:hover, :focus-within) > :not(.cell-reason, .cell-feed-filter) { pointer-events: none; }
+  .refined-grid .grid-row > .grid-cell:is(:hover, :focus-within) .cell-meta[data-reason="whole"]:not(:hover, :focus-within) > .cell-reason { visibility: visible; }
 }
 /* A key moves the Cursor in place (#183): the grid's `keyboard-focus`, set by
    a key and cleared by the first pointer move, drops the reveal's fades on the

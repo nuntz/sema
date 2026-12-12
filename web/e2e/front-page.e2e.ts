@@ -1767,6 +1767,188 @@ test("a narrow desktop M Read cell keeps its feed name whole beside the glyph al
     .toMatchObject({ feed: "whole", mark: "✓ read" });
 });
 
+// The room a bottom line's in-flow parts take, the feed name at its whole
+// width, with the line's gaps and padding: the narrowest line that sets
+// them all whole, plus `extra` (a negative `extra` cuts something).
+async function lineRoom(cell: Locator, extra = 0) {
+  return cell.locator(".cell-meta").evaluate((line, extra) => {
+    const style = getComputedStyle(line);
+    const parts = [...line.children].filter(
+      (part) =>
+        part.getBoundingClientRect().width > 0 &&
+        getComputedStyle(part).position !== "absolute",
+    );
+    const widths = parts.map((part) =>
+      part.matches(".cell-feed")
+        ? part.scrollWidth
+        : part.getBoundingClientRect().width,
+    );
+    return (
+      widths.reduce((sum, width) => sum + width, 0) +
+      (parts.length - 1) * (Number.parseFloat(style.columnGap) || 0) +
+      Number.parseFloat(style.paddingLeft) +
+      Number.parseFloat(style.paddingRight) +
+      extra
+    );
+  }, extra);
+}
+// Sets a bottom line's width, as a narrower cell would, so a test can put
+// its room exactly between two forms.
+async function setLineWidth(cell: Locator, width: number) {
+  await cell.locator(".cell-meta").evaluate((line, width) => {
+    line.style.width = `${width}px`;
+  }, width);
+}
+// What a text cell's bottom line shows: its feed name whole or cut, and its
+// read mark's form.
+const readLine = (cell: Locator) =>
+  cell.evaluate((cell) => {
+    const feed = cell.querySelector(".cell-meta > .cell-feed");
+    const word = cell.querySelector(".cell-meta .refined-read-word");
+    const glyph = cell.querySelector(".cell-meta .refined-read-label .icon");
+    const age = cell.querySelector<HTMLElement>(".cell-meta > .refined-age");
+    const shown = (el: Element | null) =>
+      !!el && el.getBoundingClientRect().width > 0;
+    return {
+      feed: feed && feed.scrollWidth <= feed.clientWidth ? "whole" : "cut",
+      mark: shown(glyph) ? (shown(word) ? "✓ read" : "✓") : "none",
+      age: age?.innerText.replace("·", "").trim() ?? "",
+    };
+  });
+
+// The read mark fitted itself only when its line resized, so what else
+// changed on the line went unseen (#181). Marked Read in All, a text cell
+// fitted "✓ read" while its unread dot was still leaving, chose the glyph,
+// and kept it once the dot had gone. An age ticking from "9h" to "10h"
+// widened a line that had fitted the word and cut the feed name.
+test("a text cell's read mark re-fits when its unread dot leaves", async ({
+  page,
+}) => {
+  const night = { feed_id: "night", feed_title: "Nightjar" };
+  const fixtures = [
+    { ...item("lead", "a", "Lead", 0.95, "L"), read: true },
+    { ...item("unread-text", "night", "Unread text", 0.9, "M"), ...night },
+    {
+      ...item("read-text", "night", "Read text", 0.85, "M"),
+      ...night,
+      read: true,
+    },
+  ];
+  await stubFrontPage(page, [], fixtures, []);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("switch", { name: "Unread", exact: true }).uncheck();
+  await page.evaluate(() => document.fonts.ready);
+  const cell = page.locator('.grid-row > [data-item-id="unread-text"]');
+  const read = page.locator('.grid-row > [data-item-id="read-text"]');
+  // A line with room to spare sets the word, whose width this measures.
+  await setLineWidth(read, await lineRoom(read, 100));
+  await expect.poll(() => readLine(read)).toMatchObject({ mark: "✓ read" });
+  await expect(cell.locator(".cell-meta > .unread-dot")).toBeVisible();
+  // Room for "✓ read" once the dot has gone, but not beside it.
+  const label = await read
+    .locator(".cell-meta .refined-read-label")
+    .evaluate((label) => label.getBoundingClientRect().width);
+  const dot = await cell
+    .locator(".cell-meta > .unread-dot")
+    .evaluate((dot) => dot.getBoundingClientRect().width);
+  await setLineWidth(cell, (await lineRoom(cell)) - dot + label + 1);
+  await expect.poll(() => readLine(cell)).toMatchObject({ feed: "whole" });
+  await cell.hover();
+  await page.keyboard.press("m");
+  await expect(cell.locator(".cell-meta > .unread-dot")).toHaveCount(0);
+  await expect
+    .poll(() => readLine(cell))
+    .toMatchObject({ feed: "whole", mark: "✓ read" });
+});
+
+test("a text cell's read mark re-fits when its age gains a digit", async ({
+  page,
+}) => {
+  const night = { feed_id: "night", feed_title: "Nightjar" };
+  // Nine hours before stubFrontPage's fixed time.
+  const fixtures = [
+    { ...item("lead", "a", "Lead", 0.95, "L"), read: true },
+    {
+      ...item("read-text", "night", "Read text", 0.9, "M"),
+      ...night,
+      published_ts: "2026-09-05T09:00:00Z",
+      read: true,
+    },
+  ];
+  await stubFrontPage(page, [], fixtures, []);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("switch", { name: "Unread", exact: true }).uncheck();
+  await page.evaluate(() => document.fonts.ready);
+  const cell = page.locator('.grid-row > [data-item-id="read-text"]');
+  await setLineWidth(cell, await lineRoom(cell, 100));
+  await expect
+    .poll(() => readLine(cell))
+    .toEqual({ feed: "whole", mark: "✓ read", age: "9h" });
+  // Room for the word beside "9h", but not beside "10h".
+  await setLineWidth(cell, await lineRoom(cell, 1));
+  await expect
+    .poll(() => readLine(cell))
+    .toEqual({ feed: "whole", mark: "✓ read", age: "9h" });
+  // The shared clock reads the time on its minute tick or when the page
+  // shows again; the second is the one a test can wait on.
+  await page.clock.setFixedTime(new Date("2026-09-05T19:00:00Z"));
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect
+    .poll(() => readLine(cell))
+    .toEqual({ feed: "whole", mark: "✓", age: "10h" });
+});
+
+// An S photo's full row was Boost and Bury alone, so where its band held
+// that row a mouse couldn't reach Keep, Similar or Copy link from it (#179).
+// Its full row ends on More, as every other cell's does.
+test("a desktop S photo's full row keeps More, which opens the action sheet", async ({
+  page,
+}) => {
+  const photo = { media_url: "/sema-mark.svg", media_w: 320, media_h: 180 };
+  const fixtures = [
+    item("lead", "a", "Lead", 0.95, "L"),
+    ...[1, 2, 3, 4].map((n) => ({
+      ...item(`small-${n}`, "a", `Small ${n}`, 0.5 - n / 100, "S"),
+      ...photo,
+    })),
+  ];
+  await page.setViewportSize({ width: 1280, height: 1600 });
+  await stubFrontPage(page, [], fixtures, []);
+  await page.goto("/");
+  const cell = page.locator('.grid-row > [data-item-id="small-1"]');
+  await expect(cell).toHaveClass(/\bsize-s\b/);
+  await page.evaluate(() => document.fonts.ready);
+  await cell.hover();
+  // The band holds the full row here, so it isn't the compact row's More.
+  await expect
+    .poll(() =>
+      cell
+        .locator(".signal-actions button")
+        .evaluateAll((buttons) =>
+          buttons.map((button) => button.getAttribute("data-action")).join(" "),
+        ),
+    )
+    .toBe("boost bury more");
+  await expect
+    .poll(() =>
+      page
+        .locator(".grid-scroll")
+        .evaluate(topBandProblems, { id: "small-1", state: "hover" }),
+    )
+    .toEqual([]);
+  const more = cell.locator('.signal-actions [data-action="more"]');
+  await expect(more).toHaveCSS("opacity", "1");
+  await more.click();
+  const sheet = page.getByRole("dialog", { name: "Actions for Small 1" });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Keep" })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Similar" })).toBeVisible();
+});
+
 test("desktop story titles and summaries fit their cards after resizing and expansion", async ({
   page,
 }) => {
@@ -1993,8 +2175,8 @@ for (const width of [1440, 390]) {
     const phone = width < phoneViewportMaxWidth;
     await expect(actions).toHaveText(
       phone
-        ? ["Archive" + "G R", "Show read items" + "A"]
-        : ["Show read items" + "A", "Archive" + "G R"],
+        ? ["Archive" + "G R", "Show read Items" + "A"]
+        : ["Show read Items" + "A", "Archive" + "G R"],
     );
     for (const action of await actions.all())
       await expect(action).not.toHaveCSS(
@@ -5144,8 +5326,15 @@ test.describe("cell states", () => {
 
   // A Signal line takes its full form where it fits and its short one where
   // it doesn't, never an ellipsis: phone two-up cells read "More like this
-  // fr…" and a desktop Story "More like this story's lead from tomo…" (#181).
-  for (const width of [320, 390, 724, 1280]) {
+  // fr…" and a desktop Story "More like this Story's Lead from tomo…" (#181).
+  // The phone edge is checked just below and at it.
+  for (const width of [
+    320,
+    390,
+    phoneViewportMaxWidth - 1,
+    phoneViewportMaxWidth,
+    1280,
+  ]) {
     test(`fit every Signal line whole at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 3000 });
       const photo = {
@@ -5193,10 +5382,10 @@ test.describe("cell states", () => {
         "1": ["More like this from tomorrow", "More like this"],
         "-1": ["Fewer like this · undo", "Fewer · undo"],
         "1 story": [
-          "More like this story's lead from tomorrow",
+          "More like this Story's Lead from tomorrow",
           "More like this",
         ],
-        "-1 story": ["Fewer like this story's lead · undo", "Fewer · undo"],
+        "-1 story": ["Fewer like this Story's Lead · undo", "Fewer · undo"],
       };
       await expect
         .poll(() =>
@@ -5347,6 +5536,50 @@ test.describe("cell states", () => {
         .poll(() => grid.evaluate(topBandProblems, { id, state: "cursor" }))
         .toEqual([]);
     }
+  });
+
+  // The Reason took the feed line's pointer events with its place, so a
+  // mouse, which must hover the cell to reach the feed name, could never
+  // Scope by Feed from an Item with a Reason: the click opened the Item
+  // (#181, #97). Pointing at the feed name brings the feed line back.
+  test("bring the feed name back under the pointer, where a click Scopes by Feed", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 2400 });
+    await stubFrontPage(page, [], reasonCells, []);
+    await page.goto("/");
+    await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+      reasonCells.length,
+    );
+    await page.evaluate(() => document.fonts.ready);
+    await page.addStyleTag({
+      content: "*, *::before, *::after { transition: none !important; }",
+    });
+    const grid = page.locator(".grid-scroll");
+    const id = "reason-text-M";
+    const cell = page.locator(`.grid-row > [data-item-id="${id}"]`);
+    const title = await cell.locator(".cell-copy h2").boundingBox();
+    if (!title) throw new Error(`${id} has no title`);
+    await page.mouse.move(title.x + title.width / 2, title.y + 2);
+    await expect.poll(() => feedLineShows(cell)).toBe("You often Boost Feed a");
+    // Onto the bottom line, where the feed name sits under the Reason.
+    const feed = await cell.locator(".cell-feed-filter").boundingBox();
+    if (!feed) throw new Error(`${id} has no feed name`);
+    await page.mouse.move(feed.x + feed.width / 2, feed.y + feed.height / 2);
+    await expect.poll(() => feedLineShows(cell)).toBe("feed name");
+    await expect
+      .poll(() => grid.evaluate(topBandProblems, { id, state: "hover" }))
+      .toEqual([]);
+    const scoped = page.waitForRequest(
+      (request) =>
+        request.method() === "PATCH" &&
+        new URL(request.url()).pathname === "/api/me" &&
+        request.postDataJSON()?.feed_pref === "a",
+    );
+    await page.mouse.down();
+    await page.mouse.up();
+    await scoped;
+    await expect(openReader(page)).toHaveCount(0);
   });
 
   test.describe("under touch", () => {
@@ -6100,11 +6333,9 @@ test.describe("cell states", () => {
     await page.evaluate(() => document.fonts.ready);
     // At rest: the pointer is over the header, not a cell.
     await page.mouse.move(1, 1);
-    // An S cell's band here holds its two-button full row, so its pressed
-    // Signal keeps its place in that row, as on a wider cell.
-    const signalled = cells.filter(
-      ({ signal, size }) => signal !== 0 && size === "M",
-    );
+    // An S cell's band here can't hold its full row either, Boost, Bury and
+    // More (#179), so its pressed Signal is its compact row's marker too.
+    const signalled = cells.filter(({ signal }) => signal !== 0);
     // Every signalled cell at once, so a failure names each one it misses.
     await expect
       .poll(() =>
@@ -7116,6 +7347,13 @@ function topBandProblems(
   };
   // Rects that only share an antialiased edge don't count.
   const overlap = (a: DOMRect, b: DOMRect) => window.rectsOverlap(a, b, 1);
+  // Two band controls on one line meet even with no gap between them: the
+  // row's last button keeps a gap from the corner (#179).
+  const meet = (a: DOMRect, b: DOMRect) =>
+    a.left <= b.right &&
+    b.left <= a.right &&
+    a.top < b.bottom - 1 &&
+    b.top < a.bottom - 1;
   // How far, so a failure tells a brushed line box from a covered title.
   const by = (a: DOMRect, b: DOMRect) =>
     `by ${Math.round(Math.min(a.right, b.right) - Math.max(a.left, b.left))}×${Math.round(Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))}px`;
@@ -7218,7 +7456,7 @@ function topBandProblems(
         if (
           !a.contains(b) &&
           !b.contains(a) &&
-          overlap(a.getBoundingClientRect(), b.getBoundingClientRect())
+          meet(a.getBoundingClientRect(), b.getBoundingClientRect())
         )
           report(
             `${name(a)} meets ${name(b)} ${by(a.getBoundingClientRect(), b.getBoundingClientRect())}`,

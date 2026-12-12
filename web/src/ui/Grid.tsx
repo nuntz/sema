@@ -52,7 +52,7 @@ import {
   shouldLoadToFillViewport,
   shouldShowEndCard,
 } from "../layout/read-state";
-import { openLabel } from "../open-label";
+import { cellKept, openLabel } from "../open-label";
 import { whyText } from "../ranking-display";
 import type { ReadGeometry } from "../read-state";
 import { externalHost, isRedditItem, redditPrimaryRoute } from "../reddit-item";
@@ -76,7 +76,7 @@ import { controlKeepsKey, gridCommand, isEditingTarget } from "./keyboard";
 import { Lightbox } from "./Lightbox";
 import { lastKnown } from "./last-known";
 import type { LightboxImage } from "./lightbox-set";
-import { createLineFit, whole } from "./line-fit";
+import { createFeedLineFit, createLineFit, fitsWhole } from "./line-fit";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
 import { PeekPill } from "./PeekPill";
 import { animatePageScroll } from "./page-scroll";
@@ -1333,8 +1333,7 @@ function GridContent(props: GridProps) {
                         title: headlineText(item().title),
                         host,
                         signal: cellSignal(),
-                        // Every Archive Item is Kept, so there it goes unsaid.
-                        kept: item().hearted && !props.model.archive,
+                        kept: cellKept(item(), props.model.archive),
                         unread: readVisuals().unreadDot,
                         read: item().read && !props.model.archive,
                         expiry: expiring()
@@ -1805,7 +1804,8 @@ function GridContent(props: GridProps) {
             onHeart={() => props.actions.onHeart(item)}
             onSimilar={() => props.actions.onSimilar(item)}
             onCopy={() => props.actions.onCopy(item)}
-            reason={sheetStory() ? "" : reasonFor(item)}
+            // A Story shows no Reason, for now (#181).
+            reason={sheetStory() ? undefined : reasonFor(item)}
             context={
               <Show when={sheetStory()} keyed>
                 {(story) => (
@@ -2048,8 +2048,9 @@ export function CellCopy(props: {
   archive: boolean;
   effectiveSize: "S" | "M" | "L";
   /** The Reason, which takes the feed line's place under hover and the
-   * Cursor where the line holds it whole (#181). */
-  reason?: string;
+   * Cursor where the line holds it whole; none on an S cell or a Story
+   * (#181). */
+  reason: string | undefined;
   dimmed?: boolean;
   /** Makes the feed name a Scope target; withheld on a phone, where Scope
    * by Feed is in the long-press sheet (#97). */
@@ -2071,7 +2072,7 @@ export function CellCopy(props: {
     () => meta,
     "data-reason",
     ["whole", "none"],
-    (line) => whole(line.querySelector(".cell-reason")),
+    (line) => fitsWhole(line.querySelector(".cell-reason")),
     () => props.reason,
   );
   return (
@@ -2183,14 +2184,7 @@ export function FittedSummary(props: { text: string }) {
  * corner's fitted form (#93, #181). */
 function KeptAge(props: { at: string }) {
   let age!: HTMLSpanElement;
-  createLineFit(
-    () => age.parentElement ?? undefined,
-    "data-kept",
-    ["word", "age"],
-    (line) =>
-      whole(line.querySelector(":scope > :is(.cell-feed, .story-feed)")),
-    () => props.at,
-  );
+  createFeedLineFit(() => age, "data-kept", ["word", "age"]);
   return (
     <span class="refined-age" ref={age}>
       <span class="age-separator">· </span>
@@ -2205,13 +2199,7 @@ function KeptAge(props: { at: string }) {
  * the line), and the cell's Open label still says "read" (#98, #181). */
 export function ReadMark() {
   let mark!: HTMLSpanElement;
-  createLineFit(
-    () => mark.parentElement ?? undefined,
-    "data-read",
-    ["word", "glyph"],
-    (line) =>
-      whole(line.querySelector(":scope > :is(.cell-feed, .story-feed)")),
-  );
+  createFeedLineFit(() => mark, "data-read", ["word", "glyph"]);
   return (
     <span class="refined-read-label" ref={mark}>
       <Icon name="check" size={13} />

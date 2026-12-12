@@ -6,13 +6,13 @@ const states: [Partial<EmptyStateInputs>, string, string[], string][] = [
   [
     { scope: { kind: "tag", value: "ai" } },
     "End of #ai",
-    ["Show read items", "Show all feeds", "Go to Latest"],
+    ["Show read Items", "Show all feeds", "Go to Latest"],
     "Show all feeds",
   ],
   [
     { scope: { kind: "feed", value: "verge" }, scopeTitle: "The Verge" },
     "End of The Verge",
-    ["Show read items", "Show all feeds"],
+    ["Show read Items", "Show all feeds"],
     "Show all feeds",
   ],
   [
@@ -30,7 +30,7 @@ const states: [Partial<EmptyStateInputs>, string, string[], string][] = [
   [
     { itemWindow: "all", unreadOnly: true },
     "You're all caught up",
-    ["Show read items", "Archive"],
+    ["Show read Items", "Archive"],
     // On a phone the caught-up state sends the user on, not back (#98).
     "Archive",
   ],
@@ -108,7 +108,7 @@ it.each([
     expect(state.centered).toBe(false);
     expect(state.actions.map(({ label, key }) => [label, key])).toEqual([
       ["Show all", "G A"],
-      ["Show read items", "A"],
+      ["Show read Items", "A"],
     ]);
     state.actions[0].run();
     state.actions[1].run();
