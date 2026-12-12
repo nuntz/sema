@@ -28,6 +28,7 @@ import {
 } from "./components/ThemeToggle";
 import { Tooltip, TooltipBubble } from "./components/Tooltip";
 import { UpdateNotice } from "./components/UpdateNotice";
+import { formatCount } from "./count-label";
 import {
   createPausableCountdown,
   type PauseReason,
@@ -1558,8 +1559,13 @@ export function App(props: {
     return true;
   };
 
-  const applyTag = async (tag: string) => {
-    const nextScope: GridScope = tag ? { kind: "tag", value: tag } : null;
+  // Sets `nextScope` and saves `saved`, its Tag or Feed preference; a Scope
+  // set clears the other preference in the profile held here, as the server
+  // does.
+  const changeScope = async (
+    nextScope: GridScope,
+    saved: { tag_pref: string } | { feed_pref: string },
+  ) => {
     const settleFocus = holdFocus(focusScopeControl);
     if (sameGridScope(scope(), nextScope)) {
       // The picker closes after its choice, so a choice of the Scope in
@@ -1576,41 +1582,22 @@ export function App(props: {
       current
         ? {
             ...current,
-            tag_pref: tag,
-            ...(tag ? { feed_pref: "" } : {}),
+            ...(nextScope ? { tag_pref: "", feed_pref: "" } : {}),
+            ...saved,
           }
         : current,
     );
-    api.patchMe({ tag_pref: tag }).catch(handleError);
+    api.patchMe(saved).catch(handleError);
     await reloadScope(dropped, nextScope);
   };
 
-  const applyFeed = async (feedID: string) => {
-    const nextScope: GridScope = feedID
-      ? { kind: "feed", value: feedID }
-      : null;
-    const settleFocus = holdFocus(focusScopeControl);
-    if (sameGridScope(scope(), nextScope)) {
-      queueMicrotask(settleFocus);
-      return;
-    }
-    await flushRead();
-    const dropped = nextScope ? null : scope();
-    setScope(nextScope);
-    settleFocus();
-    closeReader();
-    setProfile((current) =>
-      current
-        ? {
-            ...current,
-            feed_pref: feedID,
-            ...(feedID ? { tag_pref: "" } : {}),
-          }
-        : current,
-    );
-    api.patchMe({ feed_pref: feedID }).catch(handleError);
-    await reloadScope(dropped, nextScope);
-  };
+  const applyTag = (tag: string) =>
+    changeScope(tag ? { kind: "tag", value: tag } : null, { tag_pref: tag });
+
+  const applyFeed = (feedID: string) =>
+    changeScope(feedID ? { kind: "feed", value: feedID } : null, {
+      feed_pref: feedID,
+    });
 
   const applyScope = (nextScope: GridScope) => {
     if (nextScope?.kind === "tag") return applyTag(nextScope.value);
@@ -2384,7 +2371,7 @@ export function App(props: {
               }}
               onClick={insertPendingNew}
             >
-              {`${pendingNew().length.toLocaleString("en-US")} new`}
+              {`${formatCount(pendingNew().length)} new`}
             </button>
           </Show>
           <Show when={error()}>

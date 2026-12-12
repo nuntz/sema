@@ -10,6 +10,7 @@ import {
 import { Icon } from "../components/Icon";
 import { Tooltip } from "../components/Tooltip";
 import { formatCount } from "../count-label";
+import { sameGridScope } from "../grid-scope";
 import type { Feed, FeedItemCounts, GridScope } from "../types";
 import { SourceBadge } from "./SourceBadge";
 import {
@@ -89,7 +90,7 @@ export function TagFilter(props: {
   // The current Scope's option is the selected one, marked with a check;
   // the highlight is the active descendant, which the arrow keys move.
   const current = (option: ScopeFilterOption) =>
-    option.kind === props.value?.kind && option.value === props.value.value;
+    sameGridScope(option, props.value);
 
   const begin = (nextMode: TagFilterMode = "all") => {
     setMode(nextMode);
