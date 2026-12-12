@@ -1269,9 +1269,11 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .peek-pill:focus-visible { outline: none; }
 .peek-pill:focus-visible > span { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); }
 .grid-cell:has(> .peek-pill) > .cell-corner, .story-lead-shell:has(> .peek-pill) > .cell-corner { right: 49px; }
+/* Under hover and the Cursor's focus, as the action row is: hovering moves
+   the Cursor, so the Cursor's cell keeps the slot the corner leaves (#183). */
 @media (hover: hover) {
   .peek-pill { opacity: 0; pointer-events: none; }
-  .grid-cell:hover .peek-pill, .peek-pill:focus-visible { opacity: 1; pointer-events: auto; }
+  .grid-cell:is(:hover, :focus-within) .peek-pill, .peek-pill:focus-visible { opacity: 1; pointer-events: auto; }
 }
 .action-sheet-layer { position: fixed; inset: 0; z-index: 120; display: flex; align-items: flex-end; justify-content: center; background: transparent; }
 .similar-layer { position: fixed; inset: 0; z-index: 140; display: flex; justify-content: flex-end; background: transparent; }
@@ -2982,6 +2984,14 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .refined-grid .grid-row > .grid-cell:is(.text-cell, .story-card.no-media):is(:hover, :focus-within) .signal-actions { background-color: inherit; }
   .refined-grid .grid-row > .grid-cell[data-signal="1"]:is(.text-cell, .story-card.no-media):is(:hover, :focus-within) .signal-actions { background-image: linear-gradient(var(--signal-boost-wash), var(--signal-boost-wash)); }
 }
+/* A key moves the Cursor in place (#183): the grid's `keyboard-focus`, set by
+   a key and cleared by the first pointer move, drops the reveal's fades on the
+   cell the Cursor leaves and the one it reaches. A hovered cell keeps its
+   120ms fade, since the pointer can reach it before the move clears the
+   class. The policy is input-modality.ts's (#88). The buttons keep their
+   colour transitions. */
+.refined-grid.keyboard-focus .grid-cell:not(:hover) :is(.signal-actions, .story-badges, .kept-marker, .peek-pill, .ranking-hint) { transition: none !important; }
+.refined-grid.keyboard-focus .grid-cell:not(:hover) .signal-actions button { transition-property: background, border-color, color !important; }
 .sheet-signal-on { margin-left: auto; font: 400 13px/1 "IBM Plex Mono", monospace; }
 .action-sheet button:disabled { opacity: .4; }
 :where(.mobile-refined-grid) .grid-cell .signal-actions { display: none; }
