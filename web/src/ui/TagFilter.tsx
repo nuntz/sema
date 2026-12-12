@@ -21,6 +21,7 @@ import {
   scopeForEnter,
   scopeOptionCountTitle,
   scopeOptionID,
+  scopeOptionIndex,
   scopeToLabel,
 } from "./tag-options";
 
@@ -78,11 +79,16 @@ export function TagFilter(props: {
     ),
   );
   const activeFeed = createMemo(() => feedScopeChip(props.value, props.feeds));
+  // The current Scope's option is the selected one, marked with a check;
+  // the highlight is the active descendant, which the arrow keys move.
+  const current = (option: ScopeFilterOption) =>
+    option.kind === props.value?.kind && option.value === props.value.value;
 
   const begin = (nextMode: TagFilterMode = "all") => {
     setMode(nextMode);
     setQuery("");
-    setHighlight(0);
+    // It opens on the current Scope, so Enter keeps it (#193).
+    setHighlight(scopeOptionIndex(matches(), props.value));
     setOpen(true);
     queueMicrotask(() => input?.focus());
   };
@@ -319,7 +325,7 @@ export function TagFilter(props: {
                         id={scopeOptionID(option)}
                         type="button"
                         role="option"
-                        aria-selected={index() === highlight()}
+                        aria-selected={current(option)}
                         class="tag-scope-option"
                         classList={{ highlighted: index() === highlight() }}
                         onMouseDown={(event) => event.preventDefault()}
@@ -327,6 +333,9 @@ export function TagFilter(props: {
                         onClick={() => apply(optionScope(option))}
                       >
                         <span>{option.tag}</span>
+                        <Show when={current(option)}>
+                          <Icon name="check" size={13} />
+                        </Show>
                         <small
                           title={scopeOptionCountTitle(
                             option.count,
@@ -350,7 +359,7 @@ export function TagFilter(props: {
                         id={scopeOptionID(option)}
                         type="button"
                         role="option"
-                        aria-selected={index() === highlight()}
+                        aria-selected={current(option)}
                         class="feed-scope-option"
                         classList={{ highlighted: index() === highlight() }}
                         onMouseDown={(event) => event.preventDefault()}
@@ -364,6 +373,9 @@ export function TagFilter(props: {
                           size={16}
                         />
                         <span dir="auto">{option.title}</span>
+                        <Show when={current(option)}>
+                          <Icon name="check" size={13} />
+                        </Show>
                         <small
                           title={scopeOptionCountTitle(
                             option.count,

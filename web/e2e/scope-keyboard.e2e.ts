@@ -182,3 +182,34 @@ for (const width of [390, 1280]) {
       ).toBeFocused();
   });
 }
+
+for (const width of [1280, 390]) {
+  test(`at ${width}px, the picker opens on the current Scope, marked, and Enter keeps it`, async ({
+    page,
+  }) => {
+    // #tech sorts after #design, so a picker that opens on its first row
+    // would pick #design.
+    const stub = await openGrid(page, width, { tag_pref: "tech" });
+    const requests = stub.itemRequests.length;
+    await scopeChip(page, "#tech").focus();
+    await page.keyboard.press("Enter");
+    const picker = page.getByRole("combobox", {
+      name: "Scope to a tag or feed",
+    });
+    await expect(picker).toBeFocused();
+    const tech = page.getByRole("option", { name: /^tech\b/ });
+    await expect(picker).toHaveAttribute(
+      "aria-activedescendant",
+      (await tech.getAttribute("id")) ?? "",
+    );
+    await expect(tech).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("option", { selected: true })).toHaveCount(1);
+    await expect(tech.locator(".icon")).toBeVisible();
+
+    await page.keyboard.press("Enter");
+    await expect(picker).toHaveCount(0);
+    await expect(scopeChip(page, "#tech")).toBeFocused();
+    expect(stub.itemRequests.length).toBe(requests);
+    expect(stub.patches).toEqual([]);
+  });
+}
