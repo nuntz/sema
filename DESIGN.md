@@ -287,7 +287,7 @@ The header's main switches: Front Page or Chrono, and the Window (Today, Yesterd
 - **State:** the active item gets a Marker Lime fill inset 3px, with Marker Ink text. Inactive items are `print-mid` and turn Print White on hover.
 - **Locked:** while a Feed Scope locks the order to Latest, only Front Page is disabled, its label at the disabled opacity; Latest keeps its active fill. Front Page's Tooltip says why.
 - **Tooltips:** each segment's Tooltip names it and its key ("Front Page · t", "Today · g → t").
-- **Press:** under touch a pressed control steps its background once (a segment's fill, a chip part a wash of its bone, the active segment to `marker-lime-active`), 80ms after the finger lands as a cell's press does, with no scale.
+- **Press:** under touch a pressed control steps its background once (a segment's fill, a chip part its bone stepped 14% toward Marker Ink (`--header-chip-pressed-bg`), the active segment to `marker-lime-active`), 80ms after the finger lands as a cell's press does, with no scale.
 
 ### Chips
 - **Tag chip:** a 22px capsule (11px radius) with a strong hairline border and mono 0.8125rem text, `print-mid`.
