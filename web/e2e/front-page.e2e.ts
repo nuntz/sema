@@ -5327,7 +5327,14 @@ test.describe("cell states", () => {
   // A Signal line takes its full form where it fits and its short one where
   // it doesn't, never an ellipsis: phone two-up cells read "More like this
   // fr…" and a desktop Story "More like this story's lead from tomo…" (#181).
-  for (const width of [320, 390, 724, 1280]) {
+  // The phone edge is checked just below and at it.
+  for (const width of [
+    320,
+    390,
+    phoneViewportMaxWidth - 1,
+    phoneViewportMaxWidth,
+    1280,
+  ]) {
     test(`fit every Signal line whole at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 3000 });
       const photo = {
