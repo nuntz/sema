@@ -220,6 +220,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
   - **Cell M** (500, 1.0625rem / 0.9375rem, 1.25): an M text-only cell's title, 17px or 15px.
   - **Cell S** (500, 0.9375rem, 1.25): an S cell's title, 15px on both.
   - **Cell Headline** (500, 0.84375rem / 0.875rem, 1.3): a Story's Headline titles, under its Lead.
+- **Cell meta** (IBM Plex Mono 400, 12px, 1.2; `--type-cell-meta`): a grid cell's feed line, and the Signal line under it, which shares its size (#181).
 - **Body** (400, 0.9375rem, 1.45): cell summaries, settings copy and sheet rows.
 - **Reading** (300 on dark / 400 on paper, 21px, 1.66): article bodies at a 640px measure. Bold and table headers sit 200 above it, 500 on dark / 600 on paper. Quotes are set italic 300 at 22px with a 2px accent rule that ends with the last line. Tables leave the paragraph spacing below them.
 - **Reading Heading** (Newsreader 400, 29px, 1.25): headings inside article bodies. The same serif at 1.1875–2rem titles empty states and the end of the feed.
