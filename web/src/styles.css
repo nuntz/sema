@@ -1115,9 +1115,6 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .story-badges { position: absolute; top: 7px; left: 7px; z-index: 3; display: flex; gap: 6px; opacity: 1; pointer-events: none; transition: opacity 120ms ease-out; }
 .story-badges span { padding: 4px 7px; border-radius: 5px; background: var(--cell-label-bg); color: var(--cell-label-fg); font: 500 var(--type-chip)/1 "IBM Plex Mono", monospace; font-style: normal; letter-spacing: .04em; white-space: nowrap; }
 .story-source-count { display: none; }
-/* The actions show under focus, the keyboard Cursor's included, so the
-   Source count makes way for them as it does under hover (#95). A phone grid
-   shows no actions, so its count stays. */
 .story-corner { position: absolute; top: 8px; right: 8px; z-index: 4; display: flex; align-items: center; gap: 6px; }
 .story-corner > span:not(.unread-dot):not(.expiry-pill) { padding: 4px 7px; border-radius: 5px; background: var(--cell-label-bg); color: var(--cell-label-fg); font: 400 var(--type-chip)/1 "IBM Plex Mono", monospace; }
 .story-lead { width: 100%; padding: 11px 14px 10px; flex: none; display: block; background: transparent; color: inherit; text-align: left; text-decoration: none; }
@@ -2966,7 +2963,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .grid-cell:is(:hover, :focus-within) .signal-actions button { opacity: 1; pointer-events: auto; }
   .grid-cell:is(:hover, :focus-within) .signal-actions button:disabled { opacity: .4; background: var(--signal-action-bg); color: var(--signal-action-fg); }
   /* Shown actions start where the top-left marker and an L Story's Source
-     count sit, so both give way (#95). */
+     count sit, so both give way, under the Cursor's focus as under hover
+     (#95). A phone grid shows no actions, so they stay there. */
   .grid-cell:not(.size-s):hover > .kept-marker, .grid-scroll:not(.mobile-refined-grid) .grid-cell:not(.size-s):focus-within > .kept-marker { opacity: 0; }
   .story-cell:hover .story-badges, .grid-scroll:not(.mobile-refined-grid) .story-cell:focus-within .story-badges { opacity: 0; }
   /* Shown actions cover the start of a text-only title, so they sit on a tray
