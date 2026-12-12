@@ -16,6 +16,7 @@ import {
   clusterActions,
   keepActionLabel,
   type SignalValue,
+  sameBand,
   signalActionLabel,
 } from "../signal-feedback";
 import type { Item } from "../types";
@@ -23,12 +24,12 @@ import type { Item } from "../types";
 // Measures a cell's action band (`ActionBand`) from the row's first button,
 // in px from the cell's left edge, so scrolling leaves it unchanged: how far
 // its own line and the line under it run before the corner, the Peek, a
-// video's Play or the cell's far inset. `drop` is the row's current drop,
-// which is taken off, so the band is the row's undropped line.
+// video's Play or the cell's far inset. `dropBy` is how far the row is
+// dropped now, in px, which is taken off, so the band is its undropped line.
 const bandNeighbours = ":scope > :is(.cell-corner, .peek-pill, .video-play)";
 export function measureActionBand(
   row: HTMLElement,
-  drop: number,
+  dropBy: number,
 ): ActionBand | undefined {
   const cell = row.parentElement;
   const button = row.firstElementChild?.getBoundingClientRect();
@@ -49,7 +50,7 @@ export function measureActionBand(
     }
     return end - box.left;
   };
-  const top = button.top - drop;
+  const top = button.top - dropBy;
   return {
     start: button.left - box.left,
     first: end(top),
@@ -90,15 +91,7 @@ export function SignalActions(props: {
   // compact row doesn't fit, so the corner never gives way (#93).
   let row!: HTMLDivElement;
   const [band, setBand] = createSignal<ActionBand | undefined>(undefined, {
-    equals: (a, b) =>
-      a === b ||
-      (!!a &&
-        !!b &&
-        a.start === b.start &&
-        a.first === b.first &&
-        a.next === b.next &&
-        a.button === b.button &&
-        a.gap === b.gap),
+    equals: sameBand,
   });
   const layout = createMemo(
     () => actionBandRow(band(), fullActions().length, compactActions().length),
@@ -109,12 +102,12 @@ export function SignalActions(props: {
     },
   );
   const actions = () => (layout().compact ? compactActions() : fullActions());
-  // A dropped row starts on the line under its band.
-  const drop = () => {
+  // How far a dropped row moves, in px: to the line under its band.
+  const dropBy = () => {
     const b = band();
     return b && layout().drop ? b.button + b.gap : 0;
   };
-  const measure = () => setBand(measureActionBand(row, untrack(drop)));
+  const measure = () => setBand(measureActionBand(row, untrack(dropBy)));
   const maxWidth = () => {
     const b = band();
     const perLine = layout().perLine;
@@ -149,7 +142,7 @@ export function SignalActions(props: {
       style={{
         "flex-wrap": maxWidth() === undefined ? undefined : "wrap",
         "max-width": maxWidth() === undefined ? undefined : `${maxWidth()}px`,
-        translate: drop() ? `0 ${drop()}px` : undefined,
+        translate: dropBy() ? `0 ${dropBy()}px` : undefined,
       }}
     >
       <For each={actions()}>

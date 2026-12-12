@@ -51,7 +51,7 @@ export function signalActionLabel(
  * its first button's left edge (`start`) to the first thing beside it on that
  * line (the corner, the Peek, a video's Play) or, with nothing there, the
  * cell's edge less the row's own inset (`end`). Buttons keep their gap from
- * each other; the last only stays clear of that neighbour. `first` is the
+ * each other and, past the first, from that end (`bandFit`). `first` is the
  * row's own line; `next` is the line under it, where a wrapped row continues.
  */
 export interface ActionBand {
@@ -61,11 +61,29 @@ export interface ActionBand {
   button: number;
   gap: number;
 }
-/** Whole buttons that fit on a band line ending at `end`; may be none. */
+/**
+ * Whole buttons that fit on a band line ending at `end`; may be none. Every
+ * button after the first keeps a full gap from that end, so no control meets
+ * the corner. The first stays wherever it clears the end at all, so the row
+ * drops a line only where even one button would touch it.
+ */
 export function bandFit(band: ActionBand, end: number): number {
-  return Math.max(
-    0,
-    Math.floor((end - band.start + band.gap) / (band.button + band.gap)),
+  const room = end - band.start;
+  const gapped = Math.floor(room / (band.button + band.gap));
+  return gapped > 0 ? gapped : room > band.button ? 1 : 0;
+}
+/** Whether two measured bands are the same, so an unchanged measure doesn't
+ * re-lay the row. */
+export function sameBand(a: ActionBand | undefined, b: ActionBand | undefined) {
+  return (
+    a === b ||
+    (!!a &&
+      !!b &&
+      a.start === b.start &&
+      a.first === b.first &&
+      a.next === b.next &&
+      a.button === b.button &&
+      a.gap === b.gap)
   );
 }
 /**

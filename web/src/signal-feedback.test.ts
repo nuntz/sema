@@ -7,6 +7,7 @@ import {
   clusterActions,
   keepActionLabel,
   nextSignalNotice,
+  sameBand,
   signalActionLabel,
   signalWhy,
   spokenSignal,
@@ -74,43 +75,65 @@ describe("measured action band", () => {
     gap: 5,
   });
 
-  it("counts whole buttons, gapped from each other, clear of the band's end", () => {
-    expect(bandFit(band(0), 7 + 4 * 31 - 5)).toBe(4);
-    expect(bandFit(band(0), 7 + 4 * 31 - 6)).toBe(3);
-    expect(bandFit(band(0), 7 + 25)).toBe(0);
+  it("counts whole buttons, each a gap clear of the next and of the band's end", () => {
+    // Every button after the first keeps a full gap before the corner.
+    expect(bandFit(band(0), 7 + 4 * 31)).toBe(4);
+    expect(bandFit(band(0), 7 + 4 * 31 - 1)).toBe(3);
+    // A second button with less than a gap before the end doesn't fit.
+    expect(bandFit(band(0), 7 + 31 + 26 + 4)).toBe(1);
+    expect(bandFit(band(0), 7 + 31 + 26 + 5)).toBe(2);
+    // The first button stays wherever it clears the end at all…
+    expect(bandFit(band(0), 7 + 26.5)).toBe(1);
+    // …and none fits where it would sit flush against it.
+    expect(bandFit(band(0), 7 + 26)).toBe(0);
     // A corner that starts left of the row holds no button, not fewer.
     expect(bandFit(band(0), 3)).toBe(0);
   });
 
   it("shows the full row wherever its band holds it", () => {
-    expect(actionBandRow(band(7 + 4 * 31 - 5), 4, 2)).toEqual({
+    expect(actionBandRow(band(7 + 4 * 31), 4, 2)).toEqual({
       compact: false,
       drop: false,
     });
   });
 
   it("goes compact wherever the band can't hold the full row", () => {
-    expect(actionBandRow(band(7 + 4 * 31 - 6), 4, 2)).toEqual({
+    expect(actionBandRow(band(7 + 4 * 31 - 1), 4, 2)).toEqual({
       compact: true,
       drop: false,
     });
     // An S cell's full row is two buttons, so a narrow S goes compact too.
-    expect(actionBandRow(band(7 + 26), 2, 1)).toEqual({
+    expect(actionBandRow(band(7 + 31), 2, 1)).toEqual({
       compact: true,
       drop: false,
     });
   });
 
   it("wraps a compact row the band can't hold either", () => {
-    expect(actionBandRow(band(7 + 2 * 31 - 5, 200), 4, 3)).toEqual({
+    expect(actionBandRow(band(7 + 2 * 31, 200), 4, 3)).toEqual({
       compact: true,
       perLine: 2,
+      drop: false,
+    });
+    // A second button with less than a gap before the corner wraps under
+    // the first.
+    expect(actionBandRow(band(7 + 31 + 26 + 4, 200), 4, 2)).toEqual({
+      compact: true,
+      perLine: 1,
+      drop: false,
+    });
+  });
+
+  it("keeps a first button that clears the corner on its line", () => {
+    expect(actionBandRow(band(7 + 26.5, 200), 2, 1)).toEqual({
+      compact: true,
       drop: false,
     });
   });
 
   it("drops the row a line where its own line holds no button", () => {
-    expect(actionBandRow(band(7 + 25, 7 + 2 * 31 - 5), 4, 2)).toEqual({
+    // A first button flush against the corner would meet it.
+    expect(actionBandRow(band(7 + 26, 7 + 2 * 31), 4, 2)).toEqual({
       compact: true,
       perLine: 2,
       drop: true,
@@ -121,6 +144,14 @@ describe("measured action band", () => {
       perLine: 1,
       drop: true,
     });
+  });
+
+  it("tells an unchanged measure from a changed one", () => {
+    expect(sameBand(band(100), band(100))).toBe(true);
+    expect(sameBand(undefined, undefined)).toBe(true);
+    expect(sameBand(band(100), undefined)).toBe(false);
+    for (const field of ["start", "first", "next", "button", "gap"] as const)
+      expect(sameBand(band(100), { ...band(100), [field]: 99 })).toBe(false);
   });
 
   it("shows the full row until the band is measured", () => {

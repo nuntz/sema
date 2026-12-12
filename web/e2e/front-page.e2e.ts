@@ -7116,6 +7116,13 @@ function topBandProblems(
   };
   // Rects that only share an antialiased edge don't count.
   const overlap = (a: DOMRect, b: DOMRect) => window.rectsOverlap(a, b, 1);
+  // Two band controls on one line meet even with no gap between them: the
+  // row's last button keeps a gap from the corner (#179).
+  const meet = (a: DOMRect, b: DOMRect) =>
+    a.left <= b.right &&
+    b.left <= a.right &&
+    a.top < b.bottom - 1 &&
+    b.top < a.bottom - 1;
   // How far, so a failure tells a brushed line box from a covered title.
   const by = (a: DOMRect, b: DOMRect) =>
     `by ${Math.round(Math.min(a.right, b.right) - Math.max(a.left, b.left))}×${Math.round(Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))}px`;
@@ -7218,7 +7225,7 @@ function topBandProblems(
         if (
           !a.contains(b) &&
           !b.contains(a) &&
-          overlap(a.getBoundingClientRect(), b.getBoundingClientRect())
+          meet(a.getBoundingClientRect(), b.getBoundingClientRect())
         )
           report(
             `${name(a)} meets ${name(b)} ${by(a.getBoundingClientRect(), b.getBoundingClientRect())}`,

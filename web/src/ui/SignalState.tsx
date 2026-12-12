@@ -1,7 +1,7 @@
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import { Icon } from "../components/Icon";
 import { type SignalValue, signalWhy } from "../signal-feedback";
-import { createLineFit, whole } from "./line-fit";
+import { createLineFit, fitsWhole } from "./line-fit";
 
 export function createSignalFresh(value: () => SignalValue) {
   const [fresh, setFresh] = createSignal(false);
@@ -66,8 +66,8 @@ export function SignalWhy(props: {
     "data-fit",
     ["full", "short"],
     (line) =>
-      whole(line) &&
-      whole(
+      fitsWhole(line) &&
+      fitsWhole(
         line.querySelector(`[data-form="${line.getAttribute("data-fit")}"]`),
       ),
     () => [props.value, props.story],

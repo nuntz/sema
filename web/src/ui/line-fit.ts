@@ -43,5 +43,5 @@ export function createLineFit(
 }
 
 /** Whether `element`'s text is set whole, with nothing cut or ellipsed. */
-export const whole = (element: Element | null) =>
+export const fitsWhole = (element: Element | null) =>
   !!element && element.scrollWidth <= element.clientWidth;

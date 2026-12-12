@@ -76,7 +76,7 @@ import { controlKeepsKey, gridCommand, isEditingTarget } from "./keyboard";
 import { Lightbox } from "./Lightbox";
 import { lastKnown } from "./last-known";
 import type { LightboxImage } from "./lightbox-set";
-import { createLineFit, whole } from "./line-fit";
+import { createLineFit, fitsWhole } from "./line-fit";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
 import { PeekPill } from "./PeekPill";
 import { animatePageScroll } from "./page-scroll";
@@ -2071,7 +2071,7 @@ export function CellCopy(props: {
     () => meta,
     "data-reason",
     ["whole", "none"],
-    (line) => whole(line.querySelector(".cell-reason")),
+    (line) => fitsWhole(line.querySelector(".cell-reason")),
     () => props.reason,
   );
   return (
@@ -2188,7 +2188,7 @@ function KeptAge(props: { at: string }) {
     "data-kept",
     ["word", "age"],
     (line) =>
-      whole(line.querySelector(":scope > :is(.cell-feed, .story-feed)")),
+      fitsWhole(line.querySelector(":scope > :is(.cell-feed, .story-feed)")),
     () => props.at,
   );
   return (
@@ -2210,7 +2210,7 @@ export function ReadMark() {
     "data-read",
     ["word", "glyph"],
     (line) =>
-      whole(line.querySelector(":scope > :is(.cell-feed, .story-feed)")),
+      fitsWhole(line.querySelector(":scope > :is(.cell-feed, .story-feed)")),
   );
   return (
     <span class="refined-read-label" ref={mark}>
