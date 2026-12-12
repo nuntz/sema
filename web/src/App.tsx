@@ -232,13 +232,14 @@ export function App(props: {
   const [scopeCollapse, setScopeCollapse] = createSignal(
     initialToolbarCollapseState(),
   );
-  // The update notice follows the Tag strip; whether it slides is settled by
-  // the input behind each collapse or return.
-  const [updateNoticeSlides, setUpdateNoticeSlides] = createSignal(true);
+  // Whether the Tag strip, and the update notice that follows it, slide as the
+  // strip collapses or returns: in place for a key, a slide for a wheel or a
+  // finger, settled by the input behind each change (#195).
+  const [stripSlides, setStripSlides] = createSignal(true);
   createEffect(
     on(
       () => scopeCollapse().collapsed,
-      () => setUpdateNoticeSlides(inputModality.movesOccasionalSurface()),
+      () => setStripSlides(inputModality.movesOccasionalSurface()),
       { defer: true },
     ),
   );
@@ -514,8 +515,14 @@ export function App(props: {
   const compactControls = createMemo(
     () => compactDisplayControls() && mode() === "live" && !searchActive(),
   );
+  // An Unread toggle reaches the strip with the counts loaded after it, so
+  // its chips hold still while those load and change once (#195).
   const stripTagOptions = createMemo(() =>
-    feedTagOptions(feedFilters(), unreadCounts.feedCounts(), unreadOnly()),
+    feedTagOptions(
+      feedFilters(),
+      unreadCounts.feedCounts(),
+      unreadCounts.countedUnreadOnly(),
+    ),
   );
   const stripTagKey = createMemo(() => tagSetKey(feedFilters()));
   // Frozen per session so chips never move after a tap; re-ranked only when
@@ -523,7 +530,12 @@ export function App(props: {
   const [stripOrder, setStripOrder] = createSignal<string[]>([]);
   createEffect(
     on(
-      [itemWindow, unreadOnly, stripTagKey, unreadCounts.ready],
+      [
+        itemWindow,
+        unreadCounts.countedUnreadOnly,
+        stripTagKey,
+        unreadCounts.ready,
+      ],
       ([, , , ready]) => {
         if (ready) setStripOrder(rankStripTags(untrack(stripTagOptions)));
       },
@@ -2036,8 +2048,8 @@ export function App(props: {
           <Show when={compactControls()}>
             <TagStrip
               chips={stripChips()}
-              scope={scope()}
               collapsed={scopeCollapse().collapsed}
+              slides={stripSlides()}
               onTag={(tag) => void applyTag(tag)}
               onOpenPalette={openTagPalette}
             />
@@ -2047,7 +2059,7 @@ export function App(props: {
           >
             <UpdateNotice
               state={updateState() as UpdateState}
-              slides={updateNoticeSlides()}
+              slides={stripSlides()}
               announcedBuilds={announcedUpdateBuilds}
               onReload={() => {
                 void updateNotice?.reload();
