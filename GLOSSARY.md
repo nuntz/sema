@@ -122,6 +122,10 @@ _Avoid_: Date filter, range, period, Live Window (which is retention, not displa
 The order, Window and unread-only choices taken together, as the phone shows them in one summary and one sheet. A Scope is not part of the Filter.
 _Avoid_: View, display settings, Filter (for a Scope)
 
+**Departure**:
+A Filter choice the user made away from the launch defaults (Front Page, All, unread only), such as Today or With read. The filter summary names only departures; a Feed Scope's forced Chrono order is not one, since the user didn't choose it.
+_Avoid_: Change, override, non-default
+
 **Size**:
 The visual weight of a cell on the grid: small, medium, or large, cut at the 60th and 90th percentile of the user's scores. A Story is never small.
 _Avoid_: Tier, rank, priority
