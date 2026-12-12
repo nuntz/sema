@@ -800,6 +800,9 @@ test("desktop Peek pill reveals on hover and keyboard focus", async ({
   const { cell, mutations } = await openGrid(page);
   const pill = cell.getByRole("button", { name: "View images", exact: true });
   await page.mouse.move(0, 0);
+  // At rest: openGrid focuses the cell, and the Cursor's focus shows the
+  // Peek, as hover does (#183).
+  await cell.locator(".cell-main").blur();
   await expect(pill).toHaveCSS("opacity", "0");
   await cell.hover();
   await expect(pill).toHaveCSS("opacity", "1");
@@ -809,6 +812,7 @@ test("desktop Peek pill reveals on hover and keyboard focus", async ({
   });
   await page.mouse.move(0, 0);
   await cell.locator(".cell-main").focus();
+  await expect(pill).toHaveCSS("opacity", "1");
   // The Feed shortcut in the cell copy precedes the per-cell actions.
   await tabTo(page, pill, 6);
   await expect(pill).toHaveCSS("opacity", "1");
