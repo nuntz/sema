@@ -304,6 +304,8 @@ A 7px Marker Lime circle. It enters in 100ms and leaves with a 140ms scale-and-f
 
 ### Navigation
 - **Header:** a 56px dark shell. The brand mark sits left, then the segmented switches; Filter, Search, Archive, Theme and Settings icons trail on the right (icons that navigate elsewhere trail; icons that act on the current Item lead). Icons are Lucide at 14–24px, with stroke 2–2.5 depending on size.
+- **Header fit:** from 860px the grid header gives up space in a fixed order until every control fits: while Search is open the segmented switches and Unread leave the row, then the Scope's name shrinks to no fewer than 10 characters, then Theme, Archive and Settings move into More, in that order, so the controls used most stay longest. Search, More and the Scope control never leave. With room to spare the Scope's name runs to 32 characters.
+- **More:** shows only once something has moved into it, at the row's end with the phone's More icon. From 724px it opens a menu under its button on the raised surface with the menu shadow; its rows are 32px with their keys set right, as a Tooltip names them, and under a coarse pointer 44px with no keys. Below 724px it is the action sheet.
 - **Phone:** a 44px translucent nav bar with a toolbar in the same material and 0.5px hairlines, and content scrolling under both. In the reader both are page material and follow the theme (The Dark Frame Rule).
 - **Tag strip:** 52px, holding 36px chips, under the phone grid header.
 
