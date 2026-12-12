@@ -165,16 +165,16 @@ test.describe("Search field width", () => {
     });
   }
 
-  test("keeps its compact width just below 860px", async ({ page }) => {
-    await page.setViewportSize({
-      width: compactHeaderMaxWidth - 1,
-      height: 800,
-    });
+  // Below 860px an open Search takes the row after the brand (#196): the
+  // header's 20px edges, its 60px brand slot and the 24px gap after it.
+  test("takes the row after the brand just below 860px", async ({ page }) => {
+    const width = compactHeaderMaxWidth - 1;
+    await page.setViewportSize({ width, height: 800 });
     await openGrid(page);
     await page.keyboard.press("/");
     await expect(page.locator(".search-field input")).toBeFocused();
     await expect
-      .poll(async () => (await measureSearch(page)).width)
-      .toBeLessThan(280);
+      .poll(() => measureSearch(page))
+      .toEqual({ width: width - 2 * 20 - 60 - 24, placeholderFits: true });
   });
 });
