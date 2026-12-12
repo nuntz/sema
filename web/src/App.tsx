@@ -2037,7 +2037,6 @@ export function App(props: {
           <Show when={compactControls()}>
             <TagStrip
               chips={stripChips()}
-              scope={scope()}
               collapsed={scopeCollapse().collapsed}
               slides={stripSlides()}
               onTag={(tag) => void applyTag(tag)}

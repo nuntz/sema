@@ -8,7 +8,7 @@ import { expect, type Page, test } from "./test";
 // its place across a Scope change and a counts reload.
 
 const tags = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta"];
-const feeds = tags.map((tag, index) => ({
+const feeds = tags.map((tag) => ({
   feed_id: `feed-${tag}`,
   title: `Feed ${tag}`,
   url: `https://${tag}.example.com/feed`,
@@ -90,3 +90,22 @@ for (const width of [390, phoneViewportMaxWidth - 1])
       .poll(() => startedAnimations(strip(page)))
       .toContain("transition:transform on .tag-strip.tag-strip--collapsed");
   });
+
+test("choosing a chip leaves the strip scrolled where it was", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await openStrip(page);
+  await scroller(page).evaluate((element) => {
+    element.scrollLeft = 160;
+  });
+  const scopeName = page.locator(".app-header .active-tag-chip .tag-chip-name");
+  for (const tag of ["epsilon", "delta"]) {
+    await chips(page).filter({ hasText: tag }).click();
+    await expect(scopeName).toHaveText(tag);
+    await expect(page.locator('[data-item-id="item-0"]')).toBeVisible();
+    await expect
+      .poll(() => scroller(page).evaluate((element) => element.scrollLeft))
+      .toBe(160);
+  }
+});
