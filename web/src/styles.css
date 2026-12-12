@@ -889,7 +889,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .app-header[data-fit~="segments"] .header-spacer { min-width: calc(var(--brand-to-next) + 8px); }
 .app-header[data-fit~="theme"] .tooltip-wrap:has(> .theme-toggle), .app-header[data-fit~="archive"] .tooltip-wrap:has(> .archive-toggle), .app-header[data-fit~="settings"] .tooltip-wrap:has(> .settings-trigger) { display: none; }
 .app-header[data-fit~="measure"] .grid-overflow-trigger.is-hidden { display: flex !important; }
-.app-header .tooltip-wrap + .grid-overflow-trigger { margin-left: var(--group-gap-icon); }
+.app-header:is([data-fit~="more"], [data-fit~="measure"]) .tooltip-wrap + .grid-overflow-trigger { margin-left: var(--group-gap-icon); }
 .app-header[data-fit~="settings"] .grid-overflow-trigger { margin-left: 0; }
 /* More from 724px: a menu under its button, drawn as the header's other menus. */
 .header-more-menu { position: absolute; top: calc(100% + 6px); right: var(--header-pad-x); z-index: 40; min-width: 200px; padding: 5px; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--border-control); border-radius: var(--control-radius); background: var(--surface-raised); box-shadow: var(--shadow-menu); }
@@ -2356,7 +2356,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .app-header .header-tools-divider { margin: 0 calc(var(--touch-reach) - 1px) 0 var(--touch-reach); }
   /* More, when the fit shows it, ends the icon run: Feeds & settings keeps its
      outward reach up to it, and More reaches outward in its place (#192). */
-  .app-header .tooltip-wrap + .grid-overflow-trigger { margin-left: calc(2 * var(--touch-reach)); }
+  .app-header:is([data-fit~="more"], [data-fit~="measure"]) .tooltip-wrap + .grid-overflow-trigger { margin-left: calc(2 * var(--touch-reach)); }
   .app-header[data-fit~="settings"] .grid-overflow-trigger { margin-left: 0; }
   .app-header .grid-overflow-trigger::after { right: calc(-2 * var(--touch-reach)); left: 0; }
   .header-segments > .chrome-btn, .header-segments > .tooltip-wrap > .chrome-btn, .active-tag-chip .tag-chip-body { position: relative; }

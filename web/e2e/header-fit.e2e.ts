@@ -216,6 +216,15 @@ for (const touch of [false, true]) {
           { name: "Archive", keys: touch ? null : "g → r · Shift+A", height },
           { name: "Feeds & settings", keys: touch ? null : "g → s", height },
         ]);
+      // A menu under its button: Escape closes it and returns to More.
+      await expect(
+        page.getByRole("menuitem", { name: /^Theme: / }),
+      ).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(
+        page.getByRole("menu", { name: "More options" }),
+      ).toHaveCount(0);
+      await expect(header.getByRole("button", { name: "More" })).toBeFocused();
     });
   });
 }
