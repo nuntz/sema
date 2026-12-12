@@ -209,6 +209,10 @@ _Avoid_: Dislike, downvote, hide, -1
 How far a Feed's Items start ahead of or behind other Items in ranking, learned from the Signals on its recent Items.
 _Avoid_: Prior, feed score, weight, bias, boost
 
+**Reason**:
+Why Sema ranked an Item high on the Front Page: the Boosted Item it most resembles, or its Feed's Lean. An Item with a Signal has no Reason; its Signal speaks for it.
+_Avoid_: Why, explanation, hint, because-line
+
 ### Video
 
 **Video Item**:
