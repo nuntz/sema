@@ -2360,7 +2360,7 @@ export function App(props: {
               }}
               onClick={insertPendingNew}
             >
-              {pendingNew().length} new
+              {`${pendingNew().length.toLocaleString("en-US")} new`}
             </button>
           </Show>
           <Show when={error()}>

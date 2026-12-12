@@ -12,37 +12,46 @@ import { stubYouTube } from "./youtube-stub";
 const pill = (page: Page) =>
   page.getByRole("button", { name: "1 new", exact: true });
 
-/** Answers the next poll with one new Item ahead of the fixture's Item. */
-async function arrive(page: Page) {
+/** Answers the next poll with `count` new Items ahead of the fixture's Item,
+ * and waits for the pill that counts them. */
+async function arrive(page: Page, count = 1) {
   await page.route("**/api/items?*", (route) =>
     route.fulfill({
       json: {
-        items: [
-          {
-            item_id: "arrival",
-            feed_id: "daily",
-            feed_title: "Daily",
-            url: "https://example.com/arrival",
-            title: "A new arrival",
-            summary: "Fetched after the grid loaded",
-            published_ts: new Date().toISOString(),
-            fetched_ts: new Date().toISOString(),
-            has_body: false,
-            extract_quality: 0.8,
-            score: 0.5,
-            size: "M",
-            read: false,
-            signal: 0,
-            hearted: false,
-          },
-        ],
+        items: Array.from({ length: count }, (_, index) => ({
+          item_id: index === 0 ? "arrival" : `arrival-${index}`,
+          feed_id: "daily",
+          feed_title: "Daily",
+          url: `https://example.com/arrival/${index}`,
+          title: "A new arrival",
+          summary: "Fetched after the grid loaded",
+          published_ts: new Date().toISOString(),
+          fetched_ts: new Date().toISOString(),
+          has_body: false,
+          extract_quality: 0.8,
+          score: 0.5,
+          size: "M",
+          read: false,
+          signal: 0,
+          hearted: false,
+        })),
         next_cursor: null,
       },
     }),
   );
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(pill(page)).toBeVisible();
+  if (count === 1) await expect(pill(page)).toBeVisible();
 }
+
+// The pill groups its count as every count in the header does (#197).
+test("the N new pill groups a large count", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openGrid(page, "body");
+  await arrive(page, 1234);
+  await expect(
+    page.getByRole("button", { name: "1,234 new", exact: true }),
+  ).toBeVisible();
+});
 
 // Below the desktop header the grid has no Scope cell row for the pill.
 const compactWidths = [
