@@ -74,6 +74,7 @@ import { FilterSheet } from "./ui/FilterSheet";
 import {
   filterSummaryDescription,
   filterSummaryLabel,
+  watchHiddenDeparture,
 } from "./ui/filter-summary";
 import {
   frontPageEntriesForState,
@@ -514,6 +515,9 @@ export function App(props: {
   const compactControls = createMemo(
     () => compactDisplayControls() && mode() === "live" && !searchActive(),
   );
+  // Whether the filter summary's words yielded past a departure the user
+  // chose, which the dot on its icon then marks (#194).
+  const [departureCut, setDepartureCut] = createSignal(false);
   const stripTagOptions = createMemo(() =>
     feedTagOptions(feedFilters(), unreadCounts.feedCounts(), unreadOnly()),
   );
@@ -1898,7 +1902,14 @@ export function App(props: {
                     )}
                   >
                     {(label) => (
-                      <span class="header-filter-summary__label">
+                      <span
+                        class="header-filter-summary__label"
+                        ref={(element) =>
+                          onCleanup(
+                            watchHiddenDeparture(element, setDepartureCut),
+                          )
+                        }
+                      >
                         {label()}
                       </span>
                     )}
@@ -1910,6 +1921,9 @@ export function App(props: {
                   </Show>
                   <Show when={!scope()}>
                     <Icon name="chevron-down" size={13} />
+                  </Show>
+                  <Show when={departureCut()}>
+                    <i class="header-filter-summary__mark" aria-hidden="true" />
                   </Show>
                 </button>
               </Show>

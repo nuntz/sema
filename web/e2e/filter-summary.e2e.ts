@@ -1,4 +1,4 @@
-import { smallPhoneMaxWidth } from "../src/viewport";
+import { compactHeaderMaxWidth, smallPhoneMaxWidth } from "../src/viewport";
 import { scopeNameFit, stubGridAPI } from "./grid-header";
 import { expect, type Locator, type Page, test } from "./test";
 
@@ -232,6 +232,72 @@ function ownTarget(control: Locator) {
     for (let py = Math.floor(box.top) - 30; py < box.bottom + 30; py++)
       if (lands(x, py)) tall += 1;
     return { wide: across >= 44, tall: tall >= 44, uncovered };
+  });
+}
+
+test.describe("the phone filter summary's departure mark", () => {
+  test("marks the icon only while a chosen departure is hidden", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 780 });
+    await openGrid(page, { tag_pref: longTag });
+    const summary = page.getByRole("button", { name: /^Filter: / });
+    // The launch defaults: nothing departs, so nothing is marked.
+    await expect(summary).toHaveText("154");
+    await expect.poll(() => departureMark(summary)).toEqual(noMark);
+    // Latest, Today and With read yield to the Scope's name at 320px.
+    await page.keyboard.press("t");
+    await page.keyboard.press("g");
+    await page.keyboard.press("t");
+    await expect(summary).toContainText("Latest · Today");
+    await showRead(page);
+    await expect(summary).toContainText("With read");
+    await expect
+      .poll(() => departureMark(summary))
+      .toEqual({ wordsCut: true, marked: true });
+    // With room for every word, the mark goes.
+    await page.setViewportSize({
+      width: compactHeaderMaxWidth - 1,
+      height: 780,
+    });
+    await expect.poll(() => departureMark(summary)).toEqual(noMark);
+    await page.setViewportSize({ width: 320, height: 780 });
+    await expect
+      .poll(() => departureMark(summary))
+      .toEqual({ wordsCut: true, marked: true });
+  });
+});
+
+const noMark = { wordsCut: false, marked: false };
+
+// Whether the summary's label cuts any of its words, and whether a Marker
+// Lime mark shows on its icon.
+function departureMark(summary: Locator) {
+  return summary.evaluate((button) => {
+    const label = button.querySelector<HTMLElement>(
+      ".header-filter-summary__label",
+    );
+    const icon = button.querySelector("svg")?.getBoundingClientRect();
+    if (!icon) throw new Error("missing the summary's icon");
+    const lime = "rgb(214, 242, 75)";
+    const marked = [...button.querySelectorAll<HTMLElement>("*")].some(
+      (element) => {
+        const box = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return (
+          style.backgroundColor === lime &&
+          style.visibility !== "hidden" &&
+          Number(style.opacity) > 0 &&
+          box.width > 0 &&
+          box.left < icon.right &&
+          box.right > icon.left &&
+          box.top < icon.bottom &&
+          box.bottom > icon.top
+        );
+      },
+    );
+    const wordsCut = Boolean(label && label.scrollWidth > label.clientWidth);
+    return { wordsCut, marked };
   });
 }
 

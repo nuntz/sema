@@ -2290,6 +2290,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .app-header .header-filter-summary:hover { background: var(--surface-chrome-hover); color: var(--chrome-fg-primary); }
 .header-filter-summary .icon { color: var(--header-chip-bg); }
 .header-filter-summary .scope-count { margin-left: 0; color: var(--header-summary-muted); }
+/* A departure the user chose is hidden while the words yield: a Marker Lime
+   dot on the icon's top right says the Filter isn't at the launch defaults
+   (#194). It sits out of the flow, so it never moves the words it reports on. */
+.app-header .header-filter-summary > .header-filter-summary__mark { position: absolute; top: calc(50% - 10px); left: 18px; width: 7px; height: 7px; margin: 0; border-radius: 50%; background: var(--accent-loud); box-shadow: 0 0 0 2px var(--surface-chrome); pointer-events: none; }
 /* The header's bone chips: the Scope chip, the one bone object in the live grid's
    header (DESIGN.md), split into a body that opens the picker and a × that shows all
    feeds (#107); and the Archive control, drawn like it, a mono name and a × that
