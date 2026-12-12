@@ -85,6 +85,15 @@ type FeedItemCount struct {
 	Unread int `json:"unread"`
 }
 
+// LiveItemEntry is one live Item as the live Item index holds it: which Feed
+// it came from, when it was fetched and when it Expires (TTL, Unix seconds).
+type LiveItemEntry struct {
+	ItemID    string `dynamodbav:"item_id"`
+	FeedID    string `dynamodbav:"feed_id"`
+	FetchedTS string `dynamodbav:"fetched_ts"`
+	TTL       int64  `dynamodbav:"ttl"`
+}
+
 const (
 	ConnectorRSS     = "rss"
 	ConnectorReddit  = "reddit"

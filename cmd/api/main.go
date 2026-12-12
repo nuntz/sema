@@ -1377,8 +1377,11 @@ func (s *server) getFeeds(ctx context.Context, user *requestsnapshot.Snapshot) e
 	return response(http.StatusOK, map[string]any{"feeds": feeds})
 }
 
+// getFeedItemCounts counts All and unread live Items per current Feed for
+// the requested Window, from the Request snapshot's live Items and Read
+// markers. An Item with two rows counts once, by its first row in the
+// Window.
 func (s *server) getFeedItemCounts(ctx context.Context, user *requestsnapshot.Snapshot, query map[string]string) events.APIGatewayV2HTTPResponse {
-	userID := user.UserID()
 	window, err := parseFetchWindow(query)
 	if err != nil {
 		return badRequest(err)
@@ -1387,22 +1390,23 @@ func (s *server) getFeedItemCounts(ctx context.Context, user *requestsnapshot.Sn
 	if err != nil {
 		return s.failure("load read markers", err)
 	}
-	counts, err := s.store.FeedItemCounts(ctx, userID, window, read)
+	live, err := user.LiveItems(ctx)
 	if err != nil {
-		return s.failure("count live feed items", err)
+		return s.failure("load live items for counts", err)
 	}
-	feeds, _, err := user.Feeds(ctx)
-	if err != nil {
-		return s.failure("load feeds for item counts", err)
-	}
-	allowed := make(map[string]bool, len(feeds))
-	for _, feed := range feeds {
-		allowed[feed.FeedID] = true
-	}
-	for feedID := range counts {
-		if !allowed[feedID] {
-			delete(counts, feedID)
+	counts := make(map[string]domain.FeedItemCount)
+	counted := make(map[string]bool, len(live))
+	for _, item := range live {
+		if counted[item.ItemID] || !window.Contains(item.FetchedTS) {
+			continue
 		}
+		counted[item.ItemID] = true
+		count := counts[item.FeedID]
+		count.All++
+		if !read[item.ItemID] {
+			count.Unread++
+		}
+		counts[item.FeedID] = count
 	}
 	return response(http.StatusOK, map[string]any{"feeds": counts})
 }

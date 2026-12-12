@@ -754,59 +754,54 @@ func (s *Store) Items(ctx context.Context, userID string, order domain.Order, en
 	return items, next, err
 }
 
-// FeedItemCounts returns per-feed totals for the retained live-item window.
-// It deliberately does not use Feed.ItemCount, which is a lifetime ingest
-// counter and therefore includes expired and read items.
-func (s *Store) FeedItemCounts(ctx context.Context, userID string, window domain.FetchWindow, snapshot map[string]bool) (map[string]domain.FeedItemCount, error) {
-	readItemIDs, err := s.readSnapshot(ctx, userID, snapshot)
-	if err != nil {
-		return nil, err
+// LiveItemIndex returns an entry for every live Item row of the user, oldest
+// published first, for the Request snapshot's live Item index. It reads
+// eventually consistent.
+func (s *Store) LiveItemIndex(ctx context.Context, userID string) ([]domain.LiveItemEntry, error) {
+	return s.liveItemEntries(ctx, &dynamodb.QueryInput{
+		KeyConditionExpression: aws.String("PK = :pk AND begins_with(SK, :prefix)"),
+		FilterExpression:       aws.String("#ttl > :now"),
+	}, userID)
+}
+
+// UnreadItemIndex returns an entry for every live Item row in the user's
+// sparse unread index, which every new Item joins on ingest. Unread rows are
+// a subset of live rows, so it never costs more than LiveItemIndex. The index
+// is eventually consistent, and a row it has not dropped yet may be Read.
+func (s *Store) UnreadItemIndex(ctx context.Context, userID string) ([]domain.LiveItemEntry, error) {
+	return s.liveItemEntries(ctx, &dynamodb.QueryInput{
+		IndexName:              aws.String("unread-by-score"),
+		KeyConditionExpression: aws.String("unread_pk = :pk"),
+		// Kept copies share unread_pk's PK but not the I# prefix.
+		FilterExpression: aws.String("#ttl > :now AND begins_with(SK, :prefix)"),
+	}, userID)
+}
+
+// liveItemEntries pages through input, which sets its index, key condition
+// and filter over :pk, :prefix and :now.
+func (s *Store) liveItemEntries(ctx context.Context, input *dynamodb.QueryInput, userID string) ([]domain.LiveItemEntry, error) {
+	input.TableName = aws.String(s.table)
+	input.ProjectionExpression = aws.String("item_id, feed_id, fetched_ts, #ttl")
+	input.ExpressionAttributeNames = map[string]string{"#ttl": "ttl"}
+	input.ExpressionAttributeValues = map[string]types.AttributeValue{
+		":pk":     &types.AttributeValueMemberS{Value: domain.UserPK(userID)},
+		":prefix": &types.AttributeValueMemberS{Value: "I#"},
+		":now":    &types.AttributeValueMemberN{Value: strconv.FormatInt(time.Now().Unix(), 10)},
 	}
-	counts := make(map[string]domain.FeedItemCount)
-	seenItemIDs := make(map[string]bool)
-	var start map[string]types.AttributeValue
+	entries := []domain.LiveItemEntry{}
 	for {
-		response, err := s.db.Query(ctx, &dynamodb.QueryInput{
-			TableName:              aws.String(s.table),
-			KeyConditionExpression: aws.String("PK = :pk AND begins_with(SK, :prefix)"),
-			FilterExpression:       aws.String("#ttl > :now"),
-			ProjectionExpression:   aws.String("item_id, feed_id, fetched_ts"),
-			ExpressionAttributeNames: map[string]string{
-				"#ttl": "ttl",
-			},
-			ExpressionAttributeValues: map[string]types.AttributeValue{
-				":pk":     &types.AttributeValueMemberS{Value: domain.UserPK(userID)},
-				":prefix": &types.AttributeValueMemberS{Value: "I#"},
-				":now":    &types.AttributeValueMemberN{Value: strconv.FormatInt(time.Now().Unix(), 10)},
-			},
-			ExclusiveStartKey: start,
-		})
+		response, err := s.db.Query(ctx, input)
 		if err != nil {
 			return nil, err
 		}
-		var page []struct {
-			ItemID    string `dynamodbav:"item_id"`
-			FeedID    string `dynamodbav:"feed_id"`
-			FetchedTS string `dynamodbav:"fetched_ts"`
-		}
+		var page []domain.LiveItemEntry
 		if err := attributevalue.UnmarshalListOfMaps(response.Items, &page); err != nil {
 			return nil, err
 		}
-		for _, item := range page {
-			if item.FeedID == "" || seenItemIDs[item.ItemID] || !window.Contains(item.FetchedTS) {
-				continue
-			}
-			seenItemIDs[item.ItemID] = true
-			count := counts[item.FeedID]
-			count.All++
-			if !readItemIDs[item.ItemID] {
-				count.Unread++
-			}
-			counts[item.FeedID] = count
-		}
-		start = response.LastEvaluatedKey
-		if len(start) == 0 {
-			return counts, nil
+		entries = append(entries, page...)
+		input.ExclusiveStartKey = response.LastEvaluatedKey
+		if len(input.ExclusiveStartKey) == 0 {
+			return entries, nil
 		}
 	}
 }

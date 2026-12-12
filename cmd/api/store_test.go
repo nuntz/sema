@@ -13,16 +13,15 @@ import (
 )
 
 type fakeAPIStore struct {
-	ensureUser     func(ctx context.Context, userID, email string) error
-	user           func(ctx context.Context, userID string) (domain.User, error)
-	updateUser     func(ctx context.Context, userID string, order *domain.Order, position, tag, feed *string) error
-	feed           func(ctx context.Context, userID, feedID string) (domain.Feed, error)
-	feedItemCounts func(ctx context.Context, userID string, window domain.FetchWindow, snapshot map[string]bool) (map[string]domain.FeedItemCount, error)
-	itemsForFeeds  func(ctx context.Context, userID string, order domain.Order, encodedCursor string, limit int, includeRead, fillFilteredPage bool, allowedFeedIDs, excludeItemIDs map[string]bool, window domain.FetchWindow, snapshot map[string]bool) ([]domain.Item, string, *domain.Item, error)
-	cluster        func(ctx context.Context, userID, clusterID string) (domain.Cluster, error)
-	clusters       func(ctx context.Context, userID string) ([]domain.Cluster, error)
-	searchItems    func(ctx context.Context, userID, prefix string, terms []string, limit int, allowedFeedIDs map[string]bool) ([]domain.Item, error)
-	resolve        func(ctx context.Context, userID string, ids []string, snapshot map[string]bool) ([]domain.Item, error)
+	ensureUser    func(ctx context.Context, userID, email string) error
+	user          func(ctx context.Context, userID string) (domain.User, error)
+	updateUser    func(ctx context.Context, userID string, order *domain.Order, position, tag, feed *string) error
+	feed          func(ctx context.Context, userID, feedID string) (domain.Feed, error)
+	itemsForFeeds func(ctx context.Context, userID string, order domain.Order, encodedCursor string, limit int, includeRead, fillFilteredPage bool, allowedFeedIDs, excludeItemIDs map[string]bool, window domain.FetchWindow, snapshot map[string]bool) ([]domain.Item, string, *domain.Item, error)
+	cluster       func(ctx context.Context, userID, clusterID string) (domain.Cluster, error)
+	clusters      func(ctx context.Context, userID string) ([]domain.Cluster, error)
+	searchItems   func(ctx context.Context, userID, prefix string, terms []string, limit int, allowedFeedIDs map[string]bool) ([]domain.Item, error)
+	resolve       func(ctx context.Context, userID string, ids []string, snapshot map[string]bool) ([]domain.Item, error)
 	// resolveConsistent and signalValuesConsistent serve the strongly
 	// consistent reads; unset, they find nothing, like resolve and
 	// signalValues.
@@ -54,9 +53,6 @@ func (f *fakeAPIStore) Feed(ctx context.Context, userID, feedID string) (domain.
 		return domain.Feed{}, store.ErrNotFound
 	}
 	return f.feed(ctx, userID, feedID)
-}
-func (f *fakeAPIStore) FeedItemCounts(ctx context.Context, userID string, window domain.FetchWindow, snapshot map[string]bool) (map[string]domain.FeedItemCount, error) {
-	return f.feedItemCounts(ctx, userID, window, snapshot)
 }
 func (f *fakeAPIStore) ItemsForFeeds(ctx context.Context, userID string, order domain.Order, encodedCursor string, limit int, includeRead, fillFilteredPage bool, allowedFeedIDs, excludeItemIDs map[string]bool, window domain.FetchWindow, snapshot map[string]bool) ([]domain.Item, string, *domain.Item, error) {
 	if f.itemsForFeeds == nil {
@@ -216,6 +212,12 @@ func (f *fakeSnapshotStore) SaveFeeds(ctx context.Context, _ string, feeds []dom
 }
 func (*fakeSnapshotStore) DeleteFeed(context.Context, string, string) (int64, error) {
 	return 0, nil
+}
+func (*fakeSnapshotStore) LiveItemIndex(context.Context, string) ([]domain.LiveItemEntry, error) {
+	return nil, nil
+}
+func (*fakeSnapshotStore) UnreadItemIndex(context.Context, string) ([]domain.LiveItemEntry, error) {
+	return nil, nil
 }
 func (*fakeSnapshotStore) FeedbackVersion(context.Context, string) (int64, error) { return 0, nil }
 func (*fakeSnapshotStore) SetHeart(context.Context, string, string, bool) (string, int, error) {

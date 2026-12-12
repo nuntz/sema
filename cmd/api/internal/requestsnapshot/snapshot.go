@@ -5,13 +5,14 @@
 // changing this package.
 //
 // A Request snapshot is one user's state for one API request: each kind loads
-// lazily, at most once, labelled with the per-user version row read strongly
-// consistent before it, and stays fixed for the rest of the request apart
-// from the request's own writes. Every write that moves a version goes
+// lazily, at most once, and stays fixed for the rest of the request apart
+// from the request's own writes. Each kind but the live Item index is
+// labelled with the per-user version row read strongly consistent before it. Every write that moves a version goes
 // through the Snapshot, which patches or drops the instance's cached copy.
 //
-// The kinds are Read markers (READ_VERSION), Feed lists (FEED_VERSION) and
-// rendered Stories. Stories are derived: the caller renders them from the
+// The kinds are Read markers (READ_VERSION), Feed lists (FEED_VERSION),
+// rendered Stories and the live Item index, which has no version row and
+// states its own staleness bound (liveIndex). Stories are derived: the caller renders them from the
 // Snapshot's Read markers and Feeds, and they are labelled with all three
 // versions, FEEDBACK_VERSION included, so a Read, Feed edit, Boost, Bury,
 // Keep or Unkeep on any instance renders them again. A write error drops the
@@ -43,6 +44,9 @@ type Store interface {
 	SaveFeeds(ctx context.Context, userID string, feeds []domain.Feed) (int64, error)
 	DeleteFeed(ctx context.Context, userID, feedID string) (int64, error)
 
+	LiveItemIndex(ctx context.Context, userID string) ([]domain.LiveItemEntry, error)
+	UnreadItemIndex(ctx context.Context, userID string) ([]domain.LiveItemEntry, error)
+
 	FeedbackVersion(ctx context.Context, userID string) (int64, error)
 	SetHeart(ctx context.Context, userID, itemID string, hearted bool) (archiveSK string, heartCount int, err error)
 	SetSignal(ctx context.Context, userID string, item domain.Item, value int) error
@@ -61,6 +65,7 @@ type Cache struct {
 	feeds         *entries[string, int64, []domain.Feed]
 	detailedFeeds *entries[string, int64, []domain.Feed]
 	stories       *entries[storyKey, storyVersions, any]
+	live          *entries[string, struct{}, *liveIndex]
 }
 
 // NewCache returns an empty Cache over store that tells time with now, or
@@ -76,6 +81,7 @@ func NewCache(store Store, now func() time.Time) *Cache {
 		feeds:         newEntries[string, int64, []domain.Feed](feedTTL),
 		detailedFeeds: newEntries[string, int64, []domain.Feed](feedTTL),
 		stories:       newEntries[storyKey, storyVersions, any](storyTTL),
+		live:          newEntries[string, struct{}, *liveIndex](liveTTL),
 	}
 }
 
@@ -88,7 +94,7 @@ func (c *Cache) Snapshot(userID string) *Snapshot {
 // Snapshot is one user's state for one request. It is safe for concurrent
 // use, and each kind still loads only once. Each kind has its own lock, held
 // across its loads and writes, so one kind's load may use another kind:
-// rendering Stories reads Read markers and Feeds.
+// rendering Stories reads Read markers and Feeds, and live Items read Feeds.
 type Snapshot struct {
 	cache  *Cache
 	userID string
@@ -104,6 +110,9 @@ type Snapshot struct {
 
 	storyMu sync.Mutex
 	renders map[storyRender]any
+
+	liveMu sync.Mutex
+	live   []domain.LiveItemEntry
 
 	outcomesMu sync.Mutex
 	outcomes   map[string]string
@@ -216,8 +225,8 @@ func patchRead(markers map[string]bool, ids []string, read bool) map[string]bool
 }
 
 // CacheOutcomes returns each kind's cache outcome for this request, by its
-// request event field name: ReadCache, FeedCache and StoryCache. Each records
-// the first load's outcome, so a later hit in the same request can't hide an
+// request event field name: ReadCache, FeedCache, StoryCache and LiveIndex.
+// Each records the first load's outcome, so a later hit in the same request can't hide an
 // earlier miss.
 func (s *Snapshot) CacheOutcomes() map[string]string {
 	s.outcomesMu.Lock()

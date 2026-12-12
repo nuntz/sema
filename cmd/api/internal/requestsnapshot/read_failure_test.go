@@ -53,6 +53,14 @@ func (s *scriptedStore) LoadReadMarkers(context.Context, string) (map[string]boo
 	return copied, nil
 }
 
+func (*scriptedStore) LiveItemIndex(context.Context, string) ([]domain.LiveItemEntry, error) {
+	return nil, nil
+}
+
+func (*scriptedStore) UnreadItemIndex(context.Context, string) ([]domain.LiveItemEntry, error) {
+	return nil, nil
+}
+
 func (s *scriptedStore) SetRead(context.Context, string, []string, bool) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

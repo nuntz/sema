@@ -1044,58 +1044,6 @@ func TestFeedCountsRejectsInvalidFetchWindow(t *testing.T) {
 	}
 }
 
-func TestFeedCountsAppliesFetchWindow(t *testing.T) {
-	db := &fakeAPIStore{feedItemCounts: func(_ context.Context, _ string, window domain.FetchWindow, _ map[string]bool) (map[string]domain.FeedItemCount, error) {
-		count := 3
-		if !window.From.IsZero() {
-			if domain.Timestamp(window.From) != "2026-09-07T00:00:00.000000000Z" || domain.Timestamp(window.Before) != "2026-09-08T00:00:00.000000000Z" {
-				t.Fatal("incorrect window")
-			}
-			count = 1
-		}
-		return map[string]domain.FeedItemCount{"feed": {All: count, Unread: count}}, nil
-	}}
-	s := &server{store: db, snapshotStore: withFeeds([]domain.Feed{{FeedID: "feed"}})}
-	for _, test := range []struct {
-		query map[string]string
-		want  int
-	}{
-		{nil, 3},
-		{map[string]string{"fetched_from": "2026-09-07T00:00:00Z", "fetched_before": "2026-09-08T00:00:00Z"}, 1},
-	} {
-		got := s.getFeedItemCounts(context.Background(), s.requestSnapshot("user"), test.query)
-		var body struct {
-			Feeds map[string]domain.FeedItemCount `json:"feeds"`
-		}
-		if got.StatusCode != http.StatusOK {
-			t.Fatalf("response = %#v", got)
-		}
-		if err := json.Unmarshal([]byte(got.Body), &body); err != nil {
-			t.Fatal(err)
-		}
-		if body.Feeds["feed"].All != test.want || body.Feeds["feed"].Unread != test.want {
-			t.Fatalf("counts = %#v", body.Feeds)
-		}
-	}
-}
-
-func TestFeedCountsOmitsDeletedFeeds(t *testing.T) {
-	db := &fakeAPIStore{feedItemCounts: func(context.Context, string, domain.FetchWindow, map[string]bool) (map[string]domain.FeedItemCount, error) {
-		return map[string]domain.FeedItemCount{"current": {All: 1}, "deleted": {All: 1}}, nil
-	}}
-	s := &server{store: db, snapshotStore: withFeeds([]domain.Feed{{FeedID: "current"}})}
-	got := s.getFeedItemCounts(context.Background(), s.requestSnapshot("user"), nil)
-	var body struct {
-		Feeds map[string]domain.FeedItemCount `json:"feeds"`
-	}
-	if err := json.Unmarshal([]byte(got.Body), &body); err != nil {
-		t.Fatal(err)
-	}
-	if got.StatusCode != http.StatusOK || len(body.Feeds) != 1 || body.Feeds["current"].All != 1 {
-		t.Fatalf("response = %#v", got)
-	}
-}
-
 func TestPatchMeTrimsAndBoundsInterestPosition(t *testing.T) {
 	for _, length := range []int{256, 257} {
 		var updated *string

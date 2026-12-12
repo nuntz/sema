@@ -128,68 +128,51 @@ func TestListItemProjectionReflectsAllStoredFieldsExceptLargeSearchFields(t *tes
 	}
 }
 
-func TestFeedItemCountsUsesRetainedItemsAndReadMarkers(t *testing.T) {
-	now := time.Now().UTC()
-	marshal := func(id, feedID string) map[string]types.AttributeValue {
-		item, err := attributevalue.MarshalMap(domain.Item{
-			PK: domain.UserPK("user"), SK: domain.ItemSK(now, id), ItemID: id,
-			FeedID: feedID, FetchedTS: now.Format(time.RFC3339Nano), TTL: now.Add(time.Hour).Unix(),
+// Both live Item index reads page to the end, eventually consistent, and
+// read only live Item rows: the unread one through the sparse unread index.
+func TestLiveItemIndexReadsPageThroughLiveRows(t *testing.T) {
+	for _, read := range []struct {
+		name  string
+		index string
+		load  func(*Store) ([]domain.LiveItemEntry, error)
+	}{
+		{"live", "", func(s *Store) ([]domain.LiveItemEntry, error) { return s.LiveItemIndex(context.Background(), "user") }},
+		{"unread", "unread-by-score", func(s *Store) ([]domain.LiveItemEntry, error) {
+			return s.UnreadItemIndex(context.Background(), "user")
+		}},
+	} {
+		t.Run(read.name, func(t *testing.T) {
+			calls := 0
+			db := &fakeDynamoDB{query: func(input *dynamodb.QueryInput) (*dynamodb.QueryOutput, error) {
+				calls++
+				if aws.ToBool(input.ConsistentRead) || aws.ToString(input.IndexName) != read.index ||
+					!strings.Contains(aws.ToString(input.FilterExpression), "#ttl > :now") {
+					t.Fatalf("query = %#v", input)
+				}
+				row, err := attributevalue.MarshalMap(domain.Item{
+					PK: domain.UserPK("user"), SK: "I#" + strconv.Itoa(calls), ItemID: strconv.Itoa(calls),
+					FeedID: "feed", FetchedTS: "fetched", TTL: 42,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				output := &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{row}}
+				if calls == 1 {
+					output.LastEvaluatedKey = key("U#user", "I#1")
+				} else if input.ExclusiveStartKey == nil {
+					t.Fatal("second page did not start after the first")
+				}
+				return output, nil
+			}}
+			got, err := read.load(New(db, nil, "table", "", ""))
+			want := []domain.LiveItemEntry{
+				{ItemID: "1", FeedID: "feed", FetchedTS: "fetched", TTL: 42},
+				{ItemID: "2", FeedID: "feed", FetchedTS: "fetched", TTL: 42},
+			}
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("entries = %#v, %v, want %#v", got, err, want)
+			}
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return item
-	}
-	db := &fakeDynamoDB{query: func(input *dynamodb.QueryInput) (*dynamodb.QueryOutput, error) {
-		prefix := input.ExpressionAttributeValues[":prefix"].(*types.AttributeValueMemberS).Value
-		if prefix == "R#" {
-			return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{
-				{"SK": &types.AttributeValueMemberS{Value: domain.ReadSK("read")}},
-			}}, nil
-		}
-		if aws.ToBool(input.ConsistentRead) {
-			t.Fatal("badge counts must use eventually consistent reads")
-		}
-		if aws.ToString(input.FilterExpression) != "#ttl > :now" || aws.ToString(input.ProjectionExpression) != "item_id, feed_id, fetched_ts" {
-			t.Fatalf("item count query = %#v", input)
-		}
-		return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{
-			marshal("read", "alpha"),
-			marshal("unread", "alpha"),
-			marshal("unread", "alpha"),
-			marshal("other", "beta"),
-		}}, nil
-	}}
-
-	got, err := New(db, nil, "table", "", "").FeedItemCounts(context.Background(), "user", domain.FetchWindow{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]domain.FeedItemCount{
-		"alpha": {All: 2, Unread: 1},
-		"beta":  {All: 1, Unread: 1},
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("feed item counts = %#v, want %#v", got, want)
-	}
-}
-
-func TestFeedItemCountsExcludesOutsideWindow(t *testing.T) {
-	now := time.Now().UTC()
-	db := &fakeDynamoDB{query: func(input *dynamodb.QueryInput) (*dynamodb.QueryOutput, error) {
-		if input.ExpressionAttributeValues[":prefix"].(*types.AttributeValueMemberS).Value == "R#" {
-			return &dynamodb.QueryOutput{}, nil
-		}
-		var items []map[string]types.AttributeValue
-		for i, ts := range []time.Time{now.Add(-time.Hour), now, now.Add(time.Hour)} {
-			item, _ := attributevalue.MarshalMap(domain.Item{ItemID: strconv.Itoa(i), FeedID: "feed", FetchedTS: ts.Format(time.RFC3339Nano)})
-			items = append(items, item)
-		}
-		return &dynamodb.QueryOutput{Items: items}, nil
-	}}
-	got, err := New(db, nil, "table", "", "").FeedItemCounts(context.Background(), "user", domain.FetchWindow{From: now, Before: now.Add(time.Hour)}, nil)
-	if err != nil || got["feed"].All != 1 || got["feed"].Unread != 1 {
-		t.Fatalf("counts = %#v, %v", got, err)
 	}
 }
 
@@ -2223,10 +2206,6 @@ func TestInjectedReadMarkers(t *testing.T) {
 	items, _, anchor, err := s.ItemsForFeeds(context.Background(), "user", domain.OrderChrono, "", 100, false, false, nil, nil, domain.FetchWindow{}, snapshot)
 	if err != nil || len(items) != 0 || anchor == nil || anchor.ItemID != "item" {
 		t.Fatalf("items=%v anchor=%v err=%v", items, anchor, err)
-	}
-	counts, err := s.FeedItemCounts(context.Background(), "user", domain.FetchWindow{}, snapshot)
-	if err != nil || counts["feed"].All != 1 || counts["feed"].Unread != 0 {
-		t.Fatalf("counts=%v err=%v", counts, err)
 	}
 }
 
