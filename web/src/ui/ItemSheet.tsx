@@ -31,7 +31,7 @@ export function ItemSheet(props: {
   onSimilar(): void;
   onCopy(): void;
   /** The Item's Reason, the sheet's first line where it has one (#181). */
-  reason?: string;
+  reason: string | undefined;
   /** Leads the header's second line, such as a Story's Source count. */
   context?: JSX.Element;
   /** Rows above Boost, such as a Story's headlines and the Peek. */

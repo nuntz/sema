@@ -299,6 +299,8 @@ export function StoryCell(props: StoryCellProps) {
                     unreadDot={leadReadVisuals().unreadDot}
                     archive={props.archive ?? false}
                     effectiveSize="M"
+                    // A Story shows no Reason, for now (#181).
+                    reason={undefined}
                     story={true}
                     onUndo={() => props.onSignal(item, 0)}
                     dimmed={leadReadVisuals().dimmed}

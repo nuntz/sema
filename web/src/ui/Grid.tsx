@@ -1804,7 +1804,8 @@ function GridContent(props: GridProps) {
             onHeart={() => props.actions.onHeart(item)}
             onSimilar={() => props.actions.onSimilar(item)}
             onCopy={() => props.actions.onCopy(item)}
-            reason={sheetStory() ? "" : reasonFor(item)}
+            // A Story shows no Reason, for now (#181).
+            reason={sheetStory() ? undefined : reasonFor(item)}
             context={
               <Show when={sheetStory()} keyed>
                 {(story) => (
@@ -2047,8 +2048,9 @@ export function CellCopy(props: {
   archive: boolean;
   effectiveSize: "S" | "M" | "L";
   /** The Reason, which takes the feed line's place under hover and the
-   * Cursor where the line holds it whole (#181). */
-  reason?: string;
+   * Cursor where the line holds it whole; none on an S cell or a Story
+   * (#181). */
+  reason: string | undefined;
   dimmed?: boolean;
   /** Makes the feed name a Scope target; withheld on a phone, where Scope
    * by Feed is in the long-press sheet (#97). */
