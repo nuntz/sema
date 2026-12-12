@@ -11,7 +11,7 @@ import {
   redditPrimaryRoute,
 } from "../reddit-item";
 import { excerptMarks, matchReason } from "../search";
-import type { SignalValue } from "../signal-feedback";
+import { keptBuryLabel, type SignalValue } from "../signal-feedback";
 import type { Item } from "../types";
 import { isVideoItem } from "../video-item";
 import { phoneViewportQuery } from "../viewport";
@@ -418,8 +418,7 @@ function matchActions(cell: {
     {
       class: "bury",
       icon: () => "bury",
-      label: () =>
-        cell.eligible().bury ? "Bury" : "Kept items can't be buried",
+      label: () => (cell.eligible().bury ? "Bury" : keptBuryLabel),
       pressed: () => cell.item().signal === -1,
       disabled: () => !cell.eligible().bury,
       run: () => {

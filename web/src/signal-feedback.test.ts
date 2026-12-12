@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buryDisabled,
   clusterActions,
+  keepActionLabel,
   nextSignalNotice,
   signalActionLabel,
   signalWhy,
@@ -29,16 +30,21 @@ describe("cell feedback", () => {
     for (const size of ["M", "L"] as const)
       expect(clusterActions(size)).toEqual(["boost", "bury", "keep", "more"]);
   });
-  it("blocks bury for kept items and explains the disabled action", () => {
+  it("blocks Bury for Kept Items and explains the disabled action", () => {
     expect(buryDisabled({ hearted: true })).toBe(true);
     expect(buryDisabled({ hearted: false })).toBe(false);
+    // Running copy capitalises glossary nouns (DESIGN.md, Voice; #184).
     expect(signalActionLabel(1, "bury", true)).toBe(
-      "Kept items can't be buried",
+      "Kept Items can't be buried",
     );
     expect(signalActionLabel(0, "boost", false)).toBe("Boost (+)");
     expect(signalActionLabel(1, "boost", true)).toBe("Boosted (+ to undo)");
     expect(signalActionLabel(0, "bury", false)).toBe("Bury (−)");
     expect(signalActionLabel(-1, "bury", false)).toBe("Buried (− to undo)");
+  });
+  it("names Keep with its key and its state, as Boost and Bury are (#184)", () => {
+    expect(keepActionLabel(false)).toBe("Keep (f)");
+    expect(keepActionLabel(true)).toBe("Kept (f to unkeep)");
   });
 });
 

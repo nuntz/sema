@@ -312,6 +312,15 @@ A 7px Marker Lime circle. It enters in 100ms and leaves with a 140ms scale-and-f
 - **Video Peek and Dock:** one stage, with a strip above the 16:9 frame: the Item title in Instrument Sans, then Flip and Close in the Peek, or Expand and Close in the Dock. A phone's Dock drops the title, which has no room to be read there.
 - **Motion:** sheets and drawers enter in 180ms ease-out. The reader slides on `cubic-bezier(.2, .75, .2, 1)` at 200–220ms, and phone toolbars on `cubic-bezier(.32, .72, 0, 1)`. What moves follows the last input (`web/src/input-modality.ts`, #88): the reader slides only for touch, where the slide is how its swipe lands; the grid's Peeks, the reader's Peek and the Dock move for any pointer; and nothing slides for a key. A pointer grows a Peek from its cell in 180ms, moves the Dock in 220ms and fades it out over 140ms on Close; a key opens, zooms, Docks and closes them in place (#135). Similar moves like the Peek: it slides in and out in 180ms for a pointer or a finger, and opens and closes in place for a key (#151). The Feeds drawer and Add feed move only for a pointer or a finger: from 724px the drawer slides in from the right and Add feed rises a little as it fades in, below 724px both rise from the bottom, each over 180ms ease-out, and a pointer close fades them out over 140ms; a key opens and closes them in place (#157).
 
+## Voice
+
+Copy is plain and exact, in the glossary's words (`GLOSSARY.md`, PRODUCT.md's Voice).
+
+### Named Rules
+**The Glossary Case Rule.** Running copy capitalises the glossary's nouns: Item, Kept Item, Feed, Story ("You cleared 14 Items", "Kept Items can't be buried"). Buttons keep verbs and states lowercase ("Mark the rest read & clear"). Copy says what an action does in the glossary's terms: Clear marks nothing Read by itself, so the finish card reads "This marks the rest Read and Clears the grid. New Items show as they arrive."
+
+**The Named State Rule.** A cell's Boost, Bury and Keep name their key and their state, as the tooltip and the accessible name: "Boost (+)" then "Boosted (+ to undo)", "Bury (−)" then "Buried (− to undo)", "Keep (f)" then "Kept (f to unkeep)".
+
 ## Do's and Don'ts
 
 ### Do:

@@ -1904,7 +1904,11 @@ for (const width of [1440, 390]) {
     await expect(
       card.getByRole("heading", { name: "Everything loaded is behind you" }),
     ).toBeVisible();
-    await expect(card.locator(".finish-card__copy p")).not.toHaveText(/\d/);
+    // GLOSSARY: Clear marks nothing Read by itself, so the body says the
+    // button does both (#184).
+    await expect(card.locator(".finish-card__copy p")).toHaveText(
+      "This marks the rest Read and Clears the grid. New Items show as they arrive.",
+    );
     const finish = card.getByRole("button", {
       name: "Mark the rest read & clear",
       exact: true,

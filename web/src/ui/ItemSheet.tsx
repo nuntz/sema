@@ -3,7 +3,7 @@ import { Portal } from "solid-js/web";
 import { relativeTime } from "../clock";
 import { Icon } from "../components/Icon";
 import { gridSourceName, headlineText } from "../grid-display";
-import type { SignalValue } from "../signal-feedback";
+import { keptBuryLabel, type SignalValue } from "../signal-feedback";
 import type { Item } from "../types";
 import { keepTabInside } from "./sheet-focus";
 import { useSheetDrag } from "./use-sheet-drag";
@@ -154,9 +154,7 @@ export function ItemSheet(props: {
               type="button"
               classList={{ selected: item().signal === -1 }}
               disabled={!props.eligible.bury}
-              aria-label={
-                props.eligible.bury ? "Bury" : "Kept items can't be buried"
-              }
+              aria-label={props.eligible.bury ? "Bury" : keptBuryLabel}
               onClick={() => {
                 if (props.eligible.bury) signal(item().signal === -1 ? 0 : -1);
               }}
