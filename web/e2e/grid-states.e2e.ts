@@ -396,6 +396,8 @@ for (const width of [phoneViewportMaxWidth - 1, 1280]) {
     await expect(archived).toBeVisible();
     await expect(archived).toHaveAccessibleName("Open Kept Item");
     // Its end counts Items, a glossary noun, in capitals.
-    await expect(page.locator(".end-of-feed p")).toHaveText("1 Item. Nothing here expires.");
+    await expect(page.locator(".end-of-feed p")).toHaveText(
+      "1 Item. Nothing here expires.",
+    );
   });
 }
