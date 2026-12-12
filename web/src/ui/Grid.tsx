@@ -1487,12 +1487,10 @@ function GridContent(props: GridProps) {
                             >
                               <span
                                 class="cell-age"
-                                title={publishedDate(
-                                  item().hearted_ts || item().published_ts,
-                                )}
+                                title={publishedDate(keptAt(item()))}
                               >
                                 {`${compactCorner() ? "" : "kept "}${relativeTime(
-                                  item().hearted_ts || item().published_ts,
+                                  keptAt(item()),
                                 )}`}
                               </span>
                             </Show>
@@ -2039,6 +2037,11 @@ function VideoPlay(props: { label: string; small: boolean; onPlay(): void }) {
   );
 }
 
+/** When an Archive Item was Kept, or else published. */
+function keptAt(item: Item) {
+  return item.hearted_ts || item.published_ts;
+}
+
 export function CellCopy(props: {
   item: Item;
   unreadDot: boolean;
@@ -2130,10 +2133,17 @@ export function CellCopy(props: {
             </small>
           )}
         </Show>
-        <span class="refined-age">
-          <span class="age-separator">· </span>
-          {relativeTime(props.item.published_ts)}
-        </span>
+        <Show
+          when={props.archive}
+          fallback={
+            <span class="refined-age">
+              <span class="age-separator">· </span>
+              {relativeTime(props.item.published_ts)}
+            </span>
+          }
+        >
+          <KeptAge at={keptAt(props.item)} />
+        </Show>
         <Show when={props.item.read && !props.archive}>
           <ReadMark />
         </Show>
@@ -2165,6 +2175,29 @@ export function FittedSummary(props: { text: string }) {
   let summary!: HTMLParagraphElement;
   onMount(() => onCleanup(fitSummaryLines(summary)));
   return <p ref={summary}>{props.text}</p>;
+}
+
+/** An Archive cell's kept age on its bottom line, which a text-only cell
+ * shows, its corner holding the Kept marker alone (#180). Where "kept" would
+ * cut the feed name, the age stands alone (`data-kept` on the line), the
+ * corner's fitted form (#93, #181). */
+function KeptAge(props: { at: string }) {
+  let age!: HTMLSpanElement;
+  createLineFit(
+    () => age.parentElement ?? undefined,
+    "data-kept",
+    ["word", "age"],
+    (line) =>
+      whole(line.querySelector(":scope > :is(.cell-feed, .story-feed)")),
+    () => props.at,
+  );
+  return (
+    <span class="refined-age" ref={age}>
+      <span class="age-separator">· </span>
+      <span class="refined-kept-word">kept </span>
+      {relativeTime(props.at)}
+    </span>
+  );
 }
 
 /** A Read cell's "✓ read", which ends its feed line. Where the word would

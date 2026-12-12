@@ -2695,7 +2695,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .refined-grid .grid-row > .grid-cell.text-cell:not(.story-card) > .cell-corner :is(.unread-dot, .cell-age) { display: none; }
 .refined-grid .grid-row > .grid-cell.text-cell:not(.story-card):has(> .cell-corner .has-expiry) .cell-meta .refined-age { display: none; }
 /* An Archive text-only cell's corner holds its Kept marker, as a photo's
-   does; its age stays on the bottom line, as on any text-only cell (#95). */
+   does; its kept age stays on the bottom line, as any text-only cell's age
+   does (#95, #180). */
 .refined-grid .grid-row > .grid-cell.archive-cell.text-cell:not(.story-card) > .cell-corner { display: flex; }
 .refined-grid .grid-row > .grid-cell.text-cell.size-s:not(.story-card) > .cell-corner { top: 7px; }
 .refined-grid .grid-row > .grid-cell.text-cell:not(.story-card) > .kept-marker { top: 7px; }
@@ -2769,6 +2770,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
    "read" (#98, #181). */
 .refined-grid .grid-row > .grid-cell:not(.text-cell):not(.no-media) :is(.cell-meta, .story-meta) > .refined-read-label { flex: none; overflow: visible; color: var(--media-fg-secondary); white-space: nowrap; }
 .refined-grid .grid-row > .grid-cell [data-read="glyph"] > .refined-read-label .refined-read-word { display: none; }
+/* An Archive text cell's kept age drops "kept" the same way (`KeptAge`). */
+.refined-grid .grid-row > .grid-cell [data-kept="age"] > .refined-age .refined-kept-word { display: none; }
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) > .cell-corner,
 .refined-grid .grid-row > .story-card:not(.no-media) .story-lead-shell > .cell-corner { display: flex; }
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) > .cell-corner .unread-dot,
@@ -2938,7 +2941,11 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .grid-cell .signal-actions button { width: var(--cell-action-size); height: var(--cell-action-size); margin: 0; border: 1px solid var(--signal-action-border); background: var(--signal-action-bg); color: var(--signal-action-fg); opacity: 0; pointer-events: none; transition: background 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, opacity 120ms ease-out; }
 .grid-cell .signal-actions button::before { content: none; }
 .grid-cell .signal-actions button .icon, .grid-cell .signal-mobile-chip .icon { color: inherit; }
-.grid-cell .signal-actions button[aria-pressed="true"], .grid-cell .signal-actions:has(button:focus-visible) button { opacity: 1; pointer-events: auto; }
+/* A pressed action is the cell's marker at rest, except an Archive grid
+   cell's Keep: there the corner's Kept marker is the one Kept form, and Keep,
+   as Unkeep, shows only in the hover and Cursor row (#180). An Archive result
+   keeps its pressed Keep as its mark. */
+.grid-cell:not(.archive-cell:not(.match-cell)) .signal-actions button[aria-pressed="true"], .grid-cell .signal-actions:has(button:focus-visible) button { opacity: 1; pointer-events: auto; }
 .grid-cell .signal-actions button:hover { background: var(--signal-action-hover-bg); border-color: var(--signal-action-active-border); color: var(--signal-action-hover-fg); }
 .grid-cell .signal-actions button:focus-visible { outline: 2px solid var(--signal-focus); outline-offset: 2px; box-shadow: none; }
 .grid-cell .signal-actions button.boost[aria-pressed="true"] { background: var(--accent-loud); border-color: transparent; color: var(--accent-ink); }
@@ -2946,7 +2953,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .grid-cell .signal-actions button:disabled { opacity: 0; cursor: default; }
 .grid-cell .signal-actions:has(button:focus-visible) button:disabled { opacity: .4; background: var(--signal-action-bg); color: var(--signal-action-fg); }
 .grid-cell.size-s .signal-actions button { width: var(--cell-action-size-s); height: var(--cell-action-size-s); }
-.grid-cell:has(.signal-actions button.heart) .kept-marker { display: none; }
+.grid-cell:not(.archive-cell):has(.signal-actions button.heart) .kept-marker { display: none; }
 .grid-cell.size-s .kept-marker { top: 40px; }
 /* The reveal gate (#177): one query for the action row under hover and the
    Cursor's focus, what gives way to it, and the text cell's tray, so the row
