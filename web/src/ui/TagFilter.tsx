@@ -78,6 +78,13 @@ export function TagFilter(props: {
         option.kind === "feed",
     ),
   );
+  // Before anything is typed, an empty list says why it is empty (#197).
+  const emptyCopy = () => {
+    if (query()) return "no matching scope";
+    if (props.feeds.length === 0) return "No Feeds yet";
+    if (props.feeds.every((feed) => feed.muted)) return "All Feeds muted";
+    return "no matching scope";
+  };
   const activeFeed = createMemo(() => feedScopeChip(props.value, props.feeds));
   // The current Scope's option is the selected one, marked with a check;
   // the highlight is the active descendant, which the arrow keys move.
@@ -192,7 +199,7 @@ export function TagFilter(props: {
                     aria-label="Scope to a tag or feed"
                     onClick={() => begin("all")}
                   >
-                    <Icon name="scope-filter" size={18} />
+                    <Icon name="hash" size={18} />
                   </button>
                 </Tooltip>
               </Show>
@@ -313,7 +320,7 @@ export function TagFilter(props: {
           <div id="grid-scope-options" class="grid-tag-menu" role="listbox">
             <Show
               when={matches().length > 0}
-              fallback={<span class="no-tag">no matching scope</span>}
+              fallback={<span class="no-tag">{emptyCopy()}</span>}
             >
               <Show when={tagMatches().length > 0}>
                 <span class="grid-scope-heading">Tags</span>

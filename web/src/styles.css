@@ -870,13 +870,15 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .segmented__item::before { content: ""; position: absolute; inset: var(--segmented-inset) 1px; border-radius: 6px; background: transparent; }
 .segmented__item:first-child::before { left: var(--segmented-inset); }
 .segmented__item:last-child::before { right: var(--segmented-inset); }
-.segmented__item > span { position: relative; }
+.segmented__item > span:not(.tooltip-bubble) { position: relative; }
 .segmented__item:hover { color: var(--chrome-fg-primary); }
 .segmented__item[aria-checked="true"] { color: var(--chrome-segment-active-fg); }
 .segmented__item[aria-checked="true"]::before { background: var(--chrome-segment-active-bg); }
 /* The header stays dark in both themes, so a locked segment dims with the
    chrome's own opacity, not the page's (1 on Proof Paper). */
-.segmented__item:disabled, .segmented__item:disabled:hover { color: var(--chrome-segment-inactive-fg); opacity: var(--chrome-disabled-opacity); }
+/* The locked segment dims its label, not itself, so its Tooltip stays whole. */
+.segmented__item:disabled, .segmented__item:disabled:hover { color: var(--chrome-segment-inactive-fg); cursor: default; }
+.segmented__item:disabled > span:not(.tooltip-bubble) { opacity: var(--chrome-disabled-opacity); }
 .segmented__item:focus-visible, .filter-button:focus-visible, .chrome-icon:focus-visible, .header-segments .chrome-btn:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--accent-loud); }
 .filter-button { white-space: nowrap; }
 .header-spacer { min-width: 8px; flex: 1; }
@@ -2383,6 +2385,16 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
      Search after it keeps its 14px outward reach clear of it (#104). */
   .archive-chip__close::after { inset: calc((100% - var(--touch-min)) / 2) 0 calc((100% - var(--touch-min)) / 2) calc(100% - var(--touch-min)); }
   .app-header .header-tools > .archive-chip + .search-slot { margin-left: calc(2 * var(--touch-reach) - var(--group-gap-icon)); }
+}
+@media (pointer: coarse) {
+  /* A press under touch steps the control's background once, the grid
+     cells' 80ms after the finger lands (`data-pressed`, touch-press.ts), and
+     never scales it (#197). A segment's fill is its ::before, the Scope and
+     Archive chips' parts wash their bone. */
+  .app-header [data-pressed]:not(.segmented__item) { background: var(--surface-chrome-hover); transform: none; }
+  .app-header .segmented__item[data-pressed]::before { background: var(--surface-chrome-hover); }
+  .app-header .segmented__item[aria-checked="true"][data-pressed]::before { background: var(--primary-button-active); }
+  .app-header :is(.active-tag-chip, .archive-chip) [data-pressed] { background: color-mix(in srgb, currentColor 14%, transparent); }
 }
 
 /* The desktop reader header under a finger (#120): each control keeps its drawn

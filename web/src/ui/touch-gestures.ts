@@ -1,5 +1,8 @@
 export type SwipeAxis = "pending" | "horizontal" | "vertical";
 export const LONG_PRESS_MS = 420;
+/** How long a finger rests on a control before its press shows, so a scroll
+ * that starts on it doesn't flash it (#177). */
+export const PRESS_DELAY_MS = 80;
 
 export interface SwipeGesture {
   startX: number;
