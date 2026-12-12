@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  type ActionBand,
+  actionBandRow,
+  bandFit,
   buryDisabled,
   clusterActions,
   nextSignalNotice,
@@ -39,6 +42,73 @@ describe("cell feedback", () => {
     expect(signalActionLabel(1, "boost", true)).toBe("Boosted (+ to undo)");
     expect(signalActionLabel(0, "bury", false)).toBe("Bury (−)");
     expect(signalActionLabel(-1, "bury", false)).toBe("Buried (− to undo)");
+  });
+});
+
+describe("measured action band", () => {
+  // 26px buttons 5px apart from a 7px inset: each button takes 31px.
+  const band = (first: number, next = first): ActionBand => ({
+    start: 7,
+    first,
+    next,
+    button: 26,
+    gap: 5,
+  });
+
+  it("counts whole buttons, gapped from each other, clear of the band's end", () => {
+    expect(bandFit(band(0), 7 + 4 * 31 - 5)).toBe(4);
+    expect(bandFit(band(0), 7 + 4 * 31 - 6)).toBe(3);
+    expect(bandFit(band(0), 7 + 25)).toBe(0);
+    // A corner that starts left of the row holds no button, not fewer.
+    expect(bandFit(band(0), 3)).toBe(0);
+  });
+
+  it("shows the full row wherever its band holds it", () => {
+    expect(actionBandRow(band(7 + 4 * 31 - 5), 4, 2)).toEqual({
+      compact: false,
+      drop: false,
+    });
+  });
+
+  it("goes compact wherever the band can't hold the full row", () => {
+    expect(actionBandRow(band(7 + 4 * 31 - 6), 4, 2)).toEqual({
+      compact: true,
+      drop: false,
+    });
+    // An S cell's full row is two buttons, so a narrow S goes compact too.
+    expect(actionBandRow(band(7 + 26), 2, 1)).toEqual({
+      compact: true,
+      drop: false,
+    });
+  });
+
+  it("wraps a compact row the band can't hold either", () => {
+    expect(actionBandRow(band(7 + 2 * 31 - 5, 200), 4, 3)).toEqual({
+      compact: true,
+      perLine: 2,
+      drop: false,
+    });
+  });
+
+  it("drops the row a line where its own line holds no button", () => {
+    expect(actionBandRow(band(7 + 25, 7 + 2 * 31 - 5), 4, 2)).toEqual({
+      compact: true,
+      perLine: 2,
+      drop: true,
+    });
+    // A line under the band always takes a button.
+    expect(actionBandRow(band(7, 7), 2, 2)).toEqual({
+      compact: true,
+      perLine: 1,
+      drop: true,
+    });
+  });
+
+  it("shows the full row until the band is measured", () => {
+    expect(actionBandRow(undefined, 4, 2)).toEqual({
+      compact: false,
+      drop: false,
+    });
   });
 });
 

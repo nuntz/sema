@@ -25,7 +25,7 @@ import { type ReadStateContext, readVisualState } from "../layout/read-state";
 import { openLabel } from "../open-label";
 import { whyText } from "../ranking-display";
 import { externalHost, redditPrimaryRoute } from "../reddit-item";
-import { fullActionRowWidth, type SignalValue } from "../signal-feedback";
+import type { SignalValue } from "../signal-feedback";
 import type { Item, Story } from "../types";
 import { compactExpiry, ExpiryPill } from "./ExpiryPill";
 import { CellCopy, FittedSummary, UnreadDot } from "./Grid";
@@ -317,13 +317,6 @@ export function StoryCell(props: StoryCellProps) {
                     onPeek={() => props.onPeekLead(props.story)}
                   />
                   <SignalActions
-                    // As on an M Item: a narrow photo, or a narrow text-only
-                    // band holding the time-left marker, which stays, gets
-                    // the compact row (#93, #95).
-                    compact={
-                      (!!item.media_url || expiring()) &&
-                      props.cell.width < fullActionRowWidth
-                    }
                     item={item}
                     size={props.story.size}
                     story={editorial()}
