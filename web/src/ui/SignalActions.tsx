@@ -26,10 +26,14 @@ import type { Item } from "../types";
 // its own line and the line under it run before the corner, the Peek, a
 // video's Play or the cell's far inset. `dropBy` is how far the row is
 // dropped now, in px, which is taken off, so the band is its undropped line.
+// `markerFollows` says the cell's Kept marker follows the full row on the
+// row's line; its right edge (`trail`) is read from its computed style, which
+// places it even while a compact row hides it.
 const bandNeighbours = ":scope > :is(.cell-corner, .peek-pill, .video-play)";
 export function measureActionBand(
   row: HTMLElement,
   dropBy: number,
+  markerFollows: boolean,
 ): ActionBand | undefined {
   const cell = row.parentElement;
   const button = row.firstElementChild?.getBoundingClientRect();
@@ -51,12 +55,22 @@ export function measureActionBand(
     return end - box.left;
   };
   const top = button.top - dropBy;
+  const marker = markerFollows
+    ? cell.querySelector<HTMLElement>(":scope > .kept-marker")
+    : null;
+  const markerStyle = marker && getComputedStyle(marker);
+  const trail = markerStyle
+    ? cell.clientLeft +
+      Number.parseFloat(markerStyle.left) +
+      Number.parseFloat(markerStyle.width)
+    : Number.NaN;
   return {
     start: button.left - box.left,
     first: end(top),
     next: end(top + button.height + gap),
     button: button.width,
     gap,
+    ...(Number.isFinite(trail) ? { trail } : {}),
   };
 }
 
@@ -86,6 +100,15 @@ export function SignalActions(props: {
   const fullActions = () =>
     props.archive ? (["keep", "more"] as const) : clusterActions(props.size);
   const compactActions = () => [...pressedActions(), "more" as const];
+  // A desktop S text cell's Kept marker follows its full row on the row's
+  // line, so the band holds it too; a compact row's pressed Keep takes its
+  // place (#179).
+  const markerFollows = () =>
+    props.size === "S" &&
+    !props.story &&
+    !props.archive &&
+    !props.item.media_url &&
+    props.item.hearted;
   // The row follows its measured band (#179): full where the band holds it,
   // compact where it doesn't, wrapping or dropping a line where even the
   // compact row doesn't fit, so the corner never gives way (#93).
@@ -107,7 +130,8 @@ export function SignalActions(props: {
     const b = band();
     return b && layout().drop ? b.button + b.gap : 0;
   };
-  const measure = () => setBand(measureActionBand(row, untrack(dropBy)));
+  const measure = () =>
+    setBand(measureActionBand(row, untrack(dropBy), untrack(markerFollows)));
   const maxWidth = () => {
     const b = band();
     const perLine = layout().perLine;
@@ -132,6 +156,7 @@ export function SignalActions(props: {
   });
   createEffect(() => {
     actions();
+    markerFollows();
     measure();
   });
   return (

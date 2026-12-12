@@ -111,6 +111,33 @@ describe("measured action band", () => {
     });
   });
 
+  it("counts a Kept marker that follows the full row on its line", () => {
+    // An S text cell's three 24px buttons, its marker after them (#179).
+    const s = (first: number): ActionBand => ({
+      start: 7,
+      first,
+      next: first,
+      button: 24,
+      gap: 5,
+      trail: 7 + 3 * 29 + 14,
+    });
+    // The full row and its marker, a gap clear of the band's end.
+    expect(actionBandRow(s(7 + 3 * 29 + 14 + 5), 3, 2)).toEqual({
+      compact: false,
+      drop: false,
+    });
+    // Room for the three buttons alone goes compact: the pressed Keep beside
+    // More, with no marker of its own.
+    expect(actionBandRow(s(7 + 3 * 29 + 14 + 4), 3, 2)).toEqual({
+      compact: true,
+      drop: false,
+    });
+    expect(actionBandRow(s(7 + 3 * 29), 3, 2)).toEqual({
+      compact: true,
+      drop: false,
+    });
+  });
+
   it("wraps a compact row the band can't hold either", () => {
     expect(actionBandRow(band(7 + 2 * 31, 200), 4, 3)).toEqual({
       compact: true,
@@ -152,7 +179,14 @@ describe("measured action band", () => {
     expect(sameBand(band(100), band(100))).toBe(true);
     expect(sameBand(undefined, undefined)).toBe(true);
     expect(sameBand(band(100), undefined)).toBe(false);
-    for (const field of ["start", "first", "next", "button", "gap"] as const)
+    for (const field of [
+      "start",
+      "first",
+      "next",
+      "button",
+      "gap",
+      "trail",
+    ] as const)
       expect(sameBand(band(100), { ...band(100), [field]: 99 })).toBe(false);
   });
 

@@ -6851,17 +6851,30 @@ test.describe("cell states", () => {
         ),
         ...photo,
       })),
-      // Text cells last: a partial last row leaves each M at its natural
-      // width, about 114px at 724px.
-      ...[1, 2].map((n) => ({
-        ...item(`narrow-text-M-${n}`, "a", `text ${long}`, 0.7 - n / 100, "M"),
+      // Text cells last. A justified row holds Kept S text cells, with and
+      // without Boost, about 116px wide at 724 and 739px, whose band holds
+      // the full row but not the Kept marker that follows it (#179); then a
+      // partial last row leaves each cell at its natural width, an M about
+      // 114px at 724px and a Kept S 110px at 960px.
+      ...(
+        [
+          ["text-M-1", "M", {}],
+          ["text-M-3", "M", {}],
+          ["text-S-kept-1-plain", "S", { hearted: true }],
+          ["text-S-kept-1-boosted", "S", { hearted: true, signal: 1 }],
+          ["text-S-2", "S", {}],
+          ["text-M-4", "M", {}],
+          ["text-M-2", "M", {}],
+          ["text-S", "S", {}],
+          ["text-S-kept-2-plain", "S", { hearted: true }],
+          ["text-S-kept-2-boosted", "S", { hearted: true, signal: 1 }],
+        ] as const
+      ).map(([id, size, extra], n) => ({
+        ...item(`narrow-${id}`, "a", `text ${long}`, 0.69 - n / 100, size),
         ...noPhoto,
-        why: { feed_title: "Feed a" },
+        ...(size === "M" ? { why: { feed_title: "Feed a" } } : {}),
+        ...extra,
       })),
-      {
-        ...item("narrow-text-S", "a", `text ${long}`, 0.6, "S"),
-        ...noPhoto,
-      },
     ],
     archive: (["photo", "failed", "text"] as const).flatMap((kind, k) =>
       (["M", "M", "S"] as const).map((size, s) => ({
@@ -7462,6 +7475,39 @@ function topBandProblems(
             `${name(a)} meets ${name(b)} ${by(a.getBoundingClientRect(), b.getBoundingClientRect())}`,
           );
     });
+    // Past the row's first button, each control keeps the row's gap before
+    // the band's end, the corner or the cell's far inset, which mirrors the
+    // row's own: the Kept marker that follows an S text cell's full row
+    // too (`bandFit`, #179).
+    const row = cell.querySelector(".signal-actions");
+    const lead = row?.firstElementChild?.getBoundingClientRect();
+    if (row && lead && lead.width >= 1) {
+      const gap = Number.parseFloat(getComputedStyle(row).columnGap) || 0;
+      const far = box.right - (lead.left - box.left);
+      const ends = band.filter((b) =>
+        b.matches(".cell-corner *, .peek-pill > span, .video-play"),
+      );
+      for (const b of band) {
+        const trails =
+          (b.parentElement === row && b !== row.firstElementChild) ||
+          (b.parentElement === cell && b.matches(".kept-marker"));
+        if (!trails) continue;
+        const r = b.getBoundingClientRect();
+        if (r.right + gap > far + 0.5)
+          report(
+            `${name(b)} keeps ${Math.round(far - r.right)}px, not ${gap}px, before the cell's inset`,
+          );
+        for (const e of ends) {
+          const c = e.getBoundingClientRect();
+          if (c.left < r.left || c.top >= r.bottom - 1 || r.top >= c.bottom - 1)
+            continue;
+          if (r.right + gap > c.left + 0.5)
+            report(
+              `${name(b)} keeps ${Math.round(c.left - r.right)}px, not ${gap}px, before ${name(e)}`,
+            );
+        }
+      }
+    }
     for (const b of band) {
       const r = b.getBoundingClientRect();
       const out = Math.max(box.left - r.left, r.right - box.right);
