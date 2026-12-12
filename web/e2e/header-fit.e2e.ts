@@ -558,3 +558,136 @@ for (const touch of [false, true]) {
     }
   });
 }
+
+/** The header's state once the fit has settled after a resize: two reads a
+ * quarter second apart agree, past the resize stress leg's delay. */
+async function settledFit(page: Page, width: number) {
+  let last = "";
+  let now = "";
+  await expect
+    .poll(
+      async () => {
+        const shown = await page.locator(".app-header").evaluate((header) =>
+          [
+            ["theme", ".theme-toggle"],
+            ["archive", ".archive-toggle"],
+            ["settings", ".settings-trigger"],
+            ["more", ".grid-overflow-trigger"],
+          ]
+            .filter(([, selector]) => {
+              const control = header.querySelector(selector);
+              return Boolean(control?.getClientRects().length);
+            })
+            .map(([name]) => name),
+        );
+        const fit = await scopeNameFit(page, width);
+        const row = await headerRow(page, width);
+        now = JSON.stringify({
+          inRow: shown.filter((name) => name !== "more"),
+          more: shown.includes("more"),
+          nameShown: fit.nameShown,
+          outside: row.outside,
+        });
+        const same = now === last;
+        last = now;
+        return same;
+      },
+      { intervals: [150] },
+    )
+    .toBe(true);
+  return JSON.parse(now) as {
+    inRow: string[];
+    more: boolean;
+    nameShown: number;
+    outside: string[];
+  };
+}
+
+for (const touch of [false, true]) {
+  test.describe(`the compact header's More${touch ? " under a coarse pointer" : ""}`, () => {
+    test.use({ hasTouch: touch });
+
+    test("takes the theme toggle, Archive and Feeds & settings in order, each only once the name is at its floor", async ({
+      page,
+    }) => {
+      test.slow();
+      const step = 12;
+      const widths: number[] = [];
+      // From the phone edge, where a 32-character Tag leaves every icon in
+      // the row, down to 431px.
+      for (
+        let width = phoneViewportMaxWidth;
+        width >= smallPhoneMaxWidth;
+        width -= step
+      )
+        widths.push(width);
+      widths.push(smallPhoneMaxWidth);
+      await page.setViewportSize({ width: widths[0], height: 800 });
+      await openGrid(page, scopes["a Tag Scope"]);
+      await expect(
+        page.locator(".app-header").getByRole("button", {
+          name: "Show all feeds",
+        }),
+      ).toBeVisible();
+      const order = ["theme", "archive", "settings"];
+      const errors: string[] = [];
+      type Step = { width: number; moved: number; nameShown: number };
+      let wider: Step | undefined;
+      let first: Step | undefined;
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 800 });
+        const state = await settledFit(page, width);
+        const moved = order.length - state.inRow.length;
+        // What stays in the row is what's left once the first `moved` go.
+        if (state.inRow.join() !== order.slice(moved).join())
+          errors.push(`${width}px: ${state.inRow.join()} in the row`);
+        if (state.more !== moved > 0)
+          errors.push(`${width}px: More ${state.more ? "shown" : "hidden"}`);
+        if (state.outside.length)
+          errors.push(`${width}px: ${state.outside.join()} off screen`);
+        if (state.nameShown < 10)
+          errors.push(`${width}px: ${state.nameShown} characters`);
+        if (wider) {
+          if (moved < wider.moved)
+            errors.push(`${width}px: fewer moved than ${wider.width}px`);
+          // Nothing moves while the name has room above its floor: just
+          // wider, the name showed no more than its floor and a step (12px,
+          // under two characters).
+          if (moved > wider.moved && wider.nameShown > 12)
+            errors.push(
+              `${width}px: moved with ${wider.nameShown} characters at ${wider.width}px`,
+            );
+        }
+        wider = { width, moved, nameShown: state.nameShown };
+        first ??= wider;
+      }
+      expect(errors).toEqual([]);
+      // The sweep started with nothing moved and reached every step.
+      expect(first?.moved).toBe(0);
+      expect(wider?.moved).toBe(3);
+    });
+  });
+}
+
+test.describe("the compact header's More below the phone edge", () => {
+  test.use({ hasTouch: true });
+
+  test("is the action sheet, listing what moved into it in order", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: smallPhoneMaxWidth, height: 800 });
+    await openGrid(page, scopes["a Tag Scope"]);
+    const header = page.locator(".app-header");
+    await expect.poll(() => moreState(page)).toEqual({ inRow: [], more: true });
+    await header.getByRole("button", { name: "More" }).tap();
+    const sheet = page.getByRole("dialog", { name: "More options" });
+    await expect(sheet).toBeVisible();
+    await expect(
+      sheet.getByRole("button").and(sheet.locator(":not([aria-label^=Close])")),
+    ).toHaveText(["Theme: system", "Archive", "Feeds & settings"]);
+    await sheet.getByRole("button", { name: "Archive" }).tap();
+    await expect(
+      header.getByRole("button", { name: "Leave the Archive" }),
+    ).toBeVisible();
+  });
+});
