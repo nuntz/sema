@@ -25,6 +25,7 @@ import {
   type LongPressGesture,
   longPressReady,
   moveLongPress,
+  PRESS_DELAY_MS,
 } from "./touch-gestures";
 
 /** A result or Similar cell. It follows the grid-cell contract apart from its
@@ -97,7 +98,7 @@ export function MatchCell(props: {
     press = gesture;
     pressTimer = window.setTimeout(() => {
       if (!gesture.cancelled) setPressed(true);
-    }, 80);
+    }, PRESS_DELAY_MS);
     holdTimer = window.setTimeout(() => {
       if (!longPressReady(gesture, performance.now())) return;
       cancelPress();

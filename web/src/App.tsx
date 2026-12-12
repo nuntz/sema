@@ -26,7 +26,7 @@ import {
   themeToggleIcon,
   themeToggleLabel,
 } from "./components/ThemeToggle";
-import { Tooltip } from "./components/Tooltip";
+import { Tooltip, TooltipBubble } from "./components/Tooltip";
 import { UpdateNotice } from "./components/UpdateNotice";
 import {
   createPausableCountdown,
@@ -133,6 +133,7 @@ import {
   initialToolbarCollapseState,
   updateToolbarCollapse,
 } from "./ui/toolbar-collapse";
+import { watchTouchPress } from "./ui/touch-press";
 import { VideoStage } from "./ui/VideoStage";
 import { createUnkeepHold } from "./unkeep-hold";
 import { createUnreadCounts } from "./unread-counts";
@@ -263,6 +264,11 @@ export function App(props: {
   // From 431px the header fits its row by giving up space in order (#192,
   // #196); below it the small phone's header keeps its own layout.
   const headerFit = createGridHeaderFit(gridHeader, () => !phoneHeader());
+  // Under touch a header control steps its background on a press (#197).
+  createEffect(() => {
+    const header = gridHeader();
+    if (header) onCleanup(watchTouchPress(header, "button, a"));
+  });
   const [tagFilterOpen, setTagFilterOpen] = createSignal(false);
   const [tagOpenRequest, setTagOpenRequest] =
     createSignal<TagFilterOpenRequest>();
@@ -1982,46 +1988,66 @@ export function App(props: {
               </span>
               <div class="header-display-controls">
                 <div class="header-segments">
+                  {/* A Feed Scope locks the order to Latest: only Front Page
+                      is disabled, so Latest keeps its active look, and the
+                      group keeps no Tab stop (#100, #197). */}
+                  <span id="order-lock-reason" class="sr-only">
+                    {orderLockReason}
+                  </span>
                   <div
                     class="segmented segmented-control"
                     role="radiogroup"
                     aria-label="Item order"
-                    aria-disabled={feedScoped()}
                     onFocusOut={orderSegments.onFocusOut}
                     onKeyDown={orderSegments.onKeyDown}
-                    title={
-                      feedScoped()
-                        ? "Latest only while scoped to a Feed"
-                        : undefined
-                    }
                   >
                     <button
                       type="button"
-                      class="segmented__item"
+                      class="segmented__item has-tooltip"
                       classList={{ active: gridOrder() === "interest" }}
                       role="radio"
                       aria-checked={gridOrder() === "interest"}
-                      tabIndex={orderSegments.tabIndex("interest")}
+                      aria-label="Front Page"
+                      aria-describedby={
+                        feedScoped() ? "order-lock-reason" : undefined
+                      }
+                      tabIndex={
+                        feedScoped() ? -1 : orderSegments.tabIndex("interest")
+                      }
                       disabled={feedScoped()}
                       onFocus={() => orderSegments.onFocus("interest")}
-                      title="Toggle order (t)"
                       onClick={() => void selectOrder("interest")}
                     >
                       <span>Front Page</span>
+                      <Show when={!headerTooltipDisabled()}>
+                        <TooltipBubble
+                          name={feedScoped() ? orderLockReason : "Front Page"}
+                          shortcut={feedScoped() ? undefined : "t"}
+                          visualOnly
+                        />
+                      </Show>
                     </button>
                     <button
                       type="button"
-                      class="segmented__item"
+                      class="segmented__item has-tooltip"
                       classList={{ active: gridOrder() === "chrono" }}
                       role="radio"
                       aria-checked={gridOrder() === "chrono"}
-                      tabIndex={orderSegments.tabIndex("chrono")}
-                      disabled={feedScoped()}
+                      aria-label="Latest"
+                      tabIndex={
+                        feedScoped() ? -1 : orderSegments.tabIndex("chrono")
+                      }
                       onFocus={() => orderSegments.onFocus("chrono")}
-                      title="Toggle order (t)"
                       onClick={() => void selectOrder("chrono")}
                     >
                       <span>Latest</span>
+                      <Show when={!headerTooltipDisabled()}>
+                        <TooltipBubble
+                          name="Latest"
+                          shortcut={feedScoped() ? undefined : "t"}
+                          visualOnly
+                        />
+                      </Show>
                     </button>
                   </div>
                   <div
@@ -2035,16 +2061,23 @@ export function App(props: {
                       {(option) => (
                         <button
                           type="button"
-                          class="segmented__item"
+                          class="segmented__item has-tooltip"
                           classList={{ active: itemWindow() === option.value }}
                           role="radio"
                           aria-checked={itemWindow() === option.value}
+                          aria-label={option.label}
                           tabIndex={windowSegments.tabIndex(option.value)}
                           onFocus={() => windowSegments.onFocus(option.value)}
-                          title={`${option.label} (${scopeShortcuts[option.value]})`}
                           onClick={() => void selectWindow(option.value)}
                         >
                           <span>{option.label}</span>
+                          <Show when={!headerTooltipDisabled()}>
+                            <TooltipBubble
+                              name={option.label}
+                              shortcut={scopeShortcuts[option.value]}
+                              visualOnly
+                            />
+                          </Show>
                         </button>
                       )}
                     </For>
@@ -2334,7 +2367,7 @@ export function App(props: {
               }}
               onClick={insertPendingNew}
             >
-              {pendingNew().length} new
+              {`${pendingNew().length.toLocaleString("en-US")} new`}
             </button>
           </Show>
           <Show when={error()}>
@@ -2836,6 +2869,9 @@ function LoadError(props: { name: string; onRetry(): void }) {
     </section>
   );
 }
+
+/** Why a Feed Scope locks the order, on the locked Front Page (#197). */
+const orderLockReason = "Latest only while scoped to a Feed";
 
 // First run: only a user with no Feeds sees it (#94).
 function ColdStart(props: { signalCount: number; onImport(): void }) {

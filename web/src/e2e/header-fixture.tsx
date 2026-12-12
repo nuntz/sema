@@ -209,7 +209,7 @@ function GridHeaderFixture() {
           classList={{ "is-hidden": compactDisplayControls() }}
           aria-label="Scope to a tag or feed"
         >
-          <Icon name="scope-filter" />
+          <Icon name="hash" />
         </button>
         <button
           type="button"

@@ -1439,7 +1439,7 @@ test.describe("header vocabulary", () => {
     await expect.poll(() => filterNames(page)).toEqual([]);
     await page.getByRole("option", { name: /^Daily/ }).click();
     await expect(
-      page.getByRole("radiogroup", { name: "Item order" }),
+      page.getByRole("radio", { name: "Front Page", exact: true }),
     ).toHaveAccessibleDescription("Latest only while scoped to a Feed");
     await expect.poll(() => retiredCopy(page)).toEqual([]);
 
@@ -1743,8 +1743,8 @@ test.describe("the Unread switch and the header's state marks", () => {
       await expect
         .poll(async () => {
           const [lockedContrast, openContrast] = await Promise.all([
-            textContrast(locked.locator("span")),
-            textContrast(open.locator("span")),
+            textContrast(locked.locator(":scope > span").first()),
+            textContrast(open.locator(":scope > span").first()),
           ]);
           return lockedContrast / openContrast;
         })
