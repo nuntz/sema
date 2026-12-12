@@ -69,6 +69,7 @@ async function openGrid(
     feeds: () => feeds,
     counts: () => itemCounts(feeds),
     items: () => [item("Verge one", "verge"), item("Other one", "other")],
+    archive: () => [item("Kept one", "verge")],
   });
   await page.goto("/");
   await expect(page.locator(".grid-scroll")).toBeVisible();
@@ -358,6 +359,76 @@ for (const touch of [false, true]) {
               name: "Show all feeds",
             }),
           ).toBeVisible();
+          const fits = () =>
+            expect
+              .poll(async () => {
+                const row = await headerRow(page, width);
+                const fit = await scopeNameFit(page, width);
+                return {
+                  outside: row.outside,
+                  scrolled: row.scrolled,
+                  overflow: fit.overflow,
+                  tenShown: fit.nameShown >= 10,
+                };
+              })
+              .toEqual({
+                outside: [],
+                scrolled: 0,
+                overflow: [],
+                tenShown: true,
+              });
+          await fits();
+          // The filter summary's words yield before the name.
+          await page.keyboard.press("g");
+          await page.keyboard.press("y");
+          await expect(
+            page.getByRole("button", { name: /^Filter: / }),
+          ).toContainText("Yesterday");
+          await fits();
+        });
+      }
+    }
+  });
+}
+
+/** Whether the Archive control reads as the Archive: its icon and its ×
+ * whole inside it and inside the `width` viewport. Its word yields before
+ * the Scope's name (#104), so it may be gone. */
+function archiveControlShown(page: Page, width: number) {
+  return page.locator(".app-header .archive-chip").evaluate((chip, width) => {
+    const own = chip.getBoundingClientRect();
+    const whole = (element: Element | null) => {
+      const box = element?.getBoundingClientRect();
+      return Boolean(
+        box &&
+          box.width > 0 &&
+          box.left >= Math.max(own.left, 0) - 0.5 &&
+          box.right <= Math.min(own.right, width) + 0.5,
+      );
+    };
+    return {
+      icon: whole(chip.querySelector(":scope > .icon")),
+      close: whole(chip.querySelector("button")),
+    };
+  }, width);
+}
+
+for (const touch of [false, true]) {
+  test.describe(`the compact header in the Archive${touch ? " under a coarse pointer" : ""}`, () => {
+    test.use({ hasTouch: touch });
+
+    for (const width of compactWidths) {
+      for (const name of ["a Feed Scope", "a Tag Scope"] as const) {
+        test(`shows the Archive control and 10 characters of ${name}'s name at ${width}px`, async ({
+          page,
+        }) => {
+          await page.setViewportSize({ width, height: 800 });
+          await openGrid(page, scopes[name]);
+          await page.keyboard.press("Shift+A");
+          await expect(
+            page.getByRole("button", { name: "Leave the Archive" }),
+          ).toBeVisible();
+          await expect(page.locator('[data-item-id="Kept one"]')).toBeVisible();
           await expect
             .poll(async () => {
               const row = await headerRow(page, width);
@@ -367,6 +438,7 @@ for (const touch of [false, true]) {
                 scrolled: row.scrolled,
                 overflow: fit.overflow,
                 tenShown: fit.nameShown >= 10,
+                archive: await archiveControlShown(page, width),
               };
             })
             .toEqual({
@@ -374,6 +446,7 @@ for (const touch of [false, true]) {
               scrolled: 0,
               overflow: [],
               tenShown: true,
+              archive: { icon: true, close: true },
             });
         });
       }

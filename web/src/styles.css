@@ -1801,9 +1801,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .app-header .header-filter-summary > :not(:first-child) { margin-left: 8px; }
   .header-filter-summary__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .app-header > .grid-tag-filter:not(.is-open) + .header-spacer { min-width: 6px; }
-  /* The fit counts the tools from their first child; their auto margin is
-     only the summary's words' room (#196). */
-  .app-shell .app-header[data-fit~="measure"] .header-tools { margin-left: 0; }
+  /* The fit reads the summary and the Archive control with their words
+     whole, to take the words off, and counts the tools from their first
+     child: their auto margin is only the words' room (#196). */
+  .app-shell .app-header[data-fit~="measure"] .header-tools { width: max-content; max-width: none; margin-left: 0; flex: none; }
   /* An open Search takes the row after the brand, as below 431px: the Scope
      chip, the summary or Archive control, and the icons hide until it closes,
      and the fit holds what it found for the closed row (#196). */
