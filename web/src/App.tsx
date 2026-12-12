@@ -1451,11 +1451,42 @@ export function App(props: {
   const toggleOrder = () =>
     selectOrder(order() === "chrono" ? "interest" : "chrono");
 
+  // A Scope change by key whose control goes with it (the chip's ×, a picker
+  // choice, a Tag strip chip) leaves focus on the Scope control as it now
+  // stands: the chip's body when scoped, else the Scope trigger, which below
+  // 860px is the Tag strip's `#` (#193). Focus elsewhere, such as on a grid
+  // cell that pressed Esc, stays.
+  const focusScopeControl = () => {
+    const header = document.querySelector(".app-header");
+    const control =
+      header?.querySelector<HTMLElement>(".tag-chip-body, .tag-trigger") ??
+      document.querySelector<HTMLElement>(".tag-strip__chip--hash");
+    if (control?.closest(".tag-strip")) setScopeCollapse(expandToolbar);
+    control?.focus();
+  };
+  // Notes the control that has focus as a change begins; `settle`, once the
+  // change has rendered, moves focus to `target` if a key made the change and
+  // that control went with it.
+  const holdFocus = (target: () => void) => {
+    const had =
+      inputModality.last() === "keyboard" ? document.activeElement : null;
+    return () => {
+      if (had && had !== document.body && !had.isConnected) target();
+    };
+  };
+
   const applyTag = async (tag: string) => {
     const nextScope: GridScope = tag ? { kind: "tag", value: tag } : null;
-    if (sameGridScope(scope(), nextScope)) return;
+    const settleFocus = holdFocus(focusScopeControl);
+    if (sameGridScope(scope(), nextScope)) {
+      // The picker closes after its choice, so a choice of the Scope in
+      // place settles once it has.
+      queueMicrotask(settleFocus);
+      return;
+    }
     await flushRead();
     setScope(nextScope);
+    settleFocus();
     closeReader();
     setProfile((current) =>
       current
@@ -1474,9 +1505,14 @@ export function App(props: {
     const nextScope: GridScope = feedID
       ? { kind: "feed", value: feedID }
       : null;
-    if (sameGridScope(scope(), nextScope)) return;
+    const settleFocus = holdFocus(focusScopeControl);
+    if (sameGridScope(scope(), nextScope)) {
+      queueMicrotask(settleFocus);
+      return;
+    }
     await flushRead();
     setScope(nextScope);
+    settleFocus();
     closeReader();
     setProfile((current) =>
       current
@@ -1564,10 +1600,25 @@ export function App(props: {
     await leaveFeedsAndSettings();
   };
 
+  // Leave the Archive by key hands focus to the control that takes the Archive
+  // control's slot: the filter summary below 860px, from 860px the order
+  // group's Tab stop, else the Window group's while a Feed Scope locks the
+  // order (#193).
+  const focusArchiveSlot = () =>
+    document
+      .querySelector<HTMLElement>(
+        compactDisplayControls()
+          ? ".app-header .header-filter-summary"
+          : ".app-header .header-display-controls .segmented__item[tabindex='0']:not(:disabled)",
+      )
+      ?.focus();
+
   const toggleArchive = async () => {
+    const settleFocus = holdFocus(focusArchiveSlot);
     await flushRead();
     const next = mode() === "live" ? "archive" : "live";
     setMode(next);
+    if (next === "live") settleFocus();
     if (view() === "feeds") closeOverlay("feeds");
     setView("grid");
     closeReader();
