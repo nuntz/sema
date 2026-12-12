@@ -1,5 +1,6 @@
 import {
   compactHeaderMaxWidth,
+  phoneViewportMaxWidth,
   smallPhoneMaxWidth,
   wideReaderMinWidth,
 } from "../src/viewport";
@@ -450,6 +451,110 @@ for (const touch of [false, true]) {
             });
         });
       }
+    }
+  });
+}
+
+/** The header's visible controls, each with its box rounded to the pixel, and
+ * the open Search field's ends against the brand's and the header's. */
+function headerControls(page: Page) {
+  return page.locator(".app-header").evaluate((header) => {
+    const round = (box: DOMRect) =>
+      [box.left, box.top, box.width, box.height].map(Math.round).join(",");
+    const controls = [
+      ...header.querySelectorAll<HTMLElement>(
+        "button, input, [role=switch], .search-field",
+      ),
+    ]
+      .filter((control) => {
+        const box = control.getBoundingClientRect();
+        return (
+          box.width > 0 &&
+          getComputedStyle(control).visibility !== "hidden" &&
+          !control.matches(".search-field *")
+        );
+      })
+      .map(
+        (control) =>
+          `${control.getAttribute("aria-label") || control.className} ${round(control.getBoundingClientRect())}`,
+      );
+    const field = header
+      .querySelector(".search-field")
+      ?.getBoundingClientRect();
+    const brand = header
+      .querySelector(":scope > .tooltip-wrap:first-child")
+      ?.getBoundingClientRect();
+    const style = getComputedStyle(header);
+    const end =
+      header.getBoundingClientRect().right -
+      Number.parseFloat(style.paddingRight);
+    return {
+      controls,
+      field:
+        field && brand
+          ? {
+              fromBrand: Math.round(field.left - brand.right),
+              toEnd: Math.round(end - field.right),
+            }
+          : undefined,
+    };
+  });
+}
+
+// From 431 to 859px an open Search takes the row after the brand, as it does
+// below 431px, and closing it brings the row back as it was (#196).
+for (const touch of [false, true]) {
+  test.describe(`Search in the compact header${touch ? " under a coarse pointer" : ""}`, () => {
+    test.use({ hasTouch: touch });
+
+    for (const [width, archive] of [
+      [smallPhoneMaxWidth, false],
+      [smallPhoneMaxWidth + 49, false],
+      [phoneViewportMaxWidth - 1, false],
+      [phoneViewportMaxWidth, false],
+      [compactHeaderMaxWidth - 1, false],
+      [smallPhoneMaxWidth, true],
+    ] as const) {
+      test(`fills the row and gives it back on close${archive ? " in the Archive" : ""} at ${width}px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await openGrid(page, scopes["a Tag Scope"]);
+        const header = page.locator(".app-header");
+        if (archive) {
+          await page.keyboard.press("Shift+A");
+          await expect(
+            header.getByRole("button", { name: "Leave the Archive" }),
+          ).toBeVisible();
+        }
+        await expect(
+          header.getByRole("button", { name: "Show all feeds" }),
+        ).toBeVisible();
+        await expect.poll(() => headerRow(page, width)).toEqual(settled);
+        const closed = await headerControls(page);
+        expect(closed.field).toBeUndefined();
+
+        await header
+          .getByRole("button", { name: "Search", exact: true })
+          .click();
+        const field = header.getByRole("searchbox", {
+          name: "Search live and Kept Items",
+        });
+        await expect(field).toBeFocused();
+        await animationsFinished(header.locator(".search-slot"));
+        // Only the field follows the brand, across the row to its end.
+        await expect
+          .poll(async () => {
+            const open = await headerControls(page);
+            return { count: open.controls.length, field: open.field };
+          })
+          .toEqual({ count: 1, field: { fromBrand: 24, toEnd: 0 } });
+
+        await field.press("Escape");
+        await expect(field).toHaveCount(0);
+        await animationsFinished(header.locator(".search-slot"));
+        await expect.poll(() => headerControls(page)).toEqual(closed);
+      });
     }
   });
 }
