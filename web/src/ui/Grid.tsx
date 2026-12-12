@@ -76,6 +76,7 @@ import { controlKeepsKey, gridCommand, isEditingTarget } from "./keyboard";
 import { Lightbox } from "./Lightbox";
 import { lastKnown } from "./last-known";
 import type { LightboxImage } from "./lightbox-set";
+import { createLineFit, whole } from "./line-fit";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
 import { PeekPill } from "./PeekPill";
 import { animatePageScroll } from "./page-scroll";
@@ -453,6 +454,12 @@ function GridContent(props: GridProps) {
     setPressedID("");
   };
 
+  // The Reason (GLOSSARY): a Front Page Item's in interest order, while it
+  // has no Signal, which speaks for it instead (#181).
+  const reasonFor = (item: Item) =>
+    !props.model.archive && props.model.order === "interest" && !item.signal
+      ? whyText(item)
+      : "";
   const openSheet = (item: Item, story?: Story) => {
     cancelLongPress();
     props.actions.onFocus(cursorID(item, story));
@@ -1343,7 +1350,11 @@ function GridContent(props: GridProps) {
                         cell().width,
                       );
                     const signalFresh = createSignalFresh(cellSignal);
-                    const explanation = createMemo(() => whyText(item()));
+                    // The Reason takes an M or L cell's feed line under
+                    // hover and the Cursor; an S cell shows none (#181).
+                    const reason = createMemo(() =>
+                      cell().effectiveSize === "S" ? "" : reasonFor(item()),
+                    );
                     const readVisuals = createMemo(() =>
                       props.model.cell(item()),
                     );
@@ -1425,16 +1436,6 @@ function GridContent(props: GridProps) {
                               void openPeek(item());
                             }}
                           />
-                        </Show>
-                        <Show
-                          when={
-                            !props.model.archive &&
-                            props.model.order === "interest" &&
-                            !item().signal &&
-                            whyText(item())
-                          }
-                        >
-                          <span class="ranking-hint">{whyText(item())}</span>
                         </Show>
                         <div class="cell-scrim" />
                         <SignalMarker
@@ -1524,7 +1525,7 @@ function GridContent(props: GridProps) {
                                 unreadDot={readVisuals().unreadDot}
                                 archive={props.model.archive}
                                 effectiveSize={cell().effectiveSize}
-                                explanation={explanation()}
+                                reason={reason()}
                                 dimmed={readVisuals().dimmed}
                                 onUndo={() => props.actions.onSignal(item(), 0)}
                                 onApplyFeed={
@@ -1558,7 +1559,7 @@ function GridContent(props: GridProps) {
                               unreadDot={readVisuals().unreadDot}
                               archive={props.model.archive}
                               effectiveSize={cell().effectiveSize}
-                              explanation={explanation()}
+                              reason={reason()}
                               dimmed={readVisuals().dimmed}
                               onUndo={() => props.actions.onSignal(item(), 0)}
                               onApplyFeed={
@@ -1806,6 +1807,7 @@ function GridContent(props: GridProps) {
             onHeart={() => props.actions.onHeart(item)}
             onSimilar={() => props.actions.onSimilar(item)}
             onCopy={() => props.actions.onCopy(item)}
+            reason={sheetStory() ? "" : reasonFor(item)}
             context={
               <Show when={sheetStory()} keyed>
                 {(story) => (
@@ -2042,7 +2044,9 @@ export function CellCopy(props: {
   unreadDot: boolean;
   archive: boolean;
   effectiveSize: "S" | "M" | "L";
-  explanation: string;
+  /** The Reason, which takes the feed line's place under hover and the
+   * Cursor where the line holds it whole (#181). */
+  reason?: string;
   dimmed?: boolean;
   /** Makes the feed name a Scope target; withheld on a phone, where Scope
    * by Feed is in the long-press sheet (#97). */
@@ -2059,6 +2063,14 @@ export function CellCopy(props: {
       : "";
   // Text-only cells, M Stories among them, give their spare height to the summary.
   const textOnly = () => !props.item.media_url;
+  let meta!: HTMLDivElement;
+  createLineFit(
+    () => meta,
+    "data-reason",
+    ["whole", "none"],
+    (line) => whole(line.querySelector(".cell-reason")),
+    () => props.reason,
+  );
   return (
     <div class="cell-copy">
       <h2 dir="auto" classList={{ read: props.dimmed }}>
@@ -2078,7 +2090,7 @@ export function CellCopy(props: {
           <FittedSummary text={props.item.summary ?? ""} />
         </Show>
       </Show>
-      <div class="cell-meta">
+      <div class="cell-meta" ref={meta}>
         <Show when={!props.archive}>
           <UnreadDot visible={props.unreadDot} />
         </Show>
@@ -2123,33 +2135,26 @@ export function CellCopy(props: {
           {relativeTime(props.item.published_ts)}
         </span>
         <Show when={props.item.read && !props.archive}>
-          <span class="refined-read-label">
-            <Icon name="check" size={13} />
-            <span class="refined-read-word">read</span>
-          </span>
+          <ReadMark />
+        </Show>
+        <Show when={props.reason}>
+          <span class="cell-reason">{props.reason}</span>
         </Show>
       </div>
       <Show
-        when={!props.archive && props.effectiveSize !== "S" && !props.dimmed}
+        when={
+          !props.archive &&
+          props.effectiveSize !== "S" &&
+          !props.dimmed &&
+          props.item.signal !== 0
+        }
       >
-        <div
-          class={`why-hint why-${props.effectiveSize.toLowerCase()}`}
-          classList={{ "has-signal": props.item.signal !== 0 }}
-        >
-          <Show
-            when={props.item.signal !== 0}
-            fallback={
-              props.effectiveSize === "L"
-                ? props.explanation
-                : whyText(props.item)
-            }
-          >
-            <SignalWhy
-              value={props.item.signal}
-              story={props.story}
-              onUndo={() => props.onUndo?.()}
-            />
-          </Show>
+        <div class="why-hint has-signal">
+          <SignalWhy
+            value={props.item.signal}
+            story={props.story}
+            onUndo={() => props.onUndo?.()}
+          />
         </div>
       </Show>
     </div>
@@ -2160,6 +2165,26 @@ export function FittedSummary(props: { text: string }) {
   let summary!: HTMLParagraphElement;
   onMount(() => onCleanup(fitSummaryLines(summary)));
   return <p ref={summary}>{props.text}</p>;
+}
+
+/** A Read cell's "✓ read", which ends its feed line. Where the word would
+ * cut the feed name, at any width, the glyph stands alone (`data-read` on
+ * the line), and the cell's Open label still says "read" (#98, #181). */
+export function ReadMark() {
+  let mark!: HTMLSpanElement;
+  createLineFit(
+    () => mark.parentElement ?? undefined,
+    "data-read",
+    ["word", "glyph"],
+    (line) =>
+      whole(line.querySelector(":scope > :is(.cell-feed, .story-feed)")),
+  );
+  return (
+    <span class="refined-read-label" ref={mark}>
+      <Icon name="check" size={13} />
+      <span class="refined-read-word">read</span>
+    </span>
+  );
 }
 
 export function UnreadDot(props: { visible: boolean }) {
