@@ -1,5 +1,5 @@
 import { itemCounts, stubGridAPI } from "./grid-header";
-import { pressToScroll } from "./key-scroll";
+import { nextPageTop } from "./grid-paging";
 import { expect, test } from "./test";
 
 test("grid image explicitly decodes after its deferred source loads", async ({
@@ -105,8 +105,9 @@ const sittingItems = Array.from({ length: 300 }, (_, index) => ({
 test("photos inside the viewport load after each Space page through All", async ({
   page,
 }) => {
-  // A 300-Item sitting takes about 11s alone.
-  test.setTimeout(60_000);
+  // 27 pages of about 300ms of scroll each: about 19s alone, 34s beside 11
+  // more runs of it.
+  test.setTimeout(90_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await stubGridAPI(page, {
     feeds: () => feeds,
@@ -144,7 +145,15 @@ test("photos inside the viewport load after each Space page through All", async 
   await expect.poll(stranded, { timeout: 1_000 }).toEqual([]);
   let pages = 0;
   while (!(await atEnd())) {
-    await pressToScroll(page, grid, "Space");
+    // The grid scripts its page scroll, so wait for where it lands.
+    const target = await nextPageTop(grid);
+    await page.keyboard.press("Space");
+    await expect
+      .poll(() => grid.evaluate((element) => element.scrollTop), {
+        // Most of the test is these waits: check each frame or so.
+        intervals: [50],
+      })
+      .toBe(target);
     pages++;
     await expect
       .poll(stranded, { timeout: 1_000, message: `after page ${pages}` })
