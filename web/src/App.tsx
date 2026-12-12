@@ -1820,11 +1820,21 @@ export function App(props: {
     archive: "g → r · Shift+A",
     settings: "g → s",
   };
-  const runMoreRow = (row: MoreControl) => {
+  // More goes with a choice of Archive or Feeds & settings. One made by key
+  // hands focus back to More, as Escape does, and to the Archive control in
+  // the row if the change empties More (#193).
+  const runMoreRow = async (row: MoreControl) => {
     if (row === "theme") return props.theme.cyclePreference();
+    const byKey = inputModality.last() === "keyboard";
     setHeaderMenu();
-    if (row === "archive") void toggleArchive();
-    else openFeedsAndSettings();
+    if (byKey) moreButton?.focus({ preventScroll: true });
+    if (row === "settings") return openFeedsAndSettings();
+    await toggleArchive();
+    if (byKey && document.activeElement === moreButton) return;
+    if (byKey && !moreButton?.getClientRects().length)
+      document
+        .querySelector<HTMLElement>(".app-header .archive-toggle")
+        ?.focus();
   };
   const moreRowIcon = (row: MoreControl) =>
     row === "theme"
@@ -1847,7 +1857,7 @@ export function App(props: {
       aria-label={
         row === "theme" ? themeToggleLabel(props.theme.preference()) : undefined
       }
-      onClick={() => runMoreRow(row)}
+      onClick={() => void runMoreRow(row)}
     >
       <Icon name={moreRowIcon(row)} size={18} />
       <span>{moreRowName(row)}</span>
@@ -1869,7 +1879,7 @@ export function App(props: {
         aria-checked={mode() === "archive"}
         aria-label="Archive"
         aria-keyshortcuts="Shift+A"
-        onClick={() => runMoreRow(row)}
+        onClick={() => void runMoreRow(row)}
       >
         {content}
       </button>
@@ -1882,7 +1892,7 @@ export function App(props: {
             ? themeToggleLabel(props.theme.preference())
             : moreRowName(row)
         }
-        onClick={() => runMoreRow(row)}
+        onClick={() => void runMoreRow(row)}
       >
         {content}
       </button>

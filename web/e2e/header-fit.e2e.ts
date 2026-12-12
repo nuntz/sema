@@ -268,6 +268,41 @@ for (const touch of [false, true]) {
   });
 }
 
+/** Opens More by key and chooses Archive in its menu by key. */
+async function enterArchiveFromMore(page: Page) {
+  const header = page.locator(".app-header");
+  await header.getByRole("button", { name: "More" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: /^Theme: / })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    page.getByRole("menuitemcheckbox", { name: "Archive" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator('[data-item-id="Kept one"]')).toBeVisible();
+}
+
+// The menu goes with its choice, so a choice by key hands focus back to More,
+// as Escape does, or to the Archive control once the Archive's row leaves
+// More empty, rather than to the page (#193).
+test("the Archive chosen in More by key leaves focus on the Archive control once More empties", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: compactHeaderMaxWidth, height: 800 });
+  await openGrid(page, scopes["a Feed Scope"]);
+  const header = page.locator(".app-header");
+  await expect.poll(() => moreState(page)).toEqual({ inRow: [], more: true });
+
+  await enterArchiveFromMore(page);
+  // The Archive's row fits whole at this width, so More has gone.
+  await expect
+    .poll(() => moreState(page))
+    .toEqual({ inRow: ["theme", "archive", "settings"], more: false });
+  await expect(
+    header.getByRole("button", { name: "Archive", exact: true }),
+  ).toBeFocused();
+});
+
 test("the shortcuts of what moved into More keep working", async ({ page }) => {
   await page.setViewportSize({ width: compactHeaderMaxWidth, height: 800 });
   await openGrid(page, scopes["a Feed Scope"]);
