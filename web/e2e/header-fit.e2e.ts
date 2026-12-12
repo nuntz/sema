@@ -1,4 +1,8 @@
-import { compactHeaderMaxWidth, wideReaderMinWidth } from "../src/viewport";
+import {
+  compactHeaderMaxWidth,
+  smallPhoneMaxWidth,
+  wideReaderMinWidth,
+} from "../src/viewport";
 import { animationsFinished } from "./animations";
 import { itemCounts, scopeNameFit, stubGridAPI } from "./grid-header";
 import { expect, type Page, test } from "./test";
@@ -328,3 +332,51 @@ test("the Search placeholder fits its field in IBM Plex Mono", async ({
     )
     .toEqual({ face: "loaded", advance: 0.6, fits: true, overflow: 0 });
 });
+
+// From 431 to 859px the compact header fits by the same rule, less its first
+// step: the Scope's name shrinks to 10 characters, then the theme toggle,
+// Archive and Feeds & settings move into More (#196).
+const compactWidths = [
+  smallPhoneMaxWidth,
+  smallPhoneMaxWidth + 9,
+  smallPhoneMaxWidth + 49,
+];
+
+for (const touch of [false, true]) {
+  test.describe(`the compact header${touch ? " under a coarse pointer" : ""}`, () => {
+    test.use({ hasTouch: touch });
+
+    for (const width of compactWidths) {
+      for (const name of ["a Feed Scope", "a Tag Scope"] as const) {
+        test(`keeps 10 characters of ${name}'s name, every control on screen, at ${width}px`, async ({
+          page,
+        }) => {
+          await page.setViewportSize({ width, height: 800 });
+          await openGrid(page, scopes[name]);
+          await expect(
+            page.locator(".app-header").getByRole("button", {
+              name: "Show all feeds",
+            }),
+          ).toBeVisible();
+          await expect
+            .poll(async () => {
+              const row = await headerRow(page, width);
+              const fit = await scopeNameFit(page, width);
+              return {
+                outside: row.outside,
+                scrolled: row.scrolled,
+                overflow: fit.overflow,
+                tenShown: fit.nameShown >= 10,
+              };
+            })
+            .toEqual({
+              outside: [],
+              scrolled: 0,
+              overflow: [],
+              tenShown: true,
+            });
+        });
+      }
+    }
+  });
+}

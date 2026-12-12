@@ -260,11 +260,9 @@ export function App(props: {
   );
   const phoneViewport = createMediaQuery(phoneViewportQuery);
   const [gridHeader, setGridHeader] = createSignal<HTMLElement>();
-  // From 860px the header fits its row by giving up space in order (#192).
-  const headerFit = createGridHeaderFit(
-    gridHeader,
-    () => !compactDisplayControls(),
-  );
+  // From 431px the header fits its row by giving up space in order (#192,
+  // #196); below it the small phone's header keeps its own layout.
+  const headerFit = createGridHeaderFit(gridHeader, () => !phoneHeader());
   const [tagFilterOpen, setTagFilterOpen] = createSignal(false);
   const [tagOpenRequest, setTagOpenRequest] =
     createSignal<TagFilterOpenRequest>();
