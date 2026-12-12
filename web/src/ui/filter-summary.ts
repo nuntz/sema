@@ -11,14 +11,15 @@ function windowLabel(window: ItemWindow): string {
 /**
  * Header summary: only the departures the user chose from the launch defaults
  * (Front Page, All, unread only). Empty at the defaults, so the summary is
- * just its icon and count. A Feed Scope forces Latest, so with `orderLocked`
- * the order is not named: the filter sheet says why it is locked.
+ * just its icon and count. A Feed Scope forces Latest, which is no departure,
+ * so with `orderLocked` the order is not named: the filter sheet says why it
+ * is locked.
  */
 export function filterSummaryLabel(
   order: Order,
   window: ItemWindow,
   unreadOnly: boolean,
-  orderLocked = false,
+  orderLocked: boolean,
 ): string {
   const parts: string[] = [];
   if (order === "chrono" && !orderLocked) parts.push("Latest");
@@ -48,7 +49,7 @@ export function filterSummaryDescription(
  * Whether a departure the summary names is hidden because its words yielded
  * to the Scope's name: the label, `shownWidth` wide, needs `neededWidth`.
  */
-export function departureHidden(
+export function hidesDeparture(
   label: string,
   shownWidth: number,
   neededWidth: number,
@@ -66,7 +67,7 @@ export function watchHiddenDeparture(
 ): () => void {
   const measure = () =>
     report(
-      departureHidden(
+      hidesDeparture(
         label.textContent ?? "",
         label.clientWidth,
         label.scrollWidth,

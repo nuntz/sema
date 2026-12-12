@@ -560,7 +560,7 @@ export function App(props: {
   );
   // Whether the filter summary's words yielded past a departure the user
   // chose, which the dot on its icon then marks (#194).
-  const [departureCut, setDepartureCut] = createSignal(false);
+  const [departureHidden, setDepartureHidden] = createSignal(false);
   // An Unread toggle reaches the strip with the counts loaded after it, so
   // its chips hold still while those load and change once (#195).
   const stripTagOptions = createMemo(() =>
@@ -2160,7 +2160,7 @@ export function App(props: {
                         class="header-filter-summary__label"
                         ref={(element) =>
                           onCleanup(
-                            watchHiddenDeparture(element, setDepartureCut),
+                            watchHiddenDeparture(element, setDepartureHidden),
                           )
                         }
                       >
@@ -2176,7 +2176,7 @@ export function App(props: {
                   <Show when={!scope()}>
                     <Icon name="chevron-down" size={13} />
                   </Show>
-                  <Show when={departureCut()}>
+                  <Show when={departureHidden()}>
                     <i class="header-filter-summary__mark" aria-hidden="true" />
                   </Show>
                 </button>
