@@ -2770,6 +2770,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
    "read" (#98, #181). */
 .refined-grid .grid-row > .grid-cell:not(.text-cell):not(.no-media) :is(.cell-meta, .story-meta) > .refined-read-label { flex: none; overflow: visible; color: var(--media-fg-secondary); white-space: nowrap; }
 .refined-grid .grid-row > .grid-cell [data-read="glyph"] > .refined-read-label .refined-read-word { display: none; }
+/* An Archive text cell's kept age drops "kept" the same way (`KeptAge`). */
+.refined-grid .grid-row > .grid-cell [data-kept="age"] > .refined-age .refined-kept-word { display: none; }
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) > .cell-corner,
 .refined-grid .grid-row > .story-card:not(.no-media) .story-lead-shell > .cell-corner { display: flex; }
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) > .cell-corner .unread-dot,

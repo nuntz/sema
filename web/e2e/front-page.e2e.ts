@@ -7027,7 +7027,8 @@ function feedLineProblems(grid: Element): string[] {
 // Lists where an Archive cell departs from its one Kept form: at rest, the
 // corner's Kept marker alone, with no pressed Keep; in every state, the marker
 // followed by its kept age in the corner's flow, wherever the age shows, and a
-// text cell's bottom line giving the kept age (#180).
+// text cell's bottom line giving the kept age (#180), without "kept" only
+// where the word would cut the feed name (#181).
 function keptFormProblems(grid: Element, arg?: unknown): string[] {
   const only = arg as { id: string; state: "hover" | "cursor" } | undefined;
   const shown = (el: Element) => {
@@ -7074,9 +7075,19 @@ function keptFormProblems(grid: Element, arg?: unknown): string[] {
     }
     if (cell.matches(".text-cell")) {
       const bottom = cell.querySelector(".cell-meta .refined-age");
-      const text = bottom?.textContent?.replace(/^·\s*/, "") ?? "";
-      if (!bottom || !shown(bottom)) report("hides its bottom-line age");
-      else if (text !== "kept 12d")
+      const text =
+        (bottom as HTMLElement | null)?.innerText.replace(/^·\s*/, "") ?? "";
+      const line = bottom?.parentElement;
+      if (!bottom || !line || !shown(bottom))
+        report("hides its bottom-line age");
+      else if (text === "12d" && line.getAttribute("data-kept") === "age") {
+        // The fitted form, only where "kept" would cut the feed name.
+        line.setAttribute("data-kept", "word");
+        const feed = line.querySelector(":scope > .cell-feed");
+        const cut = !!feed && feed.scrollWidth > feed.clientWidth;
+        line.setAttribute("data-kept", "age");
+        if (!cut) report('drops "kept" from its bottom line with room for it');
+      } else if (text !== "kept 12d")
         report(`reads "${text}" on its bottom line`);
     }
   }
