@@ -1185,6 +1185,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   position: relative; min-width: 0; overflow: hidden; border: 1px solid var(--hairline); border-radius: 10px;
   background: var(--surface); transition: transform 120ms ease-out, opacity 120ms ease-out, border-color 120ms ease-out, box-shadow 120ms ease-out;
 }
+/* A finger's press feedback: only a touch sets `pressed`, 80ms after it lands
+   so a scroll doesn't flash it, and a long press or a move clears it (#177). */
 .grid-cell.pressed { transform: scale(.97); }
 .grid-cell, .action-sheet-layer, .app-header, .tag-strip { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .app-header input { -webkit-user-select: text; user-select: text; }
@@ -2532,9 +2534,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   border-radius: 10px;
   box-shadow: none;
   opacity: 1;
-  transition: background 120ms ease-out, border-color 120ms ease-out;
+  transition: background 120ms ease-out, border-color 120ms ease-out, transform 120ms ease-out;
 }
-.refined-grid .grid-row > .grid-cell.pressed { transform: none; }
 .refined-grid .grid-row > .grid-cell.focused { outline: none; }
 .refined-grid .grid-row > .grid-cell:hover {
   background: var(--surface-raised-hover);

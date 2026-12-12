@@ -247,3 +247,100 @@ test.describe("a video's Play under touch", () => {
       expect(box.height).toBeGreaterThanOrEqual(44);
     });
 });
+
+/** Watches `cell` from its next pointerdown for twice the 80ms pressed delay,
+ * and returns when it took the pressed class, if it did, and its transform
+ * then or at the end. Motion is reduced, so the transform reads where it
+ * lands. */
+async function watchPress(cell: Locator) {
+  await cell.evaluate((cell) => {
+    (window as unknown as { press: Promise<unknown> }).press = new Promise(
+      (resolve) => {
+        cell.addEventListener(
+          "pointerdown",
+          () => {
+            const start = performance.now();
+            const read = (pressedAfter?: number) =>
+              resolve({
+                pressedAfter,
+                transform: getComputedStyle(cell).transform,
+              });
+            const observer = new MutationObserver(() => {
+              if (!cell.classList.contains("pressed")) return;
+              observer.disconnect();
+              read(performance.now() - start);
+            });
+            observer.observe(cell, {
+              attributes: true,
+              attributeFilter: ["class"],
+            });
+            setTimeout(() => {
+              observer.disconnect();
+              read();
+            }, 160);
+          },
+          { once: true, capture: true },
+        );
+      },
+    );
+  });
+  return () =>
+    cell.evaluate(
+      () =>
+        (
+          window as unknown as {
+            press: Promise<{ pressedAfter?: number; transform: string }>;
+          }
+        ).press,
+    );
+}
+
+test.describe("a press", () => {
+  for (const width of [390, 1280]) {
+    test.describe("under touch", () => {
+      test.use({ hasTouch: true });
+
+      test(`scales the cell to .97 after 80ms at ${width}px`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.setViewportSize({ width, height: 800 });
+        const { cell } = await openGrid(page);
+        const box = await cell.boundingBox();
+        if (!box) throw new Error("Missing cell bounds");
+        const pressed = await watchPress(cell);
+        const session = await page.context().newCDPSession(page);
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [
+            { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+          ],
+        });
+        const { pressedAfter, transform } = await pressed();
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+        await session.detach();
+        expect(pressedAfter).toBeGreaterThanOrEqual(80);
+        expect(transform).toBe("matrix(0.97, 0, 0, 0.97, 0, 0)");
+      });
+    });
+
+    test(`with a mouse leaves the cell unscaled at ${width}px`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: 800 });
+      const { cell } = await openGrid(page);
+      const box = await cell.boundingBox();
+      if (!box) throw new Error("Missing cell bounds");
+      const pressed = await watchPress(cell);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      const result = await pressed();
+      await page.mouse.up();
+      expect(result).toEqual({ pressedAfter: undefined, transform: "none" });
+    });
+  }
+});
