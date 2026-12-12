@@ -3054,10 +3054,6 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .expiry-ring-track { stroke: var(--expiry-track); }
 .expiry-ring-track--unread { stroke: #d6f24b; }
 .refined-grid .cell-corner:has(.expiry-pill) { display: flex; }
-.grid-cell:has(.expiry-pill) .signal-actions { top: 36px; }
-/* A text-only cell's title sits just under its band, so its actions stay in it. */
-.refined-grid .grid-row > .grid-cell.text-cell:not(.story-card):has(.expiry-pill) .signal-actions { top: 7px; }
-.refined-grid .story-cell.no-media:has(.expiry-pill) .story-lead { padding-top: 66px; }
 .reader-life { margin-left: 8px; display: flex; align-items: center; flex: none; font: 400 11px/1 "IBM Plex Mono", monospace; }
 .article .reader-deadline { margin: 10px 0 16px; color: var(--reader-deadline-ink); font: 400 12.5px/1.5 "IBM Plex Mono", monospace; }
 .article .reader-deadline--urgent { color: var(--reader-deadline-urgent); }
