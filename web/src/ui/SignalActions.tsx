@@ -1,13 +1,17 @@
 import {
   createEffect,
+  createMemo,
   createSignal,
   For,
   onCleanup,
   onMount,
   Show,
+  untrack,
 } from "solid-js";
 import { Icon } from "../components/Icon";
 import {
+  type ActionBand,
+  actionBandRow,
   buryDisabled,
   clusterActions,
   keepActionLabel,
@@ -16,11 +20,49 @@ import {
 } from "../signal-feedback";
 import type { Item } from "../types";
 
+// Measures a cell's action band (`ActionBand`) from the row's first button,
+// in px from the cell's left edge, so scrolling leaves it unchanged: how far
+// its own line and the line under it run before the corner, the Peek, a
+// video's Play or the cell's far inset. `drop` is the row's current drop,
+// which is taken off, so the band is the row's undropped line.
+const bandNeighbours = ":scope > :is(.cell-corner, .peek-pill, .video-play)";
+export function measureActionBand(
+  row: HTMLElement,
+  drop: number,
+): ActionBand | undefined {
+  const cell = row.parentElement;
+  const button = row.firstElementChild?.getBoundingClientRect();
+  if (!cell || !button || button.width < 1) return undefined;
+  const style = getComputedStyle(row);
+  // One gap between buttons and between lines (`gap`).
+  const gap = Number.parseFloat(style.columnGap) || 0;
+  const box = cell.getBoundingClientRect();
+  // The row keeps its inset from the cell's far edge, as from its near one.
+  const far = box.right - (button.left - box.left);
+  const end = (top: number) => {
+    let end = far;
+    for (const other of cell.querySelectorAll(bandNeighbours)) {
+      const r = other.getBoundingClientRect();
+      if (r.width < 1 || r.top >= top + button.height || r.bottom <= top)
+        continue;
+      end = Math.min(end, r.left);
+    }
+    return end - box.left;
+  };
+  const top = button.top - drop;
+  return {
+    start: button.left - box.left,
+    first: end(top),
+    next: end(top + button.height + gap),
+    button: button.width,
+    gap,
+  };
+}
+
 export function SignalActions(props: {
   item: Item;
   size: "S" | "M" | "L";
   archive?: boolean;
-  compact?: boolean;
   story?: boolean;
   onSignal(item: Item, value: SignalValue): void;
   onHeart(item: Item): void;
@@ -40,44 +82,49 @@ export function SignalActions(props: {
               : []),
           ...(props.item.hearted ? (["keep"] as const) : []),
         ];
-  const actions = () =>
-    props.compact
-      ? [...pressedActions(), "more" as const]
-      : props.archive
-        ? (["keep", "more"] as const)
-        : clusterActions(props.size);
-  // A compact row too long for the band beside the corner (or the Peek, or a
-  // video's Play) wraps, so More drops under the pressed markers rather than
-  // meeting the age or time-left marker, which stays (#93).
+  const fullActions = () =>
+    props.archive ? (["keep", "more"] as const) : clusterActions(props.size);
+  const compactActions = () => [...pressedActions(), "more" as const];
+  // The row follows its measured band (#179): full where the band holds it,
+  // compact where it doesn't, wrapping or dropping a line where even the
+  // compact row doesn't fit, so the corner never gives way (#93).
   let row!: HTMLDivElement;
-  const bandNeighbours = ":scope > :is(.cell-corner, .peek-pill, .video-play)";
-  const [maxWidth, setMaxWidth] = createSignal<number>();
-  const measure = () => {
-    const cell = row.parentElement;
-    const button = row.firstElementChild?.getBoundingClientRect();
-    if (!props.compact || !cell || !button || button.width < 1)
-      return setMaxWidth(undefined);
+  const [band, setBand] = createSignal<ActionBand | undefined>(undefined, {
+    equals: (a, b) =>
+      a === b ||
+      (!!a &&
+        !!b &&
+        a.start === b.start &&
+        a.first === b.first &&
+        a.next === b.next &&
+        a.button === b.button &&
+        a.gap === b.gap),
+  });
+  const layout = createMemo(
+    () => actionBandRow(band(), fullActions().length, compactActions().length),
+    undefined,
+    {
+      equals: (a, b) =>
+        a.compact === b.compact && a.perLine === b.perLine && a.drop === b.drop,
+    },
+  );
+  const actions = () => (layout().compact ? compactActions() : fullActions());
+  // A dropped row starts on the line under its band.
+  const drop = () => {
+    const b = band();
+    return b && layout().drop ? b.button + b.gap : 0;
+  };
+  const measure = () => setBand(measureActionBand(row, untrack(drop)));
+  const maxWidth = () => {
+    const b = band();
+    const perLine = layout().perLine;
+    if (!b || perLine === undefined) return undefined;
     const style = getComputedStyle(row);
-    const gap = Number.parseFloat(style.columnGap) || 0;
-    let end = Number.POSITIVE_INFINITY;
-    for (const other of cell.querySelectorAll(bandNeighbours)) {
-      const r = other.getBoundingClientRect();
-      if (r.width < 1 || r.top >= button.bottom || r.bottom <= button.top)
-        continue;
-      end = Math.min(end, r.left);
-    }
-    if (!Number.isFinite(end)) return setMaxWidth(undefined);
-    // Whole buttons, each with a gap after it, so the last keeps a gap from
-    // the corner; the row's own padding, a text cell's tray, goes around.
-    const fit = Math.max(
-      1,
-      Math.floor((end - button.left) / (button.width + gap)),
-    );
-    setMaxWidth(
-      fit * button.width +
-        (fit - 1) * gap +
-        Number.parseFloat(style.paddingLeft) +
-        Number.parseFloat(style.paddingRight),
+    return (
+      perLine * b.button +
+      (perLine - 1) * b.gap +
+      Number.parseFloat(style.paddingLeft) +
+      Number.parseFloat(style.paddingRight)
     );
   };
   onMount(() => {
@@ -99,11 +146,11 @@ export function SignalActions(props: {
       ref={row}
       class="cell-actions signal-actions"
       classList={{ "story-actions": props.story }}
-      style={
-        maxWidth() === undefined
-          ? undefined
-          : { "flex-wrap": "wrap", "max-width": `${maxWidth()}px` }
-      }
+      style={{
+        "flex-wrap": maxWidth() === undefined ? undefined : "wrap",
+        "max-width": maxWidth() === undefined ? undefined : `${maxWidth()}px`,
+        translate: drop() ? `0 ${drop()}px` : undefined,
+      }}
     >
       <For each={actions()}>
         {(action) => {
