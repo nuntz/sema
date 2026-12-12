@@ -55,6 +55,14 @@ const items = [
   item("Wire one", "wire"),
 ];
 
+const kept = {
+  ...item("Wire kept", "wire"),
+  signal: 1,
+  hearted: true,
+  archived: true,
+  hearted_ts: "2026-09-02T12:00:00Z",
+};
+
 interface Stub {
   patches: Record<string, unknown>[];
   itemRequests: URL[];
@@ -84,7 +92,10 @@ async function openGrid(
         );
       });
     },
-    archive: () => [],
+    archive: (url) => {
+      const tag = url.searchParams.get("tag");
+      return tag && tag !== "tech" ? [] : [kept];
+    },
     answer: async (request, url, route) => {
       if (url.pathname === "/api/me" && request.method() === "PATCH") {
         stub.patches.push(request.postDataJSON());
@@ -213,3 +224,160 @@ for (const width of [1280, 390]) {
     expect(stub.patches).toEqual([]);
   });
 }
+
+const undoToast = (page: Page) => page.locator(".finish-undo-toast");
+const undoButton = (page: Page) =>
+  undoToast(page).getByRole("button", { name: "Undo", exact: true });
+
+/** Expects the dropped Scope's Undo in the notice stack, over an unscoped
+ * grid. */
+async function expectScopeUndo(page: Page) {
+  await expect(page.locator('[data-item-id="Daily one"]')).toBeVisible();
+  await expect(page.locator('[data-item-id="Wire one"]')).toBeVisible();
+  await expect(undoToast(page)).toHaveText(/^Showing all feeds\s*Undo/);
+}
+
+test.describe("a dropped Scope's Undo", () => {
+  test("Esc drops a Tag Scope, and u brings it back to the header, the grid and the profile", async ({
+    page,
+  }) => {
+    const stub = await openGrid(page, 1280, { tag_pref: "tech" });
+    await expect(page.locator('[data-item-id="Daily one"]')).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expectScopeUndo(page);
+    await expect.poll(() => stub.patches).toEqual([{ tag_pref: "" }]);
+
+    await page.keyboard.press("u");
+    await expect(scopeChip(page, "#tech")).toBeVisible();
+    await expect(page.locator('[data-item-id="Wire one"]')).toBeVisible();
+    await expect(page.locator('[data-item-id="Daily one"]')).toHaveCount(0);
+    await expect(undoToast(page)).toHaveCount(0);
+    await expect
+      .poll(() => stub.patches)
+      .toEqual([{ tag_pref: "" }, { tag_pref: "tech" }]);
+    expect(stub.itemRequests.at(-1)?.searchParams.get("tag")).toBe("tech");
+  });
+
+  test("the chip's × drops a Feed Scope, and Undo brings it back", async ({
+    page,
+  }) => {
+    const stub = await openGrid(page, 1280, { feed_pref: "wire" });
+    await page
+      .locator(".app-header")
+      .getByRole("button", { name: "Show all feeds" })
+      .click();
+    await expectScopeUndo(page);
+    await expect.poll(() => stub.patches).toEqual([{ feed_pref: "" }]);
+
+    await undoButton(page).click();
+    await expect(scopeChip(page, "Wire")).toBeVisible();
+    await expect(page.locator('[data-item-id="Daily one"]')).toHaveCount(0);
+    await expect
+      .poll(() => stub.patches)
+      .toEqual([{ feed_pref: "" }, { feed_pref: "wire" }]);
+    expect(stub.itemRequests.at(-1)?.searchParams.get("feed")).toBe("wire");
+  });
+
+  for (const width of [1280, 390]) {
+    test(`at ${width}px, the picker drops a Scope, and Undo by key brings it back with focus on the chip`, async ({
+      page,
+    }) => {
+      const stub = await openGrid(page, width, { tag_pref: "tech" });
+      await scopeChip(page, "#tech").focus();
+      await page.keyboard.press("Enter");
+      // Backspace in the empty field drops the Scope.
+      await page.keyboard.press("Backspace");
+      await expectScopeUndo(page);
+
+      await undoButton(page).focus();
+      await page.keyboard.press("Enter");
+      await expect(scopeChip(page, "#tech")).toBeFocused();
+      await expect(page.locator('[data-item-id="Daily one"]')).toHaveCount(0);
+      await expect
+        .poll(() => stub.patches)
+        .toEqual([{ tag_pref: "" }, { tag_pref: "tech" }]);
+    });
+  }
+
+  test("a Window change after the drop ends it", async ({ page }) => {
+    await openGrid(page, 1280, { tag_pref: "tech" });
+    await page.keyboard.press("Escape");
+    await expectScopeUndo(page);
+    await page
+      .getByRole("radiogroup", { name: "Window" })
+      .getByRole("radio", { name: "Today" })
+      .click();
+    await expect(undoToast(page)).toHaveCount(0);
+    await page.keyboard.press("u");
+    await expect(scopeChip(page, "#tech")).toHaveCount(0);
+  });
+
+  test("a move from one Scope to another shows none", async ({ page }) => {
+    const stub = await openGrid(page, 1280, { tag_pref: "tech" });
+    await page.keyboard.press("#");
+    await page
+      .getByRole("combobox", { name: "Scope to a tag or feed" })
+      .fill("design");
+    await page.keyboard.press("Enter");
+    await expect(scopeChip(page, "#design")).toBeVisible();
+    await expect(page.locator('[data-item-id="Daily one"]')).toBeVisible();
+    await expect.poll(() => stub.patches).toEqual([{ tag_pref: "design" }]);
+    await expect(undoToast(page)).toHaveCount(0);
+  });
+
+  test("a Scope that lapses because its Tag has gone shows none", async ({
+    page,
+  }) => {
+    const stub = await openGrid(page, 1280, { tag_pref: "retired" });
+    await expect(page.locator(".scope-cell")).toContainText("All");
+    await expect.poll(() => stub.patches).toEqual([{ tag_pref: "" }]);
+    await expect(page.locator('[data-item-id="Wire one"]')).toBeVisible();
+    await expect(undoToast(page)).toHaveCount(0);
+  });
+
+  test("it replaces a Clear's Undo, and a later Clear replaces it", async ({
+    page,
+  }) => {
+    await openGrid(page, 1280, { tag_pref: "tech" });
+    const clear = page.getByRole("button", {
+      name: /^(Mark the rest read & clear|Clear grid)$/,
+    });
+    await clear.click();
+    await expect(undoToast(page)).toHaveText(/grid cleared|Grid cleared/i);
+    // The drop takes the one Undo, so the Clear is final.
+    await page.keyboard.press("Escape");
+    await expectScopeUndo(page);
+
+    await clear.click();
+    await expect(undoToast(page)).toHaveText(/grid cleared|Grid cleared/i);
+    await undoButton(page).click();
+    // Undo undid the Clear, not the drop.
+    await expect(page.locator('[data-item-id="Daily one"]')).toBeVisible();
+    await expect(scopeChip(page, "#tech")).toHaveCount(0);
+    await expect(undoToast(page)).toHaveCount(0);
+  });
+
+  test("an Unkeep replaces it in the Archive", async ({ page }) => {
+    await openGrid(page, 1280, { tag_pref: "tech" });
+    await page.keyboard.press("g");
+    await page.keyboard.press("r");
+    const cell = page.locator('[data-item-id="Wire kept"]');
+    await expect(cell).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(undoToast(page)).toHaveText(/^Showing all feeds\s*Undo/);
+    await expect(scopeChip(page, "#tech")).toHaveCount(0);
+
+    await cell.hover();
+    await cell
+      .getByRole("button", { name: "Kept (f to unkeep)", exact: true })
+      .click();
+    await expect(undoToast(page).locator("> span")).toHaveText("Unkept");
+    await undoButton(page).click();
+    // Undo undid the Unkeep, not the drop, and the drop's Undo is gone.
+    await expect(
+      cell.getByRole("button", { name: "Kept (f to unkeep)", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(undoToast(page)).toHaveCount(0);
+    await expect(scopeChip(page, "#tech")).toHaveCount(0);
+  });
+});
