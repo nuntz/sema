@@ -1767,6 +1767,141 @@ test("a narrow desktop M Read cell keeps its feed name whole beside the glyph al
     .toMatchObject({ feed: "whole", mark: "✓ read" });
 });
 
+// The room a bottom line's in-flow parts take, the feed name at its whole
+// width, with the line's gaps and padding: the narrowest line that sets
+// them all whole, plus `extra` (a negative `extra` cuts something).
+async function lineRoom(cell: Locator, extra = 0) {
+  return cell.locator(".cell-meta").evaluate((line, extra) => {
+    const style = getComputedStyle(line);
+    const parts = [...line.children].filter(
+      (part) =>
+        part.getBoundingClientRect().width > 0 &&
+        getComputedStyle(part).position !== "absolute",
+    );
+    const widths = parts.map((part) =>
+      part.matches(".cell-feed")
+        ? part.scrollWidth
+        : part.getBoundingClientRect().width,
+    );
+    return (
+      widths.reduce((sum, width) => sum + width, 0) +
+      (parts.length - 1) * (Number.parseFloat(style.columnGap) || 0) +
+      Number.parseFloat(style.paddingLeft) +
+      Number.parseFloat(style.paddingRight) +
+      extra
+    );
+  }, extra);
+}
+// Sets a bottom line's width, as a narrower cell would, so a test can put
+// its room exactly between two forms.
+async function setLineWidth(cell: Locator, width: number) {
+  await cell.locator(".cell-meta").evaluate((line, width) => {
+    line.style.width = `${width}px`;
+  }, width);
+}
+// What a text cell's bottom line shows: its feed name whole or cut, and its
+// read mark's form.
+const readLine = (cell: Locator) =>
+  cell.evaluate((cell) => {
+    const feed = cell.querySelector(".cell-meta > .cell-feed");
+    const word = cell.querySelector(".cell-meta .refined-read-word");
+    const glyph = cell.querySelector(".cell-meta .refined-read-label .icon");
+    const age = cell.querySelector<HTMLElement>(".cell-meta > .refined-age");
+    const shown = (el: Element | null) =>
+      !!el && el.getBoundingClientRect().width > 0;
+    return {
+      feed: feed && feed.scrollWidth <= feed.clientWidth ? "whole" : "cut",
+      mark: shown(glyph) ? (shown(word) ? "✓ read" : "✓") : "none",
+      age: age?.innerText.replace("·", "").trim() ?? "",
+    };
+  });
+
+// The read mark fitted itself only when its line resized, so what else
+// changed on the line went unseen (#181). Marked Read in All, a text cell
+// fitted "✓ read" while its unread dot was still leaving, chose the glyph,
+// and kept it once the dot had gone. An age ticking from "9h" to "10h"
+// widened a line that had fitted the word and cut the feed name.
+test("a text cell's read mark re-fits when its unread dot leaves", async ({
+  page,
+}) => {
+  const night = { feed_id: "night", feed_title: "Nightjar" };
+  const fixtures = [
+    { ...item("lead", "a", "Lead", 0.95, "L"), read: true },
+    { ...item("unread-text", "night", "Unread text", 0.9, "M"), ...night },
+    {
+      ...item("read-text", "night", "Read text", 0.85, "M"),
+      ...night,
+      read: true,
+    },
+  ];
+  await stubFrontPage(page, [], fixtures, []);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("switch", { name: "Unread", exact: true }).uncheck();
+  await page.evaluate(() => document.fonts.ready);
+  const cell = page.locator('.grid-row > [data-item-id="unread-text"]');
+  const read = page.locator('.grid-row > [data-item-id="read-text"]');
+  // A line with room to spare sets the word, whose width this measures.
+  await setLineWidth(read, await lineRoom(read, 100));
+  await expect.poll(() => readLine(read)).toMatchObject({ mark: "✓ read" });
+  await expect(cell.locator(".cell-meta > .unread-dot")).toBeVisible();
+  // Room for "✓ read" once the dot has gone, but not beside it.
+  const label = await read
+    .locator(".cell-meta .refined-read-label")
+    .evaluate((label) => label.getBoundingClientRect().width);
+  const dot = await cell
+    .locator(".cell-meta > .unread-dot")
+    .evaluate((dot) => dot.getBoundingClientRect().width);
+  await setLineWidth(cell, (await lineRoom(cell)) - dot + label + 1);
+  await expect.poll(() => readLine(cell)).toMatchObject({ feed: "whole" });
+  await cell.hover();
+  await page.keyboard.press("m");
+  await expect(cell.locator(".cell-meta > .unread-dot")).toHaveCount(0);
+  await expect
+    .poll(() => readLine(cell))
+    .toMatchObject({ feed: "whole", mark: "✓ read" });
+});
+
+test("a text cell's read mark re-fits when its age gains a digit", async ({
+  page,
+}) => {
+  const night = { feed_id: "night", feed_title: "Nightjar" };
+  // Nine hours before stubFrontPage's fixed time.
+  const fixtures = [
+    { ...item("lead", "a", "Lead", 0.95, "L"), read: true },
+    {
+      ...item("read-text", "night", "Read text", 0.9, "M"),
+      ...night,
+      published_ts: "2026-09-05T09:00:00Z",
+      read: true,
+    },
+  ];
+  await stubFrontPage(page, [], fixtures, []);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("switch", { name: "Unread", exact: true }).uncheck();
+  await page.evaluate(() => document.fonts.ready);
+  const cell = page.locator('.grid-row > [data-item-id="read-text"]');
+  await setLineWidth(cell, await lineRoom(cell, 100));
+  await expect
+    .poll(() => readLine(cell))
+    .toEqual({ feed: "whole", mark: "✓ read", age: "9h" });
+  // Room for the word beside "9h", but not beside "10h".
+  await setLineWidth(cell, await lineRoom(cell, 1));
+  await expect
+    .poll(() => readLine(cell))
+    .toEqual({ feed: "whole", mark: "✓ read", age: "9h" });
+  // The shared clock reads the time on its minute tick or when the page
+  // shows again; the second is the one a test can wait on.
+  await page.clock.setFixedTime(new Date("2026-09-05T19:00:00Z"));
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect
+    .poll(() => readLine(cell))
+    .toEqual({ feed: "whole", mark: "✓", age: "10h" });
+});
+
 // An S photo's full row was Boost and Bury alone, so where its band held
 // that row a mouse couldn't reach Keep, Similar or Copy link from it (#179).
 // Its full row ends on More, as every other cell's does.

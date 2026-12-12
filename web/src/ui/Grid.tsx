@@ -76,7 +76,7 @@ import { controlKeepsKey, gridCommand, isEditingTarget } from "./keyboard";
 import { Lightbox } from "./Lightbox";
 import { lastKnown } from "./last-known";
 import type { LightboxImage } from "./lightbox-set";
-import { createLineFit, fitsWhole } from "./line-fit";
+import { createFeedLineFit, createLineFit, fitsWhole } from "./line-fit";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
 import { PeekPill } from "./PeekPill";
 import { animatePageScroll } from "./page-scroll";
@@ -2183,14 +2183,7 @@ export function FittedSummary(props: { text: string }) {
  * corner's fitted form (#93, #181). */
 function KeptAge(props: { at: string }) {
   let age!: HTMLSpanElement;
-  createLineFit(
-    () => age.parentElement ?? undefined,
-    "data-kept",
-    ["word", "age"],
-    (line) =>
-      fitsWhole(line.querySelector(":scope > :is(.cell-feed, .story-feed)")),
-    () => props.at,
-  );
+  createFeedLineFit(() => age, "data-kept", ["word", "age"]);
   return (
     <span class="refined-age" ref={age}>
       <span class="age-separator">· </span>
@@ -2205,13 +2198,7 @@ function KeptAge(props: { at: string }) {
  * the line), and the cell's Open label still says "read" (#98, #181). */
 export function ReadMark() {
   let mark!: HTMLSpanElement;
-  createLineFit(
-    () => mark.parentElement ?? undefined,
-    "data-read",
-    ["word", "glyph"],
-    (line) =>
-      fitsWhole(line.querySelector(":scope > :is(.cell-feed, .story-feed)")),
-  );
+  createFeedLineFit(() => mark, "data-read", ["word", "glyph"]);
   return (
     <span class="refined-read-label" ref={mark}>
       <Icon name="check" size={13} />
