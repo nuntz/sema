@@ -12,7 +12,13 @@ export type InputKind = "keyboard" | "mouse" | "touch";
  * that triggered it. Enter on a focused button counts as a key, though it
  * arrives as a click, and a pen counts as touch, since it swipes. Listening
  * in the capture phase on the window, before any Overlay's own capture
- * listener, sees keys that an Overlay stops. */
+ * listener, sees keys that an Overlay stops.
+ *
+ * The grid's Cursor follows the same policy without asking here: a key
+ * reveals the Cursor's action row, tray, badges and Peek in place, and a
+ * hover fades them in. A hover sends no input this tracks, so the grid keys
+ * that reveal on its own `keyboard-focus` class, which a pointer move clears
+ * (`styles.css`, #183). */
 export function createInputModality(target: EventTarget = window) {
   let last: InputKind | undefined;
   const onKey = () => {
