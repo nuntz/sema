@@ -1,4 +1,10 @@
-import type { Locator, Page, Request, Route } from "./test";
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Request,
+  type Route,
+} from "./test";
 
 // Shared by the specs that drive the live grid's header through App: a stub of
 // the grid's API, a laid-out box, and how much of the Scope's name shows.
@@ -141,3 +147,61 @@ export function scopeNameFit(page: Page, width: number) {
     return { nameShown, overflow };
   }, width);
 }
+
+/** Each control's drawn size, and its touch target: the run of whole pixels
+ * through the control's centre, across and down, where a tap lands on it, so a
+ * neighbour's target that covers part of it counts against it. The target is
+ * "finger-sized" when both runs reach 44px and its corners land on it too. */
+export async function touchTargets(controls: Record<string, Locator>) {
+  const entries = await Promise.all(
+    Object.entries(controls).map(async ([name, control]) => [
+      name,
+      await control.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const x = Math.floor(box.left + box.width / 2);
+        const y = Math.floor(box.top + box.height / 2);
+        const lands = (px: number, py: number) => {
+          const hit = document.elementFromPoint(px, py);
+          return Boolean(hit && element.contains(hit));
+        };
+        const reach = (dx: number, dy: number) => {
+          if (!lands(x, y)) return -1;
+          let step = 0;
+          while (step < 60 && lands(x + dx * (step + 1), y + dy * (step + 1)))
+            step += 1;
+          return step;
+        };
+        const [left, right, up, down] = [
+          reach(-1, 0),
+          reach(1, 0),
+          reach(0, -1),
+          reach(0, 1),
+        ];
+        const across = left + right + 1;
+        const tall = up + down + 1;
+        const corners = [
+          [x - left, y - up],
+          [x + right, y - up],
+          [x - left, y + down],
+          [x + right, y + down],
+        ].every(([px, py]) => lands(px, py));
+        return {
+          width: box.width,
+          height: box.height,
+          target:
+            across >= 44 && tall >= 44 && corners
+              ? "finger-sized"
+              : `${across}x${tall}${corners ? "" : ", corners missed"}`,
+        };
+      }),
+    ]),
+  );
+  return Object.fromEntries(entries);
+}
+
+/** A 44px target around a control drawn `height` tall, and `width` wide when given. */
+export const fingerSized = (height: unknown, width?: number) => ({
+  width: width ?? expect.any(Number),
+  height,
+  target: "finger-sized",
+});

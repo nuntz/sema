@@ -691,3 +691,101 @@ test.describe("the compact header's More below the phone edge", () => {
     ).toBeVisible();
   });
 });
+
+/** Sets the root font size to 200% before the app renders, as a reader's
+ * large text setting does. */
+async function doubleTextSize(page: Page) {
+  await page.addInitScript(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync("html { font-size: 200%; }");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
+}
+
+/** At large text: whether the wordmark ends before the first control after
+ * the brand slot, and which visible header controls run past the viewport,
+ * leave the header's height, or spill out of their own box (a Tooltip
+ * aside). */
+function largeTextRow(page: Page, width: number) {
+  return page.locator(".app-header").evaluate(async (header, width) => {
+    await document.fonts.ready;
+    const slot = header.querySelector(":scope > .tooltip-wrap:first-child");
+    const wordmark = slot?.querySelector(".app-header__brand > span");
+    if (!slot || !wordmark) throw new Error("missing the wordmark");
+    const shows = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return (
+        box.width > 0 &&
+        box.height > 0 &&
+        getComputedStyle(element).visibility !== "hidden"
+      );
+    };
+    const controls = [
+      ...header.querySelectorAll("button, input, [role=switch]"),
+    ].filter((control) => !slot.contains(control) && shows(control));
+    const rows = header.getBoundingClientRect();
+    const name = (control: Element) =>
+      control.getAttribute("aria-label") || control.textContent?.trim();
+    const outside: string[] = [];
+    const spills: string[] = [];
+    for (const control of controls) {
+      const box = control.getBoundingClientRect();
+      if (box.left < -0.5 || box.right > width + 0.5)
+        outside.push(`${name(control)} | viewport`);
+      if (box.top < rows.top - 0.5 || box.bottom > rows.bottom + 0.5)
+        outside.push(`${name(control)} | header`);
+      const spilt = [...control.querySelectorAll("*")].some((part) => {
+        if (part.closest(".tooltip-bubble") || !shows(part)) return false;
+        const own = part.getBoundingClientRect();
+        return (
+          own.left < box.left - 0.5 ||
+          own.right > box.right + 0.5 ||
+          own.top < box.top - 0.5 ||
+          own.bottom > box.bottom + 0.5
+        );
+      });
+      if (spilt) spills.push(`${name(control)}`);
+    }
+    const next = Math.min(
+      ...controls.map((control) => control.getBoundingClientRect().left),
+    );
+    return {
+      wordmarkClear: wordmark.getBoundingClientRect().right < next,
+      outside,
+      spills,
+    };
+  }, width);
+}
+
+const holds = { wordmarkClear: true, outside: [], spills: [] };
+
+// At 200% text the header holds: the wordmark keeps its drawn size, so it
+// never covers the order segments, and the fit makes room for the larger
+// chrome type, so every control stays on screen (#198).
+for (const [name, profile] of Object.entries(scopes)) {
+  test(`at 200% text at 1280px with ${name}, the wordmark clears the segments and every control stays in the header`, async ({
+    page,
+  }) => {
+    const width = 1280;
+    await page.setViewportSize({ width, height: 800 });
+    await doubleTextSize(page);
+    await openGrid(page, profile);
+    const header = page.locator(".app-header");
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => getComputedStyle(document.documentElement).fontSize,
+        ),
+      )
+      .toBe("32px");
+    if (name !== "no Scope")
+      await expect(
+        header.getByRole("button", { name: "Show all feeds" }),
+      ).toBeVisible();
+    await expect.poll(() => largeTextRow(page, width)).toEqual(holds);
+
+    await header.getByRole("button", { name: "Search", exact: true }).click();
+    await animationsFinished(header.locator(".search-slot"));
+    await expect.poll(() => largeTextRow(page, width)).toEqual(holds);
+  });
+}
