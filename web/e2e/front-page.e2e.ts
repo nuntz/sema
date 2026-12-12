@@ -1670,20 +1670,28 @@ test("Read cells in All show the read mark, the glyph alone on narrow feed lines
     await expect(mark(id)).toHaveCount(0);
     await expect(open(id)).toHaveAccessibleName(/, unread\b/);
   }
-  // A desktop S cell's feed line is narrow: the glyph stands alone.
+  // A desktop S cell's feed line keeps the word where it fits, since the
+  // glyph-alone form follows the measured line, not the Size (#181).
   await expect(mark("read-small")).toBeVisible();
-  await expect(word("read-small")).toBeHidden();
+  await expect(word("read-small")).toBeVisible();
   await expect(open("read-small")).toHaveAccessibleName(/, read\b/);
 
   await resizeGrid(page, 320, 900);
   await expect(page.locator(".grid-scroll")).toHaveClass(/mobile-refined-grid/);
-  for (const id of ["read-photo", "read-text", "read-small"]) {
+  // A text cell's feed line holds its age too, so there the word would cut
+  // the name; a photo's age is in the corner, so its line keeps the word.
+  for (const [id, glyphAlone] of [
+    ["read-photo", false],
+    ["read-text", true],
+    ["read-small", true],
+  ] as const) {
     const feed = page.locator(`[data-item-id="${id}"] .cell-meta .cell-feed`);
     await expect(mark(id)).toBeVisible();
     await expect(mark(id).locator(".icon")).toBeVisible();
-    await expect(word(id)).toBeHidden();
+    if (glyphAlone) await expect(word(id)).toBeHidden();
+    else await expect(word(id)).toBeVisible();
     await expect(open(id)).toHaveAccessibleName(/, read\b/);
-    // Beside the glyph alone, the feed name is set whole.
+    // Beside the glyph, alone or with the word, the feed name is set whole.
     await expect
       .poll(() =>
         feed.evaluate((element) => {
@@ -1695,6 +1703,68 @@ test("Read cells in All show the read mark, the glyph alone on narrow feed lines
       )
       .toBe("whole");
   }
+});
+
+// "✓ read" cut a desktop M cell's feed name to "The Long Exposu… ✓ read" in
+// All, since its glyph-alone form was keyed on S cells and phones (#181). A
+// portrait M photo ends a row about 118px wide on a 1080px grid, where
+// "Nightjar" fits beside the glyph but not beside the word.
+test("a narrow desktop M Read cell keeps its feed name whole beside the glyph alone", async ({
+  page,
+}) => {
+  const photo = { media_url: "/sema-mark.svg", media_w: 320, media_h: 180 };
+  const portrait = { ...photo, media_w: 180, media_h: 320 };
+  const night = { feed_id: "night", feed_title: "Nightjar" };
+  const fixtures = [
+    item("lead", "a", "Lead", 0.95, "L"),
+    ...[1, 2, 3].map((n) => ({
+      ...item(`wide-${n}`, "night", `Wide ${n}`, 0.9 - n / 100, "M"),
+      ...photo,
+      ...night,
+      read: true,
+    })),
+    ...[1, 2].map((n) => ({
+      ...item(`narrow-${n}`, "night", `Narrow ${n}`, 0.8 - n / 100, "M"),
+      ...portrait,
+      ...night,
+      read: true,
+    })),
+  ];
+  await stubFrontPage(page, [], fixtures, []);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await page.getByRole("switch", { name: "Unread", exact: true }).uncheck();
+  const scrollbar = await gridScrollbar(page);
+  await resizeGrid(page, 1080 + scrollbar, 900);
+  await page.evaluate(() => document.fonts.ready);
+  const line = (id: string) =>
+    page.locator(`[data-item-id="${id}"]`).evaluate((cell) => {
+      const feed = cell.querySelector(".cell-meta .cell-feed");
+      const word = cell.querySelector(".cell-meta .refined-read-word");
+      const glyph = cell.querySelector(".cell-meta .refined-read-label .icon");
+      const shown = (el: Element | null) =>
+        !!el && el.getBoundingClientRect().width > 0;
+      return {
+        width: (() => {
+          const width = Math.round(cell.getBoundingClientRect().width);
+          return Math.abs(width - 118) <= 3 ? "about 118px" : `${width}px`;
+        })(),
+        feed: feed && feed.scrollWidth <= feed.clientWidth ? "whole" : "cut",
+        mark: shown(glyph) ? (shown(word) ? "✓ read" : "✓") : "none",
+      };
+    });
+  for (const id of ["narrow-1", "narrow-2"]) {
+    await expect
+      .poll(() => line(id))
+      .toEqual({ width: "about 118px", feed: "whole", mark: "✓" });
+    await expect(
+      page.locator(`[data-item-id="${id}"] .cell-main`),
+    ).toHaveAccessibleName(/, read\b/);
+  }
+  // A wider M cell on the same grid keeps the word.
+  await expect
+    .poll(() => line("wide-1"))
+    .toMatchObject({ feed: "whole", mark: "✓ read" });
 });
 
 test("desktop story titles and summaries fit their cards after resizing and expansion", async ({
@@ -5152,6 +5222,166 @@ test.describe("cell states", () => {
     });
   }
 
+  // The Reason (GLOSSARY) used to float over the top band, covering the
+  // corner, Keep, More and the title (#181). It takes the feed line's place
+  // instead, under hover and the Cursor, on M and L cells only, whole or not
+  // at all.
+  const reasonCells = (() => {
+    const photo = { media_url: "/sema-mark.svg", media_w: 320, media_h: 180 };
+    const harbour = { title: "Harbour" };
+    return [
+      {
+        ...item("reason-photo-L", "a", `photo L ${long}`, 0.99, "L"),
+        why: { ...harbour, image: true },
+      },
+      {
+        ...item("reason-photo-M", "a", `photo M ${long}`, 0.98, "M"),
+        ...photo,
+        why: harbour,
+      },
+      {
+        ...item("reason-text-M", "a", `text M ${long}`, 0.97, "M"),
+        ...noPhoto,
+        why: { feed_title: "Feed a" },
+      },
+      {
+        ...item("plain-text-M-boosted", "a", `boosted ${long}`, 0.96, "M"),
+        ...noPhoto,
+        signal: 1,
+        why: harbour,
+      },
+      {
+        ...item("plain-text-L-uncut", "a", `uncut ${long}`, 0.95, "L"),
+        ...noPhoto,
+        why: { title: `A Reason ${"far ".repeat(80)}too long for any line` },
+      },
+      ...[1, 2, 3, 4].map((n) => ({
+        ...item(
+          `plain-photo-S-${n}`,
+          "a",
+          `photo S ${long}`,
+          0.9 - n / 100,
+          "S",
+        ),
+        ...photo,
+        why: harbour,
+      })),
+    ];
+  })();
+  const reasonText: Record<string, string> = {
+    "reason-photo-L": "Looks like a photo you Boosted: Harbour",
+    "reason-photo-M": "Because you Boosted: Harbour",
+    "reason-text-M": "You often Boost Feed a",
+  };
+  // What a cell's feed line shows: its Reason, or its feed name.
+  const feedLineShows = (cell: Locator) =>
+    cell.evaluate((cell) => {
+      const shown = (el: Element | null) => {
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return (
+          r.width >= 1 &&
+          style.visibility !== "hidden" &&
+          style.display !== "none" &&
+          Number(style.opacity) > 0.05
+        );
+      };
+      const reason = cell.querySelector<HTMLElement>(".cell-reason");
+      if (shown(reason)) return reason?.innerText ?? "";
+      return shown(cell.querySelector(".cell-meta > .cell-feed"))
+        ? "feed name"
+        : "nothing";
+    });
+  // At 1280px, where a text M cell's Reason covered its time-left marker,
+  // Keep, More and its title. The band test carries a Reason at every width.
+  test("show the Reason in place of the feed line under hover and the Cursor", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 2400 });
+    await stubFrontPage(page, [], reasonCells, []);
+    await page.goto("/");
+    const cells = page.locator(".grid-row > .grid-cell");
+    await expect(cells).toHaveCount(reasonCells.length);
+    await page.evaluate(() => document.fonts.ready);
+    await page.mouse.move(1, 1);
+    const ids = reasonCells.map((c) => c.item_id);
+    const cell = (id: string) =>
+      page.locator(`.grid-row > [data-item-id="${id}"]`);
+    for (const id of ids)
+      await expect.poll(() => feedLineShows(cell(id))).toBe("feed name");
+    await page.addStyleTag({
+      content: "*, *::before, *::after { transition: none !important; }",
+    });
+    const grid = page.locator(".grid-scroll");
+    for (const id of ids) {
+      const title = await cell(id).locator(".cell-copy h2").boundingBox();
+      if (!title) throw new Error(`${id} has no title`);
+      await page.mouse.move(title.x + title.width / 2, title.y + 2);
+      await expect
+        .poll(() => feedLineShows(cell(id)))
+        .toBe(reasonText[id] ?? "feed name");
+      await expect
+        .poll(() => grid.evaluate(topBandProblems, { id, state: "hover" }))
+        .toEqual([]);
+    }
+    await startKeyboardCursor(page);
+    for (const id of ids) {
+      await putKeyboardCursorOn(cell(id));
+      await expect
+        .poll(() => feedLineShows(cell(id)))
+        .toBe(reasonText[id] ?? "feed name");
+      await expect
+        .poll(() => grid.evaluate(topBandProblems, { id, state: "cursor" }))
+        .toEqual([]);
+    }
+  });
+
+  test.describe("under touch", () => {
+    test.use({ hasTouch: true });
+    // A touch shows no Reason on the cell: the long-press sheet opens on it.
+    test("open the long-press sheet on the Reason", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 1600 });
+      await stubFrontPage(page, [], reasonCells, []);
+      await page.goto("/");
+      await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+        reasonCells.length,
+      );
+      const sheet = page.getByRole("dialog", { name: /^Actions for / });
+      for (const [id, first] of [
+        ["reason-photo-M", "Because you Boosted: Harbour"],
+        ["plain-photo-S-1", "Because you Boosted: Harbour"],
+        ["plain-text-M-boosted", "boosted"],
+      ] as const) {
+        const box = await page
+          .locator(`.grid-row > [data-item-id="${id}"] .cell-copy h2`)
+          .boundingBox();
+        if (!box) throw new Error(`${id} has no title`);
+        const session = await page.context().newCDPSession(page);
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [{ x: box.x + 8, y: box.y + 4 }],
+        });
+        await expect(sheet).toBeVisible();
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+        await session.detach();
+        // The sheet's first line: the Reason, or the title where Sema gave
+        // none, as a Signal speaks for its Item.
+        await expect(sheet.locator("header > :first-child")).toContainText(
+          first,
+        );
+        await expect(sheet.locator(".sheet-reason")).toHaveCount(
+          id === "plain-text-M-boosted" ? 0 : 1,
+        );
+        await page.keyboard.press("Escape");
+        await expect(sheet).toHaveCount(0);
+      }
+    });
+  });
+
   // About six days old: the corner shows a time-left marker.
   const expiring = { published_ts: "2026-08-30T00:00:00Z" };
   // Two hours left: under six, where the full marker reads "2h left".
@@ -5517,7 +5747,9 @@ test.describe("cell states", () => {
   // against all of them rather than the states its own test thought of: #48
   // and #54 each shipped a collision in a state no test held (#55).
   const bandStates = {
-    plain: {},
+    // A neutral Front Page Item carries a Reason, which hover and the Cursor
+    // show in place of its feed line on M and L cells (#181).
+    plain: { why: { title: "Harbour lights at dusk" } },
     boosted: { signal: 1 },
     buried: { signal: -1 },
     kept: { hearted: true, signal: 1 },
@@ -6364,6 +6596,7 @@ test.describe("cell states", () => {
       {
         ...item("narrow-photo-M-plain", "a", `photo ${long}`, 0.87, "M"),
         ...portrait,
+        why: { feed_title: "Feed a" },
       },
       ...[1, 2, 3, 4].map((n) => ({
         ...item(
@@ -6380,6 +6613,7 @@ test.describe("cell states", () => {
       ...[1, 2].map((n) => ({
         ...item(`narrow-text-M-${n}`, "a", `text ${long}`, 0.7 - n / 100, "M"),
         ...noPhoto,
+        why: { feed_title: "Feed a" },
       })),
       {
         ...item("narrow-text-S", "a", `text ${long}`, 0.6, "S"),
@@ -6748,9 +6982,21 @@ function topBandProblems(
       report("hides its Keep");
     const copy = [
       ...cell.querySelectorAll(
-        ":is(.cell-copy, .story-lead) :is(h2, p), .cell-meta, .story-meta, .why-hint",
+        ":is(.cell-copy, .story-lead) :is(h2, p), .cell-meta, .story-meta, .why-hint, .cell-reason",
       ),
     ].filter(shown);
+    // The Reason takes the feed line's place on an M or L cell, whole or not
+    // at all (#181).
+    const reason = cell.querySelector(".cell-reason");
+    if (reason && shown(reason)) {
+      if (cell.matches(".size-s")) report("shows a Reason on an S cell");
+      if (reason.scrollWidth > reason.clientWidth)
+        report(
+          `cuts its Reason, ${reason.clientWidth}px of ${reason.scrollWidth}px`,
+        );
+      const feed = cell.querySelector(".cell-meta > .cell-feed");
+      if (feed && shown(feed)) report("shows its Reason over its feed name");
+    }
     // A desktop text-only cell's shown actions sit on a tray of the cell's
     // own surface, which covers the title's start by design (#55).
     const onTray = (b: Element) => {

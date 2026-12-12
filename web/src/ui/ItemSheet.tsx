@@ -30,6 +30,8 @@ export function ItemSheet(props: {
   onHeart(): void;
   onSimilar(): void;
   onCopy(): void;
+  /** The Item's Reason, the sheet's first line where it has one (#181). */
+  reason?: string;
   /** Leads the header's second line, such as a Story's Source count. */
   context?: JSX.Element;
   /** Rows above Boost, such as a Story's headlines and the Peek. */
@@ -160,6 +162,9 @@ export function ItemSheet(props: {
         >
           <i class="sheet-handle" aria-hidden="true" />
           <header>
+            <Show when={props.reason}>
+              <p class="sheet-reason">{props.reason}</p>
+            </Show>
             <strong>{headlineText(item().title)}</strong>
             <span>
               {props.context}

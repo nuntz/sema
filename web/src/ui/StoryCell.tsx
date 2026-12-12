@@ -28,7 +28,7 @@ import { externalHost, redditPrimaryRoute } from "../reddit-item";
 import type { SignalValue } from "../signal-feedback";
 import type { Item, Story } from "../types";
 import { compactExpiry, ExpiryPill } from "./ExpiryPill";
-import { CellCopy, FittedSummary, UnreadDot } from "./Grid";
+import { CellCopy, FittedSummary, ReadMark, UnreadDot } from "./Grid";
 import { PeekPill } from "./PeekPill";
 import { RelatedCoverage } from "./RelatedCoverage";
 import { ResponsiveImage } from "./ResponsiveImage";
@@ -300,7 +300,6 @@ export function StoryCell(props: StoryCellProps) {
                     unreadDot={leadReadVisuals().unreadDot}
                     archive={props.archive ?? false}
                     effectiveSize="M"
-                    explanation={whyText(item)}
                     story={true}
                     onUndo={() => props.onSignal(item, 0)}
                     dimmed={leadReadVisuals().dimmed}
@@ -431,10 +430,7 @@ export function StoryCell(props: StoryCellProps) {
                     <span class="story-feed">{gridSourceName(item)}</span>
                     <small>· {relativeTime(item.published_ts)}</small>
                     <Show when={item.read}>
-                      <span class="refined-read-label">
-                        <Icon name="check" size={13} />
-                        <span class="refined-read-word">read</span>
-                      </span>
+                      <ReadMark />
                     </Show>
                     <Show when={!cellSignal(item) && whyText(item)}>
                       <em title={whyText(item)}>{whyText(item)}</em>
