@@ -53,6 +53,9 @@ export function signalActionLabel(
  * cell's edge less the row's own inset (`end`). Buttons keep their gap from
  * each other and, past the first, from that end (`bandFit`). `first` is the
  * row's own line; `next` is the line under it, where a wrapped row continues.
+ * `trail` is the right edge of a Kept marker that follows the full row on its
+ * line (a desktop S text cell's), which keeps the same gap before the end, so
+ * the full row shows only where the marker fits too.
  */
 export interface ActionBand {
   start: number;
@@ -60,6 +63,7 @@ export interface ActionBand {
   next: number;
   button: number;
   gap: number;
+  trail?: number;
 }
 /**
  * Whole buttons that fit on a band line ending at `end`; may be none. Every
@@ -83,13 +87,15 @@ export function sameBand(a: ActionBand | undefined, b: ActionBand | undefined) {
       a.first === b.first &&
       a.next === b.next &&
       a.button === b.button &&
-      a.gap === b.gap)
+      a.gap === b.gap &&
+      a.trail === b.trail)
   );
 }
 /**
  * How a cell's action row sits in its measured band, for any cell type at any
- * width. Where the band holds the full row, it shows; where it can't, the row
- * goes compact (the pressed markers beside More). Where even that is too
+ * width. Where the band holds the full row, and a Kept marker that follows it
+ * (`trail`), it shows; where it can't, the row goes compact (the pressed
+ * markers beside More, a pressed Keep in the marker's place). Where even that is too
  * long, it wraps, `perLine` buttons to a line, and where the row's own line
  * holds none, the whole row drops a line (`drop`). The corner never gives way,
  * and the grid's rows are never repacked.
@@ -101,7 +107,9 @@ export function actionBandRow(
 ): { compact: boolean; perLine?: number; drop: boolean } {
   if (!band) return { compact: false, drop: false };
   const first = bandFit(band, band.first);
-  if (first >= full) return { compact: false, drop: false };
+  const trailFits =
+    band.trail === undefined || band.trail + band.gap <= band.first;
+  if (first >= full && trailFits) return { compact: false, drop: false };
   if (first >= compact) return { compact: true, drop: false };
   if (first > 0) return { compact: true, perLine: first, drop: false };
   // A line under the band always takes a button: past that, the cell is
