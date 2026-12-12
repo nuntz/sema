@@ -8,12 +8,15 @@ import type { TagStripChip } from "./tag-strip";
 
 /**
  * One-tap tag hopping under the compact header. Hidden while the toolbar is
- * collapsed; the header keeps the active Scope visible meanwhile.
+ * collapsed; the header keeps the active Scope visible meanwhile. It slides as
+ * it collapses and returns unless `slides` is false: a key moved the grid, so
+ * it changes in place (input-modality.ts).
  */
 export function TagStrip(props: {
   chips: TagStripChip[];
   scope: GridScope;
   collapsed: boolean;
+  slides: boolean;
   onTag(tag: string): void;
   onOpenPalette(mode: TagFilterMode): void;
 }) {
@@ -30,6 +33,7 @@ export function TagStrip(props: {
       class="tag-strip"
       classList={{ "tag-strip--collapsed": props.collapsed }}
       aria-hidden={props.collapsed}
+      data-instant={props.slides ? undefined : ""}
     >
       <div
         class="tag-strip__scroller"

@@ -232,13 +232,14 @@ export function App(props: {
   const [scopeCollapse, setScopeCollapse] = createSignal(
     initialToolbarCollapseState(),
   );
-  // The update notice follows the Tag strip; whether it slides is settled by
-  // the input behind each collapse or return.
-  const [updateNoticeSlides, setUpdateNoticeSlides] = createSignal(true);
+  // Whether the Tag strip, and the update notice that follows it, slide as the
+  // strip collapses or returns: in place for a key, a slide for a wheel or a
+  // finger, settled by the input behind each change (#195).
+  const [stripSlides, setStripSlides] = createSignal(true);
   createEffect(
     on(
       () => scopeCollapse().collapsed,
-      () => setUpdateNoticeSlides(inputModality.movesOccasionalSurface()),
+      () => setStripSlides(inputModality.movesOccasionalSurface()),
       { defer: true },
     ),
   );
@@ -2038,6 +2039,7 @@ export function App(props: {
               chips={stripChips()}
               scope={scope()}
               collapsed={scopeCollapse().collapsed}
+              slides={stripSlides()}
               onTag={(tag) => void applyTag(tag)}
               onOpenPalette={openTagPalette}
             />
@@ -2047,7 +2049,7 @@ export function App(props: {
           >
             <UpdateNotice
               state={updateState() as UpdateState}
-              slides={updateNoticeSlides()}
+              slides={stripSlides()}
               announcedBuilds={announcedUpdateBuilds}
               onReload={() => {
                 void updateNotice?.reload();
