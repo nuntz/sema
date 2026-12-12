@@ -150,6 +150,31 @@ for (const width of [
   }
 }
 
+// In the Archive the segments' slot holds the Archive control, which the fit
+// counts as fixed: an open Search takes no step that hides it.
+for (const name of ["a Feed Scope", "a Tag Scope"] as const) {
+  test(`the Archive control stays in the row with ${name} while Search is open at ${compactHeaderMaxWidth}px`, async ({
+    page,
+  }) => {
+    const width = compactHeaderMaxWidth;
+    await page.setViewportSize({ width, height: 800 });
+    await openGrid(page, scopes[name]);
+    await page.keyboard.press("Shift+A");
+    const header = page.locator(".app-header");
+    const leave = header.getByRole("button", { name: "Leave the Archive" });
+    await expect(leave).toBeVisible();
+
+    await header.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(
+      header.getByRole("searchbox", { name: "Search live and Kept Items" }),
+    ).toBeFocused();
+    await animationsFinished(header.locator(".search-slot"));
+    await expect.poll(() => headerRow(page, width)).toEqual(settled);
+    await expect(header.locator(".archive-chip")).toBeVisible();
+    await expect(leave).toBeVisible();
+  });
+}
+
 test("the Scope's name takes the free room in a wide header", async ({
   page,
 }) => {

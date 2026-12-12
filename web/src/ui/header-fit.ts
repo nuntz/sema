@@ -6,7 +6,7 @@ import { compactHeaderMaxWidth } from "../viewport";
  * nothing runs off the edge.
  *
  * 1. From 860px only, while Search is open, the order, Window and Unread
- *    controls leave the row.
+ *    controls leave the row; the Archive, which has none, skips this step.
  * 2. The Scope's name shrinks, down to its floor (`scopeNameFloor`).
  * 3. The theme toggle moves into More.
  * 4. Archive moves into More.
@@ -80,8 +80,12 @@ export function fitHeaderRow(widths: HeaderRowWidths): HeaderFit {
   });
 
   if (room(false, []) >= whole) return result(false, []);
+  // In the Archive the segments' slot holds the Archive control, which counts
+  // as fixed: with no segments there is no step 1.
   const segmentsOut =
-    widths.searchOpen && widths.viewport >= compactHeaderMaxWidth;
+    widths.searchOpen &&
+    widths.viewport >= compactHeaderMaxWidth &&
+    widths.segments > 0;
   if (segmentsOut && room(true, []) >= whole) return result(true, []);
   const moved: MoreControl[] = [];
   for (const control of moreOrder) {
