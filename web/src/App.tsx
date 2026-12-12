@@ -20,7 +20,7 @@ import {
   mergeBehaviourEvent,
 } from "./behaviour-events";
 import { AppHeader } from "./components/AppHeader";
-import { Icon } from "./components/Icon";
+import { Icon, type IconName } from "./components/Icon";
 import {
   ThemeToggle,
   themeToggleIcon,
@@ -157,6 +157,17 @@ type ArchivePlace = { version: number; gridIndex: number; itemIndex: number };
  * so the Item Expires once the request is sent. */
 type HeldUnkeep = { item: Item; expires: boolean; place?: ArchivePlace };
 const READER_EXIT_MS = 220;
+/** A row of the grid header's More (#192). */
+interface MoreRow {
+  icon: IconName;
+  name: string;
+  /** The accessible name, where it says more than `name`. */
+  label?: string;
+  keys?: string;
+  shortcut?: string;
+  /** Whether it is on, for a row that toggles. */
+  checked?: boolean;
+}
 /** The small phone's More, which holds all three (#111). */
 const smallPhoneMoreRows: readonly MoreControl[] = [
   "archive",
@@ -1809,10 +1820,26 @@ export function App(props: {
   createEffect(() => {
     if (moreRows().length === 0) setHeaderMenu();
   });
-  const moreRowKeys: Record<MoreControl, string | undefined> = {
-    theme: undefined,
-    archive: "g → r · Shift+A",
-    settings: "g → s",
+  // Each row of More: what it shows, its keys from 724px under a fine
+  // pointer, and for Archive, whether it is on.
+  const moreRow = (row: MoreControl): MoreRow => {
+    const preference = props.theme.preference();
+    const rows: Record<MoreControl, MoreRow> = {
+      theme: {
+        icon: themeToggleIcon(preference),
+        name: `Theme: ${preference}`,
+        label: themeToggleLabel(preference),
+      },
+      archive: {
+        icon: "archive",
+        name: "Archive",
+        keys: "g → r · Shift+A",
+        shortcut: "Shift+A",
+        checked: mode() === "archive",
+      },
+      settings: { icon: "settings", name: "Feeds & settings", keys: "g → s" },
+    };
+    return rows[row];
   };
   // More goes with a choice of Archive or Feeds & settings. One made by key
   // hands focus back to More, as Escape does, and to the Archive control in
@@ -1830,49 +1857,34 @@ export function App(props: {
         .querySelector<HTMLElement>(".app-header .archive-toggle")
         ?.focus();
   };
-  const moreRowIcon = (row: MoreControl) =>
-    row === "theme"
-      ? themeToggleIcon(props.theme.preference())
-      : row === "archive"
-        ? "archive"
-        : "settings";
-  const moreRowName = (row: MoreControl) =>
-    row === "theme"
-      ? `Theme: ${props.theme.preference()}`
-      : row === "archive"
-        ? "Archive"
-        : "Feeds & settings";
   // Below 724px More is the action sheet, its rows as they were (#111).
   const moreSheetRow = (row: MoreControl) => (
     <button
       type="button"
-      classList={{ selected: row === "archive" && mode() === "archive" }}
-      aria-pressed={row === "archive" ? mode() === "archive" : undefined}
-      aria-label={
-        row === "theme" ? themeToggleLabel(props.theme.preference()) : undefined
-      }
+      classList={{ selected: moreRow(row).checked === true }}
+      aria-pressed={moreRow(row).checked}
+      aria-label={moreRow(row).label}
       onClick={() => void runMoreRow(row)}
     >
-      <Icon name={moreRowIcon(row)} size={18} />
-      <span>{moreRowName(row)}</span>
+      <Icon name={moreRow(row).icon} size={18} />
+      <span>{moreRow(row).name}</span>
     </button>
   );
   // From 724px a row shows its keys as a Tooltip does, under a fine pointer.
   const moreMenuRow = (row: MoreControl) => {
     const content = (
       <>
-        <Icon name={moreRowIcon(row)} size={16} />
-        <span>{moreRowName(row)}</span>
-        <Show when={moreRowKeys[row]}>{(keys) => <kbd>{keys()}</kbd>}</Show>
+        <Icon name={moreRow(row).icon} size={16} />
+        <span>{moreRow(row).name}</span>
+        <Show when={moreRow(row).keys}>{(keys) => <kbd>{keys()}</kbd>}</Show>
       </>
     );
-    return row === "archive" ? (
+    const label = () => moreRow(row).label ?? moreRow(row).name;
+    return moreRow(row).checked === undefined ? (
       <button
         type="button"
-        role="menuitemcheckbox"
-        aria-checked={mode() === "archive"}
-        aria-label="Archive"
-        aria-keyshortcuts="Shift+A"
+        role="menuitem"
+        aria-label={label()}
         onClick={() => void runMoreRow(row)}
       >
         {content}
@@ -1880,12 +1892,10 @@ export function App(props: {
     ) : (
       <button
         type="button"
-        role="menuitem"
-        aria-label={
-          row === "theme"
-            ? themeToggleLabel(props.theme.preference())
-            : moreRowName(row)
-        }
+        role="menuitemcheckbox"
+        aria-checked={moreRow(row).checked}
+        aria-label={label()}
+        aria-keyshortcuts={moreRow(row).shortcut}
         onClick={() => void runMoreRow(row)}
       >
         {content}
