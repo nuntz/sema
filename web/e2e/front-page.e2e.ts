@@ -5531,6 +5531,50 @@ test.describe("cell states", () => {
     }
   });
 
+  // The Reason took the feed line's pointer events with its place, so a
+  // mouse, which must hover the cell to reach the feed name, could never
+  // Scope by Feed from an Item with a Reason: the click opened the Item
+  // (#181, #97). Pointing at the feed name brings the feed line back.
+  test("bring the feed name back under the pointer, where a click Scopes by Feed", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 2400 });
+    await stubFrontPage(page, [], reasonCells, []);
+    await page.goto("/");
+    await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+      reasonCells.length,
+    );
+    await page.evaluate(() => document.fonts.ready);
+    await page.addStyleTag({
+      content: "*, *::before, *::after { transition: none !important; }",
+    });
+    const grid = page.locator(".grid-scroll");
+    const id = "reason-text-M";
+    const cell = page.locator(`.grid-row > [data-item-id="${id}"]`);
+    const title = await cell.locator(".cell-copy h2").boundingBox();
+    if (!title) throw new Error(`${id} has no title`);
+    await page.mouse.move(title.x + title.width / 2, title.y + 2);
+    await expect.poll(() => feedLineShows(cell)).toBe("You often Boost Feed a");
+    // Onto the bottom line, where the feed name sits under the Reason.
+    const feed = await cell.locator(".cell-feed-filter").boundingBox();
+    if (!feed) throw new Error(`${id} has no feed name`);
+    await page.mouse.move(feed.x + feed.width / 2, feed.y + feed.height / 2);
+    await expect.poll(() => feedLineShows(cell)).toBe("feed name");
+    await expect
+      .poll(() => grid.evaluate(topBandProblems, { id, state: "hover" }))
+      .toEqual([]);
+    const scoped = page.waitForRequest(
+      (request) =>
+        request.method() === "PATCH" &&
+        new URL(request.url()).pathname === "/api/me" &&
+        request.postDataJSON()?.feed_pref === "a",
+    );
+    await page.mouse.down();
+    await page.mouse.up();
+    await scoped;
+    await expect(openReader(page)).toHaveCount(0);
+  });
+
   test.describe("under touch", () => {
     test.use({ hasTouch: true });
     // A touch shows no Reason on the cell: the long-press sheet opens on it.

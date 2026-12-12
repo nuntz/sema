@@ -2979,10 +2979,14 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .refined-grid .grid-row > .grid-cell:is(.text-cell, .story-card.no-media) .signal-actions { margin: calc(-1 * var(--cell-inset)); padding: var(--cell-inset); border-radius: 10px; transition: background-color 120ms ease-out; }
   .refined-grid .grid-row > .grid-cell:is(.text-cell, .story-card.no-media):is(:hover, :focus-within) .signal-actions { background-color: inherit; }
   .refined-grid .grid-row > .grid-cell[data-signal="1"]:is(.text-cell, .story-card.no-media):is(:hover, :focus-within) .signal-actions { background-image: linear-gradient(var(--signal-boost-wash), var(--signal-boost-wash)); }
-  /* The Reason takes the feed line's place, unless a key has reached the
-     feed name, and a click on it opens the Item (#181). */
-  .refined-grid .grid-row > .grid-cell:is(:hover, :focus-within) .cell-meta[data-reason="whole"]:not(:focus-within) > :not(.cell-reason) { opacity: 0; pointer-events: none; }
-  .refined-grid .grid-row > .grid-cell:is(:hover, :focus-within) .cell-meta[data-reason="whole"]:not(:focus-within) > .cell-reason { visibility: visible; }
+  /* The Reason takes the feed line's place, and a click on it opens the
+     Item, until the pointer reaches the feed name or a key does: the feed
+     name keeps its pointer events under the Reason, so pointing at it hovers
+     the line, which brings the feed line back for the click that Scopes by
+     Feed (#97, #181). */
+  .refined-grid .grid-row > .grid-cell:is(:hover, :focus-within) .cell-meta[data-reason="whole"]:not(:hover, :focus-within) > :not(.cell-reason) { opacity: 0; }
+  .refined-grid .grid-row > .grid-cell:is(:hover, :focus-within) .cell-meta[data-reason="whole"]:not(:hover, :focus-within) > :not(.cell-reason, .cell-feed-filter) { pointer-events: none; }
+  .refined-grid .grid-row > .grid-cell:is(:hover, :focus-within) .cell-meta[data-reason="whole"]:not(:hover, :focus-within) > .cell-reason { visibility: visible; }
 }
 /* A key moves the Cursor in place (#183): the grid's `keyboard-focus`, set by
    a key and cleared by the first pointer move, drops the reveal's fades on the
