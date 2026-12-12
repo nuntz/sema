@@ -1,6 +1,4 @@
 :root {
-  --signal-bury-media-opacity: .62;
-  --signal-bury-saturate: 0;
   --signal-bury-border: rgba(255,255,255,.05);
   --signal-bury-ink: var(--fg-tertiary);
   --signal-bury-meta: var(--fg-quaternary);
@@ -251,6 +249,9 @@
   --media-pill-bg: rgba(23, 24, 26, 0.72);
   --media-pill-hover-bg: rgba(31, 33, 36, 0.86);
   --media-keep: #e8e6e1;
+  /* Bury's treatment of a photo, the same in both themes (#182). */
+  --media-bury-opacity: .62;
+  --media-bury-saturate: 0;
   --play-color: #e8e6e1;
   --play-shadow: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
   --scrim-title: linear-gradient(to top, rgba(6,7,9,.95), rgba(6,7,9,.7) 40%, rgba(6,7,9,0));
@@ -391,8 +392,6 @@
 
 /* Light token blocks must stay in sync; styles-tokens.test.ts checks it. */
 :root[data-theme="light"] {
-  --signal-bury-media-opacity: 1;
-  --signal-bury-saturate: .45;
   --signal-bury-border: rgba(0,0,0,.05);
   --signal-bury-ink: #5c6169;
   --signal-bury-meta: #5c6169;
@@ -592,8 +591,6 @@
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-  --signal-bury-media-opacity: 1;
-  --signal-bury-saturate: .45;
   --signal-bury-border: rgba(0,0,0,.05);
   --signal-bury-ink: #5c6169;
   --signal-bury-meta: #5c6169;
@@ -1266,6 +1263,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .peek-pill { position: absolute; top: 0; right: 0; z-index: 5; width: 44px; height: 44px; padding: 7px; display: grid; place-items: center; background: transparent; transition: opacity 120ms ease-out; user-select: none; -webkit-touch-callout: none; }
 .peek-pill > span { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: var(--photo-pill-bg); color: var(--photo-pill-fg, var(--fg-primary)); backdrop-filter: blur(12px); }
 .peek-pill:hover > span { background: var(--photo-pill-hover-bg); }
+/* The glyph takes the pill's ink, not the page's icon colour (#182). */
+.peek-pill .icon, .peek-pill:hover .icon { color: inherit; }
 .peek-pill:focus-visible { outline: none; }
 .peek-pill:focus-visible > span { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); }
 .grid-cell:has(> .peek-pill) > .cell-corner, .story-lead-shell:has(> .peek-pill) > .cell-corner { right: 49px; }
@@ -2900,7 +2899,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 /* Drop 23: feedback repaints cells without changing their geometry. */
 .grid-cell > img, .grid-cell .story-media img { transition: filter 120ms ease-out, opacity 120ms ease-out; }
 .grid-cell[data-signal="-1"] { border-color: var(--signal-bury-border); background: var(--signal-bury-surface); transition-duration: 140ms; }
-.grid-cell[data-signal="-1"] > img, .grid-cell[data-signal="-1"] .story-media img { filter: saturate(var(--signal-bury-saturate)); opacity: var(--signal-bury-media-opacity); transition-duration: 140ms; }
+.grid-cell[data-signal="-1"] > img, .grid-cell[data-signal="-1"] .story-media img { filter: saturate(var(--media-bury-saturate)); opacity: var(--media-bury-opacity); transition-duration: 140ms; }
 .grid-cell.read[data-signal="-1"] > img, .grid-cell.read[data-signal="-1"] .story-media img { opacity: 1; filter: none; }
 .refined-grid .grid-row > .grid-cell[data-signal="-1"] :is(.cell-copy h2, .cell-copy p, .story-lead h2, .story-lead p, .story-related-title) { color: var(--signal-bury-ink); }
 .refined-grid .grid-row > .grid-cell[data-signal="-1"] :is(.cell-meta > span:not(.source-badge), .cell-meta > .cell-source-count, .cell-feed-filter, .story-meta > span:not(.source-badge), .story-meta small, .story-related-source, .story-related-source b, .why-hint) { color: var(--signal-bury-meta); }
@@ -3028,7 +3027,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 /* Refined cards have stronger base selectors than the older grid treatment. */
 .refined-grid .grid-row > .grid-cell[data-signal="-1"] { background: var(--signal-bury-surface); border-color: var(--signal-bury-border); }
 .refined-grid .grid-row > .grid-cell[data-signal="-1"] > img,
-.refined-grid .grid-row > .grid-cell[data-signal="-1"] .story-media img { filter: saturate(var(--signal-bury-saturate)); opacity: var(--signal-bury-media-opacity); }
+.refined-grid .grid-row > .grid-cell[data-signal="-1"] .story-media img { filter: saturate(var(--media-bury-saturate)); opacity: var(--media-bury-opacity); }
 .refined-grid .grid-row > .grid-cell.read[data-signal="-1"] { opacity: .34; }
 .refined-grid .grid-row > .grid-cell.read[data-signal="-1"] > img,
 .refined-grid .grid-row > .grid-cell.read[data-signal="-1"] .story-media,

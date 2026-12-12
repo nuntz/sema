@@ -4622,6 +4622,18 @@ for (const theme of ["dark", "light", "system"] as const) {
           "rgba(23, 24, 26, 0.72)",
         );
         await expect(peek).toHaveCSS("color", primary);
+        // The glyph takes the pill's media ink, not the page's icon colour,
+        // at rest and under the pointer (#182).
+        const glyph = peek.locator(".icon");
+        await expect(glyph).toHaveCSS("color", primary);
+        await cell.locator(".peek-pill").hover();
+        await expect(glyph).toHaveCSS("color", primary);
+      }
+      if ("media_url" in fixture && fixture.signal === -1) {
+        // DESIGN's Bury holds over a photo in both themes (#182).
+        const image = cell.locator(":scope > img");
+        await expect(image).toHaveCSS("filter", "saturate(0)");
+        await expect(image).toHaveCSS("opacity", "0.62");
       }
       for (const action of actions) {
         const button = cell.locator(`button[data-action="${action}"]`);
