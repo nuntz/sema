@@ -22,6 +22,19 @@ describe("cell feedback", () => {
     [0, true, ""],
   ] as const)("uses reader copy for %s, story=%s", (value, story, text) => {
     expect(signalWhy(value, story)).toBe(text);
+    expect(signalWhy(value, story, "full")).toBe(text);
+  });
+  // The short form a Signal line takes where its full form doesn't fit,
+  // rather than an ellipsis (#181); a Story's is an Item's.
+  it.each([
+    [1, false, "More like this"],
+    [-1, false, "Fewer · undo"],
+    [1, true, "More like this"],
+    [-1, true, "Fewer · undo"],
+    [0, false, ""],
+    [0, true, ""],
+  ] as const)("shortens %s, story=%s, to %j", (value, story, text) => {
+    expect(signalWhy(value, story, "short")).toBe(text);
   });
   it("speaks a Signal in an Open label and leaves neutral silent", () => {
     expect(

@@ -2,8 +2,15 @@ import { feedbackEligibility } from "./feedback";
 import type { Item } from "./types";
 
 export type SignalValue = -1 | 0 | 1;
-export function signalWhy(value: SignalValue, story = false): string {
+/** A Signal line's copy. Its `short` form is the one a bottom line takes
+ * where the full form doesn't fit, rather than an ellipsis (#181). */
+export function signalWhy(
+  value: SignalValue,
+  story = false,
+  form: "full" | "short" = "full",
+): string {
   if (!value) return "";
+  if (form === "short") return value === 1 ? "More like this" : "Fewer · undo";
   return value === 1
     ? story
       ? "More like this story's lead from tomorrow"
