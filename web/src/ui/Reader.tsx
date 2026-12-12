@@ -718,7 +718,8 @@ export function Reader(props: ReaderProps) {
       navHeight = height;
       observer?.disconnect();
       observer = new IntersectionObserver(
-        ([entry]) => setHeadlineVisible(entry?.isIntersecting ?? true),
+        // Several entries can arrive at once, oldest first; the last is now (#178).
+        (entries) => setHeadlineVisible(entries.at(-1)?.isIntersecting ?? true),
         {
           root: article,
           rootMargin: `-${height}px 0px 0px 0px`,
