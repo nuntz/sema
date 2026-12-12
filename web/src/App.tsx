@@ -1894,6 +1894,7 @@ export function App(props: {
                       gridOrder(),
                       itemWindow(),
                       unreadOnly(),
+                      feedScoped(),
                     )}
                   >
                     {(label) => (

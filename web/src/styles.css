@@ -1798,6 +1798,12 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .app-header .archive-chip__close { z-index: 1; width: 22px; }
   .app-header .archive-chip__close::after { inset: -6px 0 -6px -22px; }
   .app-header .header-tools > .archive-chip + .search-slot { margin-left: calc(var(--control-h-touch) - var(--control-h) - var(--group-gap-icon)); }
+  /* Search's 44px button clears the filter summary the same way, and the
+     header's 44px icons reach up and down but not over a neighbour, so the
+     summary's whole box stays its own 44px target and Search keeps its 44px
+     beside More (#194). */
+  .app-header .header-tools > .header-filter-summary + .search-slot { margin-left: calc(var(--control-h-touch) - var(--control-h) - var(--group-gap-icon)); }
+  .app-header:not(.app-header--reader) .header-icon-button::after { inset: -6px 0; }
 }
 
 @media (max-width: 723px) {
@@ -1901,6 +1907,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .search-field { height: var(--control-h-touch); }
   .search-field > button { width: var(--control-h-touch); height: var(--control-h-touch); }
   .archive-toggle, .theme-toggle, .settings-trigger, .header-tools-divider { display: none; }
+  /* Their Tooltips' wraps go with them, so no gap is spent on an empty wrap:
+     the room pays for Search clearing the filter summary (#194). */
+  .app-header .tooltip-wrap:has(> :is(.archive-toggle, .theme-toggle, .settings-trigger)) { display: none; }
   .tooltip-bubble { display: none !important; }
   .search-open .app-header > .tooltip-wrap, .search-open .header-display-controls, .search-open .header-spacer, .search-open .grid-tag-filter, .search-open .header-filter-summary, .search-open .archive-toggle, .search-open .settings-trigger, .search-open .header-tools-divider, .search-open .grid-overflow-trigger { display: none; }
   .search-open .header-tools { width: 100%; flex: 1; }

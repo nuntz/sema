@@ -1,5 +1,6 @@
+import { smallPhoneMaxWidth } from "../src/viewport";
 import { scopeNameFit, stubGridAPI } from "./grid-header";
-import { expect, type Page, test } from "./test";
+import { expect, type Locator, type Page, test } from "./test";
 
 // The phone filter summary names only what differs from the launch defaults
 // (Front Page, All, unread only), and yields its words before the Scope's
@@ -98,7 +99,7 @@ test.describe("the phone filter summary", () => {
     await showRead(page);
     await expect(summary).toHaveText("With read1,234");
     await expect(summary).toHaveAccessibleName(
-      "Filter: Front Page, Window: All, All items, 1,234 items",
+      "Filter: Front Page, Window: All, With read Items included, 1,234 items",
     );
   });
 
@@ -116,29 +117,137 @@ test.describe("the phone filter summary", () => {
           page.locator(".active-tag-chip .tag-chip-name"),
         ).toHaveText(name);
         const summary = page.getByRole("button", { name: /^Filter: / });
-        // The fewest words the summary can show: none for a Tag Scope, and
-        // Latest for a Feed Scope, which locks the order.
-        await expect(summary).toHaveText(kind === "Tag" ? "154" : "Latest124");
+        // At the launch defaults the summary shows no words; a Feed Scope's
+        // forced Latest is not named.
+        await expect(summary).toHaveText(kind === "Tag" ? "154" : "124");
         await expect
           .poll(() => headerFit(page, width))
           .toMatchObject({ countWhole: true, overflow: [] });
         const fewest = await headerFit(page, width);
         expect(fewest.nameShown).toBeGreaterThanOrEqual(10);
-        // The most: Latest, Yesterday and read Items shown, with a count as
-        // wide as before. Its words take no character from the name.
+        // The most: Latest (chosen only outside a Feed Scope), Yesterday and
+        // read Items shown, with a count as wide as before. Its words take no
+        // character from the name.
+        const latest = kind === "Tag" ? "Latest · " : "";
         if (kind === "Tag") await page.keyboard.press("t");
         await page.keyboard.press("g");
         await page.keyboard.press("y");
-        await expect(summary).toContainText("Latest · Yesterday");
+        await expect(summary).toContainText(`${latest}Yesterday`);
         await showRead(page);
         await expect(summary).toHaveText(
-          `Latest · Yesterday · With read${kind === "Tag" ? 112 : 109}`,
+          `${latest}Yesterday · With read${kind === "Tag" ? 112 : 109}`,
         );
         await expect.poll(() => headerFit(page, width)).toEqual(fewest);
       });
     }
   }
 });
+
+test.describe("the phone filter summary's departures", () => {
+  test("names no order under a Feed Scope, which forces Latest", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openGrid(page, { feed_pref: "review" });
+    const summary = page.getByRole("button", { name: /^Filter: / });
+    await expect(summary).toHaveText("124");
+    await page.keyboard.press("g");
+    await page.keyboard.press("y");
+    await expect(summary).toHaveText("Yesterday101");
+    // The sheet still says why the order is locked.
+    await summary.click();
+    await expect(
+      page
+        .getByRole("dialog", { name: "Filter", exact: true })
+        .getByText(/^Latest only while scoped to a Feed/),
+    ).toBeVisible();
+  });
+
+  test("its accessible name holds every word of its visible label", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openGrid(page);
+    const summary = page.getByRole("button", { name: /^Filter: / });
+    await expect(summary).toHaveText("154");
+    await expect.poll(() => wordsNotInName(summary)).toEqual([]);
+    await page.keyboard.press("t");
+    await page.keyboard.press("g");
+    await page.keyboard.press("t");
+    await expect(summary).toHaveText("Latest · Today102");
+    await expect.poll(() => wordsNotInName(summary)).toEqual([]);
+    await showRead(page);
+    await expect(summary).toHaveText("Latest · Today · With read112");
+    await expect.poll(() => wordsNotInName(summary)).toEqual([]);
+  });
+});
+
+test.describe("the phone filter summary under a coarse pointer", () => {
+  test.use({ hasTouch: true });
+
+  for (const [kind, profile] of [
+    ["Tag", { tag_pref: longTag }],
+    ["Feed", { feed_pref: "review" }],
+  ] as const)
+    for (const width of [320, smallPhoneMaxWidth - 1])
+      test(`keeps a whole 44px target beside Search with a ${kind} Scope at ${width}px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 780 });
+        await openGrid(page, profile);
+        const summary = page.getByRole("button", { name: /^Filter: / });
+        const search = page
+          .locator(".app-header")
+          .getByRole("button", { name: "Search", exact: true });
+        await expect(summary).toBeVisible();
+        // Every point of the summary's own box is its target, so a tap on
+        // its edge never opens Search, and Search keeps its 44px.
+        await expect
+          .poll(() => ownTarget(summary))
+          .toEqual({ wide: true, tall: true, uncovered: 0 });
+        await expect
+          .poll(() => ownTarget(search))
+          .toEqual({ wide: true, tall: true, uncovered: 0 });
+      });
+});
+
+/** Whether a tap lands on `control` at every point across its drawn box
+ * (`uncovered` counts the points that land elsewhere), and whether that run,
+ * and the run down through its centre, reach 44px. */
+function ownTarget(control: Locator) {
+  return control.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const x = Math.floor(box.left + box.width / 2);
+    const y = Math.floor(box.top + box.height / 2);
+    const lands = (px: number, py: number) => {
+      const hit = document.elementFromPoint(px, py);
+      return Boolean(hit && element.contains(hit));
+    };
+    let across = 0;
+    let uncovered = 0;
+    for (let px = Math.ceil(box.left); px < box.right - 0.5; px++)
+      if (lands(px, y)) across += 1;
+      else uncovered += 1;
+    let tall = 0;
+    for (let py = Math.floor(box.top) - 30; py < box.bottom + 30; py++)
+      if (lands(x, py)) tall += 1;
+    return { wide: across >= 44, tall: tall >= 44, uncovered };
+  });
+}
+
+// The visible label's departures and count that the summary's accessible
+// name leaves out.
+function wordsNotInName(summary: Locator) {
+  return summary.evaluate((button) => {
+    const name = button.getAttribute("aria-label") ?? "";
+    const label =
+      button.querySelector(".header-filter-summary__label")?.textContent ?? "";
+    const count = button.querySelector(".scope-count")?.textContent ?? "";
+    return [...label.split(" · "), count].filter(
+      (words) => words !== "" && !name.includes(words),
+    );
+  });
+}
 
 // Turns Unread off from the filter sheet; the `a` key is ignored while the
 // grid reloads after an order or Window change.
