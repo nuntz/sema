@@ -1,4 +1,5 @@
 import { compactHeaderMaxWidth, wideReaderMinWidth } from "../src/viewport";
+import { animationsFinished } from "./animations";
 import { itemCounts, scopeNameFit, stubGridAPI } from "./grid-header";
 import { expect, type Page, test } from "./test";
 
@@ -127,6 +128,8 @@ for (const width of [
       await expect(
         header.getByRole("searchbox", { name: "Search live and Kept Items" }),
       ).toBeFocused();
+      // Read the row once the field has opened, not on its way there.
+      await animationsFinished(header.locator(".search-slot"));
       await expect.poll(() => headerRow(page, width)).toEqual(settled);
       if (scoped)
         await expect
