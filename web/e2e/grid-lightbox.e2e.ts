@@ -1254,7 +1254,15 @@ for (const kind of ["youtube", "image"]) {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    const { cell } = await openGrid(page, kind);
+    // A portrait thumbnail, so the M cell's band can't hold the full row: a
+    // video cell has no Peek, so a landscape one's band holds it (#179).
+    const { cell } = await openGrid(page, kind, false, "M", {
+      lead: {
+        media_url: "/media/e2e/lightbox-images/1.svg",
+        media_w: 900,
+        media_h: 1600,
+      },
+    });
     await cell.hover();
     await expect(cell.locator(".cell-actions button")).toHaveCount(1);
     const more = cell.getByRole("button", {
