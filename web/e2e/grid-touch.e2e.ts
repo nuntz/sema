@@ -1,6 +1,6 @@
 import { animationsFinished } from "./animations";
 import { openGrid } from "./grid-fixture";
-import { expect, type Page, test } from "./test";
+import { expect, type Locator, type Page, test } from "./test";
 
 // The grid cell under a finger (#177): releasing the long press that opened
 // the sheet acts on nothing in it, a hover a touch leaves behind reveals no
@@ -98,25 +98,108 @@ test.describe("a long press under touch", () => {
         // The row has opened under the finger, so the release lands on it.
         await expect.poll(() => rowAt(page, press)).toBe(row);
         await release();
-        // A Signal lands two frames after its row closes the sheet, and a
-        // new tab opens a task later, so wait past both before reading.
-        await page.evaluate(
-          () =>
-            new Promise((done) =>
-              requestAnimationFrame(() =>
-                requestAnimationFrame(() => setTimeout(done, 100)),
-              ),
-            ),
-        );
         await expect(sheet).toBeVisible();
-        await expect(page.locator(".lb-overlay")).toHaveCount(0);
-        expect(mutations).toEqual([]);
-        expect(pages).toEqual([]);
 
-        // A tap that starts inside the sheet acts.
+        // A tap that starts inside the sheet acts, and acts once: had the
+        // release acted, its row would have closed the sheet, and a Signal,
+        // a Keep or a tab would count twice.
         await sheet.getByRole("button", { name: row, exact: true }).tap();
         await expect(sheet).toHaveCount(0);
         if (row === "Boost" || row === "Keep")
           await expect.poll(() => mutations.length).toBe(1);
+        else expect(mutations).toEqual([]);
+        if (row === "Open original")
+          await expect.poll(() => pages.length).toBe(1);
+        else expect(pages).toEqual([]);
       });
+});
+
+/** Forces `:hover` on the element `selector` matches, as a touch leaves it
+ * stuck, until the returned release. */
+async function forceHover(page: Page, selector: string) {
+  const session = await page.context().newCDPSession(page);
+  await session.send("DOM.enable");
+  await session.send("CSS.enable");
+  const { root } = await session.send("DOM.getDocument");
+  const { nodeId } = await session.send("DOM.querySelector", {
+    nodeId: root.nodeId,
+    selector,
+  });
+  await session.send("CSS.forcePseudoState", {
+    nodeId,
+    forcedPseudoClasses: ["hover"],
+  });
+  return () => session.detach();
+}
+
+/** Each action button's opacity, and whether the row paints a tray. */
+const actionRow = (cell: Locator) =>
+  cell.evaluate((cell) => {
+    const row = cell.querySelector<HTMLElement>(".cell-actions");
+    if (!row) return { buttons: [] as string[], tray: false };
+    return {
+      buttons: [...row.querySelectorAll("button")].map(
+        (button) => getComputedStyle(button).opacity,
+      ),
+      tray: !/rgba\(.*, 0\)|transparent/.test(
+        getComputedStyle(row).backgroundColor,
+      ),
+    };
+  });
+
+// A text cell, an image cell, and a Story with and without a photo.
+const hoverCells = [
+  { name: "a text cell", kind: "body", story: false, tray: true },
+  { name: "an image cell", kind: "image", story: false, tray: false },
+  { name: "a text Story", kind: "body", story: true, tray: true },
+  { name: "a photo Story", kind: "image", story: true, tray: false },
+];
+
+test.describe("a hover a touch leaves behind", () => {
+  test.use({ hasTouch: true });
+
+  for (const { name, kind, story } of hoverCells)
+    test(`shows no action row on ${name} at 1280px`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width: 1280, height: 800 });
+      // openGrid focuses the cell, as a tap does before its reader opens.
+      const { cell } = await openGrid(page, kind, false, "L", { story });
+      await expect(cell.locator(".cell-actions button").first()).toBeAttached();
+      const surface = () =>
+        cell.evaluate((cell) => getComputedStyle(cell).backgroundColor);
+      const rest = await surface();
+      const release = await forceHover(
+        page,
+        story ? '[data-story-id="peek-story"]' : '[data-item-id="peek"]',
+      );
+      // The cell takes its hover surface, so the hover holds.
+      await expect.poll(surface).not.toBe(rest);
+      // Past the row's fade, had it started with the hover surface.
+      await animationsFinished(cell, { subtree: true });
+      const { buttons } = await actionRow(cell);
+      expect(buttons.length).toBeGreaterThan(0);
+      expect(buttons.every((opacity) => opacity === "0")).toBe(true);
+      await release();
+    });
+});
+
+test.describe("a mouse hover", () => {
+  for (const { name, kind, story, tray } of hoverCells)
+    test(`shows the action row${tray ? " on its tray" : ""} on ${name} at 1280px`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width: 1280, height: 800 });
+      const { cell } = await openGrid(page, kind, false, "L", { story });
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+      await cell.hover();
+      await expect
+        .poll(() => actionRow(cell))
+        .toEqual({
+          buttons: expect.arrayContaining(["1"]),
+          tray,
+        });
+      const { buttons } = await actionRow(cell);
+      expect(buttons.every((opacity) => opacity === "1")).toBe(true);
+    });
 });
