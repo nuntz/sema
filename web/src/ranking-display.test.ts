@@ -7,7 +7,10 @@ describe("the Reason", () => {
   // the copy says Boost, the glossary's word, never "liked" or "kept" (#181).
   it.each([
     [{ title: "A story" }, "Because you Boosted: A story"],
-    [{ title: "A story", feed_title: "Example" }, "Because you Boosted: A story"],
+    [
+      { title: "A story", feed_title: "Example" },
+      "Because you Boosted: A story",
+    ],
     [{ feed_title: "Example" }, "You often Boost Example"],
     [
       { title: "A photo", feed_title: "Example", image: true },

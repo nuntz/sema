@@ -5060,6 +5060,98 @@ test.describe("cell states", () => {
     });
   }
 
+  // A Signal line takes its full form where it fits and its short one where
+  // it doesn't, never an ellipsis: phone two-up cells read "More like this
+  // fr…" and a desktop Story "More like this story's lead from tomo…" (#181).
+  for (const width of [320, 390, 724, 1280]) {
+    test(`fit every Signal line whole at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 3000 });
+      const photo = {
+        media_url: "/sema-mark.svg",
+        media_w: 320,
+        media_h: 180,
+      };
+      const signals = [
+        ["boosted", 1],
+        ["buried", -1],
+      ] as const;
+      const items = (["L", "M"] as const).flatMap((size, s) =>
+        signals.flatMap(([state, signal], v) =>
+          [
+            ["photo", photo],
+            ["text", noPhoto],
+          ].map(([kind, media], k) => ({
+            ...item(
+              `${kind}-${size}-${state}`,
+              "a",
+              `${kind} ${size} ${state}`,
+              0.9 - (s * 4 + v * 2 + k) / 100,
+              size,
+            ),
+            ...(media as object),
+            signal,
+          })),
+        ),
+      );
+      const stories = (["L", "M"] as const).flatMap((size, s) =>
+        signals.map(([state, signal], v) => ({
+          ...story(`story-${size}-${state}`, 0.99 - (s * 2 + v) / 100, {
+            signal,
+          }),
+          size,
+        })),
+      );
+      await stubFrontPage(page, stories, items, []);
+      await page.goto("/");
+      await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+        items.length + stories.length,
+      );
+      await page.evaluate(() => document.fonts.ready);
+      const forms = {
+        "1": ["More like this from tomorrow", "More like this"],
+        "-1": ["Fewer like this · undo", "Fewer · undo"],
+        "1 story": [
+          "More like this story's lead from tomorrow",
+          "More like this",
+        ],
+        "-1 story": ["Fewer like this story's lead · undo", "Fewer · undo"],
+      };
+      await expect
+        .poll(() =>
+          page.locator(".grid-row > .grid-cell").evaluateAll((cells, forms) => {
+            const problems: string[] = [];
+            for (const cell of cells as HTMLElement[]) {
+              const id = cell.dataset.storyId ?? cell.dataset.itemId;
+              const line = cell.querySelector<HTMLElement>(".signal-why");
+              if (!line || line.getBoundingClientRect().width < 1) {
+                problems.push(`${id}: no Signal line`);
+                continue;
+              }
+              const width = Math.round(cell.getBoundingClientRect().width);
+              for (const part of [
+                line.parentElement,
+                line,
+                ...line.querySelectorAll(".signal-why-text"),
+              ] as HTMLElement[])
+                if (part.scrollWidth > part.clientWidth)
+                  problems.push(
+                    `${id}: ${part.className} is cut, ${part.clientWidth}px of ${part.scrollWidth}px in a ${width}px cell`,
+                  );
+              const key = `${cell.dataset.signal}${cell.dataset.storyId ? " story" : ""}`;
+              const text = line.innerText.trim().split(/\s+/).join(" ");
+              const expected = forms[key as keyof typeof forms];
+              if (!expected?.includes(text))
+                problems.push(
+                  `${id}: reads "${text}", not ${JSON.stringify(expected)}, in a ${width}px cell`,
+                );
+            }
+            return problems;
+          }, forms),
+        )
+        .toEqual([]);
+    });
+  }
+
   // About six days old: the corner shows a time-left marker.
   const expiring = { published_ts: "2026-08-30T00:00:00Z" };
   // Two hours left: under six, where the full marker reads "2h left".

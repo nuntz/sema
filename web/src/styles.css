@@ -2906,7 +2906,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .grid-cell::after { content: ""; position: absolute; inset: 0; z-index: 3; background: transparent; pointer-events: none; transition: background 120ms ease-out; }
 .grid-cell[data-signal="1"]::after { background: var(--signal-boost-wash); transition-duration: 160ms; }
 .grid-cell[data-signal="1"][data-signal-fresh]::after { background: var(--signal-boost-pulse); }
-.refined-grid .grid-cell .why-hint.has-signal { display: block; opacity: 1; position: absolute; bottom: 2px; left: 14px; right: 14px; z-index: 4; margin: 0; pointer-events: auto; }
+.refined-grid .grid-cell .why-hint.has-signal { display: block; opacity: 1; position: absolute; bottom: 2px; left: 14px; right: 14px; z-index: 4; margin: 0; pointer-events: auto; font-size: .75rem; }
+/* The Signal line ends the bottom line in the feed line's size, from the
+   copy's own inset, so its short form fits a narrow M cell whole (#181). */
+.refined-grid .grid-cell .cell-copy > .why-hint.has-signal { left: 0; right: 0; padding-inline: inherit; }
 /* Every cell reserves the why-line under its copy only while a Signal shows it,
    so a neutral cell has no blank band under its feed line. */
 .refined-grid .grid-row > .grid-cell .cell-copy:has(.why-hint.has-signal),
@@ -3033,6 +3036,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .mobile-refined-grid .grid-cell:has(.signal-mobile-chip) .story-badges { left: 42px; }
 .signal-why { display: flex; align-items: baseline; min-width: 0; }
 .signal-why-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A Signal line shows the one form its line holds whole (#181). */
+.signal-why:not([data-fit="short"]) > [data-form="short"],
+.signal-why[data-fit="short"] > [data-form="full"] { display: none; }
 .signal-why-undo { flex: none; white-space: pre; }
 
 .expiry-pill { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 4px 7px; border-radius: 5px; white-space: nowrap; font: 500 11.5px/1 "IBM Plex Mono", monospace; }
