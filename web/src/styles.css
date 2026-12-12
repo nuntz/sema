@@ -2315,6 +2315,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .grid-tag-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; width: 284px; max-height: 320px; padding: 5px; overflow: auto; border: 1px solid var(--border-control); border-radius: var(--control-radius); background: var(--surface-raised); box-shadow: var(--shadow-popover); }
 .grid-tag-menu button { width: 100%; height: 32px; padding: 0 8px; display: flex; align-items: center; justify-content: space-between; border-radius: 4px; background: transparent; color: var(--fg-tertiary); font: var(--chrome-font-regular); }
 .grid-tag-menu button.highlighted { background: var(--menu-item-hover); color: var(--fg-primary); }
+/* The current Scope's check, the filter sheet's mark for its choice (#193). */
+.grid-tag-menu button[aria-selected="true"] > .icon { flex: none; color: var(--accent); }
 .grid-tag-menu small { color: var(--fg-quaternary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 .grid-tag-menu .no-tag { height: 32px; padding: 0 8px; display: flex; align-items: center; color: var(--fg-quaternary); font: var(--chrome-font-regular); }
 .grid-scope-heading { height: 24px; padding: 0 8px; display: flex; align-items: center; color: var(--fg-quaternary); font: 500 var(--type-chip)/1 "IBM Plex Mono", monospace; letter-spacing: .07em; text-transform: uppercase; }

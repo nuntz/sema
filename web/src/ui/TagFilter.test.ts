@@ -8,6 +8,7 @@ import {
   scopeForClosedEscape,
   scopeForEnter,
   scopeOptionCountTitle,
+  scopeOptionIndex,
   scopeToLabel,
 } from "./tag-options";
 
@@ -124,6 +125,24 @@ describe("grid tag filter", () => {
     const chip = feedScopeChip({ kind: "feed", value: "daily" }, feeds);
 
     expect(chip).toMatchObject({ title: "My Daily" });
+  });
+
+  it("opens on the current Scope, telling a Tag from a Feed of the same name", () => {
+    const options = scopeFilterOptions([
+      {
+        feed_id: "news",
+        url: "https://example.com/",
+        title: "news",
+        connector: "rss",
+        tags: ["design", "news"],
+      } as unknown as Feed,
+    ]);
+
+    expect(scopeOptionIndex(options, { kind: "tag", value: "news" })).toBe(1);
+    expect(scopeOptionIndex(options, { kind: "feed", value: "news" })).toBe(2);
+    // Unscoped, or a Scope the list doesn't hold: the first option.
+    expect(scopeOptionIndex(options, null)).toBe(0);
+    expect(scopeOptionIndex(options, { kind: "tag", value: "gone" })).toBe(0);
   });
 
   it("clears an active feed scope on Escape", () => {
