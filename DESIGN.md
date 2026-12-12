@@ -88,6 +88,11 @@ typography:
     fontSize: "29px"
     fontWeight: 400
     lineHeight: 1.25
+  wordmark:
+    fontFamily: "Instrument Sans, system-ui, sans-serif"
+    fontSize: "17px"
+    fontWeight: 600
+    letterSpacing: "-0.02em"
   label:
     fontFamily: "IBM Plex Mono, monospace"
     fontSize: "0.8125rem"
@@ -224,6 +229,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 - **Body** (400, 0.9375rem, 1.45): cell summaries, settings copy and sheet rows.
 - **Reading** (300 on dark / 400 on paper, 21px, 1.66): article bodies at a 640px measure. Bold and table headers sit 200 above it, 500 on dark / 600 on paper. Quotes are set italic 300 at 22px with a 2px accent rule that ends with the last line. Tables leave the paragraph spacing below them.
 - **Reading Heading** (Newsreader 400, 29px, 1.25): headings inside article bodies. The same serif at 1.1875–2rem titles empty states and the end of the feed.
+- **Wordmark** (600, 17px on desktop and 18px on a phone, −0.02em): "Sema" beside the mark in the brand slot. It is the logotype, so it keeps its drawn size at any text size the reader sets, and at 200% text still ends inside the brand-to-next gap (#198).
 - **Label** (IBM Plex Mono 500/400, 0.8125rem, line-height 1, 0.01em): feed names, ages, counts, chips, the header's segmented controls and crumbs. All chrome text is label type. Label text that can wrap, such as a Story's other Sources under the reader's byline, takes line-height 1.5.
 
 ### Named Rules
