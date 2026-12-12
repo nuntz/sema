@@ -1,5 +1,4 @@
 import { phoneGridMaxWidth } from "../src/layout/justified";
-import { fullActionRowWidth } from "../src/signal-feedback";
 import { compactHeaderMaxWidth, phoneViewportMaxWidth } from "../src/viewport";
 import { animationsFinished } from "./animations";
 import { nextPageTop } from "./grid-paging";
@@ -1671,20 +1670,28 @@ test("Read cells in All show the read mark, the glyph alone on narrow feed lines
     await expect(mark(id)).toHaveCount(0);
     await expect(open(id)).toHaveAccessibleName(/, unread\b/);
   }
-  // A desktop S cell's feed line is narrow: the glyph stands alone.
+  // A desktop S cell's feed line keeps the word where it fits, since the
+  // glyph-alone form follows the measured line, not the Size (#181).
   await expect(mark("read-small")).toBeVisible();
-  await expect(word("read-small")).toBeHidden();
+  await expect(word("read-small")).toBeVisible();
   await expect(open("read-small")).toHaveAccessibleName(/, read\b/);
 
   await resizeGrid(page, 320, 900);
   await expect(page.locator(".grid-scroll")).toHaveClass(/mobile-refined-grid/);
-  for (const id of ["read-photo", "read-text", "read-small"]) {
+  // A text cell's feed line holds its age too, so there the word would cut
+  // the name; a photo's age is in the corner, so its line keeps the word.
+  for (const [id, glyphAlone] of [
+    ["read-photo", false],
+    ["read-text", true],
+    ["read-small", true],
+  ] as const) {
     const feed = page.locator(`[data-item-id="${id}"] .cell-meta .cell-feed`);
     await expect(mark(id)).toBeVisible();
     await expect(mark(id).locator(".icon")).toBeVisible();
-    await expect(word(id)).toBeHidden();
+    if (glyphAlone) await expect(word(id)).toBeHidden();
+    else await expect(word(id)).toBeVisible();
     await expect(open(id)).toHaveAccessibleName(/, read\b/);
-    // Beside the glyph alone, the feed name is set whole.
+    // Beside the glyph, alone or with the word, the feed name is set whole.
     await expect
       .poll(() =>
         feed.evaluate((element) => {
@@ -1696,6 +1703,250 @@ test("Read cells in All show the read mark, the glyph alone on narrow feed lines
       )
       .toBe("whole");
   }
+});
+
+// "✓ read" cut a desktop M cell's feed name to "The Long Exposu… ✓ read" in
+// All, since its glyph-alone form was keyed on S cells and phones (#181). A
+// portrait M photo ends a row about 118px wide on a 1080px grid, where
+// "Nightjar" fits beside the glyph but not beside the word.
+test("a narrow desktop M Read cell keeps its feed name whole beside the glyph alone", async ({
+  page,
+}) => {
+  const photo = { media_url: "/sema-mark.svg", media_w: 320, media_h: 180 };
+  const portrait = { ...photo, media_w: 180, media_h: 320 };
+  const night = { feed_id: "night", feed_title: "Nightjar" };
+  const fixtures = [
+    item("lead", "a", "Lead", 0.95, "L"),
+    ...[1, 2, 3].map((n) => ({
+      ...item(`wide-${n}`, "night", `Wide ${n}`, 0.9 - n / 100, "M"),
+      ...photo,
+      ...night,
+      read: true,
+    })),
+    ...[1, 2].map((n) => ({
+      ...item(`narrow-${n}`, "night", `Narrow ${n}`, 0.8 - n / 100, "M"),
+      ...portrait,
+      ...night,
+      read: true,
+    })),
+  ];
+  await stubFrontPage(page, [], fixtures, []);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await page.getByRole("switch", { name: "Unread", exact: true }).uncheck();
+  const scrollbar = await gridScrollbar(page);
+  await resizeGrid(page, 1080 + scrollbar, 900);
+  await page.evaluate(() => document.fonts.ready);
+  const line = (id: string) =>
+    page.locator(`[data-item-id="${id}"]`).evaluate((cell) => {
+      const feed = cell.querySelector(".cell-meta .cell-feed");
+      const word = cell.querySelector(".cell-meta .refined-read-word");
+      const glyph = cell.querySelector(".cell-meta .refined-read-label .icon");
+      const shown = (el: Element | null) =>
+        !!el && el.getBoundingClientRect().width > 0;
+      return {
+        width: (() => {
+          const width = Math.round(cell.getBoundingClientRect().width);
+          return Math.abs(width - 118) <= 3 ? "about 118px" : `${width}px`;
+        })(),
+        feed: feed && feed.scrollWidth <= feed.clientWidth ? "whole" : "cut",
+        mark: shown(glyph) ? (shown(word) ? "✓ read" : "✓") : "none",
+      };
+    });
+  for (const id of ["narrow-1", "narrow-2"]) {
+    await expect
+      .poll(() => line(id))
+      .toEqual({ width: "about 118px", feed: "whole", mark: "✓" });
+    await expect(
+      page.locator(`[data-item-id="${id}"] .cell-main`),
+    ).toHaveAccessibleName(/, read\b/);
+  }
+  // A wider M cell on the same grid keeps the word.
+  await expect
+    .poll(() => line("wide-1"))
+    .toMatchObject({ feed: "whole", mark: "✓ read" });
+});
+
+// The room a bottom line's in-flow parts take, the feed name at its whole
+// width, with the line's gaps and padding: the narrowest line that sets
+// them all whole, plus `extra` (a negative `extra` cuts something).
+async function lineRoom(cell: Locator, extra = 0) {
+  return cell.locator(".cell-meta").evaluate((line, extra) => {
+    const style = getComputedStyle(line);
+    const parts = [...line.children].filter(
+      (part) =>
+        part.getBoundingClientRect().width > 0 &&
+        getComputedStyle(part).position !== "absolute",
+    );
+    const widths = parts.map((part) =>
+      part.matches(".cell-feed")
+        ? part.scrollWidth
+        : part.getBoundingClientRect().width,
+    );
+    return (
+      widths.reduce((sum, width) => sum + width, 0) +
+      (parts.length - 1) * (Number.parseFloat(style.columnGap) || 0) +
+      Number.parseFloat(style.paddingLeft) +
+      Number.parseFloat(style.paddingRight) +
+      extra
+    );
+  }, extra);
+}
+// Sets a bottom line's width, as a narrower cell would, so a test can put
+// its room exactly between two forms.
+async function setLineWidth(cell: Locator, width: number) {
+  await cell.locator(".cell-meta").evaluate((line, width) => {
+    line.style.width = `${width}px`;
+  }, width);
+}
+// What a text cell's bottom line shows: its feed name whole or cut, and its
+// read mark's form.
+const readLine = (cell: Locator) =>
+  cell.evaluate((cell) => {
+    const feed = cell.querySelector(".cell-meta > .cell-feed");
+    const word = cell.querySelector(".cell-meta .refined-read-word");
+    const glyph = cell.querySelector(".cell-meta .refined-read-label .icon");
+    const age = cell.querySelector<HTMLElement>(".cell-meta > .refined-age");
+    const shown = (el: Element | null) =>
+      !!el && el.getBoundingClientRect().width > 0;
+    return {
+      feed: feed && feed.scrollWidth <= feed.clientWidth ? "whole" : "cut",
+      mark: shown(glyph) ? (shown(word) ? "✓ read" : "✓") : "none",
+      age: age?.innerText.replace("·", "").trim() ?? "",
+    };
+  });
+
+// The read mark fitted itself only when its line resized, so what else
+// changed on the line went unseen (#181). Marked Read in All, a text cell
+// fitted "✓ read" while its unread dot was still leaving, chose the glyph,
+// and kept it once the dot had gone. An age ticking from "9h" to "10h"
+// widened a line that had fitted the word and cut the feed name.
+test("a text cell's read mark re-fits when its unread dot leaves", async ({
+  page,
+}) => {
+  const night = { feed_id: "night", feed_title: "Nightjar" };
+  const fixtures = [
+    { ...item("lead", "a", "Lead", 0.95, "L"), read: true },
+    { ...item("unread-text", "night", "Unread text", 0.9, "M"), ...night },
+    {
+      ...item("read-text", "night", "Read text", 0.85, "M"),
+      ...night,
+      read: true,
+    },
+  ];
+  await stubFrontPage(page, [], fixtures, []);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("switch", { name: "Unread", exact: true }).uncheck();
+  await page.evaluate(() => document.fonts.ready);
+  const cell = page.locator('.grid-row > [data-item-id="unread-text"]');
+  const read = page.locator('.grid-row > [data-item-id="read-text"]');
+  // A line with room to spare sets the word, whose width this measures.
+  await setLineWidth(read, await lineRoom(read, 100));
+  await expect.poll(() => readLine(read)).toMatchObject({ mark: "✓ read" });
+  await expect(cell.locator(".cell-meta > .unread-dot")).toBeVisible();
+  // Room for "✓ read" once the dot has gone, but not beside it.
+  const label = await read
+    .locator(".cell-meta .refined-read-label")
+    .evaluate((label) => label.getBoundingClientRect().width);
+  const dot = await cell
+    .locator(".cell-meta > .unread-dot")
+    .evaluate((dot) => dot.getBoundingClientRect().width);
+  await setLineWidth(cell, (await lineRoom(cell)) - dot + label + 1);
+  await expect.poll(() => readLine(cell)).toMatchObject({ feed: "whole" });
+  await cell.hover();
+  await page.keyboard.press("m");
+  await expect(cell.locator(".cell-meta > .unread-dot")).toHaveCount(0);
+  await expect
+    .poll(() => readLine(cell))
+    .toMatchObject({ feed: "whole", mark: "✓ read" });
+});
+
+test("a text cell's read mark re-fits when its age gains a digit", async ({
+  page,
+}) => {
+  const night = { feed_id: "night", feed_title: "Nightjar" };
+  // Nine hours before stubFrontPage's fixed time.
+  const fixtures = [
+    { ...item("lead", "a", "Lead", 0.95, "L"), read: true },
+    {
+      ...item("read-text", "night", "Read text", 0.9, "M"),
+      ...night,
+      published_ts: "2026-09-05T09:00:00Z",
+      read: true,
+    },
+  ];
+  await stubFrontPage(page, [], fixtures, []);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("switch", { name: "Unread", exact: true }).uncheck();
+  await page.evaluate(() => document.fonts.ready);
+  const cell = page.locator('.grid-row > [data-item-id="read-text"]');
+  await setLineWidth(cell, await lineRoom(cell, 100));
+  await expect
+    .poll(() => readLine(cell))
+    .toEqual({ feed: "whole", mark: "✓ read", age: "9h" });
+  // Room for the word beside "9h", but not beside "10h".
+  await setLineWidth(cell, await lineRoom(cell, 1));
+  await expect
+    .poll(() => readLine(cell))
+    .toEqual({ feed: "whole", mark: "✓ read", age: "9h" });
+  // The shared clock reads the time on its minute tick or when the page
+  // shows again; the second is the one a test can wait on.
+  await page.clock.setFixedTime(new Date("2026-09-05T19:00:00Z"));
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect
+    .poll(() => readLine(cell))
+    .toEqual({ feed: "whole", mark: "✓", age: "10h" });
+});
+
+// An S photo's full row was Boost and Bury alone, so where its band held
+// that row a mouse couldn't reach Keep, Similar or Copy link from it (#179).
+// Its full row ends on More, as every other cell's does.
+test("a desktop S photo's full row keeps More, which opens the action sheet", async ({
+  page,
+}) => {
+  const photo = { media_url: "/sema-mark.svg", media_w: 320, media_h: 180 };
+  const fixtures = [
+    item("lead", "a", "Lead", 0.95, "L"),
+    ...[1, 2, 3, 4].map((n) => ({
+      ...item(`small-${n}`, "a", `Small ${n}`, 0.5 - n / 100, "S"),
+      ...photo,
+    })),
+  ];
+  await page.setViewportSize({ width: 1280, height: 1600 });
+  await stubFrontPage(page, [], fixtures, []);
+  await page.goto("/");
+  const cell = page.locator('.grid-row > [data-item-id="small-1"]');
+  await expect(cell).toHaveClass(/\bsize-s\b/);
+  await page.evaluate(() => document.fonts.ready);
+  await cell.hover();
+  // The band holds the full row here, so it isn't the compact row's More.
+  await expect
+    .poll(() =>
+      cell
+        .locator(".signal-actions button")
+        .evaluateAll((buttons) =>
+          buttons.map((button) => button.getAttribute("data-action")).join(" "),
+        ),
+    )
+    .toBe("boost bury more");
+  await expect
+    .poll(() =>
+      page
+        .locator(".grid-scroll")
+        .evaluate(topBandProblems, { id: "small-1", state: "hover" }),
+    )
+    .toEqual([]);
+  const more = cell.locator('.signal-actions [data-action="more"]');
+  await expect(more).toHaveCSS("opacity", "1");
+  await more.click();
+  const sheet = page.getByRole("dialog", { name: "Actions for Small 1" });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Keep" })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Similar" })).toBeVisible();
 });
 
 test("desktop story titles and summaries fit their cards after resizing and expansion", async ({
@@ -1904,7 +2155,11 @@ for (const width of [1440, 390]) {
     await expect(
       card.getByRole("heading", { name: "Everything loaded is behind you" }),
     ).toBeVisible();
-    await expect(card.locator(".finish-card__copy p")).not.toHaveText(/\d/);
+    // GLOSSARY: Clear marks nothing Read by itself, so the body says the
+    // button does both (#184).
+    await expect(card.locator(".finish-card__copy p")).toHaveText(
+      "This marks the rest Read and Clears the grid. New Items show as they arrive.",
+    );
     const finish = card.getByRole("button", {
       name: "Mark the rest read & clear",
       exact: true,
@@ -1920,8 +2175,8 @@ for (const width of [1440, 390]) {
     const phone = width < phoneViewportMaxWidth;
     await expect(actions).toHaveText(
       phone
-        ? ["Archive" + "G R", "Show read items" + "A"]
-        : ["Show read items" + "A", "Archive" + "G R"],
+        ? ["Archive" + "G R", "Show read Items" + "A"]
+        : ["Show read Items" + "A", "Archive" + "G R"],
     );
     for (const action of await actions.all())
       await expect(action).not.toHaveCSS(
@@ -4619,6 +4874,18 @@ for (const theme of ["dark", "light", "system"] as const) {
           "rgba(23, 24, 26, 0.72)",
         );
         await expect(peek).toHaveCSS("color", primary);
+        // The glyph takes the pill's media ink, not the page's icon colour,
+        // at rest and under the pointer (#182).
+        const glyph = peek.locator(".icon");
+        await expect(glyph).toHaveCSS("color", primary);
+        await cell.locator(".peek-pill").hover();
+        await expect(glyph).toHaveCSS("color", primary);
+      }
+      if ("media_url" in fixture && fixture.signal === -1) {
+        // DESIGN's Bury holds over a photo in both themes (#182).
+        const image = cell.locator(":scope > img");
+        await expect(image).toHaveCSS("filter", "saturate(0)");
+        await expect(image).toHaveCSS("opacity", "0.62");
       }
       for (const action of actions) {
         const button = cell.locator(`button[data-action="${action}"]`);
@@ -5057,6 +5324,309 @@ test.describe("cell states", () => {
     });
   }
 
+  // A Signal line takes its full form where it fits and its short one where
+  // it doesn't, never an ellipsis: phone two-up cells read "More like this
+  // fr…" and a desktop Story "More like this Story's Lead from tomo…" (#181).
+  // The phone edge is checked just below and at it.
+  for (const width of [
+    320,
+    390,
+    phoneViewportMaxWidth - 1,
+    phoneViewportMaxWidth,
+    1280,
+  ]) {
+    test(`fit every Signal line whole at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 3000 });
+      const photo = {
+        media_url: "/sema-mark.svg",
+        media_w: 320,
+        media_h: 180,
+      };
+      const signals = [
+        ["boosted", 1],
+        ["buried", -1],
+      ] as const;
+      const items = (["L", "M"] as const).flatMap((size, s) =>
+        signals.flatMap(([state, signal], v) =>
+          [
+            ["photo", photo],
+            ["text", noPhoto],
+          ].map(([kind, media], k) => ({
+            ...item(
+              `${kind}-${size}-${state}`,
+              "a",
+              `${kind} ${size} ${state}`,
+              0.9 - (s * 4 + v * 2 + k) / 100,
+              size,
+            ),
+            ...(media as object),
+            signal,
+          })),
+        ),
+      );
+      const stories = (["L", "M"] as const).flatMap((size, s) =>
+        signals.map(([state, signal], v) => ({
+          ...story(`story-${size}-${state}`, 0.99 - (s * 2 + v) / 100, {
+            signal,
+          }),
+          size,
+        })),
+      );
+      await stubFrontPage(page, stories, items, []);
+      await page.goto("/");
+      await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+        items.length + stories.length,
+      );
+      await page.evaluate(() => document.fonts.ready);
+      const forms = {
+        "1": ["More like this from tomorrow", "More like this"],
+        "-1": ["Fewer like this · undo", "Fewer · undo"],
+        "1 story": [
+          "More like this Story's Lead from tomorrow",
+          "More like this",
+        ],
+        "-1 story": ["Fewer like this Story's Lead · undo", "Fewer · undo"],
+      };
+      await expect
+        .poll(() =>
+          page.locator(".grid-row > .grid-cell").evaluateAll((cells, forms) => {
+            const problems: string[] = [];
+            for (const cell of cells as HTMLElement[]) {
+              const id = cell.dataset.storyId ?? cell.dataset.itemId;
+              const line = cell.querySelector<HTMLElement>(".signal-why");
+              if (!line || line.getBoundingClientRect().width < 1) {
+                problems.push(`${id}: no Signal line`);
+                continue;
+              }
+              const width = Math.round(cell.getBoundingClientRect().width);
+              for (const part of [
+                line.parentElement,
+                line,
+                ...line.querySelectorAll(".signal-why-text"),
+              ] as HTMLElement[])
+                if (part.scrollWidth > part.clientWidth)
+                  problems.push(
+                    `${id}: ${part.className} is cut, ${part.clientWidth}px of ${part.scrollWidth}px in a ${width}px cell`,
+                  );
+              const key = `${cell.dataset.signal}${cell.dataset.storyId ? " story" : ""}`;
+              const text = line.innerText.trim().split(/\s+/).join(" ");
+              const expected = forms[key as keyof typeof forms];
+              if (!expected?.includes(text))
+                problems.push(
+                  `${id}: reads "${text}", not ${JSON.stringify(expected)}, in a ${width}px cell`,
+                );
+            }
+            return problems;
+          }, forms),
+        )
+        .toEqual([]);
+    });
+  }
+
+  // The Reason (GLOSSARY) used to float over the top band, covering the
+  // corner, Keep, More and the title (#181). It takes the feed line's place
+  // instead, under hover and the Cursor, on M and L cells only, whole or not
+  // at all.
+  const reasonCells = (() => {
+    const photo = { media_url: "/sema-mark.svg", media_w: 320, media_h: 180 };
+    const harbour = { title: "Harbour" };
+    return [
+      {
+        ...item("reason-photo-L", "a", `photo L ${long}`, 0.99, "L"),
+        why: { ...harbour, image: true },
+      },
+      {
+        ...item("reason-photo-M", "a", `photo M ${long}`, 0.98, "M"),
+        ...photo,
+        why: harbour,
+      },
+      {
+        ...item("reason-text-M", "a", `text M ${long}`, 0.97, "M"),
+        ...noPhoto,
+        why: { feed_title: "Feed a" },
+      },
+      {
+        ...item("plain-text-M-boosted", "a", `boosted ${long}`, 0.96, "M"),
+        ...noPhoto,
+        signal: 1,
+        why: harbour,
+      },
+      {
+        ...item("plain-text-L-uncut", "a", `uncut ${long}`, 0.95, "L"),
+        ...noPhoto,
+        why: { title: `A Reason ${"far ".repeat(80)}too long for any line` },
+      },
+      ...[1, 2, 3, 4].map((n) => ({
+        ...item(
+          `plain-photo-S-${n}`,
+          "a",
+          `photo S ${long}`,
+          0.9 - n / 100,
+          "S",
+        ),
+        ...photo,
+        why: harbour,
+      })),
+    ];
+  })();
+  const reasonText: Record<string, string> = {
+    "reason-photo-L": "Looks like a photo you Boosted: Harbour",
+    "reason-photo-M": "Because you Boosted: Harbour",
+    "reason-text-M": "You often Boost Feed a",
+  };
+  // What a cell's feed line shows: its Reason, or its feed name.
+  const feedLineShows = (cell: Locator) =>
+    cell.evaluate((cell) => {
+      const shown = (el: Element | null) => {
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return (
+          r.width >= 1 &&
+          style.visibility !== "hidden" &&
+          style.display !== "none" &&
+          Number(style.opacity) > 0.05
+        );
+      };
+      const reason = cell.querySelector<HTMLElement>(".cell-reason");
+      if (shown(reason)) return reason?.innerText ?? "";
+      return shown(cell.querySelector(".cell-meta > .cell-feed"))
+        ? "feed name"
+        : "nothing";
+    });
+  // At 1280px, where a text M cell's Reason covered its time-left marker,
+  // Keep, More and its title. The band test carries a Reason at every width.
+  test("show the Reason in place of the feed line under hover and the Cursor", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 2400 });
+    await stubFrontPage(page, [], reasonCells, []);
+    await page.goto("/");
+    const cells = page.locator(".grid-row > .grid-cell");
+    await expect(cells).toHaveCount(reasonCells.length);
+    await page.evaluate(() => document.fonts.ready);
+    await page.mouse.move(1, 1);
+    const ids = reasonCells.map((c) => c.item_id);
+    const cell = (id: string) =>
+      page.locator(`.grid-row > [data-item-id="${id}"]`);
+    for (const id of ids)
+      await expect.poll(() => feedLineShows(cell(id))).toBe("feed name");
+    await page.addStyleTag({
+      content: "*, *::before, *::after { transition: none !important; }",
+    });
+    const grid = page.locator(".grid-scroll");
+    for (const id of ids) {
+      const title = await cell(id).locator(".cell-copy h2").boundingBox();
+      if (!title) throw new Error(`${id} has no title`);
+      await page.mouse.move(title.x + title.width / 2, title.y + 2);
+      await expect
+        .poll(() => feedLineShows(cell(id)))
+        .toBe(reasonText[id] ?? "feed name");
+      await expect
+        .poll(() => grid.evaluate(topBandProblems, { id, state: "hover" }))
+        .toEqual([]);
+    }
+    await startKeyboardCursor(page);
+    for (const id of ids) {
+      await putKeyboardCursorOn(cell(id));
+      await expect
+        .poll(() => feedLineShows(cell(id)))
+        .toBe(reasonText[id] ?? "feed name");
+      await expect
+        .poll(() => grid.evaluate(topBandProblems, { id, state: "cursor" }))
+        .toEqual([]);
+    }
+  });
+
+  // The Reason took the feed line's pointer events with its place, so a
+  // mouse, which must hover the cell to reach the feed name, could never
+  // Scope by Feed from an Item with a Reason: the click opened the Item
+  // (#181, #97). Pointing at the feed name brings the feed line back.
+  test("bring the feed name back under the pointer, where a click Scopes by Feed", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 2400 });
+    await stubFrontPage(page, [], reasonCells, []);
+    await page.goto("/");
+    await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+      reasonCells.length,
+    );
+    await page.evaluate(() => document.fonts.ready);
+    await page.addStyleTag({
+      content: "*, *::before, *::after { transition: none !important; }",
+    });
+    const grid = page.locator(".grid-scroll");
+    const id = "reason-text-M";
+    const cell = page.locator(`.grid-row > [data-item-id="${id}"]`);
+    const title = await cell.locator(".cell-copy h2").boundingBox();
+    if (!title) throw new Error(`${id} has no title`);
+    await page.mouse.move(title.x + title.width / 2, title.y + 2);
+    await expect.poll(() => feedLineShows(cell)).toBe("You often Boost Feed a");
+    // Onto the bottom line, where the feed name sits under the Reason.
+    const feed = await cell.locator(".cell-feed-filter").boundingBox();
+    if (!feed) throw new Error(`${id} has no feed name`);
+    await page.mouse.move(feed.x + feed.width / 2, feed.y + feed.height / 2);
+    await expect.poll(() => feedLineShows(cell)).toBe("feed name");
+    await expect
+      .poll(() => grid.evaluate(topBandProblems, { id, state: "hover" }))
+      .toEqual([]);
+    const scoped = page.waitForRequest(
+      (request) =>
+        request.method() === "PATCH" &&
+        new URL(request.url()).pathname === "/api/me" &&
+        request.postDataJSON()?.feed_pref === "a",
+    );
+    await page.mouse.down();
+    await page.mouse.up();
+    await scoped;
+    await expect(openReader(page)).toHaveCount(0);
+  });
+
+  test.describe("under touch", () => {
+    test.use({ hasTouch: true });
+    // A touch shows no Reason on the cell: the long-press sheet opens on it.
+    test("open the long-press sheet on the Reason", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 1600 });
+      await stubFrontPage(page, [], reasonCells, []);
+      await page.goto("/");
+      await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+        reasonCells.length,
+      );
+      const sheet = page.getByRole("dialog", { name: /^Actions for / });
+      for (const [id, first] of [
+        ["reason-photo-M", "Because you Boosted: Harbour"],
+        ["plain-photo-S-1", "Because you Boosted: Harbour"],
+        ["plain-text-M-boosted", "boosted"],
+      ] as const) {
+        const box = await page
+          .locator(`.grid-row > [data-item-id="${id}"] .cell-copy h2`)
+          .boundingBox();
+        if (!box) throw new Error(`${id} has no title`);
+        const session = await page.context().newCDPSession(page);
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [{ x: box.x + 8, y: box.y + 4 }],
+        });
+        await expect(sheet).toBeVisible();
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+        await session.detach();
+        // The sheet's first line: the Reason, or the title where Sema gave
+        // none, as a Signal speaks for its Item.
+        await expect(sheet.locator("header > :first-child")).toContainText(
+          first,
+        );
+        await expect(sheet.locator(".sheet-reason")).toHaveCount(
+          id === "plain-text-M-boosted" ? 0 : 1,
+        );
+        await page.keyboard.press("Escape");
+        await expect(sheet).toHaveCount(0);
+      }
+    });
+  });
+
   // About six days old: the corner shows a time-left marker.
   const expiring = { published_ts: "2026-08-30T00:00:00Z" };
   // Two hours left: under six, where the full marker reads "2h left".
@@ -5422,7 +5992,9 @@ test.describe("cell states", () => {
   // against all of them rather than the states its own test thought of: #48
   // and #54 each shipped a collision in a state no test held (#55).
   const bandStates = {
-    plain: {},
+    // A neutral Front Page Item carries a Reason, which hover and the Cursor
+    // show in place of its feed line on M and L cells (#181).
+    plain: { why: { title: "Harbour lights at dusk" } },
     boosted: { signal: 1 },
     buried: { signal: -1 },
     kept: { hearted: true, signal: 1 },
@@ -5714,15 +6286,15 @@ test.describe("cell states", () => {
     });
   }
 
-  // A photo too narrow for the full action row moves its feedback into More,
-  // but the pressed Boost or Bury stays in the row as the cell's top-left
-  // marker (#96); a Kept cell keeps its pressed Keep beside it, with no Kept
-  // marker of its own (#93). At 1280px an L and three M share a row, leaving
-  // each M's photo under the full row's width.
+  // A photo whose band can't hold the full action row moves its feedback
+  // into More, but the pressed Boost or Bury stays in the row as the cell's
+  // top-left marker (#96); a Kept cell keeps its pressed Keep beside it, with
+  // no Kept marker of its own (#93). On a 724px grid an L and three M share a
+  // row, leaving each M's band short of the full row (#179).
   test("keep a narrow desktop image cell's pressed Signal as its marker", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1280, height: 2400 });
+    await page.setViewportSize({ width: phoneGridMaxWidth, height: 2400 });
     const narrow = [
       { size: "L", state: "plain", extra: {} },
       { size: "M", state: "boosted", extra: { signal: 1 } },
@@ -5751,15 +6323,24 @@ test.describe("cell states", () => {
     await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
       cells.length,
     );
+    // The grid is the viewport less any scrollbar.
+    const scrollbar = await gridScrollbar(page);
+    await resizeGrid(page, phoneGridMaxWidth + scrollbar, 2400);
+    await expect(page.locator(".grid-scroll")).toHaveAttribute(
+      "data-layout-width",
+      String(phoneGridMaxWidth),
+    );
     await page.evaluate(() => document.fonts.ready);
     // At rest: the pointer is over the header, not a cell.
     await page.mouse.move(1, 1);
+    // An S cell's band here can't hold its full row either, Boost, Bury and
+    // More (#179), so its pressed Signal is its compact row's marker too.
     const signalled = cells.filter(({ signal }) => signal !== 0);
     // Every signalled cell at once, so a failure names each one it misses.
     await expect
       .poll(() =>
         page.locator(".grid-scroll").evaluate(
-          (grid, { markers, fullRow }) =>
+          (grid, markers) =>
             Object.entries(markers).flatMap(([id, pressed]) => {
               const action = pressed[0];
               const cell = grid.querySelector<HTMLElement>(
@@ -5768,9 +6349,6 @@ test.describe("cell states", () => {
               const photo = cell?.querySelector(":scope > img");
               if (!cell || !photo) return [`${id}: no photo`];
               const problems: string[] = [];
-              // Each is narrow enough to compact its action row.
-              if (photo.clientWidth >= fullRow)
-                problems.push(`${id}: ${photo.clientWidth}px photo`);
               const row = [
                 ...cell.querySelectorAll<HTMLElement>(".signal-actions button"),
               ].map((b) => b.dataset.action);
@@ -5794,25 +6372,29 @@ test.describe("cell states", () => {
               const kept = cell.querySelector(".kept-marker");
               if (kept && getComputedStyle(kept).display !== "none")
                 problems.push(`${id}: a second Kept marker shows`);
-              // At the top left, where a wider cell's marker sits.
+              // At the top left, where a wider cell's marker sits, or where
+              // the corner leaves its line no room, on the line under it.
               const b = marker.getBoundingClientRect();
               const c = cell.getBoundingClientRect();
-              if (b.left - c.left > 12 || b.top - c.top > 12)
+              const corner = cell
+                .querySelector(".cell-corner")
+                ?.getBoundingClientRect();
+              if (
+                b.left - c.left > 12 ||
+                (b.top - c.top > 12 && (!corner || b.top < corner.bottom))
+              )
                 problems.push(`${id}: ${action} is not at the top left`);
               const more = cell.querySelector(".signal-actions .more");
               if (more && getComputedStyle(more).opacity !== "0")
                 problems.push(`${id}: More shows at rest`);
               return problems;
             }),
-          {
-            markers: Object.fromEntries(
-              signalled.map(({ item_id, signal, hearted }) => [
-                item_id,
-                [signal === 1 ? "boost" : "bury", ...(hearted ? ["keep"] : [])],
-              ]),
-            ),
-            fullRow: fullActionRowWidth,
-          },
+          Object.fromEntries(
+            signalled.map(({ item_id, signal, hearted }) => [
+              item_id,
+              [signal === 1 ? "boost" : "bury", ...(hearted ? ["keep"] : [])],
+            ]),
+          ),
         ),
       )
       .toEqual([]);
@@ -5835,6 +6417,58 @@ test.describe("cell states", () => {
         )
         .toEqual([]);
     }
+  });
+
+  // A time-left marker no longer pushes the action row a fixed 36px down: the
+  // row follows its measured band, so the Boost markers in one row line up
+  // whether or not the cell is near expiry (#179).
+  test("line up a 1280px row's Boost markers beside time-left markers", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 2400 });
+    const cells = [
+      { ...item("photo-L", "a", `Photo L ${long}`, 0.9, "L"), signal: 1 },
+      ...[
+        ["fresh", {}],
+        ["expiring", expiring],
+        ["imminent", imminent],
+      ].map(([state, extra], index) => ({
+        ...item(
+          `photo-M-${state}`,
+          "a",
+          `Photo M ${long}`,
+          0.8 - index / 100,
+          "M",
+        ),
+        ...photo,
+        ...(extra as object),
+        signal: 1,
+      })),
+    ];
+    await stubFrontPage(page, [], cells, []);
+    await page.goto("/");
+    await expect(page.locator(".grid-row > .grid-cell")).toHaveCount(
+      cells.length,
+    );
+    await expect(page.locator(".expiry-pill")).toHaveCount(2);
+    await page.evaluate(() => document.fonts.ready);
+    await page.mouse.move(1, 1);
+    // One entry: every cell at one top (one row), each Boost at one offset.
+    await expect
+      .poll(() =>
+        page.locator(".grid-row > .grid-cell").evaluateAll((all) => [
+          ...new Set(
+            all.map((cell) => {
+              const marker = cell
+                .querySelector('.signal-actions .boost[aria-pressed="true"]')
+                ?.getBoundingClientRect();
+              const box = cell.getBoundingClientRect();
+              return `cell at ${Math.round(box.top)}, Boost ${marker ? `${Math.round(marker.top - box.top)}px down` : "missing"}`;
+            }),
+          ),
+        ]),
+      )
+      .toEqual([expect.stringMatching(/^cell at \d+, Boost \d+px down$/)]);
   });
 
   // A Lead Image that fails to load leaves the dark media surface under the
@@ -6183,6 +6817,309 @@ test.describe("cell states", () => {
     }
   }
 
+  // Narrow desktop cells that a 260px photo rule and a time-left text rule
+  // both missed, at 724–739px: the compact row follows the measured band on
+  // every cell type (#179). The Front Page runs in All, whose unread dot
+  // widens the corner; the Archive's M photo has lost its Lead Image.
+  const portrait = { ...photo, media_w: 180, media_h: 320 };
+  const narrowBand = {
+    items: [
+      item("narrow-photo-L", "a", `photo L ${long}`, 0.9, "L"),
+      {
+        ...item("narrow-photo-M-buried", "a", `buried ${long}`, 0.89, "M"),
+        ...portrait,
+        signal: -1,
+      },
+      {
+        ...item("narrow-photo-M-kept", "a", `kept ${long}`, 0.88, "M"),
+        ...photo,
+        hearted: true,
+        signal: 1,
+      },
+      {
+        ...item("narrow-photo-M-plain", "a", `photo ${long}`, 0.87, "M"),
+        ...portrait,
+        why: { feed_title: "Feed a" },
+      },
+      ...[1, 2, 3, 4].map((n) => ({
+        ...item(
+          `narrow-photo-S-${n}`,
+          "a",
+          `photo S ${long}`,
+          0.8 - n / 100,
+          "S",
+        ),
+        ...photo,
+      })),
+      // Text cells last. A justified row holds Kept S text cells, with and
+      // without Boost, about 116px wide at 724 and 739px, whose band holds
+      // the full row but not the Kept marker that follows it (#179); then a
+      // partial last row leaves each cell at its natural width, an M about
+      // 114px at 724px and a Kept S 110px at 960px.
+      ...(
+        [
+          ["text-M-1", "M", {}],
+          ["text-M-3", "M", {}],
+          ["text-S-kept-1-plain", "S", { hearted: true }],
+          ["text-S-kept-1-boosted", "S", { hearted: true, signal: 1 }],
+          ["text-S-2", "S", {}],
+          ["text-M-4", "M", {}],
+          ["text-M-2", "M", {}],
+          ["text-S", "S", {}],
+          ["text-S-kept-2-plain", "S", { hearted: true }],
+          ["text-S-kept-2-boosted", "S", { hearted: true, signal: 1 }],
+        ] as const
+      ).map(([id, size, extra], n) => ({
+        ...item(`narrow-${id}`, "a", `text ${long}`, 0.69 - n / 100, size),
+        ...noPhoto,
+        ...(size === "M" ? { why: { feed_title: "Feed a" } } : {}),
+        ...extra,
+      })),
+    ],
+    archive: (["photo", "failed", "text"] as const).flatMap((kind, k) =>
+      (["M", "M", "S"] as const).map((size, s) => ({
+        ...item(
+          `narrow-archive-${kind}-${size}-${s}`,
+          "a",
+          `archive ${kind} ${long}`,
+          0.9 - (k * 3 + s) / 100,
+          size,
+        ),
+        ...(kind === "text"
+          ? noPhoto
+          : kind === "failed"
+            ? { ...photo, media_url: "/missing-lead.svg" }
+            : photo),
+        hearted: true,
+        hearted_ts: "2026-08-24T18:00:00Z",
+        archived: true,
+        read: true,
+        has_body: true,
+      })),
+    ),
+  };
+  for (const grid of [
+    phoneGridMaxWidth - 1,
+    phoneGridMaxWidth,
+    739,
+    960,
+    1280,
+  ]) {
+    for (const kind of ["items", "archive"] as const) {
+      test(`keep narrow desktop ${kind} bands clear of copy on a ${grid}px grid`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: grid, height: 4000 });
+        await page.addInitScript(() =>
+          localStorage.setItem("sema:theme", "dark"),
+        );
+        await page.route("**/missing-lead.svg", (route) =>
+          route.fulfill({ status: 404 }),
+        );
+        await stubFrontPage(
+          page,
+          [],
+          kind === "items"
+            ? narrowBand.items
+            : [item("live", "a", "Live", 0.9, "L")],
+          [],
+        );
+        if (kind === "archive")
+          await page.route("**/api/archive?*", (route) =>
+            route.fulfill({
+              json: { items: narrowBand.archive, next_cursor: "" },
+            }),
+          );
+        await page.goto("/");
+        const cells = page.locator(".grid-row > .grid-cell");
+        if (kind === "archive") {
+          await expect(page.locator('[data-item-id="live"]')).toBeVisible();
+          await page.keyboard.press("Shift+A");
+          await expect(cells).toHaveCount(narrowBand.archive.length);
+          await expect(page.locator(".grid-cell.media-failed")).toHaveCount(3);
+        } else {
+          await expect(cells.first()).toBeVisible();
+          // Below the compact header's edge, Unread is in the filter sheet.
+          if (grid < compactHeaderMaxWidth) {
+            await page.locator(".filter-button").click();
+            await page
+              .getByRole("switch", { name: "Unread only", exact: true })
+              .uncheck();
+            await page.getByRole("button", { name: "Close filter" }).click();
+          } else {
+            await page
+              .getByRole("switch", { name: "Unread", exact: true })
+              .uncheck();
+          }
+          await expect(page.locator(".all-items-cell").first()).toBeVisible();
+          await expect(cells).toHaveCount(narrowBand.items.length);
+        }
+        const scrollbar = await gridScrollbar(page);
+        await resizeGrid(page, grid + scrollbar, 4000);
+        const scroller = page.locator(".grid-scroll");
+        await expect(scroller).toHaveAttribute(
+          "data-layout-width",
+          String(grid),
+        );
+        await page.evaluate(() => document.fonts.ready);
+        await page.mouse.move(1, 1);
+        await expect
+          .poll(() =>
+            scroller
+              .evaluate(topBandProblems)
+              .then((problems) => problems.sort()),
+          )
+          .toEqual([]);
+        await page.addStyleTag({
+          content: "*, *::before, *::after { transition: none !important; }",
+        });
+        const ids = await cells.evaluateAll((all) =>
+          all.map((c) => (c as HTMLElement).dataset.itemId ?? ""),
+        );
+        for (const id of ids) {
+          const cell = page.locator(`.grid-row > [data-item-id="${id}"]`);
+          const title = await cell.locator(".cell-copy h2").evaluate((h) => {
+            const t = h.getBoundingClientRect();
+            return { x: t.left + t.width / 2, y: t.top + 2 };
+          });
+          await page.mouse.move(title.x, title.y);
+          await expect
+            .poll(() =>
+              scroller.evaluate(topBandProblems, { id, state: "hover" }),
+            )
+            .toEqual([]);
+        }
+        await startKeyboardCursor(page);
+        for (const id of ids) {
+          await putKeyboardCursorOn(
+            page.locator(`.grid-row > [data-item-id="${id}"]`),
+          );
+          await expect
+            .poll(() =>
+              scroller.evaluate(topBandProblems, { id, state: "cursor" }),
+            )
+            .toEqual([]);
+        }
+      });
+    }
+  }
+
+  // Every Archive cell shows one Kept form at rest, the corner's marker
+  // followed by its kept age: a desktop L, M or text cell showed its pressed
+  // Keep at top-left instead, beside S cells and failed photos that kept the
+  // corner's, and a text cell's bottom line gave the published age (#180).
+  // Keep, as Unkeep, shows only in the hover and Cursor row.
+  const keptForms = [
+    ...bandMatrix.archive,
+    ...(["L", "M", "S"] as const).flatMap((size, s) =>
+      [1, 2].map((copy) => ({
+        ...item(
+          `archive-failed-${size}-${copy}`,
+          "a",
+          `archive failed ${size} ${long}`,
+          0.5 - (s * 2 + copy) / 100,
+          size,
+        ),
+        ...photo,
+        media_url: "/missing-lead.svg",
+        hearted: true,
+        hearted_ts: "2026-08-24T18:00:00Z",
+        archived: true,
+        read: true,
+        has_body: true,
+      })),
+    ),
+  ];
+  // A hover or Cursor pass reads each cell in turn, so its cells are split
+  // across two tests to keep each well inside its timeout.
+  const keptPasses = [
+    { pass: "at rest", part: 0, parts: 1 },
+    ...(["under hover", "under the Cursor"] as const).flatMap((pass) =>
+      [0, 1].map((part) => ({ pass, part, parts: 2 })),
+    ),
+  ] as const;
+  for (const theme of ["light", "dark"] as const) {
+    for (const width of [320, 390, phoneViewportMaxWidth, 1280, 1440]) {
+      for (const { pass, part, parts } of keptPasses) {
+        const of = parts > 1 ? ` (part ${part + 1} of ${parts})` : "";
+        test(`give every Archive cell one Kept form in the corner ${pass} at ${width}px in ${theme}${of}`, async ({
+          page,
+        }) => {
+          await page.setViewportSize({ width, height: 9000 });
+          await page.addInitScript(
+            (theme) => localStorage.setItem("sema:theme", theme),
+            theme,
+          );
+          await page.route("**/missing-lead.svg", (route) =>
+            route.fulfill({ status: 404 }),
+          );
+          await stubFrontPage(
+            page,
+            [],
+            [item("live", "a", "Live", 0.9, "L")],
+            [],
+          );
+          await page.route("**/api/archive?*", (route) =>
+            route.fulfill({ json: { items: keptForms, next_cursor: "" } }),
+          );
+          await page.goto("/");
+          await expect(page.locator('[data-item-id="live"]')).toBeVisible();
+          await page.keyboard.press("Shift+A");
+          const cells = page.locator(".grid-row > .grid-cell");
+          await expect(cells).toHaveCount(keptForms.length);
+          await expect(page.locator(".grid-cell.media-failed")).toHaveCount(6);
+          await page.evaluate(() => document.fonts.ready);
+          await page.mouse.move(1, 1);
+          const grid = page.locator(".grid-scroll");
+          if (pass === "at rest") {
+            await expect
+              .poll(() =>
+                grid
+                  .evaluate(keptFormProblems)
+                  .then((problems) => problems.sort()),
+              )
+              .toEqual([]);
+            await expect
+              .poll(() =>
+                grid
+                  .evaluate(topBandProblems)
+                  .then((problems) => problems.sort()),
+              )
+              .toEqual([]);
+            return;
+          }
+          // With the fades off, each read is the settled state.
+          await page.addStyleTag({
+            content: "*, *::before, *::after { transition: none !important; }",
+          });
+          const state = pass === "under hover" ? "hover" : "cursor";
+          if (state === "cursor") await startKeyboardCursor(page);
+          const ids = keptForms
+            .map((kept) => kept.item_id)
+            .filter((_, index) => index % parts === part);
+          for (const id of ids) {
+            const cell = page.locator(`.grid-row > [data-item-id="${id}"]`);
+            if (state === "hover") {
+              const title = await cell
+                .locator(".cell-copy h2")
+                .evaluate((h) => {
+                  const t = h.getBoundingClientRect();
+                  return { x: t.left + t.width / 2, y: t.top + 2 };
+                });
+              await page.mouse.move(title.x, title.y);
+            } else await putKeyboardCursorOn(cell);
+            await expect
+              .poll(async () => [
+                ...(await grid.evaluate(keptFormProblems, { id, state })),
+                ...(await grid.evaluate(topBandProblems, { id, state })),
+              ])
+              .toEqual([]);
+          }
+        });
+      }
+    }
+  }
+
   // A feed line's parts are styled by selector lists that name each part, so
   // a new part can miss one: #84's Source count came out 14px on text cells
   // and kept its colour on Buried ones (light Bury meta matches the plain
@@ -6331,6 +7268,76 @@ function feedLineProblems(grid: Element): string[] {
 // With `only`, it checks that one cell, the Item or Story with that ID, and
 // first that the cell is in the named state: hovered, or under the keyboard
 // Cursor with the pointer elsewhere.
+// Lists where an Archive cell departs from its one Kept form: at rest, the
+// corner's Kept marker alone, with no pressed Keep; in every state, the marker
+// followed by its kept age in the corner's flow, wherever the age shows, and a
+// text cell's bottom line giving the kept age (#180), without "kept" only
+// where the word would cut the feed name (#181).
+function keptFormProblems(grid: Element, arg?: unknown): string[] {
+  const only = arg as { id: string; state: "hover" | "cursor" } | undefined;
+  const shown = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return false;
+    for (let e: Element | null = el; e; e = e.parentElement) {
+      const style = getComputedStyle(e);
+      if (
+        style.display === "none" ||
+        style.visibility === "hidden" ||
+        Number(style.opacity) < 0.05
+      )
+        return false;
+    }
+    return true;
+  };
+  const problems: string[] = [];
+  for (const cell of grid.querySelectorAll<HTMLElement>(
+    ".grid-row > .grid-cell.archive-cell",
+  )) {
+    const id = cell.dataset.itemId ?? "";
+    if (only && id !== only.id) continue;
+    const report = (problem: string) => problems.push(`${id}: ${problem}`);
+    const forms = [
+      ...cell.querySelectorAll(
+        '.kept-marker, .heart[aria-pressed="true"], .signal-mobile-chip[data-action="keep"]',
+      ),
+    ].filter(shown);
+    const marker = cell.querySelector(".cell-corner > .kept-marker");
+    if (!marker || !shown(marker)) report("hides its corner Kept marker");
+    if (!only) {
+      if (forms.length !== 1) report(`shows ${forms.length} Kept forms`);
+      for (const form of forms)
+        if (form !== marker) report(`shows ${form.className} at rest`);
+    }
+    const age = cell.querySelector(".cell-corner .cell-age");
+    if (marker && age && shown(marker) && shown(age)) {
+      const m = marker.getBoundingClientRect();
+      const a = age.getBoundingClientRect();
+      if (m.right > a.left + 0.5 || m.bottom <= a.top || m.top >= a.bottom)
+        report("breaks the corner's flow");
+      if (!/^(kept )?12d$/.test(age.textContent ?? ""))
+        report(`reads "${age.textContent}" in the corner`);
+    }
+    if (cell.matches(".text-cell")) {
+      const bottom = cell.querySelector(".cell-meta .refined-age");
+      const text =
+        (bottom as HTMLElement | null)?.innerText.replace(/^·\s*/, "") ?? "";
+      const line = bottom?.parentElement;
+      if (!bottom || !line || !shown(bottom))
+        report("hides its bottom-line age");
+      else if (text === "12d" && line.getAttribute("data-kept") === "age") {
+        // The fitted form, only where "kept" would cut the feed name.
+        line.setAttribute("data-kept", "word");
+        const feed = line.querySelector(":scope > .cell-feed");
+        const cut = !!feed && feed.scrollWidth > feed.clientWidth;
+        line.setAttribute("data-kept", "age");
+        if (!cut) report('drops "kept" from its bottom line with room for it');
+      } else if (text !== "kept 12d")
+        report(`reads "${text}" on its bottom line`);
+    }
+  }
+  return problems;
+}
+
 function topBandProblems(
   grid: Element,
   // Playwright passes `undefined` as `void`, which no optional type accepts.
@@ -6353,6 +7360,13 @@ function topBandProblems(
   };
   // Rects that only share an antialiased edge don't count.
   const overlap = (a: DOMRect, b: DOMRect) => window.rectsOverlap(a, b, 1);
+  // Two band controls on one line meet even with no gap between them: the
+  // row's last button keeps a gap from the corner (#179).
+  const meet = (a: DOMRect, b: DOMRect) =>
+    a.left <= b.right &&
+    b.left <= a.right &&
+    a.top < b.bottom - 1 &&
+    b.top < a.bottom - 1;
   // How far, so a failure tells a brushed line box from a covered title.
   const by = (a: DOMRect, b: DOMRect) =>
     `by ${Math.round(Math.min(a.right, b.right) - Math.max(a.left, b.left))}×${Math.round(Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))}px`;
@@ -6417,9 +7431,21 @@ function topBandProblems(
       report("hides its Keep");
     const copy = [
       ...cell.querySelectorAll(
-        ":is(.cell-copy, .story-lead) :is(h2, p), .cell-meta, .story-meta, .why-hint",
+        ":is(.cell-copy, .story-lead) :is(h2, p), .cell-meta, .story-meta, .why-hint, .cell-reason",
       ),
     ].filter(shown);
+    // The Reason takes the feed line's place on an M or L cell, whole or not
+    // at all (#181).
+    const reason = cell.querySelector(".cell-reason");
+    if (reason && shown(reason)) {
+      if (cell.matches(".size-s")) report("shows a Reason on an S cell");
+      if (reason.scrollWidth > reason.clientWidth)
+        report(
+          `cuts its Reason, ${reason.clientWidth}px of ${reason.scrollWidth}px`,
+        );
+      const feed = cell.querySelector(".cell-meta > .cell-feed");
+      if (feed && shown(feed)) report("shows its Reason over its feed name");
+    }
     // A desktop text-only cell's shown actions sit on a tray of the cell's
     // own surface, which covers the title's start by design (#55).
     const onTray = (b: Element) => {
@@ -6443,12 +7469,45 @@ function topBandProblems(
         if (
           !a.contains(b) &&
           !b.contains(a) &&
-          overlap(a.getBoundingClientRect(), b.getBoundingClientRect())
+          meet(a.getBoundingClientRect(), b.getBoundingClientRect())
         )
           report(
             `${name(a)} meets ${name(b)} ${by(a.getBoundingClientRect(), b.getBoundingClientRect())}`,
           );
     });
+    // Past the row's first button, each control keeps the row's gap before
+    // the band's end, the corner or the cell's far inset, which mirrors the
+    // row's own: the Kept marker that follows an S text cell's full row
+    // too (`bandFit`, #179).
+    const row = cell.querySelector(".signal-actions");
+    const lead = row?.firstElementChild?.getBoundingClientRect();
+    if (row && lead && lead.width >= 1) {
+      const gap = Number.parseFloat(getComputedStyle(row).columnGap) || 0;
+      const far = box.right - (lead.left - box.left);
+      const ends = band.filter((b) =>
+        b.matches(".cell-corner *, .peek-pill > span, .video-play"),
+      );
+      for (const b of band) {
+        const trails =
+          (b.parentElement === row && b !== row.firstElementChild) ||
+          (b.parentElement === cell && b.matches(".kept-marker"));
+        if (!trails) continue;
+        const r = b.getBoundingClientRect();
+        if (r.right + gap > far + 0.5)
+          report(
+            `${name(b)} keeps ${Math.round(far - r.right)}px, not ${gap}px, before the cell's inset`,
+          );
+        for (const e of ends) {
+          const c = e.getBoundingClientRect();
+          if (c.left < r.left || c.top >= r.bottom - 1 || r.top >= c.bottom - 1)
+            continue;
+          if (r.right + gap > c.left + 0.5)
+            report(
+              `${name(b)} keeps ${Math.round(c.left - r.right)}px, not ${gap}px, before ${name(e)}`,
+            );
+        }
+      }
+    }
     for (const b of band) {
       const r = b.getBoundingClientRect();
       const out = Math.max(box.left - r.left, r.right - box.right);

@@ -52,11 +52,10 @@ import {
   shouldLoadToFillViewport,
   shouldShowEndCard,
 } from "../layout/read-state";
-import { openLabel } from "../open-label";
+import { cellKept, openLabel } from "../open-label";
 import { whyText } from "../ranking-display";
 import type { ReadGeometry } from "../read-state";
 import { externalHost, isRedditItem, redditPrimaryRoute } from "../reddit-item";
-import { fullActionRowWidth } from "../signal-feedback";
 import type { Item, Story } from "../types";
 import { isVideoItem } from "../video-item";
 import { compactExpiry, ExpiryPill } from "./ExpiryPill";
@@ -77,6 +76,7 @@ import { controlKeepsKey, gridCommand, isEditingTarget } from "./keyboard";
 import { Lightbox } from "./Lightbox";
 import { lastKnown } from "./last-known";
 import type { LightboxImage } from "./lightbox-set";
+import { createFeedLineFit, createLineFit, fitsWhole } from "./line-fit";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
 import { PeekPill } from "./PeekPill";
 import { animatePageScroll } from "./page-scroll";
@@ -454,6 +454,12 @@ function GridContent(props: GridProps) {
     setPressedID("");
   };
 
+  // The Reason (GLOSSARY): a Front Page Item's in interest order, while it
+  // has no Signal, which speaks for it instead (#181).
+  const reasonFor = (item: Item) =>
+    !props.model.archive && props.model.order === "interest" && !item.signal
+      ? whyText(item)
+      : "";
   const openSheet = (item: Item, story?: Story) => {
     cancelLongPress();
     props.actions.onFocus(cursorID(item, story));
@@ -1327,6 +1333,7 @@ function GridContent(props: GridProps) {
                         title: headlineText(item().title),
                         host,
                         signal: cellSignal(),
+                        kept: cellKept(item(), props.model.archive),
                         unread: readVisuals().unreadDot,
                         read: item().read && !props.model.archive,
                         expiry: expiring()
@@ -1341,22 +1348,18 @@ function GridContent(props: GridProps) {
                         mobile(),
                         cell().width,
                       );
-                    // A narrow text-only band shared with the time-left
-                    // marker: its actions go compact, so the marker stays
-                    // beside them under hover and the Cursor (#93, #95).
-                    const tightTextBand = () =>
-                      !item().media_url &&
-                      expiring() &&
-                      cell().width < fullActionRowWidth;
                     const signalFresh = createSignalFresh(cellSignal);
-                    const explanation = createMemo(() => whyText(item()));
+                    // The Reason takes an M or L cell's feed line under
+                    // hover and the Cursor; an S cell shows none (#181).
+                    const reason = createMemo(() =>
+                      cell().effectiveSize === "S" ? "" : reasonFor(item()),
+                    );
                     const readVisuals = createMemo(() =>
                       props.model.cell(item()),
                     );
                     const primaryRoute = createMemo(() =>
                       redditPrimaryRoute(item()),
                     );
-                    const [mediaWidth, setMediaWidth] = createSignal(0);
                     return (
                       <article
                         class="grid-cell"
@@ -1408,14 +1411,6 @@ function GridContent(props: GridProps) {
                       >
                         <Show when={item().media_url}>
                           <ResponsiveImage
-                            ref={(image) => {
-                              const observer = new ResizeObserver(([entry]) => {
-                                if (entry)
-                                  setMediaWidth(entry.contentRect.width);
-                              });
-                              observer.observe(image);
-                              onCleanup(() => observer.disconnect());
-                            }}
                             item={item()}
                             sizes={cell().width}
                             alt=""
@@ -1440,16 +1435,6 @@ function GridContent(props: GridProps) {
                               void openPeek(item());
                             }}
                           />
-                        </Show>
-                        <Show
-                          when={
-                            !props.model.archive &&
-                            props.model.order === "interest" &&
-                            !item().signal &&
-                            whyText(item())
-                          }
-                        >
-                          <span class="ranking-hint">{whyText(item())}</span>
                         </Show>
                         <div class="cell-scrim" />
                         <SignalMarker
@@ -1501,12 +1486,10 @@ function GridContent(props: GridProps) {
                             >
                               <span
                                 class="cell-age"
-                                title={publishedDate(
-                                  item().hearted_ts || item().published_ts,
-                                )}
+                                title={publishedDate(keptAt(item()))}
                               >
                                 {`${compactCorner() ? "" : "kept "}${relativeTime(
-                                  item().hearted_ts || item().published_ts,
+                                  keptAt(item()),
                                 )}`}
                               </span>
                             </Show>
@@ -1539,7 +1522,7 @@ function GridContent(props: GridProps) {
                                 unreadDot={readVisuals().unreadDot}
                                 archive={props.model.archive}
                                 effectiveSize={cell().effectiveSize}
-                                explanation={explanation()}
+                                reason={reason()}
                                 dimmed={readVisuals().dimmed}
                                 onUndo={() => props.actions.onSignal(item(), 0)}
                                 onApplyFeed={
@@ -1573,7 +1556,7 @@ function GridContent(props: GridProps) {
                               unreadDot={readVisuals().unreadDot}
                               archive={props.model.archive}
                               effectiveSize={cell().effectiveSize}
-                              explanation={explanation()}
+                              reason={reason()}
                               dimmed={readVisuals().dimmed}
                               onUndo={() => props.actions.onSignal(item(), 0)}
                               onApplyFeed={
@@ -1611,11 +1594,6 @@ function GridContent(props: GridProps) {
                           />
                         </Show>
                         <SignalActions
-                          compact={
-                            item().media_url
-                              ? mediaWidth() < fullActionRowWidth
-                              : tightTextBand()
-                          }
                           item={item()}
                           size={cell().effectiveSize}
                           archive={props.model.archive}
@@ -1742,11 +1720,13 @@ function GridContent(props: GridProps) {
                             <h2>Everything loaded is behind you</h2>
                             {/* No count: what is left is not debt
                                 (PRODUCT Principle 1, #98). */}
+                            {/* Clear marks nothing Read by itself, so the body
+                                says this button does both (GLOSSARY, #184). */}
                             <p>
-                              Clearing marks the rest read and empties the grid
+                              This marks the rest Read and Clears the grid.
                               <span class="finish-card__hint">
                                 {" "}
-                                — new arrivals come back as a pill.
+                                New Items show as they arrive.
                               </span>
                             </p>
                           </div>
@@ -1779,7 +1759,7 @@ function GridContent(props: GridProps) {
                   <h2>That&apos;s everything you&apos;ve kept</h2>
                   <p>
                     {props.model.items.length}{" "}
-                    {props.model.items.length === 1 ? "item" : "items"}
+                    {props.model.items.length === 1 ? "Item" : "Items"}
                     {oldestHeartMonth(props.model.items)
                       ? `, oldest kept in ${oldestHeartMonth(props.model.items)}`
                       : ""}
@@ -1824,6 +1804,8 @@ function GridContent(props: GridProps) {
             onHeart={() => props.actions.onHeart(item)}
             onSimilar={() => props.actions.onSimilar(item)}
             onCopy={() => props.actions.onCopy(item)}
+            // A Story shows no Reason, for now (#181).
+            reason={sheetStory() ? undefined : reasonFor(item)}
             context={
               <Show when={sheetStory()} keyed>
                 {(story) => (
@@ -2055,12 +2037,20 @@ function VideoPlay(props: { label: string; small: boolean; onPlay(): void }) {
   );
 }
 
+/** When an Archive Item was Kept, or else published. */
+function keptAt(item: Item) {
+  return item.hearted_ts || item.published_ts;
+}
+
 export function CellCopy(props: {
   item: Item;
   unreadDot: boolean;
   archive: boolean;
   effectiveSize: "S" | "M" | "L";
-  explanation: string;
+  /** The Reason, which takes the feed line's place under hover and the
+   * Cursor where the line holds it whole; none on an S cell or a Story
+   * (#181). */
+  reason: string | undefined;
   dimmed?: boolean;
   /** Makes the feed name a Scope target; withheld on a phone, where Scope
    * by Feed is in the long-press sheet (#97). */
@@ -2077,6 +2067,14 @@ export function CellCopy(props: {
       : "";
   // Text-only cells, M Stories among them, give their spare height to the summary.
   const textOnly = () => !props.item.media_url;
+  let meta!: HTMLDivElement;
+  createLineFit(
+    () => meta,
+    "data-reason",
+    ["whole", "none"],
+    (line) => fitsWhole(line.querySelector(".cell-reason")),
+    () => props.reason,
+  );
   return (
     <div class="cell-copy">
       <h2 dir="auto" classList={{ read: props.dimmed }}>
@@ -2096,7 +2094,7 @@ export function CellCopy(props: {
           <FittedSummary text={props.item.summary ?? ""} />
         </Show>
       </Show>
-      <div class="cell-meta">
+      <div class="cell-meta" ref={meta}>
         <Show when={!props.archive}>
           <UnreadDot visible={props.unreadDot} />
         </Show>
@@ -2136,38 +2134,38 @@ export function CellCopy(props: {
             </small>
           )}
         </Show>
-        <span class="refined-age">
-          <span class="age-separator">· </span>
-          {relativeTime(props.item.published_ts)}
-        </span>
+        <Show
+          when={props.archive}
+          fallback={
+            <span class="refined-age">
+              <span class="age-separator">· </span>
+              {relativeTime(props.item.published_ts)}
+            </span>
+          }
+        >
+          <KeptAge at={keptAt(props.item)} />
+        </Show>
         <Show when={props.item.read && !props.archive}>
-          <span class="refined-read-label">
-            <Icon name="check" size={13} />
-            <span class="refined-read-word">read</span>
-          </span>
+          <ReadMark />
+        </Show>
+        <Show when={props.reason}>
+          <span class="cell-reason">{props.reason}</span>
         </Show>
       </div>
       <Show
-        when={!props.archive && props.effectiveSize !== "S" && !props.dimmed}
+        when={
+          !props.archive &&
+          props.effectiveSize !== "S" &&
+          !props.dimmed &&
+          props.item.signal !== 0
+        }
       >
-        <div
-          class={`why-hint why-${props.effectiveSize.toLowerCase()}`}
-          classList={{ "has-signal": props.item.signal !== 0 }}
-        >
-          <Show
-            when={props.item.signal !== 0}
-            fallback={
-              props.effectiveSize === "L"
-                ? props.explanation
-                : whyText(props.item)
-            }
-          >
-            <SignalWhy
-              value={props.item.signal}
-              story={props.story}
-              onUndo={() => props.onUndo?.()}
-            />
-          </Show>
+        <div class="why-hint has-signal">
+          <SignalWhy
+            value={props.item.signal}
+            story={props.story}
+            onUndo={() => props.onUndo?.()}
+          />
         </div>
       </Show>
     </div>
@@ -2178,6 +2176,36 @@ export function FittedSummary(props: { text: string }) {
   let summary!: HTMLParagraphElement;
   onMount(() => onCleanup(fitSummaryLines(summary)));
   return <p ref={summary}>{props.text}</p>;
+}
+
+/** An Archive cell's kept age on its bottom line, which a text-only cell
+ * shows, its corner holding the Kept marker alone (#180). Where "kept" would
+ * cut the feed name, the age stands alone (`data-kept` on the line), the
+ * corner's fitted form (#93, #181). */
+function KeptAge(props: { at: string }) {
+  let age!: HTMLSpanElement;
+  createFeedLineFit(() => age, "data-kept", ["word", "age"]);
+  return (
+    <span class="refined-age" ref={age}>
+      <span class="age-separator">· </span>
+      <span class="refined-kept-word">kept </span>
+      {relativeTime(props.at)}
+    </span>
+  );
+}
+
+/** A Read cell's "✓ read", which ends its feed line. Where the word would
+ * cut the feed name, at any width, the glyph stands alone (`data-read` on
+ * the line), and the cell's Open label still says "read" (#98, #181). */
+export function ReadMark() {
+  let mark!: HTMLSpanElement;
+  createFeedLineFit(() => mark, "data-read", ["word", "glyph"]);
+  return (
+    <span class="refined-read-label" ref={mark}>
+      <Icon name="check" size={13} />
+      <span class="refined-read-word">read</span>
+    </span>
+  );
 }
 
 export function UnreadDot(props: { visible: boolean }) {

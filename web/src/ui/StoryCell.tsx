@@ -22,13 +22,13 @@ import {
   storyCardBorderHeight,
 } from "../layout/justified";
 import { type ReadStateContext, readVisualState } from "../layout/read-state";
-import { openLabel } from "../open-label";
+import { cellKept, openLabel } from "../open-label";
 import { whyText } from "../ranking-display";
 import { externalHost, redditPrimaryRoute } from "../reddit-item";
-import { fullActionRowWidth, type SignalValue } from "../signal-feedback";
+import type { SignalValue } from "../signal-feedback";
 import type { Item, Story } from "../types";
 import { compactExpiry, ExpiryPill } from "./ExpiryPill";
-import { CellCopy, FittedSummary, UnreadDot } from "./Grid";
+import { CellCopy, FittedSummary, ReadMark, UnreadDot } from "./Grid";
 import { PeekPill } from "./PeekPill";
 import { RelatedCoverage } from "./RelatedCoverage";
 import { ResponsiveImage } from "./ResponsiveImage";
@@ -287,6 +287,7 @@ export function StoryCell(props: StoryCellProps) {
                   <PrimaryAction
                     item={item}
                     signal={cellSignal(item)}
+                    kept={cellKept(item, !!props.archive)}
                     read={item.read && !props.archive}
                     class="cell-main"
                     onFocus={() => props.onFocus(focusID())}
@@ -298,7 +299,8 @@ export function StoryCell(props: StoryCellProps) {
                     unreadDot={leadReadVisuals().unreadDot}
                     archive={props.archive ?? false}
                     effectiveSize="M"
-                    explanation={whyText(item)}
+                    // A Story shows no Reason, for now (#181).
+                    reason={undefined}
                     story={true}
                     onUndo={() => props.onSignal(item, 0)}
                     dimmed={leadReadVisuals().dimmed}
@@ -317,13 +319,6 @@ export function StoryCell(props: StoryCellProps) {
                     onPeek={() => props.onPeekLead(props.story)}
                   />
                   <SignalActions
-                    // As on an M Item: a narrow photo, or a narrow text-only
-                    // band holding the time-left marker, which stays, gets
-                    // the compact row (#93, #95).
-                    compact={
-                      (!!item.media_url || expiring()) &&
-                      props.cell.width < fullActionRowWidth
-                    }
                     item={item}
                     size={props.story.size}
                     story={editorial()}
@@ -342,6 +337,7 @@ export function StoryCell(props: StoryCellProps) {
                   <PrimaryAction
                     item={item}
                     signal={cellSignal(item)}
+                    kept={cellKept(item, !!props.archive)}
                     class="story-media-action"
                     tabIndex={-1}
                     onOpen={() => props.onOpenLead(props.story)}
@@ -393,6 +389,7 @@ export function StoryCell(props: StoryCellProps) {
                 <PrimaryAction
                   item={item}
                   signal={cellSignal(item)}
+                  kept={cellKept(item, !!props.archive)}
                   read={item.read && !props.archive}
                   class="story-lead"
                   onFocus={() => props.onFocus(focusID())}
@@ -434,10 +431,7 @@ export function StoryCell(props: StoryCellProps) {
                     <span class="story-feed">{gridSourceName(item)}</span>
                     <small>· {relativeTime(item.published_ts)}</small>
                     <Show when={item.read}>
-                      <span class="refined-read-label">
-                        <Icon name="check" size={13} />
-                        <span class="refined-read-word">read</span>
-                      </span>
+                      <ReadMark />
                     </Show>
                     <Show when={!cellSignal(item) && whyText(item)}>
                       <em title={whyText(item)}>{whyText(item)}</em>
@@ -487,6 +481,7 @@ export function StoryCell(props: StoryCellProps) {
               return (
                 <PrimaryAction
                   item={item}
+                  kept={cellKept(item, !!props.archive)}
                   class="story-headline"
                   classList={{
                     focused: props.focusedID === item.item_id,
@@ -554,6 +549,9 @@ function PrimaryAction(props: {
   "data-focus-id"?: string;
   /** The Lead's Signal, spoken because its marker is aria-hidden. */
   signal?: SignalValue;
+  /** The Item is Kept, spoken because its marker or chip is aria-hidden; never
+   * in the Archive, where every Item is Kept (`cellKept`). */
+  kept: boolean;
   /** Spoken because a narrow feed line shows the read glyph alone (#98). */
   read?: boolean;
 }) {
@@ -563,6 +561,7 @@ function PrimaryAction(props: {
       title: headlineText(props.item.title),
       host,
       signal: props.signal ?? 0,
+      kept: props.kept,
       read: props.read ?? false,
       expiry:
         itemExpiryState(props.item, clockNow()) !== "none"

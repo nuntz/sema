@@ -800,6 +800,9 @@ test("desktop Peek pill reveals on hover and keyboard focus", async ({
   const { cell, mutations } = await openGrid(page);
   const pill = cell.getByRole("button", { name: "View images", exact: true });
   await page.mouse.move(0, 0);
+  // At rest: openGrid focuses the cell, and the Cursor's focus shows the
+  // Peek, as hover does (#183).
+  await cell.locator(".cell-main").blur();
   await expect(pill).toHaveCSS("opacity", "0");
   await cell.hover();
   await expect(pill).toHaveCSS("opacity", "1");
@@ -809,6 +812,7 @@ test("desktop Peek pill reveals on hover and keyboard focus", async ({
   });
   await page.mouse.move(0, 0);
   await cell.locator(".cell-main").focus();
+  await expect(pill).toHaveCSS("opacity", "1");
   // The Feed shortcut in the cell copy precedes the per-cell actions.
   await tabTo(page, pill, 6);
   await expect(pill).toHaveCSS("opacity", "1");
@@ -1254,7 +1258,15 @@ for (const kind of ["youtube", "image"]) {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    const { cell } = await openGrid(page, kind);
+    // A portrait thumbnail, so the M cell's band can't hold the full row: a
+    // video cell has no Peek, so a landscape one's band holds it (#179).
+    const { cell } = await openGrid(page, kind, false, "M", {
+      lead: {
+        media_url: "/media/e2e/lightbox-images/1.svg",
+        media_w: 900,
+        media_h: 1600,
+      },
+    });
     await cell.hover();
     await expect(cell.locator(".cell-actions button")).toHaveCount(1);
     const more = cell.getByRole("button", {
@@ -1275,8 +1287,9 @@ for (const kind of ["youtube", "image"]) {
 }
 
 // GLOSSARY.md: Keep avoids "archive" as a verb, and Unkeep "remove from
-// archive"; one name and its pressed state say both (#121, R18).
-test("a cell's Keep is named Keep and says whether it is pressed", async ({
+// archive" (#121, R18). Like Boost and Bury, its name carries its key and
+// state, "Keep (f)" then "Kept (f to unkeep)", beside `aria-pressed` (#184).
+test("a cell's Keep is named by its state and says whether it is pressed", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -1286,13 +1299,17 @@ test("a cell's Keep is named Keep and says whether it is pressed", async ({
     route.fulfill({ json: { heart_count: 1 } }),
   );
   await cell.hover();
-  const keep = cell.getByRole("button", { name: "Keep", exact: true });
+  const keep = cell.locator('button[data-action="keep"]');
   await expect(keep).toHaveAttribute("aria-pressed", "false");
+  await expect(keep).toHaveAccessibleName("Keep (f)");
+  await expect(keep).toHaveAttribute("title", "Keep (f)");
   const answered = page.waitForResponse("**/api/items/peek/heart");
   await keep.click();
   // Pressed once the server has answered, not only optimistically.
   await answered;
   await expect(keep).toHaveAttribute("aria-pressed", "true");
+  await expect(keep).toHaveAccessibleName("Kept (f to unkeep)");
+  await expect(keep).toHaveAttribute("title", "Kept (f to unkeep)");
   await expect(cell.getByRole("button", { name: /archive/i })).toHaveCount(0);
 });
 

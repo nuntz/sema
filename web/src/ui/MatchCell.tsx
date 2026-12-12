@@ -3,7 +3,7 @@ import { relativeTime } from "../clock";
 import { Icon, type IconName } from "../components/Icon";
 import { feedbackEligibility } from "../feedback";
 import { gridSourceName, headlineText } from "../grid-display";
-import { openLabel } from "../open-label";
+import { cellKept, openLabel } from "../open-label";
 import {
   externalHost,
   isRedditItem,
@@ -11,7 +11,7 @@ import {
   redditPrimaryRoute,
 } from "../reddit-item";
 import { excerptMarks, matchReason } from "../search";
-import type { SignalValue } from "../signal-feedback";
+import { keptBuryLabel, type SignalValue } from "../signal-feedback";
 import type { Item } from "../types";
 import { isVideoItem } from "../video-item";
 import { phoneViewportQuery } from "../viewport";
@@ -119,7 +119,7 @@ export function MatchCell(props: {
       title: headlineText(item().title),
       host: external() ? externalHost(item().external_url) : undefined,
       signal: signal(),
-      kept: item().hearted,
+      kept: cellKept(item(), !!props.archive),
       unread: unread(),
       read: item().read && !props.archive,
     });
@@ -418,8 +418,7 @@ function matchActions(cell: {
     {
       class: "bury",
       icon: () => "bury",
-      label: () =>
-        cell.eligible().bury ? "Bury" : "Kept items can't be buried",
+      label: () => (cell.eligible().bury ? "Bury" : keptBuryLabel),
       pressed: () => cell.item().signal === -1,
       disabled: () => !cell.eligible().bury,
       run: () => {

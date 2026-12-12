@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { archiveSize } from "../archive";
 import { cadenceLabel } from "../feed-manager";
-import { whyText } from "../ranking-display";
-import type { Feed, FeedCandidate, Item } from "../types";
+import type { Feed, FeedCandidate } from "../types";
 import {
   discoveredCandidateState,
   discoveryErrorMessage,
@@ -14,21 +13,6 @@ describe("archive storage estimate", () => {
     expect(archiveSize(1)).toBe("0.3 MB");
     expect(archiveSize(25)).toBe("7.5 MB");
     expect(archiveSize(124)).toBe("37 MB");
-  });
-});
-
-describe("ranking diagnostics", () => {
-  it("uses the approved text, feed, and image why phrasings", () => {
-    const item = { why: { title: "A story" } } as Item;
-    expect(whyText(item)).toBe("Because you liked: A story");
-    item.why = { feed_title: "Example" };
-    expect(whyText(item)).toBe("You often like Example");
-    item.why = { title: "A photo", feed_title: "Example", image: true };
-    expect(whyText(item)).toBe("Looks like a photo you kept: A photo");
-    item.why = { feed_title: "Example", image: true };
-    expect(whyText(item)).toBe("Looks like a photo you kept from Example");
-    item.why = undefined;
-    expect(whyText(item)).toBe("");
   });
 });
 

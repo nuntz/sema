@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openLabel } from "./open-label";
+import { cellKept, openLabel } from "./open-label";
 
 describe("openLabel", () => {
   it("names the title alone when nothing marks the cell", () => {
@@ -28,5 +28,16 @@ describe("openLabel", () => {
     expect(
       openLabel({ title: "A title", signal: 1, read: true, kept: true }),
     ).toBe("Open A title, boosted, kept, read");
+  });
+});
+
+describe("cellKept", () => {
+  // Every Archive Item is Kept, so there it goes unsaid, on grid cells and
+  // on Search and Similar results alike (#184).
+  it("says kept for a Kept Item outside the Archive only", () => {
+    expect(cellKept({ hearted: true }, false)).toBe(true);
+    expect(cellKept({ hearted: true }, true)).toBe(false);
+    expect(cellKept({ hearted: false }, false)).toBe(false);
+    expect(cellKept({ hearted: false }, true)).toBe(false);
   });
 });

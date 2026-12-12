@@ -3,7 +3,7 @@ import { Portal } from "solid-js/web";
 import { relativeTime } from "../clock";
 import { Icon } from "../components/Icon";
 import { gridSourceName, headlineText } from "../grid-display";
-import type { SignalValue } from "../signal-feedback";
+import { keptBuryLabel, type SignalValue } from "../signal-feedback";
 import type { Item } from "../types";
 import { keepTabInside } from "./sheet-focus";
 import { useSheetDrag } from "./use-sheet-drag";
@@ -30,6 +30,8 @@ export function ItemSheet(props: {
   onHeart(): void;
   onSimilar(): void;
   onCopy(): void;
+  /** The Item's Reason, the sheet's first line where it has one (#181). */
+  reason: string | undefined;
   /** Leads the header's second line, such as a Story's Source count. */
   context?: JSX.Element;
   /** Rows above Boost, such as a Story's headlines and the Peek. */
@@ -71,6 +73,42 @@ export function ItemSheet(props: {
     panel
       .querySelector<HTMLButtonElement>("button:not(:disabled)")
       ?.focus({ preventScroll: true });
+    // A row acts only on a press that starts inside the sheet (#177). A long
+    // press opens it under the finger, and that press's release, which began
+    // on the cell, clicks whichever row rose under it. A release whose press
+    // the sheet never saw marks the next click stale; a press anywhere or a
+    // key clears it, and a key's click, with no press at all, acts.
+    const seen = new Set<number>();
+    let stale = false;
+    const pointerdown = (event: PointerEvent) => {
+      seen.add(event.pointerId);
+      stale = !panel.contains(event.target as Node);
+    };
+    const pointerup = (event: PointerEvent) => {
+      if (!seen.delete(event.pointerId)) stale = true;
+    };
+    const key = () => {
+      stale = false;
+    };
+    const click = (event: MouseEvent) => {
+      if (!stale) return;
+      stale = false;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const capture = { capture: true };
+    document.addEventListener("pointerdown", pointerdown, capture);
+    document.addEventListener("pointerup", pointerup, capture);
+    document.addEventListener("pointercancel", pointerup, capture);
+    document.addEventListener("keydown", key, capture);
+    panel.addEventListener("click", click, capture);
+    onCleanup(() => {
+      document.removeEventListener("pointerdown", pointerdown, capture);
+      document.removeEventListener("pointerup", pointerup, capture);
+      document.removeEventListener("pointercancel", pointerup, capture);
+      document.removeEventListener("keydown", key, capture);
+      panel.removeEventListener("click", click, capture);
+    });
     const keydown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -124,6 +162,9 @@ export function ItemSheet(props: {
         >
           <i class="sheet-handle" aria-hidden="true" />
           <header>
+            <Show when={props.reason}>
+              <p class="sheet-reason">{props.reason}</p>
+            </Show>
             <strong>{headlineText(item().title)}</strong>
             <span>
               {props.context}
@@ -154,9 +195,7 @@ export function ItemSheet(props: {
               type="button"
               classList={{ selected: item().signal === -1 }}
               disabled={!props.eligible.bury}
-              aria-label={
-                props.eligible.bury ? "Bury" : "Kept items can't be buried"
-              }
+              aria-label={props.eligible.bury ? "Bury" : keptBuryLabel}
               onClick={() => {
                 if (props.eligible.bury) signal(item().signal === -1 ? 0 : -1);
               }}

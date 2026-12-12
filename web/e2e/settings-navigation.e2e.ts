@@ -280,7 +280,7 @@ test("desktop-width touch profiles do not force grid actions visible", async ({
     await page.getByRole("button", { name: "Archive", exact: true }).click();
     const archiveCell = page.locator(".grid-cell").first();
     const heart = archiveCell.getByRole("button", {
-      name: "Keep",
+      name: "Kept (f to unkeep)",
       pressed: true,
       exact: true,
     });
@@ -289,8 +289,14 @@ test("desktop-width touch profiles do not force grid actions visible", async ({
     await expect(heart).toHaveCSS("height", "26px");
     await expect(more).toHaveCSS("width", "26px");
     await expect(more).toHaveCSS("height", "26px");
-    await expect(heart).toHaveCSS("opacity", "1");
+    // The corner's Kept marker is the cell's one Kept form, so Keep, as
+    // Unkeep, stays hidden with the rest of the row (#180).
+    await expect(heart).toHaveCSS("opacity", "0");
     await expect(more).toHaveCSS("opacity", "0");
+    await expect(archiveCell.locator(".cell-corner > .kept-marker")).toHaveCSS(
+      "opacity",
+      "1",
+    );
   } finally {
     await context.close();
   }

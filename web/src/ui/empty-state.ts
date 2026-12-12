@@ -27,10 +27,10 @@ export function emptyState(input: EmptyStateInputs) {
   const count = input.clearedCount ?? 0;
   const body =
     count > 0
-      ? `You cleared ${count} ${count === 1 ? "item" : "items"}. New ones land here as they are fetched.`
+      ? `You cleared ${count} ${count === 1 ? "Item" : "Items"}. New ones land here as they are fetched.`
       : "Nothing unread here right now. New arrivals land here as they are fetched.";
   const showRead: EmptyStateAction = {
-    label: "Show read items",
+    label: "Show read Items",
     key: "A",
     run: () => input.onShowRead?.(),
   };
@@ -82,7 +82,7 @@ export function emptyState(input: EmptyStateInputs) {
     ];
   } else {
     centered = true;
-    // On a phone, Archive leads: Show read items would send the user back into
+    // On a phone, Archive leads: Show read Items would send the user back into
     // what they just finished (PRODUCT Principle 1, #98).
     const archive: EmptyStateAction = {
       label: "Archive",

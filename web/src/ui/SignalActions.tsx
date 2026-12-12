@@ -1,25 +1,83 @@
 import {
   createEffect,
+  createMemo,
   createSignal,
   For,
   onCleanup,
   onMount,
   Show,
+  untrack,
 } from "solid-js";
 import { Icon } from "../components/Icon";
 import {
+  type ActionBand,
+  actionBandRow,
   buryDisabled,
   clusterActions,
+  keepActionLabel,
   type SignalValue,
+  sameBand,
   signalActionLabel,
 } from "../signal-feedback";
 import type { Item } from "../types";
+
+// Measures a cell's action band (`ActionBand`) from the row's first button,
+// in px from the cell's left edge, so scrolling leaves it unchanged: how far
+// its own line and the line under it run before the corner, the Peek, a
+// video's Play or the cell's far inset. `dropBy` is how far the row is
+// dropped now, in px, which is taken off, so the band is its undropped line.
+// `markerFollows` says the cell's Kept marker follows the full row on the
+// row's line; its right edge (`trail`) is read from its computed style, which
+// places it even while a compact row hides it.
+const bandNeighbours = ":scope > :is(.cell-corner, .peek-pill, .video-play)";
+export function measureActionBand(
+  row: HTMLElement,
+  dropBy: number,
+  markerFollows: boolean,
+): ActionBand | undefined {
+  const cell = row.parentElement;
+  const button = row.firstElementChild?.getBoundingClientRect();
+  if (!cell || !button || button.width < 1) return undefined;
+  const style = getComputedStyle(row);
+  // One gap between buttons and between lines (`gap`).
+  const gap = Number.parseFloat(style.columnGap) || 0;
+  const box = cell.getBoundingClientRect();
+  // The row keeps its inset from the cell's far edge, as from its near one.
+  const far = box.right - (button.left - box.left);
+  const end = (top: number) => {
+    let end = far;
+    for (const other of cell.querySelectorAll(bandNeighbours)) {
+      const r = other.getBoundingClientRect();
+      if (r.width < 1 || r.top >= top + button.height || r.bottom <= top)
+        continue;
+      end = Math.min(end, r.left);
+    }
+    return end - box.left;
+  };
+  const top = button.top - dropBy;
+  const marker = markerFollows
+    ? cell.querySelector<HTMLElement>(":scope > .kept-marker")
+    : null;
+  const markerStyle = marker && getComputedStyle(marker);
+  const trail = markerStyle
+    ? cell.clientLeft +
+      Number.parseFloat(markerStyle.left) +
+      Number.parseFloat(markerStyle.width)
+    : Number.NaN;
+  return {
+    start: button.left - box.left,
+    first: end(top),
+    next: end(top + button.height + gap),
+    button: button.width,
+    gap,
+    ...(Number.isFinite(trail) ? { trail } : {}),
+  };
+}
 
 export function SignalActions(props: {
   item: Item;
   size: "S" | "M" | "L";
   archive?: boolean;
-  compact?: boolean;
   story?: boolean;
   onSignal(item: Item, value: SignalValue): void;
   onHeart(item: Item): void;
@@ -39,44 +97,51 @@ export function SignalActions(props: {
               : []),
           ...(props.item.hearted ? (["keep"] as const) : []),
         ];
-  const actions = () =>
-    props.compact
-      ? [...pressedActions(), "more" as const]
-      : props.archive
-        ? (["keep", "more"] as const)
-        : clusterActions(props.size);
-  // A compact row too long for the band beside the corner (or the Peek, or a
-  // video's Play) wraps, so More drops under the pressed markers rather than
-  // meeting the age or time-left marker, which stays (#93).
+  const fullActions = () =>
+    props.archive ? (["keep", "more"] as const) : clusterActions(props.size);
+  const compactActions = () => [...pressedActions(), "more" as const];
+  // A desktop S text cell's Kept marker follows its full row on the row's
+  // line, so the band holds it too; a compact row's pressed Keep takes its
+  // place (#179).
+  const markerFollows = () =>
+    props.size === "S" &&
+    !props.story &&
+    !props.archive &&
+    !props.item.media_url &&
+    props.item.hearted;
+  // The row follows its measured band (#179): full where the band holds it,
+  // compact where it doesn't, wrapping or dropping a line where even the
+  // compact row doesn't fit, so the corner never gives way (#93).
   let row!: HTMLDivElement;
-  const bandNeighbours = ":scope > :is(.cell-corner, .peek-pill, .video-play)";
-  const [maxWidth, setMaxWidth] = createSignal<number>();
-  const measure = () => {
-    const cell = row.parentElement;
-    const button = row.firstElementChild?.getBoundingClientRect();
-    if (!props.compact || !cell || !button || button.width < 1)
-      return setMaxWidth(undefined);
+  const [band, setBand] = createSignal<ActionBand | undefined>(undefined, {
+    equals: sameBand,
+  });
+  const layout = createMemo(
+    () => actionBandRow(band(), fullActions().length, compactActions().length),
+    undefined,
+    {
+      equals: (a, b) =>
+        a.compact === b.compact && a.perLine === b.perLine && a.drop === b.drop,
+    },
+  );
+  const actions = () => (layout().compact ? compactActions() : fullActions());
+  // How far a dropped row moves, in px: to the line under its band.
+  const dropBy = () => {
+    const b = band();
+    return b && layout().drop ? b.button + b.gap : 0;
+  };
+  const measure = () =>
+    setBand(measureActionBand(row, untrack(dropBy), untrack(markerFollows)));
+  const maxWidth = () => {
+    const b = band();
+    const perLine = layout().perLine;
+    if (!b || perLine === undefined) return undefined;
     const style = getComputedStyle(row);
-    const gap = Number.parseFloat(style.columnGap) || 0;
-    let end = Number.POSITIVE_INFINITY;
-    for (const other of cell.querySelectorAll(bandNeighbours)) {
-      const r = other.getBoundingClientRect();
-      if (r.width < 1 || r.top >= button.bottom || r.bottom <= button.top)
-        continue;
-      end = Math.min(end, r.left);
-    }
-    if (!Number.isFinite(end)) return setMaxWidth(undefined);
-    // Whole buttons, each with a gap after it, so the last keeps a gap from
-    // the corner; the row's own padding, a text cell's tray, goes around.
-    const fit = Math.max(
-      1,
-      Math.floor((end - button.left) / (button.width + gap)),
-    );
-    setMaxWidth(
-      fit * button.width +
-        (fit - 1) * gap +
-        Number.parseFloat(style.paddingLeft) +
-        Number.parseFloat(style.paddingRight),
+    return (
+      perLine * b.button +
+      (perLine - 1) * b.gap +
+      Number.parseFloat(style.paddingLeft) +
+      Number.parseFloat(style.paddingRight)
     );
   };
   onMount(() => {
@@ -91,6 +156,7 @@ export function SignalActions(props: {
   });
   createEffect(() => {
     actions();
+    markerFollows();
     measure();
   });
   return (
@@ -98,11 +164,11 @@ export function SignalActions(props: {
       ref={row}
       class="cell-actions signal-actions"
       classList={{ "story-actions": props.story }}
-      style={
-        maxWidth() === undefined
-          ? undefined
-          : { "flex-wrap": "wrap", "max-width": `${maxWidth()}px` }
-      }
+      style={{
+        "flex-wrap": maxWidth() === undefined ? undefined : "wrap",
+        "max-width": maxWidth() === undefined ? undefined : `${maxWidth()}px`,
+        translate: dropBy() ? `0 ${dropBy()}px` : undefined,
+      }}
     >
       <For each={actions()}>
         {(action) => {
@@ -119,8 +185,7 @@ export function SignalActions(props: {
             action === "boost" || action === "bury"
               ? signalActionLabel(props.item.signal, action, props.item.hearted)
               : action === "keep"
-                ? // One name; `aria-pressed` says whether it is Kept.
-                  "Keep"
+                ? keepActionLabel(props.item.hearted)
                 : "More actions";
           return (
             <button

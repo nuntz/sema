@@ -650,14 +650,15 @@ test.describe("at 1280px", () => {
   }) => {
     const writes = await openSearch(page);
     const keptBury = (cell: Locator) =>
-      cell.getByRole("button", { name: "Kept items can't be buried" });
+      cell.getByRole("button", { name: "Kept Items can't be buried" });
     const kept = resultCell(page, "match-image-kept");
     await kept.hover();
     await expect(keptBury(kept)).toBeDisabled();
     await keptBury(kept).click({ force: true });
 
     // The Archive's Kept Item, Boosted as every Kept Item is, shows its
-    // Keep alone, and its Open label speaks no Signal.
+    // Keep alone, and its Open label speaks no Signal, and no "kept": every
+    // Archive Item is Kept, as on the Archive's grid (#184).
     const archived = resultCell(page, "kept-reddit");
     await archived.hover();
     await expect(
@@ -669,7 +670,7 @@ test.describe("at 1280px", () => {
     ).toHaveCount(0);
     await expect(archived.locator(".cell-main")).toHaveAttribute(
       "aria-label",
-      `Open Kept Reddit ${long}, kept`,
+      `Open Kept Reddit ${long}`,
     );
 
     await openSimilar(page);
@@ -767,7 +768,7 @@ test.describe("a long press at 390px", () => {
     await kept.scrollIntoViewIfNeeded();
     let sheet = await longPress(page, kept, `text kept ${long}`);
     await expect(
-      sheet.getByRole("button", { name: "Kept items can't be buried" }),
+      sheet.getByRole("button", { name: "Kept Items can't be buried" }),
     ).toBeDisabled();
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);

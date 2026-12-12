@@ -185,7 +185,7 @@ for (const { window, published, copy } of [
         await expect(
           page
             .locator('[data-item-id="two"]')
-            .getByRole("button", { name: "Keep", exact: true }),
+            .getByRole("button", { name: "Kept (f to unkeep)", exact: true }),
         ).toHaveAttribute("aria-pressed", "true");
         await page.clock.runFor(10_000);
         await expect.poll(() => heartRequests(page)).toEqual([]);
@@ -244,7 +244,7 @@ test("a failed Unkeep brings the Item back as Kept, with its error", async ({
   await expect(
     page
       .locator('[data-item-id="two"]')
-      .getByRole("button", { name: "Keep", exact: true }),
+      .getByRole("button", { name: "Kept (f to unkeep)", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
 });
 

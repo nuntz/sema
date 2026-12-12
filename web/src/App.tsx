@@ -2409,6 +2409,9 @@ export function App(props: {
                 onHeart={() => toggleHeart(sheet.item)}
                 onSimilar={() => openSimilar(sheet.item)}
                 onCopy={() => copyLink(sheet.item)}
+                // A result's cell says why it matched, not why Sema ranked
+                // it, so its sheet has no Reason (#181).
+                reason={undefined}
               />
             )}
           </Show>
