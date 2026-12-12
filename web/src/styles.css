@@ -326,6 +326,8 @@
   --tag-strip-chip-h: 36px;
   --header-chip-bg: #e8e6e1;
   --header-chip-fg: #12160a;
+  /* A pressed part of a bone chip: its bone stepped 14% toward Marker Ink (#197). */
+  --header-chip-pressed-bg: color-mix(in srgb, var(--header-chip-fg) 14%, var(--header-chip-bg));
   --header-summary-muted: rgba(232, 230, 225, 0.6);
   --control-radius: 7px;
   --control-pad-x: 10px;
@@ -2330,7 +2332,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
    never pushes it off the header's centre, out of the header (#198). */
 .grid-tag-filter:not(.is-open) { display: flex; align-items: center; }
 .tag-chip-hash { color: var(--fg-tertiary); font: var(--chrome-font); }
-/* From 860px the header's fit sets the name's width (#192). */
+/* From 431px the header's fit sets the name's width (#192, #196); below, the
+   name stops at 14 characters. */
 .tag-chip-name { max-width: var(--scope-name-w, 14ch); overflow: hidden; color: var(--fg-primary); font: var(--chrome-font); white-space: nowrap; text-overflow: ellipsis; }
 .tag-chip-close .icon { color: currentColor; }
 .active-tag-chip :is(.tag-chip-hash, .tag-chip-name), .active-tag-chip:hover .icon { color: currentColor; }
@@ -2416,11 +2419,11 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   /* A press under touch steps the control's background once, the grid
      cells' 80ms after the finger lands (`data-pressed`, touch-press.ts), and
      never scales it (#197). A segment's fill is its ::before, the Scope and
-     Archive chips' parts wash their bone. */
+     Archive chips' parts step their bone toward Marker Ink. */
   .app-header [data-pressed]:not(.segmented__item) { background: var(--surface-chrome-hover); transform: none; }
   .app-header .segmented__item[data-pressed]::before { background: var(--surface-chrome-hover); }
   .app-header .segmented__item[aria-checked="true"][data-pressed]::before { background: var(--primary-button-active); }
-  .app-header :is(.active-tag-chip, .archive-chip) [data-pressed] { background: color-mix(in srgb, currentColor 14%, transparent); }
+  .app-header :is(.active-tag-chip, .archive-chip) [data-pressed] { background: var(--header-chip-pressed-bg); }
 }
 
 /* The desktop reader header under a finger (#120): each control keeps its drawn

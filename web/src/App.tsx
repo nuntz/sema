@@ -20,7 +20,7 @@ import {
   mergeBehaviourEvent,
 } from "./behaviour-events";
 import { AppHeader } from "./components/AppHeader";
-import { Icon } from "./components/Icon";
+import { Icon, type IconName } from "./components/Icon";
 import {
   ThemeToggle,
   themeToggleIcon,
@@ -28,6 +28,7 @@ import {
 } from "./components/ThemeToggle";
 import { Tooltip, TooltipBubble } from "./components/Tooltip";
 import { UpdateNotice } from "./components/UpdateNotice";
+import { formatCount } from "./count-label";
 import {
   createPausableCountdown,
   type PauseReason,
@@ -88,7 +89,7 @@ import {
 import { Grid } from "./ui/Grid";
 import { createGridHeaderFit } from "./ui/grid-header-fit";
 import { HeaderSheet } from "./ui/HeaderSheet";
-import { type MoreControl, moreOrder } from "./ui/header-fit";
+import type { MoreControl } from "./ui/header-fit";
 import { ItemSheet } from "./ui/ItemSheet";
 import { KeyboardMap } from "./ui/KeyboardMap";
 import {
@@ -156,6 +157,23 @@ type ArchivePlace = { version: number; gridIndex: number; itemIndex: number };
  * so the Item Expires once the request is sent. */
 type HeldUnkeep = { item: Item; expires: boolean; place?: ArchivePlace };
 const READER_EXIT_MS = 220;
+/** A row of the grid header's More (#192). */
+interface MoreRow {
+  icon: IconName;
+  name: string;
+  /** The accessible name, where it says more than `name`. */
+  label?: string;
+  keys?: string;
+  shortcut?: string;
+  /** Whether it is on, for a row that toggles. */
+  checked?: boolean;
+}
+/** The small phone's More, which holds all three (#111). */
+const smallPhoneMoreRows: readonly MoreControl[] = [
+  "archive",
+  "theme",
+  "settings",
+];
 
 export function App(props: {
   signOut(reason: SignOutReason): void;
@@ -554,7 +572,7 @@ export function App(props: {
   );
   // Whether the filter summary's words yielded past a departure the user
   // chose, which the dot on its icon then marks (#194).
-  const [departureCut, setDepartureCut] = createSignal(false);
+  const [departureHidden, setDepartureHidden] = createSignal(false);
   // An Unread toggle reaches the strip with the counts loaded after it, so
   // its chips hold still while those load and change once (#195).
   const stripTagOptions = createMemo(() =>
@@ -1517,10 +1535,10 @@ export function App(props: {
     if (control?.closest(".tag-strip")) setScopeCollapse(expandToolbar);
     control?.focus();
   };
-  // Notes the control that has focus as a change begins; `settle`, once the
-  // change has rendered, moves focus to `target` if a key made the change and
-  // that control went with it.
-  const holdFocus = (target: () => void) => {
+  // Notes the control that has focus as a change begins, and returns the
+  // settle that, once the change has rendered, moves focus to `target` if a
+  // key made the change and that control went with it.
+  const noteFocus = (target: () => void) => {
     const had =
       inputModality.last() === "keyboard" ? document.activeElement : null;
     return () => {
@@ -1552,9 +1570,14 @@ export function App(props: {
     return true;
   };
 
-  const applyTag = async (tag: string) => {
-    const nextScope: GridScope = tag ? { kind: "tag", value: tag } : null;
-    const settleFocus = holdFocus(focusScopeControl);
+  // Sets `nextScope` and saves `saved`, its Tag or Feed preference; a Scope
+  // set clears the other preference in the profile held here, as the server
+  // does.
+  const changeScope = async (
+    nextScope: GridScope,
+    saved: { tag_pref: string } | { feed_pref: string },
+  ) => {
+    const settleFocus = noteFocus(focusScopeControl);
     if (sameGridScope(scope(), nextScope)) {
       // The picker closes after its choice, so a choice of the Scope in
       // place settles once it has.
@@ -1570,41 +1593,22 @@ export function App(props: {
       current
         ? {
             ...current,
-            tag_pref: tag,
-            ...(tag ? { feed_pref: "" } : {}),
+            ...(nextScope ? { tag_pref: "", feed_pref: "" } : {}),
+            ...saved,
           }
         : current,
     );
-    api.patchMe({ tag_pref: tag }).catch(handleError);
+    api.patchMe(saved).catch(handleError);
     await reloadScope(dropped, nextScope);
   };
 
-  const applyFeed = async (feedID: string) => {
-    const nextScope: GridScope = feedID
-      ? { kind: "feed", value: feedID }
-      : null;
-    const settleFocus = holdFocus(focusScopeControl);
-    if (sameGridScope(scope(), nextScope)) {
-      queueMicrotask(settleFocus);
-      return;
-    }
-    await flushRead();
-    const dropped = nextScope ? null : scope();
-    setScope(nextScope);
-    settleFocus();
-    closeReader();
-    setProfile((current) =>
-      current
-        ? {
-            ...current,
-            feed_pref: feedID,
-            ...(feedID ? { tag_pref: "" } : {}),
-          }
-        : current,
-    );
-    api.patchMe({ feed_pref: feedID }).catch(handleError);
-    await reloadScope(dropped, nextScope);
-  };
+  const applyTag = (tag: string) =>
+    changeScope(tag ? { kind: "tag", value: tag } : null, { tag_pref: tag });
+
+  const applyFeed = (feedID: string) =>
+    changeScope(feedID ? { kind: "feed", value: feedID } : null, {
+      feed_pref: feedID,
+    });
 
   const applyScope = (nextScope: GridScope) => {
     if (nextScope?.kind === "tag") return applyTag(nextScope.value);
@@ -1693,7 +1697,7 @@ export function App(props: {
       ?.focus();
 
   const toggleArchive = async () => {
-    const settleFocus = holdFocus(focusArchiveSlot);
+    const settleFocus = noteFocus(focusArchiveSlot);
     await flushRead();
     const next = mode() === "live" ? "archive" : "live";
     setMode(next);
@@ -1806,83 +1810,93 @@ export function App(props: {
     );
   };
 
-  // What More holds: below 431px the theme toggle, Archive and Feeds &
-  // settings, which that header never shows; wider, only what the header's
-  // fit moved into it, so More shows only once something has (#192).
+  // What More holds: below 431px Archive, the theme toggle and Feeds &
+  // settings, which that header never shows, in the order its sheet has
+  // always listed them (#111); wider, only what the header's fit moved into
+  // it, in the order it moved, so More shows only once something has (#192).
   const moreRows = createMemo<readonly MoreControl[]>(() =>
-    phoneHeader() ? moreOrder : headerFit().moved,
+    phoneHeader() ? smallPhoneMoreRows : headerFit().moved,
   );
   createEffect(() => {
     if (moreRows().length === 0) setHeaderMenu();
   });
-  const moreRowKeys: Record<MoreControl, string | undefined> = {
-    theme: undefined,
-    archive: "g → r · Shift+A",
-    settings: "g → s",
+  // Each row of More: what it shows, its keys from 724px under a fine
+  // pointer, and for Archive, whether it is on.
+  const moreRow = (row: MoreControl): MoreRow => {
+    const preference = props.theme.preference();
+    const rows: Record<MoreControl, MoreRow> = {
+      theme: {
+        icon: themeToggleIcon(preference),
+        name: `Theme: ${preference}`,
+        label: themeToggleLabel(preference),
+      },
+      archive: {
+        icon: "archive",
+        name: "Archive",
+        keys: "g → r · Shift+A",
+        shortcut: "Shift+A",
+        checked: mode() === "archive",
+      },
+      settings: { icon: "settings", name: "Feeds & settings", keys: "g → s" },
+    };
+    return rows[row];
   };
-  const runMoreRow = (row: MoreControl) => {
+  // More goes with a choice of Archive or Feeds & settings. One made by key
+  // hands focus back to More, as Escape does, and to the Archive control in
+  // the row if the change empties More (#193).
+  const runMoreRow = async (row: MoreControl) => {
     if (row === "theme") return props.theme.cyclePreference();
+    const byKey = inputModality.last() === "keyboard";
     setHeaderMenu();
-    if (row === "archive") void toggleArchive();
-    else openFeedsAndSettings();
+    if (byKey) moreButton?.focus({ preventScroll: true });
+    if (row === "settings") return openFeedsAndSettings();
+    await toggleArchive();
+    if (byKey && document.activeElement === moreButton) return;
+    if (byKey && !moreButton?.getClientRects().length)
+      document
+        .querySelector<HTMLElement>(".app-header .archive-toggle")
+        ?.focus();
   };
-  const moreRowIcon = (row: MoreControl) =>
-    row === "theme"
-      ? themeToggleIcon(props.theme.preference())
-      : row === "archive"
-        ? "archive"
-        : "settings";
-  const moreRowName = (row: MoreControl) =>
-    row === "theme"
-      ? `Theme: ${props.theme.preference()}`
-      : row === "archive"
-        ? "Archive"
-        : "Feeds & settings";
-  // The phone's More sheet keeps its rows as they were (#111).
+  // Below 724px More is the action sheet, its rows as they were (#111).
   const moreSheetRow = (row: MoreControl) => (
     <button
       type="button"
-      classList={{ selected: row === "archive" && mode() === "archive" }}
-      aria-pressed={row === "archive" ? mode() === "archive" : undefined}
-      aria-label={
-        row === "theme" ? themeToggleLabel(props.theme.preference()) : undefined
-      }
-      onClick={() => runMoreRow(row)}
+      classList={{ selected: moreRow(row).checked === true }}
+      aria-pressed={moreRow(row).checked}
+      aria-label={moreRow(row).label}
+      onClick={() => void runMoreRow(row)}
     >
-      <Icon name={moreRowIcon(row)} size={18} />
-      <span>{moreRowName(row)}</span>
+      <Icon name={moreRow(row).icon} size={18} />
+      <span>{moreRow(row).name}</span>
     </button>
   );
   // From 724px a row shows its keys as a Tooltip does, under a fine pointer.
   const moreMenuRow = (row: MoreControl) => {
     const content = (
       <>
-        <Icon name={moreRowIcon(row)} size={16} />
-        <span>{moreRowName(row)}</span>
-        <Show when={moreRowKeys[row]}>{(keys) => <kbd>{keys()}</kbd>}</Show>
+        <Icon name={moreRow(row).icon} size={16} />
+        <span>{moreRow(row).name}</span>
+        <Show when={moreRow(row).keys}>{(keys) => <kbd>{keys()}</kbd>}</Show>
       </>
     );
-    return row === "archive" ? (
+    const label = () => moreRow(row).label ?? moreRow(row).name;
+    return moreRow(row).checked === undefined ? (
       <button
         type="button"
-        role="menuitemcheckbox"
-        aria-checked={mode() === "archive"}
-        aria-label="Archive"
-        aria-keyshortcuts="Shift+A"
-        onClick={() => runMoreRow(row)}
+        role="menuitem"
+        aria-label={label()}
+        onClick={() => void runMoreRow(row)}
       >
         {content}
       </button>
     ) : (
       <button
         type="button"
-        role="menuitem"
-        aria-label={
-          row === "theme"
-            ? themeToggleLabel(props.theme.preference())
-            : moreRowName(row)
-        }
-        onClick={() => runMoreRow(row)}
+        role="menuitemcheckbox"
+        aria-checked={moreRow(row).checked}
+        aria-label={label()}
+        aria-keyshortcuts={moreRow(row).shortcut}
+        onClick={() => void runMoreRow(row)}
       >
         {content}
       </button>
@@ -2143,7 +2157,7 @@ export function App(props: {
                         class="header-filter-summary__label"
                         ref={(element) =>
                           onCleanup(
-                            watchHiddenDeparture(element, setDepartureCut),
+                            watchHiddenDeparture(element, setDepartureHidden),
                           )
                         }
                       >
@@ -2159,7 +2173,7 @@ export function App(props: {
                   <Show when={!scope()}>
                     <Icon name="chevron-down" size={13} />
                   </Show>
-                  <Show when={departureCut()}>
+                  <Show when={departureHidden()}>
                     <i class="header-filter-summary__mark" aria-hidden="true" />
                   </Show>
                 </button>
@@ -2367,7 +2381,7 @@ export function App(props: {
               }}
               onClick={insertPendingNew}
             >
-              {`${pendingNew().length.toLocaleString("en-US")} new`}
+              {`${formatCount(pendingNew().length)} new`}
             </button>
           </Show>
           <Show when={error()}>

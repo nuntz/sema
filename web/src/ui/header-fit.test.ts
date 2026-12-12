@@ -133,6 +133,16 @@ describe("fitHeaderRow", () => {
       });
     });
 
+    it("takes no segments step for a row without segments, such as the Archive's", () => {
+      expect(
+        fitHeaderRow(row({ row: 599, segments: 0, searchOpen: true })),
+      ).toEqual({
+        segmentsOut: false,
+        moved: [],
+        nameWidth: 99,
+      });
+    });
+
     it("keeps the segments step to 860px and wider", () => {
       const at = (viewport: number) =>
         fitHeaderRow(row({ viewport, row: 799, searchOpen: true }));

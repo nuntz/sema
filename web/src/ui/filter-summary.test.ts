@@ -1,24 +1,26 @@
 import { describe, expect, it } from "vitest";
 import {
-  departureHidden,
   filterSummaryDescription,
   filterSummaryLabel,
+  hidesDeparture,
 } from "./filter-summary";
 
 describe("filterSummaryLabel", () => {
   it("is empty at the launch defaults", () => {
-    expect(filterSummaryLabel("interest", "all", true)).toBe("");
+    expect(filterSummaryLabel("interest", "all", true, false)).toBe("");
   });
   it("names only the order and Window that differ from the defaults", () => {
-    expect(filterSummaryLabel("chrono", "all", true)).toBe("Latest");
-    expect(filterSummaryLabel("interest", "today", true)).toBe("Today");
-    expect(filterSummaryLabel("chrono", "yesterday", true)).toBe(
+    expect(filterSummaryLabel("chrono", "all", true, false)).toBe("Latest");
+    expect(filterSummaryLabel("interest", "today", true, false)).toBe("Today");
+    expect(filterSummaryLabel("chrono", "yesterday", true, false)).toBe(
       "Latest · Yesterday",
     );
   });
   it('says "With read" when Unread is off', () => {
-    expect(filterSummaryLabel("interest", "all", false)).toBe("With read");
-    expect(filterSummaryLabel("chrono", "today", false)).toBe(
+    expect(filterSummaryLabel("interest", "all", false, false)).toBe(
+      "With read",
+    );
+    expect(filterSummaryLabel("chrono", "today", false, false)).toBe(
       "Latest · Today · With read",
     );
   });
@@ -48,15 +50,15 @@ describe("filterSummaryDescription", () => {
   });
 });
 
-describe("departureHidden", () => {
+describe("hidesDeparture", () => {
   it("reports a departure while the label's words are cut or gone", () => {
-    expect(departureHidden("Latest · Today · With read", 61, 170)).toBe(true);
-    expect(departureHidden("Today · With read", 0, 112)).toBe(true);
+    expect(hidesDeparture("Latest · Today · With read", 61, 170)).toBe(true);
+    expect(hidesDeparture("Today · With read", 0, 112)).toBe(true);
   });
   it("reports none while every word shows", () => {
-    expect(departureHidden("Latest · Today", 98, 98)).toBe(false);
+    expect(hidesDeparture("Latest · Today", 98, 98)).toBe(false);
   });
   it("reports none at the launch defaults, where there are no words", () => {
-    expect(departureHidden("", 0, 0)).toBe(false);
+    expect(hidesDeparture("", 0, 0)).toBe(false);
   });
 });

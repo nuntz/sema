@@ -150,6 +150,31 @@ for (const width of [
   }
 }
 
+// In the Archive the segments' slot holds the Archive control, which the fit
+// counts as fixed: an open Search takes no step that hides it.
+for (const name of ["a Feed Scope", "a Tag Scope"] as const) {
+  test(`the Archive control stays in the row with ${name} while Search is open at ${compactHeaderMaxWidth}px`, async ({
+    page,
+  }) => {
+    const width = compactHeaderMaxWidth;
+    await page.setViewportSize({ width, height: 800 });
+    await openGrid(page, scopes[name]);
+    await page.keyboard.press("Shift+A");
+    const header = page.locator(".app-header");
+    const leave = header.getByRole("button", { name: "Leave the Archive" });
+    await expect(leave).toBeVisible();
+
+    await header.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(
+      header.getByRole("searchbox", { name: "Search live and Kept Items" }),
+    ).toBeFocused();
+    await animationsFinished(header.locator(".search-slot"));
+    await expect.poll(() => headerRow(page, width)).toEqual(settled);
+    await expect(header.locator(".archive-chip")).toBeVisible();
+    await expect(leave).toBeVisible();
+  });
+}
+
 test("the Scope's name takes the free room in a wide header", async ({
   page,
 }) => {
@@ -242,6 +267,41 @@ for (const touch of [false, true]) {
     });
   });
 }
+
+/** Opens More by key and chooses Archive in its menu by key. */
+async function enterArchiveFromMore(page: Page) {
+  const header = page.locator(".app-header");
+  await header.getByRole("button", { name: "More" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: /^Theme: / })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    page.getByRole("menuitemcheckbox", { name: "Archive" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator('[data-item-id="Kept one"]')).toBeVisible();
+}
+
+// The menu goes with its choice, so a choice by key hands focus back to More,
+// as Escape does, or to the Archive control once the Archive's row leaves
+// More empty, rather than to the page (#193).
+test("the Archive chosen in More by key leaves focus on the Archive control once More empties", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: compactHeaderMaxWidth, height: 800 });
+  await openGrid(page, scopes["a Feed Scope"]);
+  const header = page.locator(".app-header");
+  await expect.poll(() => moreState(page)).toEqual({ inRow: [], more: true });
+
+  await enterArchiveFromMore(page);
+  // The Archive's row fits whole at this width, so More has gone.
+  await expect
+    .poll(() => moreState(page))
+    .toEqual({ inRow: ["theme", "archive", "settings"], more: false });
+  await expect(
+    header.getByRole("button", { name: "Archive", exact: true }),
+  ).toBeFocused();
+});
 
 test("the shortcuts of what moved into More keep working", async ({ page }) => {
   await page.setViewportSize({ width: compactHeaderMaxWidth, height: 800 });
@@ -694,6 +754,28 @@ test.describe("the compact header's More below the phone edge", () => {
     await expect(
       header.getByRole("button", { name: "Leave the Archive" }),
     ).toBeVisible();
+  });
+});
+
+// Below 431px More holds all three, as it did before the fit (#111): its
+// rows keep their order, Archive first.
+test.describe("the small phone's More", () => {
+  test.use({ hasTouch: true });
+
+  test("lists Archive, the theme and Feeds & settings, in that order", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: smallPhoneMaxWidth - 1, height: 800 });
+    await openGrid(page, scopes["no Scope"]);
+    await page
+      .locator(".app-header")
+      .getByRole("button", { name: "More" })
+      .tap();
+    const sheet = page.getByRole("dialog", { name: "More options" });
+    await expect(sheet).toBeVisible();
+    await expect(
+      sheet.getByRole("button").and(sheet.locator(":not([aria-label^=Close])")),
+    ).toHaveText(["Archive", "Theme: system", "Feeds & settings"]);
   });
 });
 

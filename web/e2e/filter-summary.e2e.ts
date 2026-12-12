@@ -1,5 +1,6 @@
 import { compactHeaderMaxWidth, smallPhoneMaxWidth } from "../src/viewport";
 import { scopeNameFit, stubGridAPI } from "./grid-header";
+import { markerLime } from "./palette";
 import { expect, type Locator, type Page, test } from "./test";
 
 // The phone filter summary names only what differs from the launch defaults
@@ -273,13 +274,12 @@ const noMark = { wordsCut: false, marked: false };
 // Whether the summary's label cuts any of its words, and whether a Marker
 // Lime mark shows on its icon.
 function departureMark(summary: Locator) {
-  return summary.evaluate((button) => {
+  return summary.evaluate((button, lime) => {
     const label = button.querySelector<HTMLElement>(
       ".header-filter-summary__label",
     );
     const icon = button.querySelector("svg")?.getBoundingClientRect();
     if (!icon) throw new Error("missing the summary's icon");
-    const lime = "rgb(214, 242, 75)";
     const marked = [...button.querySelectorAll<HTMLElement>("*")].some(
       (element) => {
         const box = element.getBoundingClientRect();
@@ -298,7 +298,7 @@ function departureMark(summary: Locator) {
     );
     const wordsCut = Boolean(label && label.scrollWidth > label.clientWidth);
     return { wordsCut, marked };
-  });
+  }, markerLime);
 }
 
 // The visible label's departures and count that the summary's accessible
