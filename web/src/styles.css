@@ -2973,8 +2973,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   /* Shown actions cover the start of a text-only title, so they sit on a tray
      of the cell's own surface, Signal surfaces included, rather than over
      loose words (#55). It grows around the buttons by the cell inset wherever
-     the expiry rules put them, so at the cell's edge only its inner corner
-     shows. */
+     the measured band puts them, a wrapped or dropped row's included (#179),
+     so at the cell's edge only its inner corner shows. */
   .refined-grid .grid-row > .grid-cell:is(.text-cell, .story-card.no-media) .story-lead-shell { background-color: inherit; }
   .refined-grid .grid-row > .grid-cell:is(.text-cell, .story-card.no-media) .signal-actions { margin: calc(-1 * var(--cell-inset)); padding: var(--cell-inset); border-radius: 10px; transition: background-color 120ms ease-out; }
   .refined-grid .grid-row > .grid-cell:is(.text-cell, .story-card.no-media):is(:hover, :focus-within) .signal-actions { background-color: inherit; }
