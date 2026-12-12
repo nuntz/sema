@@ -88,7 +88,7 @@ import {
 import { Grid } from "./ui/Grid";
 import { createGridHeaderFit } from "./ui/grid-header-fit";
 import { HeaderSheet } from "./ui/HeaderSheet";
-import { type MoreControl, moreOrder } from "./ui/header-fit";
+import type { MoreControl } from "./ui/header-fit";
 import { ItemSheet } from "./ui/ItemSheet";
 import { KeyboardMap } from "./ui/KeyboardMap";
 import {
@@ -156,6 +156,12 @@ type ArchivePlace = { version: number; gridIndex: number; itemIndex: number };
  * so the Item Expires once the request is sent. */
 type HeldUnkeep = { item: Item; expires: boolean; place?: ArchivePlace };
 const READER_EXIT_MS = 220;
+/** The small phone's More, which holds all three (#111). */
+const smallPhoneMoreRows: readonly MoreControl[] = [
+  "archive",
+  "theme",
+  "settings",
+];
 
 export function App(props: {
   signOut(reason: SignOutReason): void;
@@ -1806,11 +1812,12 @@ export function App(props: {
     );
   };
 
-  // What More holds: below 431px the theme toggle, Archive and Feeds &
-  // settings, which that header never shows; wider, only what the header's
-  // fit moved into it, so More shows only once something has (#192).
+  // What More holds: below 431px Archive, the theme toggle and Feeds &
+  // settings, which that header never shows, in the order its sheet has
+  // always listed them (#111); wider, only what the header's fit moved into
+  // it, in the order it moved, so More shows only once something has (#192).
   const moreRows = createMemo<readonly MoreControl[]>(() =>
-    phoneHeader() ? moreOrder : headerFit().moved,
+    phoneHeader() ? smallPhoneMoreRows : headerFit().moved,
   );
   createEffect(() => {
     if (moreRows().length === 0) setHeaderMenu();
@@ -1848,7 +1855,7 @@ export function App(props: {
       : row === "archive"
         ? "Archive"
         : "Feeds & settings";
-  // The phone's More sheet keeps its rows as they were (#111).
+  // Below 724px More is the action sheet, its rows as they were (#111).
   const moreSheetRow = (row: MoreControl) => (
     <button
       type="button"

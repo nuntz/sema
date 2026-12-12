@@ -757,6 +757,28 @@ test.describe("the compact header's More below the phone edge", () => {
   });
 });
 
+// Below 431px More holds all three, as it did before the fit (#111): its
+// rows keep their order, Archive first.
+test.describe("the small phone's More", () => {
+  test.use({ hasTouch: true });
+
+  test("lists Archive, the theme and Feeds & settings, in that order", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: smallPhoneMaxWidth - 1, height: 800 });
+    await openGrid(page, scopes["no Scope"]);
+    await page
+      .locator(".app-header")
+      .getByRole("button", { name: "More" })
+      .tap();
+    const sheet = page.getByRole("dialog", { name: "More options" });
+    await expect(sheet).toBeVisible();
+    await expect(
+      sheet.getByRole("button").and(sheet.locator(":not([aria-label^=Close])")),
+    ).toHaveText(["Archive", "Theme: system", "Feeds & settings"]);
+  });
+});
+
 /** Sets the root font size to 200% before the app renders, as a reader's
  * large text setting does. */
 async function doubleTextSize(page: Page) {
