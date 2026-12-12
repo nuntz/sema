@@ -43,7 +43,9 @@ describe("cell feedback", () => {
     ).toEqual([", buried", "", ", boosted"]);
   });
   it("fits the action cluster to the cell size", () => {
-    expect(clusterActions("S")).toEqual(["boost", "bury"]);
+    // An S cell holds no Keep, but keeps More, so a mouse reaches every
+    // action from it (#179).
+    expect(clusterActions("S")).toEqual(["boost", "bury", "more"]);
     for (const size of ["M", "L"] as const)
       expect(clusterActions(size)).toEqual(["boost", "bury", "keep", "more"]);
   });
@@ -102,8 +104,8 @@ describe("measured action band", () => {
       compact: true,
       drop: false,
     });
-    // An S cell's full row is two buttons, so a narrow S goes compact too.
-    expect(actionBandRow(band(7 + 31), 2, 1)).toEqual({
+    // An S cell's full row is three buttons, so a narrow S goes compact too.
+    expect(actionBandRow(band(7 + 2 * 31), 3, 1)).toEqual({
       compact: true,
       drop: false,
     });

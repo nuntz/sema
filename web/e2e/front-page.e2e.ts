@@ -1767,6 +1767,53 @@ test("a narrow desktop M Read cell keeps its feed name whole beside the glyph al
     .toMatchObject({ feed: "whole", mark: "✓ read" });
 });
 
+// An S photo's full row was Boost and Bury alone, so where its band held
+// that row a mouse couldn't reach Keep, Similar or Copy link from it (#179).
+// Its full row ends on More, as every other cell's does.
+test("a desktop S photo's full row keeps More, which opens the action sheet", async ({
+  page,
+}) => {
+  const photo = { media_url: "/sema-mark.svg", media_w: 320, media_h: 180 };
+  const fixtures = [
+    item("lead", "a", "Lead", 0.95, "L"),
+    ...[1, 2, 3, 4].map((n) => ({
+      ...item(`small-${n}`, "a", `Small ${n}`, 0.5 - n / 100, "S"),
+      ...photo,
+    })),
+  ];
+  await page.setViewportSize({ width: 1280, height: 1600 });
+  await stubFrontPage(page, [], fixtures, []);
+  await page.goto("/");
+  const cell = page.locator('.grid-row > [data-item-id="small-1"]');
+  await expect(cell).toHaveClass(/\bsize-s\b/);
+  await page.evaluate(() => document.fonts.ready);
+  await cell.hover();
+  // The band holds the full row here, so it isn't the compact row's More.
+  await expect
+    .poll(() =>
+      cell
+        .locator(".signal-actions button")
+        .evaluateAll((buttons) =>
+          buttons.map((button) => button.getAttribute("data-action")).join(" "),
+        ),
+    )
+    .toBe("boost bury more");
+  await expect
+    .poll(() =>
+      page
+        .locator(".grid-scroll")
+        .evaluate(topBandProblems, { id: "small-1", state: "hover" }),
+    )
+    .toEqual([]);
+  const more = cell.locator('.signal-actions [data-action="more"]');
+  await expect(more).toHaveCSS("opacity", "1");
+  await more.click();
+  const sheet = page.getByRole("dialog", { name: "Actions for Small 1" });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Keep" })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Similar" })).toBeVisible();
+});
+
 test("desktop story titles and summaries fit their cards after resizing and expansion", async ({
   page,
 }) => {
@@ -6100,11 +6147,9 @@ test.describe("cell states", () => {
     await page.evaluate(() => document.fonts.ready);
     // At rest: the pointer is over the header, not a cell.
     await page.mouse.move(1, 1);
-    // An S cell's band here holds its two-button full row, so its pressed
-    // Signal keeps its place in that row, as on a wider cell.
-    const signalled = cells.filter(
-      ({ signal, size }) => signal !== 0 && size === "M",
-    );
+    // An S cell's band here can't hold its full row either, Boost, Bury and
+    // More (#179), so its pressed Signal is its compact row's marker too.
+    const signalled = cells.filter(({ signal }) => signal !== 0);
     // Every signalled cell at once, so a failure names each one it misses.
     await expect
       .poll(() =>

@@ -112,9 +112,11 @@ export function actionBandRow(
     drop: true,
   };
 }
+/** A cell's full action row. An S cell's holds no Keep but keeps More,
+ * which holds the rest (#179). */
 export function clusterActions(size: "S" | "M" | "L") {
   return size === "S"
-    ? (["boost", "bury"] as const)
+    ? (["boost", "bury", "more"] as const)
     : (["boost", "bury", "keep", "more"] as const);
 }
 export interface SignalNotice {
