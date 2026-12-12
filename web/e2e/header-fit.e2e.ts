@@ -242,3 +242,77 @@ test("the shortcuts of what moved into More keep working", async ({ page }) => {
   await page.keyboard.press("s");
   await expect(page.locator(".feeds-view")).toBeVisible();
 });
+
+// The e2e config blocks Google Fonts, and no copy of IBM Plex Mono ships with
+// the repo. Plex Mono sets every glyph on a 600-unit advance in a 1000-unit
+// em, so a local monospace face scaled to that advance lays out mono text at
+// Plex's width, rounding small glyphs to whole pixels as Plex's are on Linux:
+// it stands in for IBM Plex Mono, and the spec checks that it loaded rather
+// than falling back.
+async function standInPlexMono(page: Page) {
+  await page.addInitScript(() => {
+    const local = 'local("DejaVu Sans Mono")';
+    (window as { plexStandIn?: Promise<string> }).plexStandIn = (async () => {
+      const probe = new FontFace("Plex probe", local);
+      await probe.load();
+      document.fonts.add(probe);
+      const context = document.createElement("canvas").getContext("2d");
+      if (!context) throw new Error("no canvas");
+      context.font = '100px "Plex probe"';
+      const advance = context.measureText("0").width / 100;
+      // TypeScript's DOM types don't know size-adjust yet.
+      const descriptors = {
+        weight: "400 600",
+        sizeAdjust: `${(0.6 / advance) * 100}%`,
+      };
+      const face = new FontFace("IBM Plex Mono", local, descriptors);
+      await face.load();
+      document.fonts.add(face);
+      return face.status;
+    })();
+  });
+}
+
+test("the Search placeholder fits its field in IBM Plex Mono", async ({
+  page,
+}) => {
+  const width = wideReaderMinWidth + 80;
+  await page.setViewportSize({ width, height: 800 });
+  await standInPlexMono(page);
+  await openGrid(page, scopes["no Scope"]);
+  await page.keyboard.press("/");
+  const input = page.getByRole("searchbox", {
+    name: "Search live and Kept Items",
+  });
+  await expect(input).toBeFocused();
+  await expect
+    .poll(() =>
+      input.evaluate(async (field: HTMLInputElement) => {
+        const face = await (window as { plexStandIn?: Promise<string> })
+          .plexStandIn;
+        await document.fonts.ready;
+        const style = getComputedStyle(field);
+        const context = document.createElement("canvas").getContext("2d");
+        if (!context) throw new Error("no canvas");
+        // One glyph of the stand-in is 0.6em, as in Plex Mono, measured large
+        // so the grid fitting of small glyphs doesn't round it.
+        context.font = `${style.fontWeight} 100px ${style.fontFamily}`;
+        const advance = context.measureText("0").width / 100;
+        // The placeholder as this browser sets it, small glyphs rounded.
+        context.font = style.font;
+        context.letterSpacing = style.letterSpacing;
+        const text = context.measureText(field.placeholder).width;
+        const room =
+          field.clientWidth -
+          Number.parseFloat(style.paddingLeft) -
+          Number.parseFloat(style.paddingRight);
+        return {
+          face,
+          advance: Math.round(advance * 1000) / 1000,
+          fits: text <= room,
+          overflow: Math.max(0, Math.ceil(text - room)),
+        };
+      }),
+    )
+    .toEqual({ face: "loaded", advance: 0.6, fits: true, overflow: 0 });
+});

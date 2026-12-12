@@ -946,9 +946,10 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .search-slot.open { width: var(--search-slot); }
 /* Wide enough from 860px up for the whole placeholder beside the esc hint (#113). */
 @media (min-width: 860px) { :root { --search-slot: 280px; } }
-.search-field { width: var(--search-slot); height: var(--control-h); padding: 0 7px 0 10px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--line-medium); border-radius: 7px; background: var(--surface-sunken); transition: border-color 120ms ease-out, box-shadow 120ms ease-out; }
+/* Its inner spacing is tight enough for the placeholder, in IBM Plex Mono, beside the esc hint in 280px (#192). */
+.search-field { width: var(--search-slot); height: var(--control-h); padding: 0 7px 0 8px; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line-medium); border-radius: 7px; background: var(--surface-sunken); transition: border-color 120ms ease-out, box-shadow 120ms ease-out; }
 .search-field.focused { border-color: var(--accent-wash-55); box-shadow: 0 0 0 1px var(--accent-wash-28); }
-.search-field input { min-width: 0; height: 100%; flex: 1; border: 0; outline: 0; background: transparent; color: var(--fg-primary); font: var(--chrome-font-regular); appearance: none; }
+.search-field input { min-width: 0; height: 100%; padding: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--fg-primary); font: var(--chrome-font-regular); appearance: none; }
 .search-field input::-webkit-search-cancel-button { display: none; }
 .search-field input::placeholder { color: var(--fg-quaternary); }
 .search-field kbd { color: var(--fg-quaternary); font: 400 var(--type-chip)/1 "IBM Plex Mono", monospace; }
