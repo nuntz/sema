@@ -1327,6 +1327,8 @@ function GridContent(props: GridProps) {
                         title: headlineText(item().title),
                         host,
                         signal: cellSignal(),
+                        // Every Archive Item is Kept, so there it goes unsaid.
+                        kept: item().hearted && !props.model.archive,
                         unread: readVisuals().unreadDot,
                         read: item().read && !props.model.archive,
                         expiry: expiring()
