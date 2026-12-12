@@ -379,7 +379,6 @@
   --scrim-h-sub: 78%;
   --scrim-h-compact: 82%;
   --cell-scrim-pad-top: 36px;
-  --cell-hint-top: 44px;
   --cell-badge-clear: 44px;
   /* A phone Headline strip; layout reserves it as mobileStoryHeadlineHeight in src/layout/justified.ts. */
   --story-strip-h: 52px;
@@ -1237,8 +1236,6 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .unread-dot.exiting { opacity: 0; transform: scale(.4); animation: none; transition: opacity var(--unread-dot-exit), transform var(--unread-dot-exit); }
 @keyframes unread-dot-enter { from { opacity: 0; } }
 .why-hint { height: 18px; margin-top: 5px; overflow: hidden; color: var(--fg-quaternary); font: 400 var(--type-xs)/18px "IBM Plex Mono", monospace; white-space: nowrap; text-overflow: ellipsis; }
-.why-m { opacity: 0; transition: opacity 120ms ease-out; }
-.grid-cell:hover .why-m, .grid-cell.focused .why-m, .grid-cell:focus-within .why-m { opacity: 1; }
 .text-cell .cell-copy { inset: 0; padding: 12px; display: flex; flex-direction: column; background: transparent; }
 .text-cell .cell-copy h2 { padding-right: 32px; }
 .hero-cell.text-cell .cell-copy { padding: var(--cell-pad-l); }
@@ -1311,6 +1308,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .action-sheet header { min-height: 52px; padding: 6px 4px 10px; display: flex; flex-direction: column; justify-content: center; gap: 4px; flex: none; border-bottom: 1px solid var(--line); }
 .action-sheet header strong { overflow: hidden; color: var(--fg-primary); font: 500 var(--type-sm)/1.3 "Instrument Sans", sans-serif; white-space: nowrap; text-overflow: ellipsis; }
 .action-sheet header span { color: var(--fg-quaternary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; }
+/* The Reason, whole on as many lines as it takes (#181). */
+.action-sheet header .sheet-reason { margin: 0 0 2px; color: var(--fg-tertiary); font: 400 var(--type-xs)/1.35 "IBM Plex Mono", monospace; }
 /* At least one headline and its 1px rule show, its first row taking focus, while the sheet scrolls in a short window (#143). */
 .sheet-headlines { min-height: calc(var(--sheet-headline-h) + 1px); max-height: 312px; flex: 0 1 auto; overflow-y: auto; overscroll-behavior: contain; border-bottom: 1px solid var(--line); touch-action: pan-y; }
 .sheet-headline { height: 52px; display: flex; align-items: flex-start; gap: 8px; }
@@ -2599,15 +2598,11 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .refined-grid .story-headline:focus-visible { outline: 2px solid var(--fg-accent); outline-offset: -2px; }
 .refined-grid .grid-row > .grid-cell:not(.story-card) .cell-copy h2 { color: var(--fg-primary); }
 .refined-grid .cell-scrim { display: none; }
-.refined-grid .ranking-hint {
-  position: absolute; z-index: 7; top: 8px; right: 8px; max-width: calc(100% - 92px);
-  padding: 7px 10px; border-radius: 7px; background: var(--tooltip-bg); color: var(--chrome-fg-primary);
-  font: 400 11.5px/1.4 "IBM Plex Mono", monospace; pointer-events: none;
-  opacity: 0; transition: opacity 120ms ease-out;
-}
-.refined-grid .grid-row > .grid-cell:hover .ranking-hint,
-.refined-grid.keyboard-focus .grid-cell.focused .ranking-hint,
-.refined-grid .grid-row > .grid-cell:has(:focus-visible) .ranking-hint { opacity: 1; }
+/* The Reason (#181) lies over its cell's feed line, in the line's own type,
+   for hover and the Cursor to show in the line's place where the line holds
+   it whole (`data-reason`). */
+.refined-grid .grid-row > .grid-cell .cell-meta:has(> .cell-reason) { position: relative; }
+.refined-grid .grid-row > .grid-cell .cell-meta > .cell-reason { position: absolute; inset: 0; display: flex; align-items: center; visibility: hidden; }
 .refined-grid .grid-row > .grid-cell.is-read .cell-copy h2 { color: var(--fg-tertiary); }
 .refined-grid .grid-row > .grid-cell.size-m .cell-copy h2 { font: 500 var(--type-cell-m)/1.22 "Instrument Sans", sans-serif; -webkit-line-clamp: 2; }
 .refined-grid .grid-row > .grid-cell.size-s .cell-copy h2 { font: 500 var(--type-cell-s)/1.2 "Instrument Sans", sans-serif; -webkit-line-clamp: 2; }
@@ -2640,7 +2635,6 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .mobile-refined-grid .grid-row > .grid-cell .cell-feed-filter { flex: 1 1 calc(100% - 16px); }
 .mobile-refined-grid .cell-feed-filter { min-height: 24px; }
 .mobile-refined-grid .grid-row > .grid-cell .cell-meta > .refined-age { white-space: pre; }
-.mobile-refined-grid .grid-row > .grid-cell .ranking-hint { display: none; }
 .mobile-refined-grid .story-card.no-media .story-lead { padding-top: var(--cell-badge-clear); }
 .mobile-refined-grid .story-lead h2 { font-size: var(--type-cell-lead); line-height: 1.18; -webkit-line-clamp: 3; }
 .mobile-refined-grid .story-meta { display: flex; flex-wrap: wrap; row-gap: 6px; }
@@ -2771,19 +2765,17 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 }
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) .cell-feed-filter:hover { color: var(--media-fg-primary); }
 /* In All a Read cell keeps its look, and its feed line ends on the read mark,
-   over a photo too. Where that line is narrow, on a phone two-up cell or a
-   desktop S, the check glyph stands alone so the feed name keeps its width,
-   and the cell's Open label says "read" (#98). */
+   over a photo too. Wherever the word would cut the feed name, at any width,
+   the check glyph stands alone (`ReadMark`), and the cell's Open label says
+   "read" (#98, #181). */
 .refined-grid .grid-row > .grid-cell:not(.text-cell):not(.no-media) :is(.cell-meta, .story-meta) > .refined-read-label { flex: none; overflow: visible; color: var(--media-fg-secondary); white-space: nowrap; }
-.refined-grid:not(.mobile-refined-grid) .grid-row > .grid-cell.size-s .refined-read-word,
-.mobile-refined-grid .grid-row > .grid-cell:is(.size-m, .size-s) .refined-read-word { display: none; }
+.refined-grid .grid-row > .grid-cell [data-read="glyph"] > .refined-read-label .refined-read-word { display: none; }
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) > .cell-corner,
 .refined-grid .grid-row > .story-card:not(.no-media) .story-lead-shell > .cell-corner { display: flex; }
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) > .cell-corner .unread-dot,
 .refined-grid .grid-row > .story-card:not(.no-media) .story-lead-shell > .cell-corner .unread-dot {
   order: 1; background: var(--media-unread-dot); box-shadow: 0 0 0 2px var(--media-unread-dot-ring);
 }
-.refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell) > .ranking-hint { top: var(--cell-hint-top); }
 .refined-grid .grid-row > .grid-cell:not(.story-card):not(.text-cell):is(.is-read, [data-signal="-1"]) .cell-copy h2,
 .refined-grid .grid-row > .story-card:not(.no-media):is(.is-read, [data-signal="-1"]) .story-lead h2,
 .refined-grid .grid-row > .story-card:not(.no-media) .story-lead h2.read { color: var(--media-fg-secondary); }
@@ -2908,7 +2900,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .grid-cell::after { content: ""; position: absolute; inset: 0; z-index: 3; background: transparent; pointer-events: none; transition: background 120ms ease-out; }
 .grid-cell[data-signal="1"]::after { background: var(--signal-boost-wash); transition-duration: 160ms; }
 .grid-cell[data-signal="1"][data-signal-fresh]::after { background: var(--signal-boost-pulse); }
-.refined-grid .grid-cell .why-hint.has-signal { display: block; opacity: 1; position: absolute; bottom: 2px; left: 14px; right: 14px; z-index: 4; margin: 0; pointer-events: auto; }
+.refined-grid .grid-cell .why-hint.has-signal { display: block; opacity: 1; position: absolute; bottom: 2px; left: 14px; right: 14px; z-index: 4; margin: 0; pointer-events: auto; font-size: .75rem; }
+/* The Signal line ends the bottom line in the feed line's size, from the
+   copy's own inset, so its short form fits a narrow M cell whole (#181). */
+.refined-grid .grid-cell .cell-copy > .why-hint.has-signal { left: 0; right: 0; padding-inline: inherit; }
 /* Every cell reserves the why-line under its copy only while a Signal shows it,
    so a neutral cell has no blank band under its feed line. */
 .refined-grid .grid-row > .grid-cell .cell-copy:has(.why-hint.has-signal),
@@ -2982,6 +2977,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .refined-grid .grid-row > .grid-cell:is(.text-cell, .story-card.no-media) .signal-actions { margin: calc(-1 * var(--cell-inset)); padding: var(--cell-inset); border-radius: 10px; transition: background-color 120ms ease-out; }
   .refined-grid .grid-row > .grid-cell:is(.text-cell, .story-card.no-media):is(:hover, :focus-within) .signal-actions { background-color: inherit; }
   .refined-grid .grid-row > .grid-cell[data-signal="1"]:is(.text-cell, .story-card.no-media):is(:hover, :focus-within) .signal-actions { background-image: linear-gradient(var(--signal-boost-wash), var(--signal-boost-wash)); }
+  /* The Reason takes the feed line's place, unless a key has reached the
+     feed name, and a click on it opens the Item (#181). */
+  .refined-grid .grid-row > .grid-cell:is(:hover, :focus-within) .cell-meta[data-reason="whole"]:not(:focus-within) > :not(.cell-reason) { opacity: 0; pointer-events: none; }
+  .refined-grid .grid-row > .grid-cell:is(:hover, :focus-within) .cell-meta[data-reason="whole"]:not(:focus-within) > .cell-reason { visibility: visible; }
 }
 /* A key moves the Cursor in place (#183): the grid's `keyboard-focus`, set by
    a key and cleared by the first pointer move, drops the reveal's fades on the
@@ -2989,7 +2988,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
    120ms fade, since the pointer can reach it before the move clears the
    class. The policy is input-modality.ts's (#88). The buttons keep their
    colour transitions. */
-.refined-grid.keyboard-focus .grid-cell:not(:hover) :is(.signal-actions, .story-badges, .kept-marker, .peek-pill, .ranking-hint) { transition: none !important; }
+.refined-grid.keyboard-focus .grid-cell:not(:hover) :is(.signal-actions, .story-badges, .kept-marker, .peek-pill, .cell-reason) { transition: none !important; }
 .refined-grid.keyboard-focus .grid-cell:not(:hover) .signal-actions button { transition-property: background, border-color, color !important; }
 .sheet-signal-on { margin-left: auto; font: 400 13px/1 "IBM Plex Mono", monospace; }
 .action-sheet button:disabled { opacity: .4; }
@@ -3047,6 +3046,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .mobile-refined-grid .grid-cell:has(.signal-mobile-chip) .story-badges { left: 42px; }
 .signal-why { display: flex; align-items: baseline; min-width: 0; }
 .signal-why-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A Signal line shows the one form its line holds whole (#181). */
+.signal-why:not([data-fit="short"]) > [data-form="short"],
+.signal-why[data-fit="short"] > [data-form="full"] { display: none; }
 .signal-why-undo { flex: none; white-space: pre; }
 
 .expiry-pill { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 4px 7px; border-radius: 5px; white-space: nowrap; font: 500 11.5px/1 "IBM Plex Mono", monospace; }

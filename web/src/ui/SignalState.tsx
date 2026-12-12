@@ -1,6 +1,7 @@
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import { Icon } from "../components/Icon";
 import { type SignalValue, signalWhy } from "../signal-feedback";
+import { createLineFit, whole } from "./line-fit";
 
 export function createSignalFresh(value: () => SignalValue) {
   const [fresh, setFresh] = createSignal(false);
@@ -50,15 +51,34 @@ export function SignalMarker(props: { value: SignalValue; kept?: boolean }) {
     </Show>
   );
 }
+/** A Signal line, full where its line holds it and short where it doesn't,
+ * never an ellipsis (#181). */
 export function SignalWhy(props: {
   value: SignalValue;
   story?: boolean;
   onUndo(): void;
 }) {
+  let line!: HTMLSpanElement;
+  const text = (form: "full" | "short") =>
+    signalWhy(props.value, props.story, form).replace(" · undo", "");
+  createLineFit(
+    () => line,
+    "data-fit",
+    ["full", "short"],
+    (line) =>
+      whole(line) &&
+      whole(
+        line.querySelector(`[data-form="${line.getAttribute("data-fit")}"]`),
+      ),
+    () => [props.value, props.story],
+  );
   return (
-    <span class="signal-why">
-      <span class="signal-why-text">
-        {signalWhy(props.value, props.story).replace(" · undo", "")}
+    <span class="signal-why" ref={line}>
+      <span class="signal-why-text" data-form="full">
+        {text("full")}
+      </span>
+      <span class="signal-why-text" data-form="short">
+        {text("short")}
       </span>
       <Show when={props.value === -1}>
         <span class="signal-why-undo">
