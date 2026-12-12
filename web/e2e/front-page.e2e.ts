@@ -2175,8 +2175,8 @@ for (const width of [1440, 390]) {
     const phone = width < phoneViewportMaxWidth;
     await expect(actions).toHaveText(
       phone
-        ? ["Archive" + "G R", "Show read items" + "A"]
-        : ["Show read items" + "A", "Archive" + "G R"],
+        ? ["Archive" + "G R", "Show read Items" + "A"]
+        : ["Show read Items" + "A", "Archive" + "G R"],
     );
     for (const action of await actions.all())
       await expect(action).not.toHaveCSS(
@@ -5326,7 +5326,7 @@ test.describe("cell states", () => {
 
   // A Signal line takes its full form where it fits and its short one where
   // it doesn't, never an ellipsis: phone two-up cells read "More like this
-  // fr…" and a desktop Story "More like this story's lead from tomo…" (#181).
+  // fr…" and a desktop Story "More like this Story's Lead from tomo…" (#181).
   // The phone edge is checked just below and at it.
   for (const width of [
     320,
@@ -5382,10 +5382,10 @@ test.describe("cell states", () => {
         "1": ["More like this from tomorrow", "More like this"],
         "-1": ["Fewer like this · undo", "Fewer · undo"],
         "1 story": [
-          "More like this story's lead from tomorrow",
+          "More like this Story's Lead from tomorrow",
           "More like this",
         ],
-        "-1 story": ["Fewer like this story's lead · undo", "Fewer · undo"],
+        "-1 story": ["Fewer like this Story's Lead · undo", "Fewer · undo"],
       };
       await expect
         .poll(() =>

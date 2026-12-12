@@ -487,7 +487,7 @@ for (const [width, height, theme] of [
     const section = page.locator(".end-of-feed.empty-grid");
     await expect(section.getByRole("heading")).toHaveText("End of #design");
     await expect(section.getByRole("button").first()).toHaveText(
-      width < phoneViewportMaxWidth ? "Show all feedsEsc" : "Show read itemsA",
+      width < phoneViewportMaxWidth ? "Show all feedsEsc" : "Show read ItemsA",
     );
     if (width >= compactHeaderMaxWidth)
       await expect(page.locator(".scope-cell__count")).toHaveAttribute(

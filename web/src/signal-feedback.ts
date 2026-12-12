@@ -13,10 +13,10 @@ export function signalWhy(
   if (form === "short") return value === 1 ? "More like this" : "Fewer · undo";
   return value === 1
     ? story
-      ? "More like this story's lead from tomorrow"
+      ? "More like this Story's Lead from tomorrow"
       : "More like this from tomorrow"
     : story
-      ? "Fewer like this story's lead · undo"
+      ? "Fewer like this Story's Lead · undo"
       : "Fewer like this · undo";
 }
 export function buryDisabled(item: Pick<Item, "hearted">): boolean {
