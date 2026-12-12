@@ -141,10 +141,13 @@ test("the strip holds its chips while counts reload after an Unread toggle", asy
     };
     record();
   });
+  // Read two frames on, so the recorder has seen the DOM the test just did.
   const layouts = () =>
-    page.evaluate(
-      () => (window as unknown as { stripLayouts: string[] }).stripLayouts,
-    );
+    page.evaluate(async () => {
+      for (let frame = 0; frame < 2; frame++)
+        await new Promise(requestAnimationFrame);
+      return (window as unknown as { stripLayouts: string[] }).stripLayouts;
+    });
 
   const reloaded = page.waitForResponse("**/api/items?*");
   await page.keyboard.press("a");
