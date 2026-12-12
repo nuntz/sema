@@ -74,6 +74,7 @@ export function StoryCell(props: StoryCellProps) {
   const lead = () => props.story.items[0];
   const cellSignal = (item = lead()) =>
     props.archive ? 0 : (item?.signal ?? 0);
+  const cellKept = (item: Item) => !props.archive && item.hearted;
   const signalFresh = createSignalFresh(cellSignal);
   const focusID = () => storyCursorID(props.story.story_id);
   const headlines = createMemo(() =>
@@ -287,6 +288,7 @@ export function StoryCell(props: StoryCellProps) {
                   <PrimaryAction
                     item={item}
                     signal={cellSignal(item)}
+                    kept={cellKept(item)}
                     read={item.read && !props.archive}
                     class="cell-main"
                     onFocus={() => props.onFocus(focusID())}
@@ -342,6 +344,7 @@ export function StoryCell(props: StoryCellProps) {
                   <PrimaryAction
                     item={item}
                     signal={cellSignal(item)}
+                    kept={cellKept(item)}
                     class="story-media-action"
                     tabIndex={-1}
                     onOpen={() => props.onOpenLead(props.story)}
@@ -393,6 +396,7 @@ export function StoryCell(props: StoryCellProps) {
                 <PrimaryAction
                   item={item}
                   signal={cellSignal(item)}
+                  kept={cellKept(item)}
                   read={item.read && !props.archive}
                   class="story-lead"
                   onFocus={() => props.onFocus(focusID())}
@@ -554,6 +558,9 @@ function PrimaryAction(props: {
   "data-focus-id"?: string;
   /** The Lead's Signal, spoken because its marker is aria-hidden. */
   signal?: SignalValue;
+  /** The Lead is Kept, spoken because its marker or chip is aria-hidden; never
+   * in the Archive, where every Item is Kept. */
+  kept?: boolean;
   /** Spoken because a narrow feed line shows the read glyph alone (#98). */
   read?: boolean;
 }) {
@@ -563,6 +570,7 @@ function PrimaryAction(props: {
       title: headlineText(props.item.title),
       host,
       signal: props.signal ?? 0,
+      kept: props.kept ?? false,
       read: props.read ?? false,
       expiry:
         itemExpiryState(props.item, clockNow()) !== "none"

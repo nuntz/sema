@@ -1327,6 +1327,8 @@ function GridContent(props: GridProps) {
                         title: headlineText(item().title),
                         host,
                         signal: cellSignal(),
+                        // Every Archive Item is Kept, so there it goes unsaid.
+                        kept: item().hearted && !props.model.archive,
                         unread: readVisuals().unreadDot,
                         read: item().read && !props.model.archive,
                         expiry: expiring()
@@ -1742,11 +1744,13 @@ function GridContent(props: GridProps) {
                             <h2>Everything loaded is behind you</h2>
                             {/* No count: what is left is not debt
                                 (PRODUCT Principle 1, #98). */}
+                            {/* Clear marks nothing Read by itself, so the body
+                                says this button does both (GLOSSARY, #184). */}
                             <p>
-                              Clearing marks the rest read and empties the grid
+                              This marks the rest Read and Clears the grid.
                               <span class="finish-card__hint">
                                 {" "}
-                                — new arrivals come back as a pill.
+                                New Items show as they arrive.
                               </span>
                             </p>
                           </div>
@@ -1779,7 +1783,7 @@ function GridContent(props: GridProps) {
                   <h2>That&apos;s everything you&apos;ve kept</h2>
                   <p>
                     {props.model.items.length}{" "}
-                    {props.model.items.length === 1 ? "item" : "items"}
+                    {props.model.items.length === 1 ? "Item" : "Items"}
                     {oldestHeartMonth(props.model.items)
                       ? `, oldest kept in ${oldestHeartMonth(props.model.items)}`
                       : ""}
