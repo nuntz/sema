@@ -1486,12 +1486,10 @@ function GridContent(props: GridProps) {
                             >
                               <span
                                 class="cell-age"
-                                title={publishedDate(
-                                  item().hearted_ts || item().published_ts,
-                                )}
+                                title={publishedDate(keptAt(item()))}
                               >
                                 {`${compactCorner() ? "" : "kept "}${relativeTime(
-                                  item().hearted_ts || item().published_ts,
+                                  keptAt(item()),
                                 )}`}
                               </span>
                             </Show>
@@ -2037,6 +2035,11 @@ function VideoPlay(props: { label: string; small: boolean; onPlay(): void }) {
   );
 }
 
+/** When an Archive Item was Kept, or else published. */
+function keptAt(item: Item) {
+  return item.hearted_ts || item.published_ts;
+}
+
 export function CellCopy(props: {
   item: Item;
   unreadDot: boolean;
@@ -2118,9 +2121,13 @@ export function CellCopy(props: {
             </small>
           )}
         </Show>
+        {/* An Archive cell's age is its kept age, which a text-only cell
+            gives here, its corner holding the Kept marker alone (#180). */}
         <span class="refined-age">
           <span class="age-separator">· </span>
-          {relativeTime(props.item.published_ts)}
+          {props.archive
+            ? `kept ${relativeTime(keptAt(props.item))}`
+            : relativeTime(props.item.published_ts)}
         </span>
         <Show when={props.item.read && !props.archive}>
           <span class="refined-read-label">

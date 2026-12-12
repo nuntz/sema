@@ -6422,6 +6422,122 @@ test.describe("cell states", () => {
     }
   }
 
+  // Every Archive cell shows one Kept form at rest, the corner's marker
+  // followed by its kept age: a desktop L, M or text cell showed its pressed
+  // Keep at top-left instead, beside S cells and failed photos that kept the
+  // corner's, and a text cell's bottom line gave the published age (#180).
+  // Keep, as Unkeep, shows only in the hover and Cursor row.
+  const keptForms = [
+    ...bandMatrix.archive,
+    ...(["L", "M", "S"] as const).flatMap((size, s) =>
+      [1, 2].map((copy) => ({
+        ...item(
+          `archive-failed-${size}-${copy}`,
+          "a",
+          `archive failed ${size} ${long}`,
+          0.5 - (s * 2 + copy) / 100,
+          size,
+        ),
+        ...photo,
+        media_url: "/missing-lead.svg",
+        hearted: true,
+        hearted_ts: "2026-08-24T18:00:00Z",
+        archived: true,
+        read: true,
+        has_body: true,
+      })),
+    ),
+  ];
+  // A hover or Cursor pass reads each cell in turn, so its cells are split
+  // across two tests to keep each well inside its timeout.
+  const keptPasses = [
+    { pass: "at rest", part: 0, parts: 1 },
+    ...(["under hover", "under the Cursor"] as const).flatMap((pass) =>
+      [0, 1].map((part) => ({ pass, part, parts: 2 })),
+    ),
+  ] as const;
+  for (const theme of ["light", "dark"] as const) {
+    for (const width of [320, 390, phoneViewportMaxWidth, 1280, 1440]) {
+      for (const { pass, part, parts } of keptPasses) {
+        const of = parts > 1 ? ` (part ${part + 1} of ${parts})` : "";
+        test(`give every Archive cell one Kept form in the corner ${pass} at ${width}px in ${theme}${of}`, async ({
+          page,
+        }) => {
+          await page.setViewportSize({ width, height: 9000 });
+          await page.addInitScript(
+            (theme) => localStorage.setItem("sema:theme", theme),
+            theme,
+          );
+          await page.route("**/missing-lead.svg", (route) =>
+            route.fulfill({ status: 404 }),
+          );
+          await stubFrontPage(
+            page,
+            [],
+            [item("live", "a", "Live", 0.9, "L")],
+            [],
+          );
+          await page.route("**/api/archive?*", (route) =>
+            route.fulfill({ json: { items: keptForms, next_cursor: "" } }),
+          );
+          await page.goto("/");
+          await expect(page.locator('[data-item-id="live"]')).toBeVisible();
+          await page.keyboard.press("Shift+A");
+          const cells = page.locator(".grid-row > .grid-cell");
+          await expect(cells).toHaveCount(keptForms.length);
+          await expect(page.locator(".grid-cell.media-failed")).toHaveCount(6);
+          await page.evaluate(() => document.fonts.ready);
+          await page.mouse.move(1, 1);
+          const grid = page.locator(".grid-scroll");
+          if (pass === "at rest") {
+            await expect
+              .poll(() =>
+                grid
+                  .evaluate(keptFormProblems)
+                  .then((problems) => problems.sort()),
+              )
+              .toEqual([]);
+            await expect
+              .poll(() =>
+                grid
+                  .evaluate(topBandProblems)
+                  .then((problems) => problems.sort()),
+              )
+              .toEqual([]);
+            return;
+          }
+          // With the fades off, each read is the settled state.
+          await page.addStyleTag({
+            content: "*, *::before, *::after { transition: none !important; }",
+          });
+          const state = pass === "under hover" ? "hover" : "cursor";
+          if (state === "cursor") await startKeyboardCursor(page);
+          const ids = keptForms
+            .map((kept) => kept.item_id)
+            .filter((_, index) => index % parts === part);
+          for (const id of ids) {
+            const cell = page.locator(`.grid-row > [data-item-id="${id}"]`);
+            if (state === "hover") {
+              const title = await cell
+                .locator(".cell-copy h2")
+                .evaluate((h) => {
+                  const t = h.getBoundingClientRect();
+                  return { x: t.left + t.width / 2, y: t.top + 2 };
+                });
+              await page.mouse.move(title.x, title.y);
+            } else await putKeyboardCursorOn(cell);
+            await expect
+              .poll(async () => [
+                ...(await grid.evaluate(keptFormProblems, { id, state })),
+                ...(await grid.evaluate(topBandProblems, { id, state })),
+              ])
+              .toEqual([]);
+          }
+        });
+      }
+    }
+  }
+
   // A feed line's parts are styled by selector lists that name each part, so
   // a new part can miss one: #84's Source count came out 14px on text cells
   // and kept its colour on Buried ones (light Bury meta matches the plain
@@ -6570,6 +6686,65 @@ function feedLineProblems(grid: Element): string[] {
 // With `only`, it checks that one cell, the Item or Story with that ID, and
 // first that the cell is in the named state: hovered, or under the keyboard
 // Cursor with the pointer elsewhere.
+// Lists where an Archive cell departs from its one Kept form: at rest, the
+// corner's Kept marker alone, with no pressed Keep; in every state, the marker
+// followed by its kept age in the corner's flow, wherever the age shows, and a
+// text cell's bottom line giving the kept age (#180).
+function keptFormProblems(grid: Element, arg?: unknown): string[] {
+  const only = arg as { id: string; state: "hover" | "cursor" } | undefined;
+  const shown = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return false;
+    for (let e: Element | null = el; e; e = e.parentElement) {
+      const style = getComputedStyle(e);
+      if (
+        style.display === "none" ||
+        style.visibility === "hidden" ||
+        Number(style.opacity) < 0.05
+      )
+        return false;
+    }
+    return true;
+  };
+  const problems: string[] = [];
+  for (const cell of grid.querySelectorAll<HTMLElement>(
+    ".grid-row > .grid-cell.archive-cell",
+  )) {
+    const id = cell.dataset.itemId ?? "";
+    if (only && id !== only.id) continue;
+    const report = (problem: string) => problems.push(`${id}: ${problem}`);
+    const forms = [
+      ...cell.querySelectorAll(
+        '.kept-marker, .heart[aria-pressed="true"], .signal-mobile-chip[data-action="keep"]',
+      ),
+    ].filter(shown);
+    const marker = cell.querySelector(".cell-corner > .kept-marker");
+    if (!marker || !shown(marker)) report("hides its corner Kept marker");
+    if (!only) {
+      if (forms.length !== 1) report(`shows ${forms.length} Kept forms`);
+      for (const form of forms)
+        if (form !== marker) report(`shows ${form.className} at rest`);
+    }
+    const age = cell.querySelector(".cell-corner .cell-age");
+    if (marker && age && shown(marker) && shown(age)) {
+      const m = marker.getBoundingClientRect();
+      const a = age.getBoundingClientRect();
+      if (m.right > a.left + 0.5 || m.bottom <= a.top || m.top >= a.bottom)
+        report("breaks the corner's flow");
+      if (!/^(kept )?12d$/.test(age.textContent ?? ""))
+        report(`reads "${age.textContent}" in the corner`);
+    }
+    if (cell.matches(".text-cell")) {
+      const bottom = cell.querySelector(".cell-meta .refined-age");
+      const text = bottom?.textContent?.replace(/^·\s*/, "") ?? "";
+      if (!bottom || !shown(bottom)) report("hides its bottom-line age");
+      else if (text !== "kept 12d")
+        report(`reads "${text}" on its bottom line`);
+    }
+  }
+  return problems;
+}
+
 function topBandProblems(
   grid: Element,
   // Playwright passes `undefined` as `void`, which no optional type accepts.
