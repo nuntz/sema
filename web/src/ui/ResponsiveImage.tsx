@@ -78,11 +78,16 @@ export function ResponsiveImage(props: ResponsiveImageProps) {
           root?.clientHeight ?? window.innerHeight,
         );
         observer = new IntersectionObserver(
-          ([entry]) => {
+          (entries) => {
+            // A busy main thread delivers several entries in one callback,
+            // oldest first: a Space page can queue the image outside the
+            // margin, then inside it. Only the last says where it is now, and
+            // it crosses nothing more to call again (#178).
+            const entry = entries.at(-1);
             // Edge contact counts as intersecting at the default threshold.
             // Rejecting its zero ratio can strand the image: moving farther
             // inside does not cross another threshold or trigger a callback.
-            if (entry.isIntersecting) {
+            if (entry?.isIntersecting) {
               observer?.disconnect();
               setEnabled(true);
             }

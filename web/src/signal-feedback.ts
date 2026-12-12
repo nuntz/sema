@@ -39,11 +39,54 @@ export function signalActionLabel(
       ? "Buried (− to undo)"
       : "Bury (−)";
 }
-// A cell narrower than this can't fit the full feedback row beside the
-// corner's age or time-left marker and the Peek, so feedback moves into More:
-// on a photo always, on a text-only cell while the time-left marker shares
-// its band (#95).
-export const fullActionRowWidth = 260;
+/**
+ * The measured band (#179): the room a cell's action row has on a line, from
+ * its first button's left edge (`start`) to the first thing beside it on that
+ * line (the corner, the Peek, a video's Play) or, with nothing there, the
+ * cell's edge less the row's own inset (`end`). Buttons keep their gap from
+ * each other; the last only stays clear of that neighbour. `first` is the
+ * row's own line; `next` is the line under it, where a wrapped row continues.
+ */
+export interface ActionBand {
+  start: number;
+  first: number;
+  next: number;
+  button: number;
+  gap: number;
+}
+/** Whole buttons that fit on a band line ending at `end`; may be none. */
+export function bandFit(band: ActionBand, end: number): number {
+  return Math.max(
+    0,
+    Math.floor((end - band.start + band.gap) / (band.button + band.gap)),
+  );
+}
+/**
+ * How a cell's action row sits in its measured band, for any cell type at any
+ * width. Where the band holds the full row, it shows; where it can't, the row
+ * goes compact (the pressed markers beside More). Where even that is too
+ * long, it wraps, `perLine` buttons to a line, and where the row's own line
+ * holds none, the whole row drops a line (`drop`). The corner never gives way,
+ * and the grid's rows are never repacked.
+ */
+export function actionBandRow(
+  band: ActionBand | undefined,
+  full: number,
+  compact: number,
+): { compact: boolean; perLine?: number; drop: boolean } {
+  if (!band) return { compact: false, drop: false };
+  const first = bandFit(band, band.first);
+  if (first >= full) return { compact: false, drop: false };
+  if (first >= compact) return { compact: true, drop: false };
+  if (first > 0) return { compact: true, perLine: first, drop: false };
+  // A line under the band always takes a button: past that, the cell is
+  // narrower than one.
+  return {
+    compact: true,
+    perLine: Math.max(1, bandFit(band, band.next)),
+    drop: true,
+  };
+}
 export function clusterActions(size: "S" | "M" | "L") {
   return size === "S"
     ? (["boost", "bury"] as const)

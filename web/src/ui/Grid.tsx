@@ -56,7 +56,6 @@ import { openLabel } from "../open-label";
 import { whyText } from "../ranking-display";
 import type { ReadGeometry } from "../read-state";
 import { externalHost, isRedditItem, redditPrimaryRoute } from "../reddit-item";
-import { fullActionRowWidth } from "../signal-feedback";
 import type { Item, Story } from "../types";
 import { isVideoItem } from "../video-item";
 import { compactExpiry, ExpiryPill } from "./ExpiryPill";
@@ -1343,13 +1342,6 @@ function GridContent(props: GridProps) {
                         mobile(),
                         cell().width,
                       );
-                    // A narrow text-only band shared with the time-left
-                    // marker: its actions go compact, so the marker stays
-                    // beside them under hover and the Cursor (#93, #95).
-                    const tightTextBand = () =>
-                      !item().media_url &&
-                      expiring() &&
-                      cell().width < fullActionRowWidth;
                     const signalFresh = createSignalFresh(cellSignal);
                     const explanation = createMemo(() => whyText(item()));
                     const readVisuals = createMemo(() =>
@@ -1358,7 +1350,6 @@ function GridContent(props: GridProps) {
                     const primaryRoute = createMemo(() =>
                       redditPrimaryRoute(item()),
                     );
-                    const [mediaWidth, setMediaWidth] = createSignal(0);
                     return (
                       <article
                         class="grid-cell"
@@ -1410,14 +1401,6 @@ function GridContent(props: GridProps) {
                       >
                         <Show when={item().media_url}>
                           <ResponsiveImage
-                            ref={(image) => {
-                              const observer = new ResizeObserver(([entry]) => {
-                                if (entry)
-                                  setMediaWidth(entry.contentRect.width);
-                              });
-                              observer.observe(image);
-                              onCleanup(() => observer.disconnect());
-                            }}
                             item={item()}
                             sizes={cell().width}
                             alt=""
@@ -1613,11 +1596,6 @@ function GridContent(props: GridProps) {
                           />
                         </Show>
                         <SignalActions
-                          compact={
-                            item().media_url
-                              ? mediaWidth() < fullActionRowWidth
-                              : tightTextBand()
-                          }
                           item={item()}
                           size={cell().effectiveSize}
                           archive={props.model.archive}

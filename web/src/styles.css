@@ -1112,10 +1112,6 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .story-badges { position: absolute; top: 7px; left: 7px; z-index: 3; display: flex; gap: 6px; opacity: 1; pointer-events: none; transition: opacity 120ms ease-out; }
 .story-badges span { padding: 4px 7px; border-radius: 5px; background: var(--cell-label-bg); color: var(--cell-label-fg); font: 500 var(--type-chip)/1 "IBM Plex Mono", monospace; font-style: normal; letter-spacing: .04em; white-space: nowrap; }
 .story-source-count { display: none; }
-/* The actions show under focus, the keyboard Cursor's included, so the
-   Source count makes way for them as it does under hover (#95). A phone grid
-   shows no actions, so its count stays. */
-.grid-scroll:not(.mobile-refined-grid) .story-cell:focus-within .story-badges { opacity: 0; }
 .story-corner { position: absolute; top: 8px; right: 8px; z-index: 4; display: flex; align-items: center; gap: 6px; }
 .story-corner > span:not(.unread-dot):not(.expiry-pill) { padding: 4px 7px; border-radius: 5px; background: var(--cell-label-bg); color: var(--cell-label-fg); font: 400 var(--type-chip)/1 "IBM Plex Mono", monospace; }
 .story-lead { width: 100%; padding: 11px 14px 10px; flex: none; display: block; background: transparent; color: inherit; text-align: left; text-decoration: none; }
@@ -1142,9 +1138,6 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 /* An L Story's Source count chip, in its badges. An M Story's ends its feed line. */
 .refined-grid .story-badges .story-source-count { height: 24px; padding: 0 7px; display: flex; align-items: center; gap: 4px; border-radius: 6px; background: var(--cell-label-bg); color: var(--cell-label-fg); font: 500 var(--type-chip)/1 "IBM Plex Mono", monospace; }
 .refined-grid .story-source-count b, .cell-source-count b { font: inherit; }
-@media (hover: hover) {
-  .story-cell:hover .story-badges { opacity: 0; }
-}
 .end-of-feed { position: absolute; left: 16px; right: 16px; display: grid; place-items: center; border-top: 1px solid var(--hairline); text-align: center; }
 .end-of-feed.empty-grid { border-top: 0; }
 .end-of-feed > div { max-width: 360px; padding: 48px 20px; }
@@ -1186,6 +1179,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   position: relative; min-width: 0; overflow: hidden; border: 1px solid var(--hairline); border-radius: 10px;
   background: var(--surface); transition: transform 120ms ease-out, opacity 120ms ease-out, border-color 120ms ease-out, box-shadow 120ms ease-out;
 }
+/* A finger's press feedback: only a touch sets `pressed`, 80ms after it lands
+   so a scroll doesn't flash it, and a long press or a move clears it (#177). */
 .grid-cell.pressed { transform: scale(.97); }
 .grid-cell, .action-sheet-layer, .app-header, .tag-strip { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .app-header input { -webkit-user-select: text; user-select: text; }
@@ -1251,7 +1246,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .hero-cell.text-cell .cell-copy h2 { padding-right: 36px; -webkit-line-clamp: 3; }
 .text-cell .cell-meta { margin-top: auto; }
 .cell-actions { position: absolute; top: var(--cell-inset); left: var(--cell-inset); z-index: 5; display: flex; gap: var(--cell-action-gap); opacity: 0; pointer-events: none; transition: opacity 120ms ease-out; }
-.grid-cell:hover .cell-actions, .cell-actions:has(button:focus-visible) { opacity: 1; pointer-events: auto; }
+.cell-actions:has(button:focus-visible) { opacity: 1; pointer-events: auto; }
 .cell-actions button { width: var(--cell-action-size); height: var(--cell-action-size); display: grid; place-items: center; border-radius: 6px; background: var(--cell-action-bg); color: var(--cell-action-fg); }
 .cell-actions button:hover { background: var(--cell-action-hover-bg); color: var(--cell-action-hover-fg); transition: background 90ms ease, color 90ms ease; }
 .cell-actions button:focus-visible { outline: 0; box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); }
@@ -1336,9 +1331,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .kept-marker { position: absolute; top: 7px; left: 7px; z-index: 4; width: 14px; height: 14px; display: grid; place-items: center; background: transparent; color: var(--kept-marker-fg); pointer-events: none; transition: opacity 120ms ease-out; }
 .kept-marker .icon { color: currentColor; }
 /* Shown actions start where the top-left marker sits, under hover or focus,
-   the keyboard Cursor's included (#95); a phone grid shows no actions. An S
-   cell's row holds no Keep, so its marker sits under the row and stays. */
-.grid-cell:not(.size-s):hover > .kept-marker, .grid-cell:not(.size-s):has(.cell-actions button:focus-visible) > .kept-marker, .grid-scroll:not(.mobile-refined-grid) .grid-cell:not(.size-s):focus-within > .kept-marker { opacity: 0; }
+   the keyboard Cursor's included (#95), which the reveal gate below holds;
+   a phone grid shows no actions. An S cell's row holds no Keep, so its marker
+   sits under the row and stays. */
+.grid-cell:not(.size-s):has(.cell-actions button:focus-visible) > .kept-marker { opacity: 0; }
 /* An Archive cell's Kept marker leads its kept age in the corner's flow, so
    the Peek's offset moves both, and no actions meet it (#95). */
 .cell-corner > .kept-marker { position: static; }
@@ -2384,7 +2380,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .grid-cell:has(> .video-play[data-place="band"]) > .cell-corner { right: 49px; }
 /* An S cell's band is an S action's height, above a phone S title. */
 .grid-cell.size-s button.video-play[data-place="band"] { width: 24px; height: 24px; }
-.grid-cell.size-s button.video-play[data-place="band"]::before { inset: -10px; }
+/* Its 44px target stays inside the cell, whose clip cut an even 10px reach
+   to 41px at the 7px inset, so it reaches inward instead (#177). */
+.grid-cell.size-s button.video-play[data-place="band"]::before { inset: -7px -7px -13px -13px; }
 .grid-cell.size-s:has(> .video-play[data-place="band"]) > .cell-corner { right: 37px; }
 /* A desktop S Archive cell's band can't hold More, the Play, the Kept marker
    and the kept age, so the age gives way and the marker stays. */
@@ -2393,7 +2391,12 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .grid-cell:hover button.video-play, .grid-cell button.video-play:focus-visible { opacity: 1; }
 .grid-cell button.video-play:hover { background: var(--photo-pill-hover-bg); }
 .grid-cell button.video-play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (pointer: coarse) { .grid-cell button.video-play { opacity: 1; } }
+@media (pointer: coarse) {
+  .grid-cell button.video-play { opacity: 1; }
+  /* A centred Play under 44px, an S cell's 40px, keeps its drawn size and
+     reaches 44px under a finger (#177). */
+  .grid-cell button.video-play:not([data-place="band"])::before { content: ""; position: absolute; inset: min(0px, calc((var(--video-play-size) - var(--touch-min)) / 2)); }
+}
 @media (prefers-reduced-motion: reduce) { .grid-cell button.video-play { transition: none; } }
 .video-cell.media-failed > img { display: none; }
 .video-cell.media-failed { background: var(--surface); }
@@ -2527,9 +2530,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   border-radius: 10px;
   box-shadow: none;
   opacity: 1;
-  transition: background 120ms ease-out, border-color 120ms ease-out;
+  transition: background 120ms ease-out, border-color 120ms ease-out, transform 120ms ease-out;
 }
-.refined-grid .grid-row > .grid-cell.pressed { transform: none; }
 .refined-grid .grid-row > .grid-cell.focused { outline: none; }
 .refined-grid .grid-row > .grid-cell:hover {
   background: var(--surface-raised-hover);
@@ -2939,21 +2941,36 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .grid-cell .signal-actions button { width: var(--cell-action-size); height: var(--cell-action-size); margin: 0; border: 1px solid var(--signal-action-border); background: var(--signal-action-bg); color: var(--signal-action-fg); opacity: 0; pointer-events: none; transition: background 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, opacity 120ms ease-out; }
 .grid-cell .signal-actions button::before { content: none; }
 .grid-cell .signal-actions button .icon, .grid-cell .signal-mobile-chip .icon { color: inherit; }
-.grid-cell:is(:hover, :focus-within) .signal-actions button, .grid-cell .signal-actions button[aria-pressed="true"] { opacity: 1; pointer-events: auto; }
+.grid-cell .signal-actions button[aria-pressed="true"], .grid-cell .signal-actions:has(button:focus-visible) button { opacity: 1; pointer-events: auto; }
 .grid-cell .signal-actions button:hover { background: var(--signal-action-hover-bg); border-color: var(--signal-action-active-border); color: var(--signal-action-hover-fg); }
 .grid-cell .signal-actions button:focus-visible { outline: 2px solid var(--signal-focus); outline-offset: 2px; box-shadow: none; }
 .grid-cell .signal-actions button.boost[aria-pressed="true"] { background: var(--accent-loud); border-color: transparent; color: var(--accent-ink); }
 .grid-cell .signal-actions button.bury[aria-pressed="true"] { background: var(--cluster-pressed-down); border-color: var(--signal-action-active-border); color: var(--signal-action-hover-fg); }
 .grid-cell .signal-actions button:disabled { opacity: 0; cursor: default; }
-.grid-cell:is(:hover, :focus-within) .signal-actions button:disabled { opacity: .4; background: var(--signal-action-bg); color: var(--signal-action-fg); }
+.grid-cell .signal-actions:has(button:focus-visible) button:disabled { opacity: .4; background: var(--signal-action-bg); color: var(--signal-action-fg); }
 .grid-cell.size-s .signal-actions button { width: var(--cell-action-size-s); height: var(--cell-action-size-s); }
 .grid-cell:has(.signal-actions button.heart) .kept-marker { display: none; }
 .grid-cell.size-s .kept-marker { top: 40px; }
-/* Hovered actions cover the start of a text-only title, so they sit on a tray
-   of the cell's own surface, Signal surfaces included, rather than over loose
-   words (#55). It grows around the buttons by the cell inset wherever the
-   expiry rules put them, so at the cell's edge only its inner corner shows. */
+/* The reveal gate (#177): one query for the action row under hover and the
+   Cursor's focus, what gives way to it, and the text cell's tray, so the row
+   never shows without its tray. A touch leaves `:hover` stuck on the cell it
+   pressed, and focus on the cell it opened, so under touch the row stays
+   hidden at any width and the long-press sheet holds the actions (#127). A
+   key that reaches a button shows its row everywhere, above. */
 @media (hover: hover) and (pointer: fine) {
+  .grid-cell:hover .cell-actions { opacity: 1; pointer-events: auto; }
+  .grid-cell:is(:hover, :focus-within) .signal-actions button { opacity: 1; pointer-events: auto; }
+  .grid-cell:is(:hover, :focus-within) .signal-actions button:disabled { opacity: .4; background: var(--signal-action-bg); color: var(--signal-action-fg); }
+  /* Shown actions start where the top-left marker and an L Story's Source
+     count sit, so both give way, under the Cursor's focus as under hover
+     (#95). A phone grid shows no actions, so they stay there. */
+  .grid-cell:not(.size-s):hover > .kept-marker, .grid-scroll:not(.mobile-refined-grid) .grid-cell:not(.size-s):focus-within > .kept-marker { opacity: 0; }
+  .story-cell:hover .story-badges, .grid-scroll:not(.mobile-refined-grid) .story-cell:focus-within .story-badges { opacity: 0; }
+  /* Shown actions cover the start of a text-only title, so they sit on a tray
+     of the cell's own surface, Signal surfaces included, rather than over
+     loose words (#55). It grows around the buttons by the cell inset wherever
+     the expiry rules put them, so at the cell's edge only its inner corner
+     shows. */
   .refined-grid .grid-row > .grid-cell:is(.text-cell, .story-card.no-media) .story-lead-shell { background-color: inherit; }
   .refined-grid .grid-row > .grid-cell:is(.text-cell, .story-card.no-media) .signal-actions { margin: calc(-1 * var(--cell-inset)); padding: var(--cell-inset); border-radius: 10px; transition: background-color 120ms ease-out; }
   .refined-grid .grid-row > .grid-cell:is(.text-cell, .story-card.no-media):is(:hover, :focus-within) .signal-actions { background-color: inherit; }
@@ -3026,10 +3043,6 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .expiry-ring-track { stroke: var(--expiry-track); }
 .expiry-ring-track--unread { stroke: #d6f24b; }
 .refined-grid .cell-corner:has(.expiry-pill) { display: flex; }
-.grid-cell:has(.expiry-pill) .signal-actions { top: 36px; }
-/* A text-only cell's title sits just under its band, so its actions stay in it. */
-.refined-grid .grid-row > .grid-cell.text-cell:not(.story-card):has(.expiry-pill) .signal-actions { top: 7px; }
-.refined-grid .story-cell.no-media:has(.expiry-pill) .story-lead { padding-top: 66px; }
 .reader-life { margin-left: 8px; display: flex; align-items: center; flex: none; font: 400 11px/1 "IBM Plex Mono", monospace; }
 .article .reader-deadline { margin: 10px 0 16px; color: var(--reader-deadline-ink); font: 400 12.5px/1.5 "IBM Plex Mono", monospace; }
 .article .reader-deadline--urgent { color: var(--reader-deadline-urgent); }
