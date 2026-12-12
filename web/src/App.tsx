@@ -86,7 +86,9 @@ import {
   readerPlace,
 } from "./ui/front-page";
 import { Grid } from "./ui/Grid";
+import { createGridHeaderFit } from "./ui/grid-header-fit";
 import { HeaderSheet } from "./ui/HeaderSheet";
+import { type MoreControl, moreOrder } from "./ui/header-fit";
 import { ItemSheet } from "./ui/ItemSheet";
 import { KeyboardMap } from "./ui/KeyboardMap";
 import {
@@ -99,6 +101,7 @@ import {
   readCharacterShortcuts,
   scopeShortcuts,
 } from "./ui/keyboard";
+import { MoreMenu } from "./ui/MoreMenu";
 import { NoticeMember, NoticeStack, pauseWhileHeld } from "./ui/NoticeStack";
 import {
   clearOverlays,
@@ -138,6 +141,7 @@ import { createVideoDock, expandTarget } from "./video-dock";
 import {
   compactHeaderMaxWidth,
   narrowerThan,
+  phoneViewportQuery,
   smallPhoneMaxWidth,
 } from "./viewport";
 import { listenForWindowReturn } from "./window-activity";
@@ -253,6 +257,13 @@ export function App(props: {
   const phoneHeader = createMediaQuery(narrowerThan(smallPhoneMaxWidth));
   const compactDisplayControls = createMediaQuery(
     narrowerThan(compactHeaderMaxWidth),
+  );
+  const phoneViewport = createMediaQuery(phoneViewportQuery);
+  const [gridHeader, setGridHeader] = createSignal<HTMLElement>();
+  // From 860px the header fits its row by giving up space in order (#192).
+  const headerFit = createGridHeaderFit(
+    gridHeader,
+    () => !compactDisplayControls(),
   );
   const [tagFilterOpen, setTagFilterOpen] = createSignal(false);
   const [tagOpenRequest, setTagOpenRequest] =
@@ -1791,6 +1802,89 @@ export function App(props: {
     );
   };
 
+  // What More holds: below 431px the theme toggle, Archive and Feeds &
+  // settings, which that header never shows; wider, only what the header's
+  // fit moved into it, so More shows only once something has (#192).
+  const moreRows = createMemo<readonly MoreControl[]>(() =>
+    phoneHeader() ? moreOrder : headerFit().moved,
+  );
+  createEffect(() => {
+    if (moreRows().length === 0) setHeaderMenu();
+  });
+  const moreRowKeys: Record<MoreControl, string | undefined> = {
+    theme: undefined,
+    archive: "g → r · Shift+A",
+    settings: "g → s",
+  };
+  const runMoreRow = (row: MoreControl) => {
+    if (row === "theme") return props.theme.cyclePreference();
+    setHeaderMenu();
+    if (row === "archive") void toggleArchive();
+    else openFeedsAndSettings();
+  };
+  const moreRowIcon = (row: MoreControl) =>
+    row === "theme"
+      ? themeToggleIcon(props.theme.preference())
+      : row === "archive"
+        ? "archive"
+        : "settings";
+  const moreRowName = (row: MoreControl) =>
+    row === "theme"
+      ? `Theme: ${props.theme.preference()}`
+      : row === "archive"
+        ? "Archive"
+        : "Feeds & settings";
+  // The phone's More sheet keeps its rows as they were (#111).
+  const moreSheetRow = (row: MoreControl) => (
+    <button
+      type="button"
+      classList={{ selected: row === "archive" && mode() === "archive" }}
+      aria-pressed={row === "archive" ? mode() === "archive" : undefined}
+      aria-label={
+        row === "theme" ? themeToggleLabel(props.theme.preference()) : undefined
+      }
+      onClick={() => runMoreRow(row)}
+    >
+      <Icon name={moreRowIcon(row)} size={18} />
+      <span>{moreRowName(row)}</span>
+    </button>
+  );
+  // From 724px a row shows its keys as a Tooltip does, under a fine pointer.
+  const moreMenuRow = (row: MoreControl) => {
+    const content = (
+      <>
+        <Icon name={moreRowIcon(row)} size={16} />
+        <span>{moreRowName(row)}</span>
+        <Show when={moreRowKeys[row]}>{(keys) => <kbd>{keys()}</kbd>}</Show>
+      </>
+    );
+    return row === "archive" ? (
+      <button
+        type="button"
+        role="menuitemcheckbox"
+        aria-checked={mode() === "archive"}
+        aria-label="Archive"
+        aria-keyshortcuts="Shift+A"
+        onClick={() => runMoreRow(row)}
+      >
+        {content}
+      </button>
+    ) : (
+      <button
+        type="button"
+        role="menuitem"
+        aria-label={
+          row === "theme"
+            ? themeToggleLabel(props.theme.preference())
+            : moreRowName(row)
+        }
+        onClick={() => runMoreRow(row)}
+      >
+        {content}
+      </button>
+    );
+  };
+
   // The Scope picker leads the header row below 860px, beside the Tag strip,
   // and trails it with the icons from 860px.
   const scopePicker = (place: "leading" | "trailing") => (
@@ -1870,6 +1964,7 @@ export function App(props: {
           }}
         >
           <AppHeader
+            ref={setGridHeader}
             view="grid"
             onHome={() => void backToTop()}
             tooltipDisabled={headerTooltipDisabled()}
@@ -2146,9 +2241,9 @@ export function App(props: {
               ref={moreButton}
               type="button"
               class="chrome-icon header-icon-button grid-overflow-trigger"
-              classList={{ "is-hidden": !phoneHeader() }}
+              classList={{ "is-hidden": moreRows().length === 0 }}
               aria-label="More"
-              aria-haspopup="dialog"
+              aria-haspopup={phoneViewport() ? "dialog" : "menu"}
               aria-expanded={headerMenu() === "overflow"}
               onClick={() =>
                 setHeaderMenu((current) =>
@@ -2158,6 +2253,18 @@ export function App(props: {
             >
               <Icon name="menu" size={18} />
             </button>
+            <Show when={headerMenu() === "overflow" && !phoneViewport()}>
+              <MoreMenu
+                label="More options"
+                anchor={() => moreButton}
+                onClose={(restoreFocus) => {
+                  setHeaderMenu();
+                  if (restoreFocus) moreButton?.focus({ preventScroll: true });
+                }}
+              >
+                <For each={moreRows()}>{(row) => moreMenuRow(row)}</For>
+              </MoreMenu>
+            </Show>
           </AppHeader>
           <Show when={compactControls()}>
             <TagStrip
@@ -2199,7 +2306,7 @@ export function App(props: {
               onClose={() => setFilterOpen(false)}
             />
           </Show>
-          <Show when={headerMenu() === "overflow"}>
+          <Show when={headerMenu() === "overflow" && phoneViewport()}>
             <HeaderSheet
               class="more-sheet"
               label="More options"
@@ -2209,33 +2316,7 @@ export function App(props: {
               mayAnimate={inputModality.movesOccasionalSurface}
               onClose={() => setHeaderMenu()}
             >
-              <button
-                type="button"
-                classList={{ selected: mode() === "archive" }}
-                aria-pressed={mode() === "archive"}
-                onClick={() => {
-                  setHeaderMenu();
-                  void toggleArchive();
-                }}
-              >
-                <Icon name="archive" size={18} />
-                <span>Archive</span>
-              </button>
-              <button
-                type="button"
-                aria-label={themeToggleLabel(props.theme.preference())}
-                onClick={props.theme.cyclePreference}
-              >
-                <Icon
-                  name={themeToggleIcon(props.theme.preference())}
-                  size={18}
-                />
-                <span>Theme: {props.theme.preference()}</span>
-              </button>
-              <button type="button" onClick={() => openFeedsAndSettings()}>
-                <Icon name="settings" size={18} />
-                <span>Feeds &amp; settings</span>
-              </button>
+              <For each={moreRows()}>{(row) => moreSheetRow(row)}</For>
             </HeaderSheet>
           </Show>
           <Show
