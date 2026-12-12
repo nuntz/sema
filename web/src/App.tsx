@@ -2009,6 +2009,7 @@ export function App(props: {
                       classList={{ active: gridOrder() === "interest" }}
                       role="radio"
                       aria-checked={gridOrder() === "interest"}
+                      aria-label="Front Page"
                       aria-describedby={
                         feedScoped() ? "order-lock-reason" : undefined
                       }
@@ -2034,6 +2035,7 @@ export function App(props: {
                       classList={{ active: gridOrder() === "chrono" }}
                       role="radio"
                       aria-checked={gridOrder() === "chrono"}
+                      aria-label="Latest"
                       tabIndex={
                         feedScoped() ? -1 : orderSegments.tabIndex("chrono")
                       }
@@ -2065,6 +2067,7 @@ export function App(props: {
                           classList={{ active: itemWindow() === option.value }}
                           role="radio"
                           aria-checked={itemWindow() === option.value}
+                          aria-label={option.label}
                           tabIndex={windowSegments.tabIndex(option.value)}
                           onFocus={() => windowSegments.onFocus(option.value)}
                           onClick={() => void selectWindow(option.value)}
