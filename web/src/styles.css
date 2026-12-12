@@ -2943,10 +2943,11 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .grid-cell .signal-actions button { width: var(--cell-action-size); height: var(--cell-action-size); margin: 0; border: 1px solid var(--signal-action-border); background: var(--signal-action-bg); color: var(--signal-action-fg); opacity: 0; pointer-events: none; transition: background 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, opacity 120ms ease-out; }
 .grid-cell .signal-actions button::before { content: none; }
 .grid-cell .signal-actions button .icon, .grid-cell .signal-mobile-chip .icon { color: inherit; }
-/* A pressed action is the cell's marker at rest, except an Archive cell's
-   Keep: there the corner's Kept marker is the one Kept form, and Keep, as
-   Unkeep, shows only in the hover and Cursor row (#180). */
-.grid-cell:not(.archive-cell) .signal-actions button[aria-pressed="true"], .grid-cell .signal-actions:has(button:focus-visible) button { opacity: 1; pointer-events: auto; }
+/* A pressed action is the cell's marker at rest, except an Archive grid
+   cell's Keep: there the corner's Kept marker is the one Kept form, and Keep,
+   as Unkeep, shows only in the hover and Cursor row (#180). An Archive result
+   keeps its pressed Keep as its mark. */
+.grid-cell:not(.archive-cell:not(.match-cell)) .signal-actions button[aria-pressed="true"], .grid-cell .signal-actions:has(button:focus-visible) button { opacity: 1; pointer-events: auto; }
 .grid-cell .signal-actions button:hover { background: var(--signal-action-hover-bg); border-color: var(--signal-action-active-border); color: var(--signal-action-hover-fg); }
 .grid-cell .signal-actions button:focus-visible { outline: 2px solid var(--signal-focus); outline-offset: 2px; box-shadow: none; }
 .grid-cell .signal-actions button.boost[aria-pressed="true"] { background: var(--accent-loud); border-color: transparent; color: var(--accent-ink); }
