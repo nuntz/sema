@@ -2382,7 +2382,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .grid-cell:has(> .video-play[data-place="band"]) > .cell-corner { right: 49px; }
 /* An S cell's band is an S action's height, above a phone S title. */
 .grid-cell.size-s button.video-play[data-place="band"] { width: 24px; height: 24px; }
-.grid-cell.size-s button.video-play[data-place="band"]::before { inset: -10px; }
+/* Its 44px target stays inside the cell, whose clip cut an even 10px reach
+   to 41px at the 7px inset, so it reaches inward instead (#177). */
+.grid-cell.size-s button.video-play[data-place="band"]::before { inset: -7px -7px -13px -13px; }
 .grid-cell.size-s:has(> .video-play[data-place="band"]) > .cell-corner { right: 37px; }
 /* A desktop S Archive cell's band can't hold More, the Play, the Kept marker
    and the kept age, so the age gives way and the marker stays. */
@@ -2391,7 +2393,12 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .grid-cell:hover button.video-play, .grid-cell button.video-play:focus-visible { opacity: 1; }
 .grid-cell button.video-play:hover { background: var(--photo-pill-hover-bg); }
 .grid-cell button.video-play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (pointer: coarse) { .grid-cell button.video-play { opacity: 1; } }
+@media (pointer: coarse) {
+  .grid-cell button.video-play { opacity: 1; }
+  /* A centred Play under 44px, an S cell's 40px, keeps its drawn size and
+     reaches 44px under a finger (#177). */
+  .grid-cell button.video-play:not([data-place="band"])::before { content: ""; position: absolute; inset: min(0px, calc((var(--video-play-size) - var(--touch-min)) / 2)); }
+}
 @media (prefers-reduced-motion: reduce) { .grid-cell button.video-play { transition: none; } }
 .video-cell.media-failed > img { display: none; }
 .video-cell.media-failed { background: var(--surface); }

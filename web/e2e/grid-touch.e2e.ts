@@ -203,3 +203,47 @@ test.describe("a mouse hover", () => {
       expect(buttons.every((opacity) => opacity === "1")).toBe(true);
     });
 });
+
+/** The box of points where a tap lands on `target`, read point by point
+ * around its drawn box, or why it isn't one box. */
+const hitBox = (target: Locator) =>
+  target.evaluate((target) => {
+    const drawn = target.getBoundingClientRect();
+    const reach = 24;
+    const hits: { x: number; y: number }[] = [];
+    for (let y = drawn.top - reach; y <= drawn.bottom + reach; y++)
+      for (let x = drawn.left - reach; x <= drawn.right + reach; x++) {
+        const hit = document.elementFromPoint(x, y);
+        if (hit && target.contains(hit)) hits.push({ x, y });
+      }
+    if (!hits.length) return { width: 0, height: 0, holes: 0 };
+    const xs = hits.map(({ x }) => x);
+    const ys = hits.map(({ y }) => y);
+    const width = Math.max(...xs) - Math.min(...xs) + 1;
+    const height = Math.max(...ys) - Math.min(...ys) + 1;
+    return { width, height, holes: width * height - hits.length };
+  });
+
+test.describe("a video's Play under touch", () => {
+  test.use({ hasTouch: true });
+
+  for (const { width, place } of [
+    { width: 1280, place: "centre" },
+    { width: 390, place: "band" },
+  ])
+    test(`takes a 44px target on an S cell, in the ${place}, at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const { cell } = await openGrid(page, "youtube", false, "S");
+      const play = cell.locator("button.video-play");
+      await expect(play).toBeVisible();
+      if (place === "band")
+        await expect(play).toHaveAttribute("data-place", "band");
+      else await expect(play).not.toHaveAttribute("data-place", "band");
+      const box = await hitBox(play);
+      expect(box.holes).toBe(0);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    });
+});
