@@ -590,7 +590,8 @@ func TestAPIEmitsOneRequestEventIncludingServerErrors(t *testing.T) {
 	if event.metrics["APIRequests"] != 1 || event.metrics["APIRequestDurationMs"] < 0 || event.metrics["APIServerErrors"] != 1 {
 		t.Fatalf("metrics = %#v", event.metrics)
 	}
-	if len(event.dimensions) != 2 || event.dimensions["Route"] != "POST /session" || event.dimensions["Status"] != "500" {
+	if len(event.dimensions) != 4 || event.dimensions["Route"] != "POST /session" || event.dimensions["Status"] != "500" ||
+		event.dimensions["ReadUnits"] != "0" || event.dimensions["WriteUnits"] != "0" {
 		t.Fatalf("dimensions = %#v", event.dimensions)
 	}
 }

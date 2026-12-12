@@ -179,6 +179,7 @@ type importFeedsResult struct {
 func (s *server) handle(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	started := time.Now()
 	ctx, fields := withRequestFields(ctx)
+	ctx, capacity := withConsumedCapacity(ctx)
 	result, err := s.handleRequest(ctx, request)
 	status := result.StatusCode
 	if err != nil || status == 0 {
@@ -194,6 +195,7 @@ func (s *server) handle(ctx context.Context, request events.APIGatewayV2HTTPRequ
 	}
 	fields["Route"] = apiRouteTemplate(request.RequestContext.HTTP.Method, apiPath(request.RawPath))
 	fields["Status"] = strconv.Itoa(status)
+	fields["ReadUnits"], fields["WriteUnits"] = capacity.eventValues()
 	emit(metrics, fields)
 	return result, err
 }
@@ -1667,7 +1669,7 @@ func (i *lambdaInvoker) invokeRescore(ctx context.Context, userID string) error 
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
-	repository, config, err := store.FromEnv(context.Background())
+	repository, config, err := store.FromEnv(context.Background(), measureConsumedCapacity)
 	if err != nil {
 		panic(err)
 	}
