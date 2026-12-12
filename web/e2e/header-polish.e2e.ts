@@ -186,3 +186,128 @@ for (const width of [1280, 390])
         await expect(page.getByRole("listbox")).toHaveText(copy);
       });
   });
+
+/** Watches `control` from its next pointerdown for twice the 80ms press
+ * delay, and returns when the background it draws, its own or a segment's
+ * fill behind it, first changed, if it did, and its transform at the end. */
+async function watchPress(control: Locator) {
+  await control.evaluate((element) => {
+    const drawn = () =>
+      [null, "::before"]
+        .map((part) => getComputedStyle(element, part).backgroundColor)
+        .join(" ");
+    const rest = drawn();
+    (window as unknown as { press: Promise<unknown> }).press = new Promise(
+      (resolve) => {
+        element.addEventListener(
+          "pointerdown",
+          () => {
+            const start = performance.now();
+            let changedAfter: number | undefined;
+            const sample = () => {
+              const elapsed = performance.now() - start;
+              if (changedAfter === undefined && drawn() !== rest)
+                changedAfter = elapsed;
+              if (elapsed < 160) return requestAnimationFrame(sample);
+              resolve({
+                changedAfter,
+                transform: getComputedStyle(element).transform,
+              });
+            };
+            sample();
+          },
+          { once: true, capture: true },
+        );
+      },
+    );
+  });
+  return () =>
+    control.evaluate(
+      () =>
+        (
+          window as unknown as {
+            press: Promise<{ changedAfter?: number; transform: string }>;
+          }
+        ).press,
+    );
+}
+
+/** Lands a finger on `control`'s centre, moves it `travel` pixels down at
+ * once, and returns the lift, which cancels the touch so no tap follows. */
+async function touchDown(page: Page, control: Locator, travel = 0) {
+  const target = await control.boundingBox();
+  if (!target) throw new Error("not laid out");
+  const at = {
+    x: target.x + target.width / 2,
+    y: target.y + target.height / 2,
+  };
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [at],
+  });
+  for (let step = 1; step <= 4 && travel; step++)
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: at.x, y: at.y + (travel * step) / 4 }],
+    });
+  return async () => {
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchCancel",
+      touchPoints: [],
+    });
+    await session.detach();
+  };
+}
+
+test.describe("a header control's press under touch", () => {
+  test.use({ hasTouch: true });
+
+  for (const { width, controls } of [
+    {
+      width: 1280,
+      controls: (page: Page) => [
+        page.getByRole("button", { name: "Archive", exact: true }),
+        radio(page, "Today"),
+        page.getByRole("switch", { name: "Unread" }),
+      ],
+    },
+    {
+      width: 390,
+      controls: (page: Page) => [
+        page.locator(".app-header .header-filter-summary"),
+        page
+          .locator(".app-header")
+          .getByRole("button", { name: "Search", exact: true }),
+      ],
+    },
+  ])
+    test(`steps the background after 80ms, unscaled, at ${width}px`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await openGrid(page, width);
+      for (const control of controls(page)) {
+        await expect(control).toBeVisible();
+        const pressed = await watchPress(control);
+        const lift = await touchDown(page, control);
+        const { changedAfter, transform } = await pressed();
+        await lift();
+        expect(changedAfter).toBeGreaterThanOrEqual(80);
+        expect(transform).toBe("none");
+      }
+    });
+
+  test("leaves the background alone for a quick scroll across it", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openGrid(page, 1280);
+    const control = page.getByRole("button", { name: "Archive", exact: true });
+    const pressed = await watchPress(control);
+    const lift = await touchDown(page, control, 40);
+    const result = await pressed();
+    await lift();
+    expect(result).toEqual({ changedAfter: undefined, transform: "none" });
+  });
+});

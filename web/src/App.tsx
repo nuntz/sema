@@ -133,6 +133,7 @@ import {
   initialToolbarCollapseState,
   updateToolbarCollapse,
 } from "./ui/toolbar-collapse";
+import { watchTouchPress } from "./ui/touch-press";
 import { VideoStage } from "./ui/VideoStage";
 import { createUnkeepHold } from "./unkeep-hold";
 import { createUnreadCounts } from "./unread-counts";
@@ -265,6 +266,11 @@ export function App(props: {
     gridHeader,
     () => !compactDisplayControls(),
   );
+  // Under touch a header control steps its background on a press (#197).
+  createEffect(() => {
+    const header = gridHeader();
+    if (header) onCleanup(watchTouchPress(header, "button, a"));
+  });
   const [tagFilterOpen, setTagFilterOpen] = createSignal(false);
   const [tagOpenRequest, setTagOpenRequest] =
     createSignal<TagFilterOpenRequest>();

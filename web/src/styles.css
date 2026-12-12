@@ -2386,6 +2386,16 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .archive-chip__close::after { inset: calc((100% - var(--touch-min)) / 2) 0 calc((100% - var(--touch-min)) / 2) calc(100% - var(--touch-min)); }
   .app-header .header-tools > .archive-chip + .search-slot { margin-left: calc(2 * var(--touch-reach) - var(--group-gap-icon)); }
 }
+@media (pointer: coarse) {
+  /* A press under touch steps the control's background once, the grid
+     cells' 80ms after the finger lands (`data-pressed`, touch-press.ts), and
+     never scales it (#197). A segment's fill is its ::before, the Scope and
+     Archive chips' parts wash their bone. */
+  .app-header [data-pressed]:not(.segmented__item) { background: var(--surface-chrome-hover); transform: none; }
+  .app-header .segmented__item[data-pressed]::before { background: var(--surface-chrome-hover); }
+  .app-header .segmented__item[aria-checked="true"][data-pressed]::before { background: var(--primary-button-active); }
+  .app-header :is(.active-tag-chip, .archive-chip) [data-pressed] { background: color-mix(in srgb, currentColor 14%, transparent); }
+}
 
 /* The desktop reader header under a finger (#120): each control keeps its drawn
    size and reaches to 44px, up and down, and sideways where it is narrower, so
