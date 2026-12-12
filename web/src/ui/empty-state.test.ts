@@ -51,7 +51,7 @@ for (const [input, heading, labels, primary] of states) {
       expect(emptyState({ ...base, ...input, clearedCount: count }).body).toBe(
         count === 0
           ? result.body
-          : `You cleared ${count} ${count === 1 ? "item" : "items"}. New ones land here as they are fetched.`,
+          : `You cleared ${count} ${count === 1 ? "Item" : "Items"}. New ones land here as they are fetched.`,
       );
   });
 }

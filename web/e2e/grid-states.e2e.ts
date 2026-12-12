@@ -48,6 +48,7 @@ interface Stub {
   /** The status a failing Item load answers with. */
   failStatus: number;
   items: Item[];
+  stories: unknown[];
   archive: Item[];
   feeds: Feed[];
   signalCount: number;
@@ -63,6 +64,7 @@ async function openApp(page: Page, initial: Partial<Stub> = {}) {
     failItems: false,
     failStatus: 500,
     items: [item],
+    stories: [],
     archive: [],
     feeds: [feed],
     signalCount: 0,
@@ -110,7 +112,7 @@ async function openApp(page: Page, initial: Partial<Stub> = {}) {
       return route.fulfill({
         json:
           path === "/api/stories"
-            ? { stories: [] }
+            ? { stories: stub.stories }
             : {
                 items: path === "/api/items" ? stub.items : stub.archive,
                 next_cursor: null,
@@ -340,3 +342,62 @@ test("a 401 on the first load returns to sign-in, not the error state", async ({
   await expect(page.locator(".signin-card")).toBeVisible();
   await expect(page.locator(".grid-state")).toHaveCount(0);
 });
+
+// A cell's Kept marker or chip is aria-hidden, so its Open label says "kept":
+// on Grid and Story cells as on Search and Similar ones (#184). In the
+// Archive every Item is Kept, so the label stays silent about it.
+for (const width of [phoneViewportMaxWidth - 1, 1280]) {
+  test(`a Kept cell's Open label says kept on the Front Page, not in the Archive, at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const kept = { signal: 1, hearted: true } as const;
+    const single = { ...item, ...kept, item_id: "kept", title: "Kept Item" };
+    const storyItem = (id: string, title: string, story: string) =>
+      ({ ...item, item_id: id, title, story_id: story }) as Item;
+    const story = (id: string, size: "M" | "L") => ({
+      story_id: id,
+      source_count: 2,
+      order_key: size === "L" ? 0.9 : 0.8,
+      size,
+      items: [
+        { ...storyItem(`${id}-lead`, `Kept ${size} Lead`, id), ...kept, size },
+        storyItem(`${id}-other`, `Other ${size} coverage`, id),
+      ],
+    });
+    await openApp(page, {
+      items: [single],
+      stories: [story("kept-l", "L"), story("kept-m", "M")],
+      archive: [single],
+    });
+    // The Open control, a button or, for an external Item, a link.
+    const open = (scope: string, title: string) => {
+      const name = new RegExp(`^Open ${title}\\b`);
+      const cell = page.locator(scope);
+      return cell
+        .getByRole("button", { name })
+        .or(cell.getByRole("link", { name }))
+        .first();
+    };
+    await expect(
+      open('[data-item-id="kept"]', "Kept Item"),
+    ).toHaveAccessibleName(/, kept\b/);
+    for (const size of ["L", "M"])
+      await expect(
+        open(
+          `[data-story-id="kept-${size.toLowerCase()}"]`,
+          `Kept ${size} Lead`,
+        ),
+      ).toHaveAccessibleName(/, kept\b/);
+
+    await page.keyboard.press("g");
+    await page.keyboard.press("r");
+    const archived = open('[data-item-id="kept"]', "Kept Item");
+    await expect(archived).toBeVisible();
+    await expect(archived).toHaveAccessibleName("Open Kept Item");
+    // Its end counts Items, a glossary noun, in capitals.
+    await expect(page.locator(".end-of-feed p")).toHaveText(
+      "1 Item. Nothing here expires.",
+    );
+  });
+}

@@ -650,7 +650,7 @@ test.describe("at 1280px", () => {
   }) => {
     const writes = await openSearch(page);
     const keptBury = (cell: Locator) =>
-      cell.getByRole("button", { name: "Kept items can't be buried" });
+      cell.getByRole("button", { name: "Kept Items can't be buried" });
     const kept = resultCell(page, "match-image-kept");
     await kept.hover();
     await expect(keptBury(kept)).toBeDisabled();
@@ -767,7 +767,7 @@ test.describe("a long press at 390px", () => {
     await kept.scrollIntoViewIfNeeded();
     let sheet = await longPress(page, kept, `text kept ${long}`);
     await expect(
-      sheet.getByRole("button", { name: "Kept items can't be buried" }),
+      sheet.getByRole("button", { name: "Kept Items can't be buried" }),
     ).toBeDisabled();
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);

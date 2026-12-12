@@ -27,7 +27,7 @@ export function emptyState(input: EmptyStateInputs) {
   const count = input.clearedCount ?? 0;
   const body =
     count > 0
-      ? `You cleared ${count} ${count === 1 ? "item" : "items"}. New ones land here as they are fetched.`
+      ? `You cleared ${count} ${count === 1 ? "Item" : "Items"}. New ones land here as they are fetched.`
       : "Nothing unread here right now. New arrivals land here as they are fetched.";
   const showRead: EmptyStateAction = {
     label: "Show read items",

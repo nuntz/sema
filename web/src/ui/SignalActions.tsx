@@ -14,6 +14,7 @@ import {
   actionBandRow,
   buryDisabled,
   clusterActions,
+  keepActionLabel,
   type SignalValue,
   signalActionLabel,
 } from "../signal-feedback";
@@ -166,8 +167,7 @@ export function SignalActions(props: {
             action === "boost" || action === "bury"
               ? signalActionLabel(props.item.signal, action, props.item.hearted)
               : action === "keep"
-                ? // One name; `aria-pressed` says whether it is Kept.
-                  "Keep"
+                ? keepActionLabel(props.item.hearted)
                 : "More actions";
           return (
             <button

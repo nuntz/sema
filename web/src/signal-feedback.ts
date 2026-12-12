@@ -19,12 +19,18 @@ export function buryDisabled(item: Pick<Item, "hearted">): boolean {
 export function spokenSignal(value: SignalValue): string {
   return value === 1 ? ", boosted" : value === -1 ? ", buried" : "";
 }
+/** Why a Kept Item's Bury is disabled, wherever Bury shows. */
+export const keptBuryLabel = "Kept Items can't be buried";
+/** Keep's name, with its key and state, as Boost's and Bury's carry theirs. */
+export function keepActionLabel(kept: boolean): string {
+  return kept ? "Kept (f to unkeep)" : "Keep (f)";
+}
 export function signalActionLabel(
   value: SignalValue,
   action: "boost" | "bury",
   kept: boolean,
 ): string {
-  if (action === "bury" && kept) return "Kept items can't be buried";
+  if (action === "bury" && kept) return keptBuryLabel;
   return action === "boost"
     ? value === 1
       ? "Boosted (+ to undo)"

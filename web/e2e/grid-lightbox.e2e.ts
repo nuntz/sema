@@ -1283,8 +1283,9 @@ for (const kind of ["youtube", "image"]) {
 }
 
 // GLOSSARY.md: Keep avoids "archive" as a verb, and Unkeep "remove from
-// archive"; one name and its pressed state say both (#121, R18).
-test("a cell's Keep is named Keep and says whether it is pressed", async ({
+// archive" (#121, R18). Like Boost and Bury, its name carries its key and
+// state, "Keep (f)" then "Kept (f to unkeep)", beside `aria-pressed` (#184).
+test("a cell's Keep is named by its state and says whether it is pressed", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -1294,13 +1295,17 @@ test("a cell's Keep is named Keep and says whether it is pressed", async ({
     route.fulfill({ json: { heart_count: 1 } }),
   );
   await cell.hover();
-  const keep = cell.getByRole("button", { name: "Keep", exact: true });
+  const keep = cell.locator('button[data-action="keep"]');
   await expect(keep).toHaveAttribute("aria-pressed", "false");
+  await expect(keep).toHaveAccessibleName("Keep (f)");
+  await expect(keep).toHaveAttribute("title", "Keep (f)");
   const answered = page.waitForResponse("**/api/items/peek/heart");
   await keep.click();
   // Pressed once the server has answered, not only optimistically.
   await answered;
   await expect(keep).toHaveAttribute("aria-pressed", "true");
+  await expect(keep).toHaveAccessibleName("Kept (f to unkeep)");
+  await expect(keep).toHaveAttribute("title", "Kept (f to unkeep)");
   await expect(cell.getByRole("button", { name: /archive/i })).toHaveCount(0);
 });
 
