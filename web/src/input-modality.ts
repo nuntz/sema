@@ -38,11 +38,11 @@ export function createInputModality(target: EventTarget = window) {
   // Each removal passes the options object its listener was added with:
   // Node 24's EventTarget keeps a capture listener removed with `true`.
   const capture = { capture: true };
-  const passive = { capture: true, passive: true };
+  const passiveCapture = { capture: true, passive: true };
   target.addEventListener("keydown", onKey, capture);
   target.addEventListener("pointerdown", onPointer, capture);
-  target.addEventListener("touchstart", onTouch, passive);
-  target.addEventListener("wheel", onWheel, passive);
+  target.addEventListener("touchstart", onTouch, passiveCapture);
+  target.addEventListener("wheel", onWheel, passiveCapture);
   return {
     last: () => last,
     /** Core navigation, the reader, slides only for touch: its swipe-back
@@ -60,8 +60,8 @@ export function createInputModality(target: EventTarget = window) {
     dispose() {
       target.removeEventListener("keydown", onKey, capture);
       target.removeEventListener("pointerdown", onPointer, capture);
-      target.removeEventListener("touchstart", onTouch, passive);
-      target.removeEventListener("wheel", onWheel, passive);
+      target.removeEventListener("touchstart", onTouch, passiveCapture);
+      target.removeEventListener("wheel", onWheel, passiveCapture);
     },
   };
 }

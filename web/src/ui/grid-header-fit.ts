@@ -9,7 +9,7 @@ import {
   scopeNameMax,
 } from "./header-fit";
 
-const unfit: HeaderFit = {
+const nothingMoved: HeaderFit = {
   segmentsOut: false,
   moved: [],
   nameWidth: undefined,
@@ -161,7 +161,7 @@ export function createGridHeaderFit(
   header: () => HTMLElement | undefined,
   active: () => boolean,
 ): () => HeaderFit {
-  const [fit, setFit] = createSignal(unfit, {
+  const [fit, setFit] = createSignal(nothingMoved, {
     equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
   createEffect(() => {
@@ -173,7 +173,7 @@ export function createGridHeaderFit(
       if (!on) {
         delete element.dataset.fit;
         element.style.removeProperty("--scope-name-w");
-        setFit(unfit);
+        setFit(nothingMoved);
         return;
       }
       // Below 860px an open Search takes the whole row (#196): the fit holds

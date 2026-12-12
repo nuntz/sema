@@ -1524,10 +1524,10 @@ export function App(props: {
     if (control?.closest(".tag-strip")) setScopeCollapse(expandToolbar);
     control?.focus();
   };
-  // Notes the control that has focus as a change begins; `settle`, once the
-  // change has rendered, moves focus to `target` if a key made the change and
-  // that control went with it.
-  const holdFocus = (target: () => void) => {
+  // Notes the control that has focus as a change begins, and returns the
+  // settle that, once the change has rendered, moves focus to `target` if a
+  // key made the change and that control went with it.
+  const noteFocus = (target: () => void) => {
     const had =
       inputModality.last() === "keyboard" ? document.activeElement : null;
     return () => {
@@ -1566,7 +1566,7 @@ export function App(props: {
     nextScope: GridScope,
     saved: { tag_pref: string } | { feed_pref: string },
   ) => {
-    const settleFocus = holdFocus(focusScopeControl);
+    const settleFocus = noteFocus(focusScopeControl);
     if (sameGridScope(scope(), nextScope)) {
       // The picker closes after its choice, so a choice of the Scope in
       // place settles once it has.
@@ -1686,7 +1686,7 @@ export function App(props: {
       ?.focus();
 
   const toggleArchive = async () => {
-    const settleFocus = holdFocus(focusArchiveSlot);
+    const settleFocus = noteFocus(focusArchiveSlot);
     await flushRead();
     const next = mode() === "live" ? "archive" : "live";
     setMode(next);
