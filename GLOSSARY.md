@@ -111,8 +111,8 @@ The live grid newest published first, labelled "Latest" in the UI. It never cont
 _Avoid_: Newest first, chronological, timeline
 
 **Scope**:
-The one Tag or Feed the grid is currently restricted to, if any. A user has at most one Scope at a time, it is remembered between sessions until its Tag or Feed is gone, and a Feed Scope always shows Chrono order.
-_Avoid_: Filter, tag view, feed view, selection
+The one Tag or Feed the grid is currently restricted to, if any. A user has at most one Scope at a time, it is remembered between sessions until it is dropped (Show all feeds) or its Tag or Feed is gone, and a Feed Scope always shows Chrono order.
+_Avoid_: Filter, tag view, feed view, selection, clear (for dropping a Scope)
 
 **Window**:
 The arrival range the grid shows: Items fetched Today, Yesterday, or at any time in the Live Window (All), whenever they were published. The Window is chosen per session and combines with Scope and with showing unread Items only.
