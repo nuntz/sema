@@ -1617,8 +1617,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 /* The rule ends with the last line, so its spacing below is the quote's own (#122). */
 .article-body blockquote > :last-child { margin-bottom: 0; }
 /* Past three levels a quote indents no further, so deep nesting can't crush
-   the column: ten levels left 36px at 320px (#205). */
-.article-body blockquote blockquote blockquote blockquote { padding-left: 0; border-left: 0; }
+   the column: ten levels left 36px at 320px. It keeps its rule, drawn back
+   between the third's rule and the text (#205). */
+.article-body blockquote blockquote blockquote blockquote { margin-left: -12px; padding-left: 10px; }
 .article-body a { color: var(--accent); text-decoration-color: var(--article-link-decoration); text-underline-offset: 3px; }
 .article-body img { max-width: 100%; height: auto; border-radius: 4px; }
 .article-body code { font: 400 var(--type-sm)/1.4 "IBM Plex Mono", monospace; }

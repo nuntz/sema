@@ -181,8 +181,10 @@ test("each body block runs in its own direction at 390px", async ({ page }) => {
 });
 
 // Each quote indents its text from the one around it, but only for three
-// levels: ten nested quotes left a 36px column at 320px (#205, R2-19).
-test("a quote's indent stops growing after three levels at 320px", async ({
+// levels: ten nested quotes left a 36px column at 320px. Every level keeps its
+// 2px rule; past three, the rule sits between the third's rule and the text,
+// where the text no longer moves (#205).
+test("a quote's indent stops growing after three levels at 320px, and every level keeps its rule", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 780 });
@@ -203,15 +205,20 @@ test("a quote's indent stops growing after three levels at 320px", async ({
           return element.getBoundingClientRect().left;
         };
         const start = left(root.querySelector(":scope > p"));
-        return [...root.querySelectorAll("blockquote > p")].map(
-          (paragraph) =>
-            `${paragraph.textContent} ${Math.round(left(paragraph) - start)}px in`,
-        );
+        return [...root.querySelectorAll("blockquote")].map((quote) => {
+          const style = getComputedStyle(quote);
+          const text = quote.querySelector(":scope > p");
+          return `${text?.textContent} ${Math.round(left(text) - start)}px in, a ${style.borderLeftWidth} ${style.borderLeftStyle} rule ${Math.round(left(quote) - start)}px in`;
+        });
       }),
     )
     .toEqual([
-      "Level 1. 24px in",
-      "Level 2. 48px in",
-      ...Array.from({ length: 8 }, (_, index) => `Level ${index + 3}. 72px in`),
+      "Level 1. 24px in, a 2px solid rule 0px in",
+      "Level 2. 48px in, a 2px solid rule 24px in",
+      "Level 3. 72px in, a 2px solid rule 48px in",
+      ...Array.from(
+        { length: 7 },
+        (_, index) => `Level ${index + 4}. 72px in, a 2px solid rule 60px in`,
+      ),
     ]);
 });
