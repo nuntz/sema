@@ -154,9 +154,9 @@ export function Lightbox(props: {
     navigate(index() + direction);
   };
   const pointers = new Map<number, { x: number; y: number }>();
-  // Where a pinch began: its fingers' spread and midpoint, and the zoom and
-  // pan then. The point under that midpoint follows the fingers' (#215).
-  // The swipe's or drag's offset it caught stays put while it lasts.
+  // Where a pinch began: its fingers' spread and midpoint, the zoom and pan,
+  // and the swipe's or drag's offset, which stays put while it lasts. The
+  // point under that midpoint follows the fingers' (#215).
   let pinch = {
     distance: 0,
     mid: { x: 0, y: 0 },
