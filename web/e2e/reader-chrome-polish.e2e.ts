@@ -1,5 +1,6 @@
 import { animationsFinished } from "./animations";
 import { openGrid } from "./grid-fixture";
+import { mediaInk } from "./palette";
 import { openReader } from "./reader";
 import { expect, type Page, test } from "./test";
 
@@ -44,11 +45,8 @@ test("in light, the image expand pill's glyph is the pill's light ink over a bri
     await wrapper.hover();
     const pill = wrapper.locator(".lb-hover-pill");
     await expect(pill).toHaveCSS("opacity", "1");
-    await expect(pill).toHaveCSS("color", "rgb(244, 242, 238)");
-    await expect(pill.locator(".icon")).toHaveCSS(
-      "color",
-      "rgb(244, 242, 238)",
-    );
+    await expect(pill).toHaveCSS("color", mediaInk);
+    await expect(pill.locator(".icon")).toHaveCSS("color", mediaInk);
   }
 });
 

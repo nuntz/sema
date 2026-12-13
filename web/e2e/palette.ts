@@ -13,6 +13,10 @@ export const alarm = {
  * themes. */
 export const markerLime = "rgb(214, 242, 75)";
 
+/** Media chrome's ink over a photo (`--media-fg-primary`, Print White), the
+ * same in both themes (the Dark Frame Rule). */
+export const mediaInk = "rgb(244, 242, 238)";
+
 /** theme-color over a screen with no chrome on top: the page (`--bg`). */
 export const pageThemeColor = { light: "#edebe6", dark: "#0b0c0e" } as const;
 
