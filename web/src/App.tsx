@@ -55,6 +55,7 @@ import {
 import { createMediaQuery } from "./media-query";
 import { createReadState } from "./read-state";
 import { resolveReaderItem } from "./reader-item";
+import { retryFailureMessage } from "./retry-failure";
 import { normalizeSearchResponse, SEARCH_DEBOUNCE_MS } from "./search";
 import { sendFailureToast, sendToast } from "./send-action";
 import { nextSignalNotice, type SignalNotice } from "./signal-feedback";
@@ -2659,7 +2660,14 @@ export function App(props: {
                     .then(() =>
                       toasts.show("success", "Reading the Original again"),
                     )
-                    .catch(handleError);
+                    .catch((caught) =>
+                      handleError(caught, () =>
+                        toasts.show(
+                          "error",
+                          retryFailureMessage("extract", caught),
+                        ),
+                      ),
+                    );
                 }}
                 storySources={readerStorySources()}
                 onOpenMember={openAsOnGrid}
