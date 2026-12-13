@@ -178,6 +178,45 @@ for (const name of ["a Feed Scope", "a Tag Scope"] as const) {
   });
 }
 
+// Leave the Archive by key with Search open from 860px renders the segments
+// into their slot, and the fit, which counts them only outside the Archive,
+// takes them out of the row again: focus settles once the fit has, on the
+// Scope control, which never leaves the row (#193).
+test(`Leave the Archive by key with Search open at ${compactHeaderMaxWidth}px settles focus on the Scope control once the segments leave`, async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: compactHeaderMaxWidth, height: 800 });
+  await openGrid(page, scopes["a Tag Scope"], async (_request, url, route) => {
+    if (url.pathname !== "/api/search") return false;
+    await route.fulfill({
+      json: {
+        matches: { window: [], archive: [] },
+        related: { window: [], archive: [] },
+        semantic_available: true,
+      },
+    });
+    return true;
+  });
+  await page.keyboard.press("Shift+A");
+  const header = page.locator(".app-header");
+  const leave = header.getByRole("button", { name: "Leave the Archive" });
+  await expect(leave).toBeVisible();
+  await header.getByRole("button", { name: "Search", exact: true }).click();
+  const field = header.getByRole("searchbox", {
+    name: "Search live and Kept Items",
+  });
+  await field.fill("rust");
+  await animationsFinished(header.locator(".search-slot"));
+
+  await leave.focus();
+  await page.keyboard.press("Enter");
+  await expect(leave).toHaveCount(0);
+  await expect(header).toHaveAttribute("data-fit", /\bsegments\b/);
+  await expect(
+    header.getByRole("button", { name: new RegExp(`^Scope to #${longTag}`) }),
+  ).toBeFocused();
+});
+
 test("the Scope's name takes the free room in a wide header", async ({
   page,
 }) => {

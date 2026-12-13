@@ -1542,9 +1542,10 @@ export function App(props: {
   // microtask, which runs after the header's fit has refit the row the change
   // rendered (the change's first mutation queued the fit's MutationObserver
   // ahead of it). If the noted control went with the change, removed or hidden
-  // by the fit, and focus fell to the page, focus moves to `target`'s control.
-  // Focus elsewhere, such as on a grid cell that pressed Esc or wherever the
-  // user moved it meanwhile, stays.
+  // by the fit, and focus fell to the page, focus moves to `target`'s control,
+  // or, when the fit has hidden that one too, to a control that never leaves
+  // the row: the Scope control, else Search. Focus elsewhere, such as on a
+  // grid cell that pressed Esc or wherever the user moved it meanwhile, stays.
   const noteFocus = (target: () => HTMLElement | null | undefined) => {
     const had =
       inputModality.last() === "keyboard" ? document.activeElement : null;
@@ -1554,7 +1555,13 @@ export function App(props: {
         if (laidOut(had)) return;
         const now = document.activeElement;
         if (now && now !== document.body && now !== had) return;
-        const control = target();
+        const control = [
+          target(),
+          scopeControl(),
+          document.querySelector<HTMLElement>(
+            ".app-header .search-slot :is(input, button)",
+          ),
+        ].find(laidOut);
         if (control?.closest(".tag-strip")) setScopeCollapse(expandToolbar);
         control?.focus();
       });
@@ -1700,7 +1707,8 @@ export function App(props: {
   // Leave the Archive by key hands focus to the control that takes the Archive
   // control's slot: the filter summary below 860px, from 860px the order
   // group's Tab stop, else the Window group's while a Feed Scope locks the
-  // order (#193).
+  // order (#193). The settle falls back as `noteFocus` says when the fit has
+  // hidden that control, as an open Search does the segments from 860px.
   const archiveSlot = () =>
     document.querySelector<HTMLElement>(
       compactDisplayControls()
