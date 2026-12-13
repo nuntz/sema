@@ -6,6 +6,7 @@ import {
 } from "../src/viewport";
 import { animationsFinished } from "./animations";
 import {
+  type GridAPI,
   itemCounts,
   scopeNameFit,
   stubGridAPI,
@@ -69,6 +70,7 @@ const scopes = {
 async function openGrid(
   page: Page,
   profile: (typeof scopes)[keyof typeof scopes],
+  answer?: GridAPI["answer"],
 ) {
   await stubGridAPI(page, {
     profile,
@@ -76,6 +78,7 @@ async function openGrid(
     counts: () => itemCounts(feeds),
     items: () => [item("Verge one", "verge"), item("Other one", "other")],
     archive: () => [item("Kept one", "verge")],
+    answer,
   });
   await page.goto("/");
   await expect(page.locator(".grid-scroll")).toBeVisible();
@@ -174,6 +177,45 @@ for (const name of ["a Feed Scope", "a Tag Scope"] as const) {
     await expect(leave).toBeVisible();
   });
 }
+
+// Leave the Archive by key with Search open from 860px renders the segments
+// into their slot, and the fit, which counts them only outside the Archive,
+// takes them out of the row again: focus settles once the fit has, on the
+// Scope control, which never leaves the row (#193).
+test(`Leave the Archive by key with Search open at ${compactHeaderMaxWidth}px settles focus on the Scope control once the segments leave`, async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: compactHeaderMaxWidth, height: 800 });
+  await openGrid(page, scopes["a Tag Scope"], async (_request, url, route) => {
+    if (url.pathname !== "/api/search") return false;
+    await route.fulfill({
+      json: {
+        matches: { window: [], archive: [] },
+        related: { window: [], archive: [] },
+        semantic_available: true,
+      },
+    });
+    return true;
+  });
+  await page.keyboard.press("Shift+A");
+  const header = page.locator(".app-header");
+  const leave = header.getByRole("button", { name: "Leave the Archive" });
+  await expect(leave).toBeVisible();
+  await header.getByRole("button", { name: "Search", exact: true }).click();
+  const field = header.getByRole("searchbox", {
+    name: "Search live and Kept Items",
+  });
+  await field.fill("rust");
+  await animationsFinished(header.locator(".search-slot"));
+
+  await leave.focus();
+  await page.keyboard.press("Enter");
+  await expect(leave).toHaveCount(0);
+  await expect(header).toHaveAttribute("data-fit", /\bsegments\b/);
+  await expect(
+    header.getByRole("button", { name: new RegExp(`^Scope to #${longTag}`) }),
+  ).toBeFocused();
+});
 
 test("the Scope's name takes the free room in a wide header", async ({
   page,
@@ -301,6 +343,55 @@ test("the Archive chosen in More by key leaves focus on the Archive control once
   await expect(
     header.getByRole("button", { name: "Archive", exact: true }),
   ).toBeFocused();
+});
+
+// Focus the user moves while the Archive reloads stays where they put it.
+test("a slow Archive chosen in More by key settles focus once, before its reload", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: compactHeaderMaxWidth, height: 800 });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let archiveAsked = false;
+  await openGrid(page, scopes["a Feed Scope"], async (_request, url, route) => {
+    if (url.pathname !== "/api/archive") return false;
+    archiveAsked = true;
+    await held;
+    await route.fulfill({
+      json: { items: [item("Kept one", "verge")], next_cursor: "" },
+    });
+    return true;
+  });
+  const header = page.locator(".app-header");
+  await expect.poll(() => moreState(page)).toEqual({ inRow: [], more: true });
+  await header.getByRole("button", { name: "More" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: /^Theme: / })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    page.getByRole("menuitemcheckbox", { name: "Archive" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => archiveAsked).toBe(true);
+  const archive = header.getByRole("button", { name: "Archive", exact: true });
+  await expect(archive).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  const moved = await page.evaluate(() =>
+    document.activeElement?.getAttribute("aria-label"),
+  );
+  expect(moved).toBeTruthy();
+  release();
+  await expect(page.locator('[data-item-id="Kept one"]')).toBeVisible();
+  await expect(
+    page.locator(".app-header").getByRole("button", {
+      name: moved ?? "",
+      exact: true,
+    }),
+  ).toBeFocused();
+  await expect(archive).not.toBeFocused();
 });
 
 test("the shortcuts of what moved into More keep working", async ({ page }) => {
