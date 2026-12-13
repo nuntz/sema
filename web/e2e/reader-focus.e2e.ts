@@ -293,3 +293,38 @@ test("Play on an article's video keeps focus inside the reader at 1280px", async
   await page.keyboard.press("Tab");
   await expect.poll(() => focusPlace(page)).toMatchObject({ inside: true });
 });
+
+// Keyboard help, the reader's More sheet and the grid's action sheet mount
+// outside the app shell, so the inert shell behind the reader leaves help
+// usable over it: Tab walks help's own controls, and Escape gives the article
+// back its keys (#202, #208).
+for (const width of [390, 1280]) {
+  test(`keyboard help over the reader stays usable while the shell is inert at ${width}px`, async ({
+    page,
+  }) => {
+    const title = await openFirstOfThree(page, width);
+    await page.keyboard.press("?");
+    const help = page.getByRole("dialog", { name: "Keyboard" });
+    await expect(help).toBeVisible();
+    const inHelp: boolean[] = [];
+    for (let press = 0; press < 6; press++) {
+      await page.keyboard.press("Tab");
+      inHelp.push(
+        await help.evaluate((dialog) =>
+          dialog.contains(document.activeElement),
+        ),
+      );
+    }
+    expect(inHelp).toEqual(Array(6).fill(true));
+    const shortcuts = help.getByRole("checkbox");
+    const checked = await shortcuts.isChecked();
+    await shortcuts.click();
+    await expect(shortcuts).toBeChecked({ checked: !checked });
+    await shortcuts.click();
+    await page.keyboard.press("Escape");
+    await expect(help).toHaveCount(0);
+    await expect.poll(() => focusPlace(page)).toMatchObject({ inside: true });
+    await page.keyboard.press("j");
+    await expect(title).toHaveText("Other article");
+  });
+}
