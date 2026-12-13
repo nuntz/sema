@@ -528,7 +528,7 @@ test("compact sheet combines dates and unread and supports dismissal", async ({
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(page.locator(".filter-button")).toHaveAccessibleName(
-    /Today, All items/,
+    /Today, With read Items included/,
   );
   await page.locator(".filter-button").click();
   await page.locator(".action-sheet-layer").click({ position: { x: 5, y: 5 } });

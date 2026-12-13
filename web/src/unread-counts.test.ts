@@ -148,6 +148,63 @@ describe("Unread counts", () => {
     return harness;
   }
 
+  it("follows an Unread toggle once the counts loaded after it arrive", async () => {
+    const { session, unread, requests, cleanup } = await loaded();
+    const before = session.unreadOnly();
+    expect(unread.countedUnreadOnly()).toBe(before);
+    session.setUnreadOnly(!before);
+    const refresh = unread.refresh();
+    await flushMicrotasks();
+    expect(unread.countedUnreadOnly()).toBe(before);
+    requests[1].reply.resolve(counts(4));
+    await refresh;
+    expect(unread.countedUnreadOnly()).toBe(!before);
+    cleanup();
+  });
+
+  // The counts on hand hold both the unread and the all count, so the strip
+  // can rank by the new setting from them rather than hold the old one until
+  // a later refresh lands.
+  it("follows an Unread toggle at once when the counts loaded after it fail", async () => {
+    const { session, unread, requests, errors, cleanup } = await loaded();
+    const before = session.unreadOnly();
+    session.setUnreadOnly(!before);
+    const refresh = unread.refresh();
+    await flushMicrotasks();
+    expect(unread.countedUnreadOnly()).toBe(before);
+    const failure = new Error("offline");
+    requests[1].reply.reject(failure);
+    await refresh;
+    expect(errors).toHaveBeenCalledWith(failure);
+    expect(unread.countedUnreadOnly()).toBe(!before);
+    cleanup();
+  });
+
+  // A failed refresh leaves the strip on the setting it was taken for, so
+  // the next toggle still holds the strip until its own counts arrive,
+  // rather than re-ranking at once and again when they land.
+  it.each([
+    ["a background refresh", false],
+    ["a toggle's refresh", true],
+  ])("holds the next Unread toggle after %s fails", async (_name, toggled) => {
+    const { session, unread, requests, cleanup } = await loaded();
+    if (toggled) session.setUnreadOnly(!session.unreadOnly());
+    const failed = unread.refresh();
+    await flushMicrotasks();
+    requests[1].reply.reject(new Error("offline"));
+    await failed;
+    const before = session.unreadOnly();
+    expect(unread.countedUnreadOnly()).toBe(before);
+    session.setUnreadOnly(!before);
+    const refresh = unread.refresh();
+    await flushMicrotasks();
+    expect(unread.countedUnreadOnly()).toBe(before);
+    requests[2].reply.resolve(counts(4));
+    await refresh;
+    expect(unread.countedUnreadOnly()).toBe(!before);
+    cleanup();
+  });
+
   it("ignores a delayed reply superseded by a later refresh", async () => {
     const { unread, requests, cleanup } = await loaded();
     const older = unread.refresh();

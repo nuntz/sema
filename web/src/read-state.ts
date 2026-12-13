@@ -82,6 +82,10 @@ export function createReadState(
   let markBelowInFlight = false;
   const pendingRead = new PendingReads();
   const readFlushes = new Set<Promise<void>>();
+  // The subset of readFlushes that flushRead started: a caller finding
+  // nothing pending waits for these only, never for an opened Item's Read or
+  // an Undo's write.
+  const pendingFlushes = new Set<Promise<void>>();
 
   // The Feed and arrival time a Read is counted under, kept for each Item
   // Read has adjusted so Undo can reverse it.
@@ -208,7 +212,14 @@ export function createReadState(
     globalThis.clearTimeout(readTimer);
     readTimer = undefined;
     const ids = [...pendingRead];
-    if (ids.length === 0) return Promise.resolve();
+    // With nothing pending, still wait for the pending Reads' flushes in
+    // flight, so a caller that awaits this before reading state runs after
+    // an earlier caller whose flush is still writing (an Archive key pressed
+    // during another's slow flush, #191). Other Read writes, such as an
+    // opened Item's, don't hold it up.
+    if (ids.length === 0) {
+      return Promise.all([...pendingFlushes]).then(() => undefined);
+    }
     setUndo((current) => (current?.gridSnapshot ? current : { ids }));
     const previousWrites = [...readFlushes];
     const operation = pendingRead
@@ -224,8 +235,10 @@ export function createReadState(
       })
       .finally(() => {
         readFlushes.delete(operation);
+        pendingFlushes.delete(operation);
       });
     readFlushes.add(operation);
+    pendingFlushes.add(operation);
     return operation;
   };
 

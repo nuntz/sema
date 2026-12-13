@@ -20,15 +20,20 @@ import {
   mergeBehaviourEvent,
 } from "./behaviour-events";
 import { AppHeader } from "./components/AppHeader";
-import { Icon } from "./components/Icon";
+import { Icon, type IconName } from "./components/Icon";
 import {
   ThemeToggle,
   themeToggleIcon,
   themeToggleLabel,
 } from "./components/ThemeToggle";
-import { Tooltip } from "./components/Tooltip";
+import { Tooltip, TooltipBubble } from "./components/Tooltip";
 import { UpdateNotice } from "./components/UpdateNotice";
-import type { PauseReason } from "./countdown";
+import { formatCount } from "./count-label";
+import {
+  createPausableCountdown,
+  type PauseReason,
+  UNDO_MS,
+} from "./countdown";
 import { storyCursorID } from "./cursor";
 import { pastLiveWindow } from "./expiry";
 import { feedbackEligibility, feedbackPatch } from "./feedback";
@@ -74,6 +79,7 @@ import { FilterSheet } from "./ui/FilterSheet";
 import {
   filterSummaryDescription,
   filterSummaryLabel,
+  watchHiddenDeparture,
 } from "./ui/filter-summary";
 import {
   frontPageEntriesForState,
@@ -81,7 +87,9 @@ import {
   readerPlace,
 } from "./ui/front-page";
 import { Grid } from "./ui/Grid";
+import { createGridHeaderFit } from "./ui/grid-header-fit";
 import { HeaderSheet } from "./ui/HeaderSheet";
+import type { MoreControl } from "./ui/header-fit";
 import { ItemSheet } from "./ui/ItemSheet";
 import { KeyboardMap } from "./ui/KeyboardMap";
 import {
@@ -94,6 +102,7 @@ import {
   readCharacterShortcuts,
   scopeShortcuts,
 } from "./ui/keyboard";
+import { MoreMenu } from "./ui/MoreMenu";
 import { NoticeMember, NoticeStack, pauseWhileHeld } from "./ui/NoticeStack";
 import {
   clearOverlays,
@@ -125,6 +134,7 @@ import {
   initialToolbarCollapseState,
   updateToolbarCollapse,
 } from "./ui/toolbar-collapse";
+import { watchTouchPress } from "./ui/touch-press";
 import { VideoStage } from "./ui/VideoStage";
 import { createUnkeepHold } from "./unkeep-hold";
 import { createUnreadCounts } from "./unread-counts";
@@ -133,6 +143,7 @@ import { createVideoDock, expandTarget } from "./video-dock";
 import {
   compactHeaderMaxWidth,
   narrowerThan,
+  phoneViewportQuery,
   smallPhoneMaxWidth,
 } from "./viewport";
 import { listenForWindowReturn } from "./window-activity";
@@ -146,6 +157,28 @@ type ArchivePlace = { version: number; gridIndex: number; itemIndex: number };
  * so the Item Expires once the request is sent. */
 type HeldUnkeep = { item: Item; expires: boolean; place?: ArchivePlace };
 const READER_EXIT_MS = 220;
+/** A row of the grid header's More (#192). */
+interface MoreRow {
+  icon: IconName;
+  name: string;
+  /** The accessible name, where it says more than `name`. */
+  label?: string;
+  keys?: string;
+  shortcut?: string;
+  /** Whether it is on, for a row that toggles. */
+  checked?: boolean;
+}
+/** The small phone's More, which holds all three (#111). */
+const smallPhoneMoreRows: readonly MoreControl[] = [
+  "archive",
+  "theme",
+  "settings",
+];
+/** Whether a control is in the document and laid out, not hidden. */
+const laidOut = (element: Element | null | undefined): element is HTMLElement =>
+  element instanceof HTMLElement &&
+  element.isConnected &&
+  element.getClientRects().length > 0;
 
 export function App(props: {
   signOut(reason: SignOutReason): void;
@@ -232,13 +265,14 @@ export function App(props: {
   const [scopeCollapse, setScopeCollapse] = createSignal(
     initialToolbarCollapseState(),
   );
-  // The update notice follows the Tag strip; whether it slides is settled by
-  // the input behind each collapse or return.
-  const [updateNoticeSlides, setUpdateNoticeSlides] = createSignal(true);
+  // Whether the Tag strip, and the update notice that follows it, slide as the
+  // strip collapses or returns: in place for a key, a slide for a wheel or a
+  // finger, settled by the input behind each change (#195).
+  const [stripSlides, setStripSlides] = createSignal(true);
   createEffect(
     on(
       () => scopeCollapse().collapsed,
-      () => setUpdateNoticeSlides(inputModality.movesOccasionalSurface()),
+      () => setStripSlides(inputModality.movesOccasionalSurface()),
       { defer: true },
     ),
   );
@@ -248,6 +282,16 @@ export function App(props: {
   const compactDisplayControls = createMediaQuery(
     narrowerThan(compactHeaderMaxWidth),
   );
+  const phoneViewport = createMediaQuery(phoneViewportQuery);
+  const [gridHeader, setGridHeader] = createSignal<HTMLElement>();
+  // From 431px the header fits its row by giving up space in order (#192,
+  // #196); below it the small phone's header keeps its own layout.
+  const headerFit = createGridHeaderFit(gridHeader, () => !phoneHeader());
+  // Under touch a header control steps its background on a press (#197).
+  createEffect(() => {
+    const header = gridHeader();
+    if (header) onCleanup(watchTouchPress(header, "button, a"));
+  });
   const [tagFilterOpen, setTagFilterOpen] = createSignal(false);
   const [tagOpenRequest, setTagOpenRequest] =
     createSignal<TagFilterOpenRequest>();
@@ -268,6 +312,20 @@ export function App(props: {
   let searchInput!: HTMLInputElement;
   const pendingEvents = new Map<string, BehaviourEvent>();
   const heartsInFlight = new Set<string>();
+  // A dropped Scope's Undo (#193), offered once the grid has reloaded without
+  // the Scope. It holds the notice stack's one Undo, as a clear's and an
+  // Unkeep's do, for their 8s, and the next grid reload ends it.
+  const [scopeUndo, setScopeUndo] = createSignal<ScopeUndo>();
+  const scopeUndoCountdown = createPausableCountdown(() =>
+    setScopeUndo(undefined),
+  );
+  const discardScopeUndo = () => {
+    scopeUndoCountdown.cancel();
+    setScopeUndo(undefined);
+  };
+  onCleanup(() => scopeUndoCountdown.cancel());
+  // Counts grid reloads, so an Undo offered after one knows if another began.
+  let reloads = 0;
   const session = createItemSession(api, {
     onError: (error, retry) => handleLoadError(error, { retry }),
     changed: () => {
@@ -275,9 +333,12 @@ export function App(props: {
     },
     beforeReload: () => {
       setLoadFailure((current) => (current?.startup ? current : undefined));
-      // A reload ends the Undo: a clear's becomes final, and a held Unkeep is
-      // sent, or the reloaded grid would list its Item as Kept.
+      reloads++;
+      // A reload ends the Undo: a clear's becomes final, a held Unkeep is
+      // sent, or the reloaded grid would list its Item as Kept, and a dropped
+      // Scope stays dropped.
       discardFinishUndo();
+      discardScopeUndo();
       void unkeeps.release();
       setExpandedStoryIDs(new Set<string>());
     },
@@ -514,8 +575,17 @@ export function App(props: {
   const compactControls = createMemo(
     () => compactDisplayControls() && mode() === "live" && !searchActive(),
   );
+  // Whether the filter summary's words yielded past a departure the user
+  // chose, which the dot on its icon then marks (#194).
+  const [departureHidden, setDepartureHidden] = createSignal(false);
+  // An Unread toggle reaches the strip with the counts loaded after it, so
+  // its chips hold still while those load and change once (#195).
   const stripTagOptions = createMemo(() =>
-    feedTagOptions(feedFilters(), unreadCounts.feedCounts(), unreadOnly()),
+    feedTagOptions(
+      feedFilters(),
+      unreadCounts.feedCounts(),
+      unreadCounts.countedUnreadOnly(),
+    ),
   );
   const stripTagKey = createMemo(() => tagSetKey(feedFilters()));
   // Frozen per session so chips never move after a tap; re-ranked only when
@@ -523,7 +593,12 @@ export function App(props: {
   const [stripOrder, setStripOrder] = createSignal<string[]>([]);
   createEffect(
     on(
-      [itemWindow, unreadOnly, stripTagKey, unreadCounts.ready],
+      [
+        itemWindow,
+        unreadCounts.countedUnreadOnly,
+        stripTagKey,
+        unreadCounts.ready,
+      ],
       ([, , , ready]) => {
         if (ready) setStripOrder(rankStripTags(untrack(stripTagOptions)));
       },
@@ -779,7 +854,7 @@ export function App(props: {
         !event.altKey &&
         (event.metaKey || event.ctrlKey) &&
         event.key.toLowerCase() === "z" &&
-        (unkeeps.held() || finishUndo()) &&
+        (unkeeps.held() || finishUndo() || scopeUndo()) &&
         view() === "grid" &&
         allowsAppShortcut("undo", keyboard())
       ) {
@@ -1239,6 +1314,7 @@ export function App(props: {
   // Unkeep holds the one Undo, so a clear's becomes final.
   const holdUnkeep = (item: Item) => {
     discardFinishUndo();
+    discardScopeUndo();
     replaceItem(item.item_id, feedbackPatch(item, "unkeep") ?? {});
     setHeartCount((count) => Math.max(0, count - 1));
     unkeeps.hold({
@@ -1266,7 +1342,7 @@ export function App(props: {
   // u, Ctrl+Z and the toast's Undo undo what the Undo toast shows; with no
   // toast, u undoes the live grid's last read batch.
   const undoLatest = () => {
-    if (undoUnkeep()) return;
+    if (undoUnkeep() || undoScope()) return;
     if (mode() === "live") undoLast();
   };
 
@@ -1451,45 +1527,115 @@ export function App(props: {
   const toggleOrder = () =>
     selectOrder(order() === "chrono" ? "interest" : "chrono");
 
-  const applyTag = async (tag: string) => {
-    const nextScope: GridScope = tag ? { kind: "tag", value: tag } : null;
-    if (sameGridScope(scope(), nextScope)) return;
-    await flushRead();
-    setScope(nextScope);
-    closeReader();
-    setProfile((current) =>
-      current
-        ? {
-            ...current,
-            tag_pref: tag,
-            ...(tag ? { feed_pref: "" } : {}),
-          }
-        : current,
-    );
-    api.patchMe({ tag_pref: tag }).catch(handleError);
-    await reload(order(), unreadOnly(), mode(), nextScope);
+  // A Scope change by key whose control goes with it (the chip's ×, a picker
+  // choice, a Tag strip chip) leaves focus on the Scope control as it now
+  // stands: the chip's body when scoped, else the Scope trigger, which below
+  // 860px is the Tag strip's `#` (#193).
+  const scopeControl = () =>
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        ".app-header :is(.tag-chip-body, .tag-trigger), .tag-strip__chip--hash",
+      ),
+    ].find(laidOut);
+  // Notes, as a change by key begins and before any await, whether focus is
+  // on a control the change can take with it: the header's (its picker and
+  // More included), the Tag strip's, or the Undo that brings a Scope back.
+  // Returns the settle to call once the change has rendered; with focus
+  // anywhere else, such as on a grid cell whose reload takes it, the settle
+  // does nothing. It waits a microtask, which runs after the header's fit has
+  // refit the row the change rendered (the change's first mutation queued the
+  // fit's MutationObserver ahead of it). If the noted control went with the
+  // change, removed or hidden by the fit, and focus fell to the page, focus
+  // moves to `target`'s control, or, when the fit has hidden that one too, to
+  // a control that never leaves the row: the Scope control, else Search.
+  const noteFocus = (target: () => HTMLElement | null | undefined) => {
+    const had =
+      inputModality.last() === "keyboard" ? document.activeElement : null;
+    if (
+      !(had instanceof HTMLElement) ||
+      !had.closest(".app-header, .tag-strip, .finish-undo-toast")
+    )
+      return () => {};
+    return () =>
+      queueMicrotask(() => {
+        if (laidOut(had)) return;
+        const now = document.activeElement;
+        if (now && now !== document.body && now !== had) return;
+        const control = [
+          target(),
+          scopeControl(),
+          document.querySelector<HTMLElement>(
+            ".app-header .search-slot :is(input, button)",
+          ),
+        ].find(laidOut);
+        if (control?.closest(".tag-strip")) setScopeCollapse(expandToolbar);
+        control?.focus();
+      });
   };
 
-  const applyFeed = async (feedID: string) => {
-    const nextScope: GridScope = feedID
-      ? { kind: "feed", value: feedID }
-      : null;
-    if (sameGridScope(scope(), nextScope)) return;
+  // Reloads the grid in `nextScope`. A Scope dropped by the user, by any
+  // route, offers its Undo once the grid has reloaded without it, unless
+  // another reload began meanwhile; a lapse sets the Scope by itself and
+  // offers none (#193).
+  const reloadScope = async (dropped: GridScope, nextScope: GridScope) => {
+    const reloaded = reload(order(), unreadOnly(), mode(), nextScope);
+    const started = reloads;
+    await reloaded;
+    if (!dropped || started !== reloads) return;
+    setScopeUndo({ dropped });
+    scopeUndoCountdown.start(UNDO_MS);
+  };
+
+  // Brings a dropped Scope back and saves it to the profile again. The toast
+  // goes at once; the Scope's reload, which ends the Undo, follows.
+  const undoScope = () => {
+    const offer = scopeUndo();
+    if (!offer) return false;
+    // Applied first, so focus on the toast's Undo is noted before it goes.
+    void applyScope(offer.dropped);
+    discardScopeUndo();
+    return true;
+  };
+
+  // Sets `nextScope` and saves `saved`, its Tag or Feed preference; a Scope
+  // set clears the other preference in the profile held here, as the server
+  // does.
+  const changeScope = async (
+    nextScope: GridScope,
+    saved: { tag_pref: string } | { feed_pref: string },
+  ) => {
+    const settleFocus = noteFocus(scopeControl);
+    if (sameGridScope(scope(), nextScope)) {
+      // The picker closes after its choice, within this task, so the settle's
+      // microtask finds it gone.
+      settleFocus();
+      return;
+    }
     await flushRead();
+    const dropped = nextScope ? null : scope();
     setScope(nextScope);
+    settleFocus();
     closeReader();
     setProfile((current) =>
       current
         ? {
             ...current,
-            feed_pref: feedID,
-            ...(feedID ? { tag_pref: "" } : {}),
+            ...(nextScope ? { tag_pref: "", feed_pref: "" } : {}),
+            ...saved,
           }
         : current,
     );
-    api.patchMe({ feed_pref: feedID }).catch(handleError);
-    await reload(order(), unreadOnly(), mode(), nextScope);
+    api.patchMe(saved).catch(handleError);
+    await reloadScope(dropped, nextScope);
   };
+
+  const applyTag = (tag: string) =>
+    changeScope(tag ? { kind: "tag", value: tag } : null, { tag_pref: tag });
+
+  const applyFeed = (feedID: string) =>
+    changeScope(feedID ? { kind: "feed", value: feedID } : null, {
+      feed_pref: feedID,
+    });
 
   const applyScope = (nextScope: GridScope) => {
     if (nextScope?.kind === "tag") return applyTag(nextScope.value);
@@ -1564,10 +1710,45 @@ export function App(props: {
     await leaveFeedsAndSettings();
   };
 
-  const toggleArchive = async () => {
+  // An Archive mode change by key hands focus to the control that takes the
+  // slot of the one it removed (#193). Leaving, that is the filter summary
+  // below 860px, from 860px the order group's Tab stop, else the Window
+  // group's while a Feed Scope locks the order; entering, the Archive
+  // control's × in the same slot, or `entered` where the change took another
+  // control, as it can More. The settle falls back as `noteFocus` says when
+  // the fit has hidden that control, as an open Search does the segments from
+  // 860px.
+  const archiveSlot = () =>
+    document.querySelector<HTMLElement>(
+      compactDisplayControls()
+        ? ".app-header .header-filter-summary"
+        : ".app-header .header-display-controls .segmented__item[tabindex='0']:not(:disabled)",
+    );
+  // The target reads the mode as the settle runs, after the change.
+  const noteModeFocus = (entered?: () => HTMLElement | null) =>
+    noteFocus(() =>
+      mode() === "live"
+        ? archiveSlot()
+        : (entered?.() ??
+          document.querySelector<HTMLElement>(
+            ".app-header .archive-chip__close",
+          )),
+    );
+
+  // Goes to `wanted`, or toggles the mode without it. The mode it changes
+  // from is read once the pending Reads have flushed, so a second press
+  // during a slow flush builds on the first: Shift+A twice enters and leaves,
+  // g → r twice stays in.
+  const toggleArchive = async (
+    entered?: () => HTMLElement | null,
+    wanted?: "archive",
+  ) => {
+    const settleFocus = noteModeFocus(entered);
     await flushRead();
-    const next = mode() === "live" ? "archive" : "live";
+    const next = wanted ?? (mode() === "live" ? "archive" : "live");
+    if (next === mode()) return;
     setMode(next);
+    settleFocus();
     if (view() === "feeds") closeOverlay("feeds");
     setView("grid");
     closeReader();
@@ -1582,19 +1763,24 @@ export function App(props: {
     }
     if (view() === "feeds") await closeFeedsAndSettings();
     if (command === "archive") {
-      if (mode() !== "archive") await toggleArchive();
+      await toggleArchive(undefined, "archive");
       return;
     }
+    // From the Archive, a Window or Unread command leaves it. Whether it is in
+    // the Archive is read once the pending Reads have flushed, so a command
+    // pressed during another key's slow flush builds on that key's change.
+    const settleFocus = noteModeFocus();
+    await flushRead();
     if (mode() === "archive") {
-      await flushRead();
       if (command === "unread") setUnreadOnly(!unreadOnly());
       else setItemWindow(command);
       setMode("live");
+      settleFocus();
       await reload();
-    } else {
-      if (command === "unread") await toggleUnread();
-      else await selectWindow(command);
+      return;
     }
+    if (command === "unread") await toggleUnread();
+    else await selectWindow(command);
   };
 
   const changeCharacterShortcuts = (enabled: boolean) => {
@@ -1673,6 +1859,97 @@ export function App(props: {
           </Tooltip>
         )}
       </div>
+    );
+  };
+
+  // What More holds: below 431px Archive, the theme toggle and Feeds &
+  // settings, which that header never shows, in the order its sheet has
+  // always listed them (#111); wider, only what the header's fit moved into
+  // it, in the order it moved, so More shows only once something has (#192).
+  const moreRows = createMemo<readonly MoreControl[]>(() =>
+    phoneHeader() ? smallPhoneMoreRows : headerFit().moved,
+  );
+  createEffect(() => {
+    if (moreRows().length === 0) setHeaderMenu();
+  });
+  // Each row of More: what it shows, its keys from 724px under a fine
+  // pointer, and for Archive, whether it is on.
+  const moreRow = (row: MoreControl): MoreRow => {
+    const preference = props.theme.preference();
+    const rows: Record<MoreControl, MoreRow> = {
+      theme: {
+        icon: themeToggleIcon(preference),
+        name: `Theme: ${preference}`,
+        label: themeToggleLabel(preference),
+      },
+      archive: {
+        icon: "archive",
+        name: "Archive",
+        keys: "g → r · Shift+A",
+        shortcut: "Shift+A",
+        checked: mode() === "archive",
+      },
+      settings: { icon: "settings", name: "Feeds & settings", keys: "g → s" },
+    };
+    return rows[row];
+  };
+  // More goes with a choice of Archive or Feeds & settings. One made by key
+  // hands focus back to More, as Escape does, and to the Archive control in
+  // the row if the change empties More, as the fit applies and not after the
+  // Archive's reload (#193).
+  const runMoreRow = (row: MoreControl) => {
+    if (row === "theme") return props.theme.cyclePreference();
+    setHeaderMenu();
+    if (inputModality.last() === "keyboard")
+      moreButton?.focus({ preventScroll: true });
+    if (row === "settings") return openFeedsAndSettings();
+    return toggleArchive(() =>
+      document.querySelector<HTMLElement>(".app-header .archive-toggle"),
+    );
+  };
+  // Below 724px More is the action sheet, its rows as they were (#111).
+  const moreSheetRow = (row: MoreControl) => (
+    <button
+      type="button"
+      classList={{ selected: moreRow(row).checked === true }}
+      aria-pressed={moreRow(row).checked}
+      aria-label={moreRow(row).label}
+      onClick={() => void runMoreRow(row)}
+    >
+      <Icon name={moreRow(row).icon} size={18} />
+      <span>{moreRow(row).name}</span>
+    </button>
+  );
+  // From 724px a row shows its keys as a Tooltip does, under a fine pointer.
+  const moreMenuRow = (row: MoreControl) => {
+    const content = (
+      <>
+        <Icon name={moreRow(row).icon} size={16} />
+        <span>{moreRow(row).name}</span>
+        <Show when={moreRow(row).keys}>{(keys) => <kbd>{keys()}</kbd>}</Show>
+      </>
+    );
+    const label = () => moreRow(row).label ?? moreRow(row).name;
+    return moreRow(row).checked === undefined ? (
+      <button
+        type="button"
+        role="menuitem"
+        aria-label={label()}
+        onClick={() => void runMoreRow(row)}
+      >
+        {content}
+      </button>
+    ) : (
+      <button
+        type="button"
+        role="menuitemcheckbox"
+        aria-checked={moreRow(row).checked}
+        aria-label={label()}
+        aria-keyshortcuts={moreRow(row).shortcut}
+        onClick={() => void runMoreRow(row)}
+      >
+        {content}
+      </button>
     );
   };
 
@@ -1755,6 +2032,7 @@ export function App(props: {
           }}
         >
           <AppHeader
+            ref={setGridHeader}
             view="grid"
             onHome={() => void backToTop()}
             tooltipDisabled={headerTooltipDisabled()}
@@ -1774,46 +2052,66 @@ export function App(props: {
               </span>
               <div class="header-display-controls">
                 <div class="header-segments">
+                  {/* A Feed Scope locks the order to Latest: only Front Page
+                      is disabled, so Latest keeps its active look, and the
+                      group keeps no Tab stop (#100, #197). */}
+                  <span id="order-lock-reason" class="sr-only">
+                    {orderLockReason}
+                  </span>
                   <div
                     class="segmented segmented-control"
                     role="radiogroup"
                     aria-label="Item order"
-                    aria-disabled={feedScoped()}
                     onFocusOut={orderSegments.onFocusOut}
                     onKeyDown={orderSegments.onKeyDown}
-                    title={
-                      feedScoped()
-                        ? "Latest only while scoped to a Feed"
-                        : undefined
-                    }
                   >
                     <button
                       type="button"
-                      class="segmented__item"
+                      class="segmented__item has-tooltip"
                       classList={{ active: gridOrder() === "interest" }}
                       role="radio"
                       aria-checked={gridOrder() === "interest"}
-                      tabIndex={orderSegments.tabIndex("interest")}
+                      aria-label="Front Page"
+                      aria-describedby={
+                        feedScoped() ? "order-lock-reason" : undefined
+                      }
+                      tabIndex={
+                        feedScoped() ? -1 : orderSegments.tabIndex("interest")
+                      }
                       disabled={feedScoped()}
                       onFocus={() => orderSegments.onFocus("interest")}
-                      title="Toggle order (t)"
                       onClick={() => void selectOrder("interest")}
                     >
                       <span>Front Page</span>
+                      <Show when={!headerTooltipDisabled()}>
+                        <TooltipBubble
+                          name={feedScoped() ? orderLockReason : "Front Page"}
+                          shortcut={feedScoped() ? undefined : "t"}
+                          visualOnly
+                        />
+                      </Show>
                     </button>
                     <button
                       type="button"
-                      class="segmented__item"
+                      class="segmented__item has-tooltip"
                       classList={{ active: gridOrder() === "chrono" }}
                       role="radio"
                       aria-checked={gridOrder() === "chrono"}
-                      tabIndex={orderSegments.tabIndex("chrono")}
-                      disabled={feedScoped()}
+                      aria-label="Latest"
+                      tabIndex={
+                        feedScoped() ? -1 : orderSegments.tabIndex("chrono")
+                      }
                       onFocus={() => orderSegments.onFocus("chrono")}
-                      title="Toggle order (t)"
                       onClick={() => void selectOrder("chrono")}
                     >
                       <span>Latest</span>
+                      <Show when={!headerTooltipDisabled()}>
+                        <TooltipBubble
+                          name="Latest"
+                          shortcut={feedScoped() ? undefined : "t"}
+                          visualOnly
+                        />
+                      </Show>
                     </button>
                   </div>
                   <div
@@ -1827,16 +2125,23 @@ export function App(props: {
                       {(option) => (
                         <button
                           type="button"
-                          class="segmented__item"
+                          class="segmented__item has-tooltip"
                           classList={{ active: itemWindow() === option.value }}
                           role="radio"
                           aria-checked={itemWindow() === option.value}
+                          aria-label={option.label}
                           tabIndex={windowSegments.tabIndex(option.value)}
                           onFocus={() => windowSegments.onFocus(option.value)}
-                          title={`${option.label} (${scopeShortcuts[option.value]})`}
                           onClick={() => void selectWindow(option.value)}
                         >
                           <span>{option.label}</span>
+                          <Show when={!headerTooltipDisabled()}>
+                            <TooltipBubble
+                              name={option.label}
+                              shortcut={scopeShortcuts[option.value]}
+                              visualOnly
+                            />
+                          </Show>
                         </button>
                       )}
                     </For>
@@ -1894,10 +2199,18 @@ export function App(props: {
                       gridOrder(),
                       itemWindow(),
                       unreadOnly(),
+                      feedScoped(),
                     )}
                   >
                     {(label) => (
-                      <span class="header-filter-summary__label">
+                      <span
+                        class="header-filter-summary__label"
+                        ref={(element) =>
+                          onCleanup(
+                            watchHiddenDeparture(element, setDepartureHidden),
+                          )
+                        }
+                      >
                         {label()}
                       </span>
                     )}
@@ -1909,6 +2222,9 @@ export function App(props: {
                   </Show>
                   <Show when={!scope()}>
                     <Icon name="chevron-down" size={13} />
+                  </Show>
+                  <Show when={departureHidden()}>
+                    <i class="header-filter-summary__mark" aria-hidden="true" />
                   </Show>
                 </button>
               </Show>
@@ -2020,9 +2336,9 @@ export function App(props: {
               ref={moreButton}
               type="button"
               class="chrome-icon header-icon-button grid-overflow-trigger"
-              classList={{ "is-hidden": !phoneHeader() }}
+              classList={{ "is-hidden": moreRows().length === 0 }}
               aria-label="More"
-              aria-haspopup="dialog"
+              aria-haspopup={phoneViewport() ? "dialog" : "menu"}
               aria-expanded={headerMenu() === "overflow"}
               onClick={() =>
                 setHeaderMenu((current) =>
@@ -2032,12 +2348,24 @@ export function App(props: {
             >
               <Icon name="menu" size={18} />
             </button>
+            <Show when={headerMenu() === "overflow" && !phoneViewport()}>
+              <MoreMenu
+                label="More options"
+                anchor={() => moreButton}
+                onClose={(restoreFocus) => {
+                  setHeaderMenu();
+                  if (restoreFocus) moreButton?.focus({ preventScroll: true });
+                }}
+              >
+                <For each={moreRows()}>{(row) => moreMenuRow(row)}</For>
+              </MoreMenu>
+            </Show>
           </AppHeader>
           <Show when={compactControls()}>
             <TagStrip
               chips={stripChips()}
-              scope={scope()}
               collapsed={scopeCollapse().collapsed}
+              slides={stripSlides()}
               onTag={(tag) => void applyTag(tag)}
               onOpenPalette={openTagPalette}
             />
@@ -2047,7 +2375,7 @@ export function App(props: {
           >
             <UpdateNotice
               state={updateState() as UpdateState}
-              slides={updateNoticeSlides()}
+              slides={stripSlides()}
               announcedBuilds={announcedUpdateBuilds}
               onReload={() => {
                 void updateNotice?.reload();
@@ -2073,7 +2401,7 @@ export function App(props: {
               onClose={() => setFilterOpen(false)}
             />
           </Show>
-          <Show when={headerMenu() === "overflow"}>
+          <Show when={headerMenu() === "overflow" && phoneViewport()}>
             <HeaderSheet
               class="more-sheet"
               label="More options"
@@ -2083,33 +2411,7 @@ export function App(props: {
               mayAnimate={inputModality.movesOccasionalSurface}
               onClose={() => setHeaderMenu()}
             >
-              <button
-                type="button"
-                classList={{ selected: mode() === "archive" }}
-                aria-pressed={mode() === "archive"}
-                onClick={() => {
-                  setHeaderMenu();
-                  void toggleArchive();
-                }}
-              >
-                <Icon name="archive" size={18} />
-                <span>Archive</span>
-              </button>
-              <button
-                type="button"
-                aria-label={themeToggleLabel(props.theme.preference())}
-                onClick={props.theme.cyclePreference}
-              >
-                <Icon
-                  name={themeToggleIcon(props.theme.preference())}
-                  size={18}
-                />
-                <span>Theme: {props.theme.preference()}</span>
-              </button>
-              <button type="button" onClick={() => openFeedsAndSettings()}>
-                <Icon name="settings" size={18} />
-                <span>Feeds &amp; settings</span>
-              </button>
+              <For each={moreRows()}>{(row) => moreSheetRow(row)}</For>
             </HeaderSheet>
           </Show>
           <Show
@@ -2129,7 +2431,7 @@ export function App(props: {
               }}
               onClick={insertPendingNew}
             >
-              {pendingNew().length} new
+              {`${formatCount(pendingNew().length)} new`}
             </button>
           </Show>
           <Show when={error()}>
@@ -2246,8 +2548,10 @@ export function App(props: {
                   }}
                   onPassed={readState.onPassed}
                   onFinishAndClear={() => {
-                    // The clear takes the Undo, so a held Unkeep is sent.
+                    // The clear takes the Undo, so a held Unkeep is sent and
+                    // a dropped Scope stays dropped.
                     void unkeeps.release();
+                    discardScopeUndo();
                     finishAndClear();
                   }}
                   onReachedEnd={loadMore}
@@ -2437,13 +2741,16 @@ export function App(props: {
             <ToastMember toasts={toasts} onDismiss={dismissToast} />
             <NoticeMember
               name="undo"
-              value={unkeeps.held() ?? finishUndo()}
+              value={unkeeps.held() ?? finishUndo() ?? scopeUndo()}
               announce={(operation) => undoMessage(undoCopy(operation))}
             >
               {(operation) => {
                 // The toast's 8s belong to what it shows.
                 const pause = (reason: PauseReason, on: boolean) => {
-                  if (isUnkeep(operation())) unkeeps.pause(reason, on);
+                  const shown = operation();
+                  if (isUnkeep(shown)) unkeeps.pause(reason, on);
+                  else if (isScopeUndo(shown))
+                    scopeUndoCountdown.pause(reason, on);
                   else readState.pauseUndo(reason, on);
                 };
                 return (
@@ -2556,11 +2863,17 @@ function ToastMember(props: {
   );
 }
 
-/** What the Undo toast holds: a clear, or an Unkeep (#141). */
-type UndoOperation = HeldUnkeep | { count: number };
+/** A dropped Scope, which its Undo brings back (#193). */
+type ScopeUndo = { dropped: Exclude<GridScope, null> };
+
+/** What the Undo toast holds: a clear, an Unkeep (#141), or a dropped Scope. */
+type UndoOperation = HeldUnkeep | ScopeUndo | { count: number };
 
 const isUnkeep = (operation: UndoOperation): operation is HeldUnkeep =>
   "item" in operation;
+
+const isScopeUndo = (operation: UndoOperation): operation is ScopeUndo =>
+  "dropped" in operation;
 
 /** What the Undo toast says: what happened, then what follows from it, if
  * anything. Past its Live Window an Unkept Item Expires once the toast
@@ -2569,6 +2882,7 @@ function undoCopy(operation: UndoOperation): {
   done: string;
   detail?: string;
 } {
+  if (isScopeUndo(operation)) return { done: "Showing all feeds" };
   if (isUnkeep(operation))
     return operation.expires
       ? { done: "Unkept", detail: "Expires when this closes" }
@@ -2619,6 +2933,9 @@ function LoadError(props: { name: string; onRetry(): void }) {
     </section>
   );
 }
+
+/** Why a Feed Scope locks the order, on the locked Front Page (#197). */
+const orderLockReason = "Latest only while scoped to a Feed";
 
 // First run: only a user with no Feeds sees it (#94).
 function ColdStart(props: { signalCount: number; onImport(): void }) {

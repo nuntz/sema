@@ -326,6 +326,8 @@
   --tag-strip-chip-h: 36px;
   --header-chip-bg: #e8e6e1;
   --header-chip-fg: #12160a;
+  /* A pressed part of a bone chip: its bone stepped 14% toward Marker Ink (#197). */
+  --header-chip-pressed-bg: color-mix(in srgb, var(--header-chip-fg) 14%, var(--header-chip-bg));
   --header-summary-muted: rgba(232, 230, 225, 0.6);
   --control-radius: 7px;
   --control-pad-x: 10px;
@@ -353,6 +355,10 @@
   --chrome-font-regular: 400 var(--type-xs)/1 "IBM Plex Mono", monospace;
   --chrome-tracking: 0.01em;
   --wordmark-tracking: -0.02em;
+  /* The wordmark is the logotype, so it keeps its drawn size, --type-md at
+     the default text size, whatever text size the reader sets: at 200% it
+     still ends inside the brand-to-next gap, clear of the next control (#198). */
+  --wordmark-size: 17px;
   --transition: 220ms ease;
   --media-ratio: 16 / 9;
   --media-radius: 8px;
@@ -834,7 +840,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .app-shell { position: relative; height: 100%; display: flex; flex-direction: column; background: var(--bg); }
 .app-mark { height: 44px; min-width: 20px; display: inline-flex; align-items: center; gap: 9px; color: var(--fg-tertiary); text-decoration: none; }
 .app-mark > .icon, .app-mark:hover > .icon { width: 20px; height: 20px; display: block; flex: none; color: currentColor; }
-.app-mark > span { color: var(--fg-primary); font-family: "Instrument Sans", sans-serif; font-size: var(--type-md); font-weight: 600; letter-spacing: var(--wordmark-tracking); }
+.app-mark > span { color: var(--fg-primary); font-family: "Instrument Sans", sans-serif; font-size: var(--wordmark-size); font-weight: 600; letter-spacing: var(--wordmark-tracking); }
 .app-mark:focus-visible { outline: 0; border-radius: 7px; box-shadow: 0 0 0 2px var(--accent); }
 .app-header { position: relative; z-index: 30; height: calc(var(--header-h) + var(--safe-top)); min-height: calc(var(--header-h) + var(--safe-top)); padding: var(--safe-top) var(--header-pad-x) 0; display: flex; align-items: center; gap: 0; background: var(--surface-chrome); font-family: "IBM Plex Mono", monospace; }
 /* The band is drawn over the header's bottom edge; taps pass through it to the controls. */
@@ -870,16 +876,45 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .segmented__item::before { content: ""; position: absolute; inset: var(--segmented-inset) 1px; border-radius: 6px; background: transparent; }
 .segmented__item:first-child::before { left: var(--segmented-inset); }
 .segmented__item:last-child::before { right: var(--segmented-inset); }
-.segmented__item > span { position: relative; }
+.segmented__item > span:not(.tooltip-bubble) { position: relative; }
 .segmented__item:hover { color: var(--chrome-fg-primary); }
 .segmented__item[aria-checked="true"] { color: var(--chrome-segment-active-fg); }
 .segmented__item[aria-checked="true"]::before { background: var(--chrome-segment-active-bg); }
 /* The header stays dark in both themes, so a locked segment dims with the
    chrome's own opacity, not the page's (1 on Proof Paper). */
-.segmented__item:disabled, .segmented__item:disabled:hover { color: var(--chrome-segment-inactive-fg); opacity: var(--chrome-disabled-opacity); }
+/* The locked segment dims its label, not itself, so its Tooltip stays whole. */
+.segmented__item:disabled, .segmented__item:disabled:hover { color: var(--chrome-segment-inactive-fg); cursor: default; }
+.segmented__item:disabled > span:not(.tooltip-bubble) { opacity: var(--chrome-disabled-opacity); }
 .segmented__item:focus-visible, .filter-button:focus-visible, .chrome-icon:focus-visible, .header-segments .chrome-btn:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--accent-loud); }
 .filter-button { white-space: nowrap; }
 .header-spacer { min-width: 8px; flex: 1; }
+/* The header's fit (#192, web/src/ui/grid-header-fit.ts): each step it takes
+   is a token of data-fit. While Search is open from 860px the order, Window
+   and Unread controls leave, keeping the brand-to-next gap in the spacer; the
+   theme toggle, Archive and Feeds & settings move into More, which shows only
+   then and sits at the row's end. "measure" shows More while the fit reads it.
+   From 431 to 859px the same steps apply, less the segments' (#196). */
+.app-header[data-fit~="segments"] .header-display-controls { display: none; }
+.app-header[data-fit~="segments"] .header-spacer { min-width: calc(var(--brand-to-next) + 8px); }
+.app-header[data-fit~="theme"] .tooltip-wrap:has(> .theme-toggle), .app-header[data-fit~="archive"] .tooltip-wrap:has(> .archive-toggle), .app-header[data-fit~="settings"] .tooltip-wrap:has(> .settings-trigger) { display: none; }
+/* The divider before the theme toggle and Feeds & settings goes with the last
+   of them (#196). */
+.app-header[data-fit~="settings"] .header-tools-divider { display: none; }
+.app-header[data-fit~="measure"] .grid-overflow-trigger.is-hidden { display: flex !important; }
+.app-header:is([data-fit~="more"], [data-fit~="measure"]) .tooltip-wrap + .grid-overflow-trigger { margin-left: var(--group-gap-icon); }
+/* With Feeds & settings and the divider gone, More follows the tools. */
+.app-header[data-fit~="settings"] .tooltip-wrap + .grid-overflow-trigger { margin-left: var(--group-gap-icon); }
+/* More from 724px: a menu under its button, drawn as the header's other menus. */
+.header-more-menu { position: absolute; top: calc(100% + 6px); right: var(--header-pad-x); z-index: 40; min-width: 200px; padding: 5px; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--border-control); border-radius: var(--control-radius); background: var(--surface-raised); box-shadow: var(--shadow-menu); }
+.header-more-menu > button { height: 32px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 4px; background: transparent; color: var(--fg-tertiary); font: var(--chrome-font-regular); white-space: nowrap; }
+.header-more-menu > button:hover, .header-more-menu > button:focus-visible { outline: 0; background: var(--menu-item-hover); color: var(--fg-primary); }
+.header-more-menu > button[aria-checked="true"] { color: var(--accent); }
+.header-more-menu .icon { flex: none; color: currentColor; }
+.header-more-menu kbd { margin-left: auto; padding-left: 16px; color: var(--fg-quaternary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; }
+@media (pointer: coarse) {
+  .header-more-menu > button { height: var(--control-h-touch); }
+  .header-more-menu kbd { display: none; }
+}
 .header-tools { flex: none; }
 .header-icon-button { position: relative; }
 .header-icon-button::after { content: ""; position: absolute; inset: -6px; }
@@ -924,9 +959,10 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .search-slot.open { width: var(--search-slot); }
 /* Wide enough from 860px up for the whole placeholder beside the esc hint (#113). */
 @media (min-width: 860px) { :root { --search-slot: 280px; } }
-.search-field { width: var(--search-slot); height: var(--control-h); padding: 0 7px 0 10px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--line-medium); border-radius: 7px; background: var(--surface-sunken); transition: border-color 120ms ease-out, box-shadow 120ms ease-out; }
+/* Its inner spacing is tight enough for the placeholder, in IBM Plex Mono, beside the esc hint in 280px (#192). */
+.search-field { width: var(--search-slot); height: var(--control-h); padding: 0 7px 0 8px; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line-medium); border-radius: 7px; background: var(--surface-sunken); transition: border-color 120ms ease-out, box-shadow 120ms ease-out; }
 .search-field.focused { border-color: var(--accent-wash-55); box-shadow: 0 0 0 1px var(--accent-wash-28); }
-.search-field input { min-width: 0; height: 100%; flex: 1; border: 0; outline: 0; background: transparent; color: var(--fg-primary); font: var(--chrome-font-regular); appearance: none; }
+.search-field input { min-width: 0; height: 100%; padding: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--fg-primary); font: var(--chrome-font-regular); appearance: none; }
 .search-field input::-webkit-search-cancel-button { display: none; }
 .search-field input::placeholder { color: var(--fg-quaternary); }
 .search-field kbd { color: var(--fg-quaternary); font: 400 var(--type-chip)/1 "IBM Plex Mono", monospace; }
@@ -1773,8 +1809,16 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .app-header .header-filter-summary > :not(:first-child) { margin-left: 8px; }
   .header-filter-summary__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .app-header > .grid-tag-filter:not(.is-open) + .header-spacer { min-width: 6px; }
-  .search-open .header-filter-summary { display: none; }
-  .search-open .search-slot.open { min-width: 0; flex: 0 1 auto; }
+  /* The fit reads the summary and the Archive control with their words
+     whole, to take the words off, and counts the tools from their first
+     child: their auto margin is only the words' room (#196). */
+  .app-shell .app-header[data-fit~="measure"] .header-tools { width: max-content; max-width: none; margin-left: 0; flex: none; }
+  /* An open Search takes the row after the brand, as below 431px: the Scope
+     chip, the summary or Archive control, and the icons hide until it closes,
+     and the fit holds what it found for the closed row (#196). */
+  .search-open .app-header:not(.app-header--reader) :is(.grid-tag-filter, .header-spacer, .header-tools > :not(.search-slot), .header-tools-divider, .grid-overflow-trigger), .search-open .app-header:not(.app-header--reader) > .tooltip-wrap:not(:first-child) { display: none; }
+  .search-open .app-header:not(.app-header--reader) .header-tools { margin-left: var(--brand-to-next); flex: 1; }
+  .search-open .app-header .header-tools > .search-slot.open { min-width: 0; margin-left: 0; flex: 1; width: 100%; }
   .search-open .search-field { width: 100%; }
 }
 
@@ -1798,6 +1842,12 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .app-header .archive-chip__close { z-index: 1; width: 22px; }
   .app-header .archive-chip__close::after { inset: -6px 0 -6px -22px; }
   .app-header .header-tools > .archive-chip + .search-slot { margin-left: calc(var(--control-h-touch) - var(--control-h) - var(--group-gap-icon)); }
+  /* Search's 44px button clears the filter summary the same way, and the
+     header's 44px icons reach up and down but not over a neighbour, so the
+     summary's whole box stays its own 44px target and Search keeps its 44px
+     beside More (#194). */
+  .app-header .header-tools > .header-filter-summary + .search-slot { margin-left: calc(var(--control-h-touch) - var(--control-h) - var(--group-gap-icon)); }
+  .app-header:not(.app-header--reader) .header-icon-button::after { inset: -6px 0; }
 }
 
 @media (max-width: 723px) {
@@ -1901,9 +1951,13 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .search-field { height: var(--control-h-touch); }
   .search-field > button { width: var(--control-h-touch); height: var(--control-h-touch); }
   .archive-toggle, .theme-toggle, .settings-trigger, .header-tools-divider { display: none; }
+  /* Their Tooltips' wraps go with them, so no gap is spent on an empty wrap:
+     the room pays for Search clearing the filter summary (#194). */
+  .app-header .tooltip-wrap:has(> :is(.archive-toggle, .theme-toggle, .settings-trigger)) { display: none; }
   .tooltip-bubble { display: none !important; }
   .search-open .app-header > .tooltip-wrap, .search-open .header-display-controls, .search-open .header-spacer, .search-open .grid-tag-filter, .search-open .header-filter-summary, .search-open .archive-toggle, .search-open .settings-trigger, .search-open .header-tools-divider, .search-open .grid-overflow-trigger { display: none; }
   .search-open .header-tools { width: 100%; flex: 1; }
+  .search-open .app-header:not(.app-header--reader) .header-tools { margin-left: 0; }
   .search-open .search-slot.open { width: 100%; flex: 1; }
   .search-open .search-field { width: 100%; }
   .tag-filter-open .app-header > .tooltip-wrap, .tag-filter-open .header-display-controls, .tag-filter-open .header-spacer, .tag-filter-open .search-slot, .tag-filter-open .header-filter-summary, .tag-filter-open .archive-toggle, .tag-filter-open .settings-trigger, .tag-filter-open .header-tools-divider, .tag-filter-open .grid-overflow-trigger { display: none; }
@@ -1934,6 +1988,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
     --type-cell-m: 0.9375rem;
     --type-cell-s: 0.9375rem;
     --type-cell-headline: 0.875rem;
+    /* --type-md on the phone scale, in px, as above. */
+    --wordmark-size: 18px;
   }
   .search-results { padding: 0 14px 34px; }
   .search-cell-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2272,8 +2328,13 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .add-feed-dialog footer button:disabled { opacity: var(--disabled-opacity-muted); }
 
 .grid-tag-filter { position: relative; flex: none; }
+/* The Scope chip sits on no text line, so at large text the line's height
+   never pushes it off the header's centre, out of the header (#198). */
+.grid-tag-filter:not(.is-open) { display: flex; align-items: center; }
 .tag-chip-hash { color: var(--fg-tertiary); font: var(--chrome-font); }
-.tag-chip-name { max-width: 14ch; overflow: hidden; color: var(--fg-primary); font: var(--chrome-font); white-space: nowrap; text-overflow: ellipsis; }
+/* From 431px the header's fit sets the name's width (#192, #196); below, the
+   name stops at 14 characters. */
+.tag-chip-name { max-width: var(--scope-name-w, 14ch); overflow: hidden; color: var(--fg-primary); font: var(--chrome-font); white-space: nowrap; text-overflow: ellipsis; }
 .tag-chip-close .icon { color: currentColor; }
 .active-tag-chip :is(.tag-chip-hash, .tag-chip-name), .active-tag-chip:hover .icon { color: currentColor; }
 .header-filter-summary { position: relative; padding: 0 8px; gap: 8px; background: transparent; box-shadow: none; color: var(--chrome-fg-primary); }
@@ -2281,6 +2342,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .app-header .header-filter-summary:hover { background: var(--surface-chrome-hover); color: var(--chrome-fg-primary); }
 .header-filter-summary .icon { color: var(--header-chip-bg); }
 .header-filter-summary .scope-count { margin-left: 0; color: var(--header-summary-muted); }
+/* A departure the user chose is hidden while the words yield: a Marker Lime
+   dot on the icon's top right says the Filter isn't at the launch defaults
+   (#194). It sits out of the flow, so it never moves the words it reports on. */
+.app-header .header-filter-summary > .header-filter-summary__mark { position: absolute; top: calc(50% - 10px); left: 18px; width: 7px; height: 7px; margin: 0; border-radius: 50%; background: var(--accent-loud); box-shadow: 0 0 0 2px var(--surface-chrome); pointer-events: none; }
 /* The header's bone chips: the Scope chip, the one bone object in the live grid's
    header (DESIGN.md), split into a body that opens the picker and a × that shows all
    feeds (#107); and the Archive control, drawn like it, a mono name and a × that
@@ -2302,6 +2367,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .grid-tag-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; width: 284px; max-height: 320px; padding: 5px; overflow: auto; border: 1px solid var(--border-control); border-radius: var(--control-radius); background: var(--surface-raised); box-shadow: var(--shadow-popover); }
 .grid-tag-menu button { width: 100%; height: 32px; padding: 0 8px; display: flex; align-items: center; justify-content: space-between; border-radius: 4px; background: transparent; color: var(--fg-tertiary); font: var(--chrome-font-regular); }
 .grid-tag-menu button.highlighted { background: var(--menu-item-hover); color: var(--fg-primary); }
+/* The current Scope's check, the filter sheet's mark for its choice (#193). */
+.grid-tag-menu button[aria-selected="true"] > .icon { flex: none; color: var(--accent); }
 .grid-tag-menu small { color: var(--fg-quaternary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 .grid-tag-menu .no-tag { height: 32px; padding: 0 8px; display: flex; align-items: center; color: var(--fg-quaternary); font: var(--chrome-font-regular); }
 .grid-scope-heading { height: 24px; padding: 0 8px; display: flex; align-items: center; color: var(--fg-quaternary); font: 500 var(--type-chip)/1 "IBM Plex Mono", monospace; letter-spacing: .07em; text-transform: uppercase; }
@@ -2330,6 +2397,14 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .app-header .header-tools > .grid-tag-filter + .search-slot { margin-left: calc(3 * var(--touch-reach) - var(--group-gap-icon)); }
   .app-header .tooltip-wrap:has(> .theme-toggle) + .tooltip-wrap { margin-left: var(--touch-reach); }
   .app-header .header-tools-divider { margin: 0 calc(var(--touch-reach) - 1px) 0 var(--touch-reach); }
+  /* More, when the fit shows it, ends the icon run: Feeds & settings keeps its
+     outward reach up to it, and More reaches outward in its place (#192). */
+  .app-header:is([data-fit~="more"], [data-fit~="measure"]) .tooltip-wrap + .grid-overflow-trigger { margin-left: calc(2 * var(--touch-reach)); }
+  /* With Feeds & settings and the divider gone, More follows Search, which
+     reaches only inward, and reaches outward itself, so a reach between them
+     keeps their targets apart (#196). */
+  .app-header[data-fit~="settings"] .tooltip-wrap + .grid-overflow-trigger { margin-left: var(--touch-reach); }
+  .app-header .grid-overflow-trigger::after { right: calc(-2 * var(--touch-reach)); left: 0; }
   .header-segments > .chrome-btn, .header-segments > .tooltip-wrap > .chrome-btn, .active-tag-chip .tag-chip-body { position: relative; }
   .segmented__item::after, .header-segments > .chrome-btn::after, .header-segments > .tooltip-wrap > .chrome-btn::after { content: ""; position: absolute; inset: calc(0px - var(--touch-reach)) 0; }
   /* The Scope chip is 30px on desktop and 32px below 860px: percentages reach 44px from either. */
@@ -2339,6 +2414,16 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
      Search after it keeps its 14px outward reach clear of it (#104). */
   .archive-chip__close::after { inset: calc((100% - var(--touch-min)) / 2) 0 calc((100% - var(--touch-min)) / 2) calc(100% - var(--touch-min)); }
   .app-header .header-tools > .archive-chip + .search-slot { margin-left: calc(2 * var(--touch-reach) - var(--group-gap-icon)); }
+}
+@media (pointer: coarse) {
+  /* A press under touch steps the control's background once, the grid
+     cells' 80ms after the finger lands (`data-pressed`, touch-press.ts), and
+     never scales it (#197). A segment's fill is its ::before, the Scope and
+     Archive chips' parts step their bone toward Marker Ink. */
+  .app-header [data-pressed]:not(.segmented__item) { background: var(--surface-chrome-hover); transform: none; }
+  .app-header .segmented__item[data-pressed]::before { background: var(--surface-chrome-hover); }
+  .app-header .segmented__item[aria-checked="true"][data-pressed]::before { background: var(--primary-button-active); }
+  .app-header :is(.active-tag-chip, .archive-chip) [data-pressed] { background: var(--header-chip-pressed-bg); }
 }
 
 /* The desktop reader header under a finger (#120): each control keeps its drawn
@@ -3114,6 +3199,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .grid-top-slot > .error-banner { margin: 0 12px 8px; border-radius: 7px; }
 .tag-strip { position: absolute; top: calc(var(--header-h) + var(--safe-top)); right: 0; left: 0; z-index: 25; height: var(--tag-strip-h); background: var(--bg); transition: transform 160ms ease-out, visibility 160ms; }
 .tag-strip--collapsed { transform: translateY(-100%); visibility: hidden; pointer-events: none; }
+.tag-strip[data-instant] { transition: none; }
 .tag-strip__scroller { height: 100%; padding: 0 12px; display: flex; align-items: center; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
 .tag-strip__scroller::-webkit-scrollbar { display: none; }
 .tag-strip__chip { position: relative; height: var(--tag-strip-chip-h); padding: 0 11px; display: inline-flex; align-items: center; gap: 7px; flex: none; border: 1px solid var(--border-control); border-radius: var(--control-radius); background: var(--surface-raised); color: var(--fg-primary); font: var(--chrome-font); white-space: nowrap; }

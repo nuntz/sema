@@ -9,6 +9,10 @@ export const alarm = {
   light: "rgb(187, 44, 57)",
 } as const;
 
+/** Marker Lime as a computed colour (`--accent-loud`), the same in both
+ * themes. */
+export const markerLime = "rgb(214, 242, 75)";
+
 /** theme-color over a screen with no chrome on top: the page (`--bg`). */
 export const pageThemeColor = { light: "#edebe6", dark: "#0b0c0e" } as const;
 

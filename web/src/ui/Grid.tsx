@@ -100,6 +100,7 @@ import {
   type LongPressGesture,
   longPressReady,
   moveLongPress,
+  PRESS_DELAY_MS,
 } from "./touch-gestures";
 
 interface GridProps {
@@ -561,7 +562,7 @@ function GridContent(props: GridProps) {
     const id = cursorID(item, story);
     pressTimer = window.setTimeout(() => {
       if (longPress && !longPress.cancelled) setPressedID(id);
-    }, 80);
+    }, PRESS_DELAY_MS);
     longPressTimer = window.setTimeout(() => {
       if (
         longPress &&
