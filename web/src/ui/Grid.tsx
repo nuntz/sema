@@ -886,8 +886,7 @@ function GridContent(props: GridProps) {
         }
         const target = mountedCell(id);
         if (!target) {
-          if (framesLeft > 0)
-            requestAnimationFrame(() => land(framesLeft - 1));
+          if (framesLeft > 0) requestAnimationFrame(() => land(framesLeft - 1));
           return;
         }
         target.scrollIntoView({ block: "nearest", inline: "nearest" });
