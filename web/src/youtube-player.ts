@@ -12,7 +12,7 @@ export interface VideoPlayer {
 export type PlaybackState = "playing" | "paused" | "ended" | "buffering";
 /**
  * Why a video can't play here: YouTube refused the embed, the device is
- * offline, or YouTube gave no answer within 15s.
+ * offline before the player is ready, or YouTube gave no answer within 15s.
  */
 export type VideoFailure = "refused" | "offline" | "timeout";
 /** What a pause or play asks for, before YouTube reports it. */
@@ -130,6 +130,9 @@ export function createVideoPlayer(
     if (!ready) {
       ready = true;
       clearTimeout(timeout);
+      // A ready player rides out a drop: YouTube's own player shows its
+      // buffering or error, and failing would lose the iframe and position.
+      window.removeEventListener("offline", offline);
       if (pendingSeek !== undefined) command("seekTo", [pendingSeek, true]);
       pendingSeek = undefined;
       // Autoplay is no request: if YouTube blocks it, the first Space must play.

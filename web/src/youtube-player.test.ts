@@ -178,6 +178,23 @@ it.each([
   },
 );
 
+// Once ready, YouTube's own player shows buffering or its error through a
+// drop; failing would remove the iframe and lose the position for good (#213).
+it("keeps a ready player through going offline", () => {
+  const { player, frame, listeners, loads, message, onFailure } = setup();
+  loads.get("load")?.();
+  message({ event: "onReady" });
+  listeners.get("offline")?.({});
+  vi.advanceTimersByTime(15_000);
+  message({ event: "infoDelivery", info: { currentTime: 92, playerState: 1 } });
+  expect(onFailure).not.toHaveBeenCalled();
+  expect(frame.remove).not.toHaveBeenCalled();
+  expect(player.position()).toBe(92);
+  expect(frame.dataset.seconds).toBe("92");
+  player.destroy();
+  expect(frame.remove).toHaveBeenCalledTimes(1);
+});
+
 it("fails as offline without loading when it starts offline", async () => {
   vi.stubGlobal("navigator", { onLine: false });
   const onFailure = vi.fn();
