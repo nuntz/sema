@@ -1466,6 +1466,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .reader-scroll { flex: 1; overflow: auto; overscroll-behavior-y: none; touch-action: pan-y pinch-zoom; transition: transform 200ms cubic-bezier(.2, .75, .2, 1); }
 .reader-scroll:focus { outline: none; }
 .reader-scroll.swiping { transition: none; }
+/* Pinched in, a sideways drag pans the zoomed page rather than swiping (#204). */
+.reader-scroll.zoomed { touch-action: pan-x pan-y pinch-zoom; }
 /* Long words and URLs wrap inside the measure (#117); `break-word` leaves min-content alone, so a wide table still scrolls. */
 .article { width: min(640px, calc(100% - 44px)); margin: 0 auto; padding: 56px 0 64px; overflow-wrap: break-word; }
 .article-kicker { margin-bottom: 14px; color: var(--fg-quaternary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; letter-spacing: 0.07em; }

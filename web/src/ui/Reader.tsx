@@ -808,8 +808,9 @@ export function Reader(props: ReaderProps) {
   };
 
   const onTouchStart = (event: TouchEvent) => {
-    // A second finger makes the touch a pinch, which is the browser's (#204).
-    if (event.touches.length > 1) {
+    // A second finger makes the touch a pinch, and a page pinched in pans
+    // under one; either is the browser's (#204).
+    if (event.touches.length > 1 || pinchedIn()) {
       if (swipe) cancelSwipe();
       return;
     }
@@ -831,7 +832,7 @@ export function Reader(props: ReaderProps) {
 
   const onTouchMove = (event: TouchEvent) => {
     if (!swipe) return;
-    if (event.touches.length !== 1) {
+    if (event.touches.length !== 1 || pinchedIn()) {
       cancelSwipe();
       return;
     }
@@ -890,6 +891,17 @@ export function Reader(props: ReaderProps) {
     if (command === "next" && props.canNext) carryToNext();
     else setDragOffset(0);
   };
+
+  /** Whether the page is pinch-zoomed in, so a sideways drag pans it. */
+  const pinchedIn = () => (window.visualViewport?.scale ?? 1) > 1;
+  const [zoomed, setZoomed] = createSignal(pinchedIn());
+  onMount(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const sync = () => setZoomed(pinchedIn());
+    viewport.addEventListener("resize", sync);
+    onCleanup(() => viewport.removeEventListener("resize", sync));
+  });
 
   const cancelSwipe = () => {
     swipe = undefined;
@@ -1552,7 +1564,7 @@ export function Reader(props: ReaderProps) {
       </p>
       <div
         class="reader-scroll"
-        classList={{ swiping: swiping() }}
+        classList={{ swiping: swiping(), zoomed: zoomed() }}
         tabIndex={-1}
         style={{ transform: `translate3d(${dragOffset()}px, 0, 0)` }}
         ref={article}
