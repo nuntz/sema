@@ -294,3 +294,43 @@ test("at 1280 a transparent PNG's backing is Proof Paper once decoded, and none 
     )
     .toEqual([400, 250, 400, 250]);
 });
+
+// A caption that is one long URL wraps inside the caption, rather than being
+// cut off with no way to open it (PD2-20).
+for (const width of [390, 1280]) {
+  test(`at ${width} a caption that is one 300-character URL wraps inside the caption's width`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const url = `https://example.com/${"a".repeat(280)}`.slice(0, 300);
+    expect(url).toHaveLength(300);
+    await openGrid(page, "body", false, "M", {
+      body: `<figure><img src="/media/e2e/lightbox-images/2.svg" width="1600" height="1000" alt=""><figcaption>${url}</figcaption></figure>`,
+    });
+    await page.keyboard.press("i");
+    const caption = page.locator("#lb-caption");
+    await expect(caption).toHaveText(url);
+    await expect
+      .poll(() =>
+        caption.evaluate((element) => {
+          // Every line of the text, inside the caption's box and the view.
+          const box = element.getBoundingClientRect();
+          const text = document.createRange();
+          text.selectNodeContents(element);
+          const lines = Array.from(text.getClientRects());
+          return (
+            lines.length > 1 &&
+            box.left >= 0 &&
+            box.right <= innerWidth &&
+            lines.every(
+              (line) =>
+                line.left >= box.left - 1 && line.right <= box.right + 1,
+            )
+          );
+        }),
+      )
+      .toBe(true);
+    // Wrapped, it is clamped like any long caption, and opens in full.
+    await expect(caption).toHaveAttribute("role", "button");
+  });
+}
