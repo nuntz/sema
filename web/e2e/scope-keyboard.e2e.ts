@@ -364,6 +364,34 @@ for (const [name, keys, archived] of [
   });
 }
 
+// The wait for an earlier key's flush covers only pending Reads' flushes: an
+// Item's own Read write, still in flight, doesn't hold up the next reload.
+test("a slow Read write of one Item doesn't hold up an Unread change", async ({
+  page,
+}) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let writes = 0;
+  const stub = await openGrid(page, 1280, {}, async (_request, url, route) => {
+    if (!/^\/api\/items\/[^/]+\/read$/.test(url.pathname)) return false;
+    writes++;
+    await held;
+    await route.fulfill({ status: 204 });
+    return true;
+  });
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => cellFocused(page)).toBe(true);
+  await page.keyboard.press("m");
+  await expect.poll(() => writes).toBe(1);
+  const requests = stub.itemRequests.length;
+  await page.keyboard.press("g");
+  await page.keyboard.press("u");
+  await expect.poll(() => stub.itemRequests.length).toBeGreaterThan(requests);
+  release();
+});
+
 for (const width of [1280, 390]) {
   test(`at ${width}px, the picker opens on the current Scope, marked, and Enter keeps it`, async ({
     page,
