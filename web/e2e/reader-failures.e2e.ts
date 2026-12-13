@@ -88,4 +88,28 @@ test.describe("offline, Try again names the step it retried", () => {
     await expect(toast(page)).toHaveClass(/\berror\b/);
     await expect(page.getByText("Failed to fetch")).toHaveCount(0);
   });
+
+  test("on a failed load, Sema couldn’t be reached to load the article again", async ({
+    page,
+  }) => {
+    await page.route("**/e2e/unloaded-body.html", (route) =>
+      route.fulfill({ status: 503, body: "" }),
+    );
+    await openOn(page, [
+      item("unloaded", {
+        has_body: true,
+        body_url: "/e2e/unloaded-body.html",
+      }),
+    ]);
+    const note = openReader(page).locator(".original-required");
+    await expect(note.locator("p")).toHaveText("The article didn't load.");
+    await goOffline(page);
+    await note.getByRole("button", { name: "Try again" }).click();
+    await expect(toast(page)).toHaveText(
+      "Couldn’t reach Sema to load the article again.",
+    );
+    await expect(toast(page)).toHaveClass(/\berror\b/);
+    // The note stays, with its Try again, for when the connection is back.
+    await expect(note.getByRole("button", { name: "Try again" })).toBeVisible();
+  });
 });

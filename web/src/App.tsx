@@ -2669,6 +2669,9 @@ export function App(props: {
                       ),
                     );
                 }}
+                onReloadFailed={(caught) =>
+                  toasts.show("error", retryFailureMessage("load", caught))
+                }
                 storySources={readerStorySources()}
                 onOpenMember={openAsOnGrid}
                 onDwell={(itemID, dwellMS) =>

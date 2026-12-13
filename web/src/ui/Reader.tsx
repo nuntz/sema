@@ -119,6 +119,8 @@ interface ReaderProps {
   onSimilar(): void;
   onApplyFeed(): void;
   onRetry(): void;
+  /** Try again on a body that didn't load failed again, with why. */
+  onReloadFailed(error: unknown): void;
   /** One Member per other Source of the Front Page Story this Item belongs
    * to, the Lead's first; empty outside one, so in Chrono order and in the
    * Archive (#123). */
@@ -292,6 +294,8 @@ export function Reader(props: ReaderProps) {
   let carryingNext = false;
   let swipe: SwipeGesture | undefined;
   let touchX = 0;
+  /** The next body load is Try again's, so its failure is told. */
+  let reloading = false;
 
   const displaySummary = createMemo(() =>
     stripSummaryEcho(props.item.summary ?? "", props.item.title),
@@ -325,7 +329,10 @@ export function Reader(props: ReaderProps) {
         case "unloaded":
           return {
             sentence: "The article didn't load.",
-            retry: () => setBodyAttempt((attempt) => attempt + 1),
+            retry: () => {
+              reloading = true;
+              setBodyAttempt((attempt) => attempt + 1);
+            },
           };
         case "extraction":
           // Only the live grid can ask the server to extract it again.
@@ -442,6 +449,8 @@ export function Reader(props: ReaderProps) {
   createEffect(() => {
     const source = bodySource();
     bodyAttempt();
+    const retried = reloading;
+    reloading = false;
     const url = source.url;
     setBody(undefined);
     setBodyFailed(false);
@@ -464,6 +473,7 @@ export function Reader(props: ReaderProps) {
         if (!controller.signal.aborted && error.name !== "AbortError") {
           setBody(undefined);
           setBodyFailed(true);
+          if (retried) props.onReloadFailed(error);
         }
       })
       .finally(() => {
