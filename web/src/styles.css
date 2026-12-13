@@ -233,6 +233,9 @@
   --media-fg-secondary: #c7ccd3;
   --media-fg-tertiary: #a8aeb6;
   --media-surface-raised: #17181a;
+  /* Proof Paper under a Peek's decoded image, so a transparent one's dark
+     lines stay readable on the dark frame (#216). */
+  --media-image-backing: #edebe6;
   --media-rule: #1c1d1f;
   --media-line-heavy: rgba(255, 255, 255, 0.14);
   --media-control-wash: rgba(255, 255, 255, 0.1);
@@ -1504,6 +1507,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .lb-frame[data-pending] { background: var(--media-surface); }
 .lb-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .lb-soft { filter: blur(1.6px); }
+/* Shown only once the image decodes: an opaque image hides it (#216). */
+.lb-image[data-decoded], .lb-sharp { background: var(--media-image-backing); }
 .lb-sharp { animation: lb-fade 120ms linear; }
 .lb-overlay[data-zoom] .lb-frame { cursor: grab; }
 .lb-overlay[data-zoom][data-dragging] .lb-frame { cursor: grabbing; }

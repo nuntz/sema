@@ -1,3 +1,4 @@
+import { deflateSync } from "node:zlib";
 import { openGrid } from "./grid-fixture";
 import { expect, type Page, test } from "./test";
 import { line, touchGesture } from "./touch";
@@ -11,18 +12,33 @@ const second = "/media/e2e-peek/second.svg";
 const flat = (fill: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000"><rect width="1600" height="1000" fill="${fill}"/></svg>`;
 
+/** Answers requests for `path` after `ms`. The flag it returns stays true
+ * until the first answer goes out, so a measurement that ends with it still
+ * true was taken before the image arrived. */
+async function hold(
+  page: Page,
+  path: string,
+  ms: number,
+  answer: { contentType: string; body: string | Buffer },
+) {
+  let held = true;
+  await page.route(`**${path}`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    held = false;
+    await route.fulfill(answer).catch(() => {});
+  });
+  return () => held;
+}
+
 /** Serves the two images, holding the second for `ms`, and opens the Peek on
  * the first. */
 async function openSlowPeek(page: Page, ms: number) {
-  await page.route("**/media/e2e-peek/*.svg", async (route) => {
-    const slow = route.request().url().endsWith(second);
-    if (slow) await new Promise((resolve) => setTimeout(resolve, ms));
-    await route
-      .fulfill({
-        contentType: "image/svg+xml",
-        body: flat(slow ? "#20a040" : "#d02020"),
-      })
-      .catch(() => {});
+  await page.route(`**${first}`, (route) =>
+    route.fulfill({ contentType: "image/svg+xml", body: flat("#d02020") }),
+  );
+  const held = await hold(page, second, ms, {
+    contentType: "image/svg+xml",
+    body: flat("#20a040"),
   });
   await openGrid(page, "image", false, "M", {
     lead: { media_url: first },
@@ -31,6 +47,7 @@ async function openSlowPeek(page: Page, ms: number) {
   await page.keyboard.press("i");
   await expect(page.locator(".lb-counter")).toHaveText("1 / 3");
   await expect.poll(() => shown(page)).toBe("first");
+  return held;
 }
 
 /** Which image is drawn at the centre of where the frame rests, a settling
@@ -66,18 +83,15 @@ async function shown(page: Page) {
 
 /** Polls, through the second image's load, that the frame never draws the
  * first image and shows the Peek's loading state, then the second image. */
-async function expectNoPreviousImage(page: Page) {
-  let done = false;
-  void page
-    .waitForResponse((response) => response.url().endsWith(second))
-    .then(() => {
-      done = true;
-    });
+async function expectNoPreviousImage(page: Page, held: () => boolean) {
+  const progress = page.locator(".lb-frame .lb-progress");
   let polls = 0;
-  while (!done) {
-    expect(await shown(page)).not.toBe("first");
-    if (done) break;
-    await expect(page.locator(".lb-frame .lb-progress")).toBeVisible();
+  while (held()) {
+    const drawn = await shown(page);
+    const loading = await progress.isVisible();
+    if (!held()) break;
+    expect(drawn).not.toBe("first");
+    expect(loading).toBe(true);
     polls++;
   }
   expect(polls).toBeGreaterThan(3);
@@ -92,10 +106,10 @@ test.describe("an image still loading", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 844 });
-    await openSlowPeek(page, 2000);
+    const held = await openSlowPeek(page, 2000);
     await page.keyboard.press("ArrowRight");
     await expect(page.locator(".lb-counter")).toHaveText("2 / 3");
-    await expectNoPreviousImage(page);
+    await expectNoPreviousImage(page, held);
   });
 
   test.describe("under touch at 390", () => {
@@ -104,10 +118,21 @@ test.describe("an image still loading", () => {
     test("by swipe: no previous image shows during the load", async ({
       page,
     }) => {
-      await openSlowPeek(page, 2000);
+      const held = await openSlowPeek(page, 2000);
       await touchGesture(page, [line({ x: 345, y: 422 }, { x: 45, y: 422 })]);
       await expect(page.locator(".lb-counter")).toHaveText("2 / 3");
-      await expectNoPreviousImage(page);
+      // The swipe settles first: the image it lands on is the frame's.
+      await expect
+        .poll(() =>
+          page.locator(".lb-frame").evaluate((frame) => {
+            const element = frame as HTMLElement;
+            return Math.round(
+              element.getBoundingClientRect().left - element.offsetLeft,
+            );
+          }),
+        )
+        .toBe(0);
+      await expectNoPreviousImage(page, held);
     });
   });
 });
@@ -187,3 +212,85 @@ for (const viewport of [
     expect(requested.size).toBeLessThanOrEqual(3 + inView);
   });
 }
+
+/** A 400×250 PNG, transparent but for one dark line across its middle. */
+function transparentPng() {
+  const [width, height] = [400, 250];
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (bytes: Buffer) => {
+    let c = 0xffffffff;
+    for (const byte of bytes) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE(crc(body));
+    return Buffer.concat([length, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 6, 0, 0, 0], 8); // 8-bit RGBA
+  const rows = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 120; y < 130; y++)
+    for (let x = 0; x < width; x++)
+      rows.set([20, 22, 26, 255], y * (width * 4 + 1) + 1 + x * 4);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+// A transparent image's dark lines stay readable: every image gets a Proof
+// Paper backing once it decodes, and none before (PD2-9).
+test("at 1280 a transparent PNG's backing is Proof Paper once decoded, and none before", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  const clear = "/media/e2e-peek/clear.png";
+  const held = await hold(page, clear, 1500, {
+    contentType: "image/png",
+    body: transparentPng(),
+  });
+  await openGrid(page, "body", false, "M", {
+    body: `<p>Article body</p><img src="${clear}" width="400" height="250" alt="A line">`,
+  });
+  await page.keyboard.press("i");
+  const image = page.locator(".lb-frame .lb-image");
+  const backing = () =>
+    image.evaluate((element) => getComputedStyle(element).backgroundColor);
+  await expect(image).toBeAttached();
+  let polls = 0;
+  while (held()) {
+    const colour = await backing();
+    if (!held()) break;
+    expect(colour).toBe("rgba(0, 0, 0, 0)");
+    polls++;
+  }
+  expect(polls).toBeGreaterThan(3);
+  await expect.poll(backing).toBe("rgb(237, 235, 230)");
+  // The backing is the image's own rectangle, the frame's.
+  await expect
+    .poll(() =>
+      image.evaluate((element) => {
+        const own = element.getBoundingClientRect();
+        const frame = element.parentElement?.getBoundingClientRect();
+        return [
+          own.width,
+          own.height,
+          frame?.width ?? 0,
+          frame?.height ?? 0,
+        ].map(Math.round);
+      }),
+    )
+    .toEqual([400, 250, 400, 250]);
+});
