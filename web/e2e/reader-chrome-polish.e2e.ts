@@ -79,7 +79,9 @@ for (const scrolled of [false, true]) {
     });
     await send.hover();
     const tooltip = send.locator(".tooltip-bubble");
-    await expect(tooltip).toBeVisible();
+    // The tooltip shows after a 450ms delay, which SEMA_E2E_STRESS=animation
+    // plays at a tenth of its speed: 4.5s of the default 5s.
+    await expect(tooltip).toBeVisible({ timeout: 10_000 });
     await expect(tooltip).toHaveText("Send to the reading lists");
     await expect(tooltip.locator("kbd")).toHaveText("s");
   });
