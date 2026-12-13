@@ -1,4 +1,4 @@
-import { animationsFinished } from "./animations";
+import { animationsFinished, animationTimeline } from "./animations";
 import { openGrid } from "./grid-fixture";
 import { expect, type Locator, type Page, test } from "./test";
 import { line, touchFrames, touchGesture } from "./touch";
@@ -25,6 +25,18 @@ function drawn(frame: Locator) {
 }
 
 type Drawn = Awaited<ReturnType<typeof drawn>>;
+
+/** The image as drawn once the page has handled the input sent so far, which
+ * Chromium delivers with the next frame. */
+async function drawnAfterInput(page: Page, frame: Locator) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  return drawn(frame);
+}
 
 /** How far, in px, the point of the image that lay under `point` in `before`
  * now lies from it: a zoom about that point leaves it under the pointer. */
@@ -145,12 +157,129 @@ for (const viewport of [
       const seen: Drawn[] = [];
       await touchFrames(page, frames, async (step) => {
         if (step === spread.length - 1 || step === frames.length - 1)
-          seen.push(await drawn(frame));
+          seen.push(await drawnAfterInput(page, frame));
       });
       const [pinched, moved] = seen;
       expect(pinched.width / rest.width).toBeCloseTo(5, 1);
       expect(Math.abs(moved.left - pinched.left - 40)).toBeLessThanOrEqual(2);
       expect(Math.abs(moved.top - pinched.top - 30)).toBeLessThanOrEqual(2);
+    });
+  });
+}
+
+// From 724px the Peek has 112px nav zones at its sides. Under touch, a touch
+// that moves on one swipes and one that doesn't pages (PD2-2).
+for (const viewport of [
+  { width: 844, height: 390 },
+  { width: 820, height: 1180 },
+  { width: 1180, height: 820 },
+]) {
+  test.describe(`on the nav zones under touch at ${viewport.width}×${viewport.height}`, () => {
+    test.use({ viewport, hasTouch: true });
+
+    test("a swipe from x=40 moves between images, and a tap there pages", async ({
+      page,
+    }) => {
+      await openPeek(page);
+      const counter = page.locator(".lb-counter");
+      const { width, height } = viewport;
+      // On each zone's Previous or Next button, then on the zone below it.
+      for (const y of [height / 2, height / 2 + 100]) {
+        await touchGesture(page, [
+          line({ x: width - 40, y }, { x: width - 340, y }),
+        ]);
+        await expect(counter).toHaveText("2 / 3");
+        await touchGesture(page, [line({ x: 40, y }, { x: 340, y })]);
+        await expect(counter).toHaveText("1 / 3");
+        await touchGesture(page, [[{ x: width - 40, y }]]);
+        await expect(counter).toHaveText("2 / 3");
+        await touchGesture(page, [[{ x: 40, y }]]);
+        await expect(counter).toHaveText("1 / 3");
+      }
+    });
+  });
+}
+
+// A swipe that starts while the last one settles counts (PD2-11), and a touch
+// that catches the image as it moves starts from where it is (PD2-17).
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
+]) {
+  test.describe(`catching the image under touch at ${viewport.width}×${viewport.height}`, () => {
+    test.use({ viewport, hasTouch: true });
+    const middle = { x: viewport.width / 2, y: viewport.height / 2 };
+
+    test("two swipes 100ms apart reach 3 / 3", async ({ page }) => {
+      await openPeek(page);
+      const swipe = () =>
+        touchGesture(page, [
+          line(
+            { x: middle.x + 150, y: middle.y },
+            { x: middle.x - 150, y: middle.y },
+          ),
+        ]);
+      await swipe();
+      await expect(page.locator(".lb-counter")).toHaveText("2 / 3");
+      // biome-ignore lint/plugin: the gap between the swipes is the input, inside the first one's settle.
+      await page.waitForTimeout(100);
+      await swipe();
+      await expect(page.locator(".lb-counter")).toHaveText("3 / 3");
+    });
+
+    test("a finger that catches the image springing back holds it there", async ({
+      page,
+    }) => {
+      const frame = await openPeek(page);
+      const rest = await drawn(frame);
+      const timeline = await animationTimeline(page);
+      // A slow 60px drag down springs back rather than closing the Peek.
+      await touchFrames(
+        page,
+        line(middle, { x: middle.x, y: middle.y + 60 }).map((point) => [point]),
+        async (step) => {
+          if (step === 7) await timeline(true);
+          // biome-ignore lint/plugin: the drag's pace is the input, slower than a flick.
+          await page.waitForTimeout(30);
+        },
+      );
+      await expect(page.locator(".lb-overlay")).toBeVisible();
+      // The held spring-back sits where the finger left the image.
+      const released = await drawnAfterInput(page, frame);
+      expect(released.top - rest.top).toBeGreaterThan(40);
+      let caught: Drawn | undefined;
+      await touchFrames(page, [[middle]], async () => {
+        caught = await drawnAfterInput(page, frame);
+      });
+      await timeline(false);
+      expect(Math.abs((caught?.top ?? 0) - released.top)).toBeLessThanOrEqual(
+        2,
+      );
+    });
+
+    test("a second finger mid-swipe holds the image where it is", async ({
+      page,
+    }) => {
+      const frame = await openPeek(page);
+      const slide = line(
+        { x: middle.x + 50, y: middle.y },
+        { x: middle.x - 50, y: middle.y },
+      );
+      const seen: Drawn[] = [];
+      await touchFrames(
+        page,
+        [
+          ...slide.map((point) => [point]),
+          [slide[slide.length - 1], { x: middle.x, y: middle.y + 80 }],
+        ],
+        async (step) => {
+          if (step >= slide.length - 1)
+            seen.push(await drawnAfterInput(page, frame));
+        },
+      );
+      const [swiped, pinched] = seen;
+      expect(Math.abs(pinched.left - swiped.left)).toBeLessThanOrEqual(2);
+      await expect(page.locator(".lb-counter")).toHaveText("1 / 3");
     });
   });
 }

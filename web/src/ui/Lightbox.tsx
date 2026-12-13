@@ -140,16 +140,38 @@ export function Lightbox(props: {
         pinched?: boolean;
         moved: boolean;
         scrim: boolean;
+        /** Began on a nav zone under touch: a tap there pages that way. */
+        zone?: number;
+        /** Where it caught the image, which was settling or springing back. */
+        base: { travel: number; down: number };
       }
     | undefined;
+  // When a touch last left a nav zone: the click a tap there may still send
+  // its buttons is the touch's, which has already paged.
+  let zoneTouchEnded = Number.NEGATIVE_INFINITY;
+  const zoneClick = (direction: number) => {
+    if (performance.now() - zoneTouchEnded < 600) return;
+    navigate(index() + direction);
+  };
   const pointers = new Map<number, { x: number; y: number }>();
   // Where a pinch began: its fingers' spread and midpoint, and the zoom and
   // pan then. The point under that midpoint follows the fingers' (#215).
+  // The swipe's or drag's offset it caught stays put while it lasts.
   let pinch = {
     distance: 0,
     mid: { x: 0, y: 0 },
     zoom: 1,
     pan: { x: 0, y: 0 },
+    offset: { x: 0, y: 0 },
+  };
+  // The frame's open motion, which a touch doesn't catch.
+  let grow: Animation | undefined;
+  // Where the frame is drawn now, mid-transition included, from where it rests.
+  const drawnOffset = () => {
+    const transform = getComputedStyle(frame).transform;
+    if (!transform || transform === "none") return { x: 0, y: 0 };
+    const matrix = new DOMMatrixReadOnly(transform);
+    return { x: matrix.e, y: matrix.f };
   };
   const caption = () => current()?.caption ?? "";
   // "<Item title>, image N of M": the caption describes the image instead.
@@ -624,7 +646,7 @@ export function Lightbox(props: {
     const to = rect();
     if (!opensInPlace) {
       // An origin with no box, as a cell's missing image, has nothing to grow from.
-      frame.animate(
+      grow = frame.animate(
         reduced() || !from.width
           ? [{ opacity: 0 }, { opacity: 1 }]
           : [
@@ -664,14 +686,36 @@ export function Lightbox(props: {
   });
   const pointerDown = (event: PointerEvent) => {
     setZoomInPlace(false);
+    const target = event.target as HTMLElement;
+    // Under touch a nav zone, its button included, is part of the image: a
+    // touch that moves on it swipes, and one that doesn't pages (#215).
+    const zone = coarse()
+      ? target.closest<HTMLElement>(".lb-zone")?.dataset.direction
+      : undefined;
     if (
-      (event.target as HTMLElement).closest(
-        "button, .lb-help, #lb-caption[role='button']",
-      ) ||
-      closing() ||
-      swipeTarget !== undefined
+      (!zone &&
+        target.closest("button, .lb-help, #lb-caption[role='button']")) ||
+      closing()
     )
       return;
+    // A touch on the image as it moves, settling after a swipe or springing
+    // back from a drag, catches it where it is: a settling swipe lands on its
+    // image first, so a new swipe goes on from there (#215).
+    let base = { travel: 0, down: 0 };
+    if (
+      !pointers.size &&
+      zoom() === 1 &&
+      gestures() &&
+      grow?.playState !== "running"
+    ) {
+      const from = index();
+      const drawn = drawnOffset();
+      finishSwipe();
+      base = {
+        travel: drawn.x + (index() - from) * (viewWidth() + 24),
+        down: Math.max(0, drawn.y),
+      };
+    }
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     dialog.setPointerCapture(event.pointerId);
     if (pointers.size === 2 && gestures()) {
@@ -681,19 +725,26 @@ export function Lightbox(props: {
         mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
         zoom: zoom(),
         pan: pan(),
+        offset: { x: travel(), y: down() },
       };
+      // A second finger mid-swipe holds the image where it is; it settles
+      // once every finger lifts.
       if (gesture) gesture.pinched = true;
-      setDown(0);
-      setTravel(0);
-    } else
+    } else {
       gesture = {
         x: event.clientX,
         y: event.clientY,
         time: performance.now(),
         pan: pan(),
+        axis: base.travel ? "x" : base.down ? "y" : undefined,
         moved: false,
         scrim: event.target === scrim,
+        zone: zone ? Number(zone) : undefined,
+        base,
       };
+      setTravel(base.travel);
+      setDown(base.down);
+    }
     setDragging(true);
   };
   const pointerMove = (event: PointerEvent) => {
@@ -708,7 +759,12 @@ export function Lightbox(props: {
         (pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y)) /
           Math.max(1, pinch.distance),
       );
-      const target = panAbout(rect(), pinch.pan, pinch.zoom, next, pinch.mid, {
+      const shifted = {
+        ...rect(),
+        left: rect().left + pinch.offset.x,
+        top: rect().top + pinch.offset.y,
+      };
+      const target = panAbout(shifted, pinch.pan, pinch.zoom, next, pinch.mid, {
         x: (a.x + b.x) / 2,
         y: (a.y + b.y) / 2,
       });
@@ -732,11 +788,19 @@ export function Lightbox(props: {
       const atEnd =
         (index() === 0 && x > 0) ||
         (index() === props.images.length - 1 && x < 0);
-      setTravel(atEnd ? Math.sign(x) * Math.min(16, Math.abs(x) / 5) : x);
+      setTravel(
+        gesture.base.travel +
+          (atEnd ? Math.sign(x) * Math.min(16, Math.abs(x) / 5) : x),
+      );
       setIdle(true);
     } else if (gesture.axis === "y") {
       const drag = beginSheetDrag("touch", gesture.y, gesture.time, 0);
-      if (drag) setDown(lightboxDragOffset(drag, event.clientY));
+      if (drag)
+        setDown(
+          gesture.base.down
+            ? Math.max(0, gesture.base.down + y)
+            : lightboxDragOffset(drag, event.clientY),
+        );
       if (down()) setIdle(true);
     }
   };
@@ -753,8 +817,20 @@ export function Lightbox(props: {
       wake();
       return;
     }
-    if (previous.pinched) return;
+    if (previous.pinched) {
+      setTravel(0);
+      setDown(0);
+      wake();
+      return;
+    }
     const tap = lightboxTap(previous, event.clientX, event.clientY);
+    if (previous.zone) {
+      zoneTouchEnded = performance.now();
+      if (tap) {
+        navigate(index() + previous.zone);
+        return;
+      }
+    }
     if (tap === "scrim") {
       close();
       return;
@@ -763,7 +839,8 @@ export function Lightbox(props: {
       const drag = beginSheetDrag("touch", previous.y, previous.time, 0);
       if (
         drag &&
-        shouldDismissLightbox(drag, event.clientY, performance.now())
+        (shouldDismissLightbox(drag, event.clientY, performance.now()) ||
+          previous.base.down + event.clientY - previous.y >= 120)
       ) {
         close(true);
         return;
@@ -771,16 +848,17 @@ export function Lightbox(props: {
       setDown(0);
       wake();
     } else if (zoom() === 1 && previous.axis === "x") {
-      const distance = event.clientX - previous.x;
+      // Past halfway it goes where it lies; a flick goes the finger's way.
+      const moved = event.clientX - previous.x;
+      const distance = previous.base.travel + moved;
       const next = imageIndex(
         index(),
-        Math.abs(distance) >= (viewWidth() + 24) / 2 ||
-          Math.abs(distance) / Math.max(1, performance.now() - previous.time) >
-            0.5
-          ? distance < 0
-            ? 1
-            : -1
-          : 0,
+        Math.abs(distance) >= (viewWidth() + 24) / 2
+          ? -Math.sign(distance)
+          : Math.abs(moved) / Math.max(1, performance.now() - previous.time) >
+              0.5
+            ? -Math.sign(moved)
+            : 0,
         props.images.length,
       );
       swipeTarget = next;
@@ -934,6 +1012,7 @@ export function Lightbox(props: {
             {(direction) => (
               <div
                 class={`lb-zone lb-zone-${direction === -1 ? "prev" : "next"}`}
+                data-direction={direction}
               >
                 <button
                   type="button"
@@ -945,7 +1024,7 @@ export function Lightbox(props: {
                     imageIndex(index(), direction, props.images.length) ===
                     index()
                   }
-                  onClick={() => navigate(index() + direction)}
+                  onClick={() => zoneClick(direction)}
                 >
                   <Icon
                     name={direction === -1 ? "previous-item" : "next-item"}
@@ -959,7 +1038,7 @@ export function Lightbox(props: {
                   tabindex="-1"
                   aria-hidden="true"
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => navigate(index() + direction)}
+                  onClick={() => zoneClick(direction)}
                 />
               </div>
             )}
