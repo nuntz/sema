@@ -6,6 +6,7 @@ import {
 } from "../src/viewport";
 import { animationsFinished } from "./animations";
 import {
+  type GridAPI,
   itemCounts,
   scopeNameFit,
   stubGridAPI,
@@ -69,6 +70,7 @@ const scopes = {
 async function openGrid(
   page: Page,
   profile: (typeof scopes)[keyof typeof scopes],
+  answer?: GridAPI["answer"],
 ) {
   await stubGridAPI(page, {
     profile,
@@ -76,6 +78,7 @@ async function openGrid(
     counts: () => itemCounts(feeds),
     items: () => [item("Verge one", "verge"), item("Other one", "other")],
     archive: () => [item("Kept one", "verge")],
+    answer,
   });
   await page.goto("/");
   await expect(page.locator(".grid-scroll")).toBeVisible();
@@ -301,6 +304,55 @@ test("the Archive chosen in More by key leaves focus on the Archive control once
   await expect(
     header.getByRole("button", { name: "Archive", exact: true }),
   ).toBeFocused();
+});
+
+// Focus the user moves while the Archive reloads stays where they put it.
+test("a slow Archive chosen in More by key settles focus once, before its reload", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: compactHeaderMaxWidth, height: 800 });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let archiveAsked = false;
+  await openGrid(page, scopes["a Feed Scope"], async (_request, url, route) => {
+    if (url.pathname !== "/api/archive") return false;
+    archiveAsked = true;
+    await held;
+    await route.fulfill({
+      json: { items: [item("Kept one", "verge")], next_cursor: "" },
+    });
+    return true;
+  });
+  const header = page.locator(".app-header");
+  await expect.poll(() => moreState(page)).toEqual({ inRow: [], more: true });
+  await header.getByRole("button", { name: "More" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: /^Theme: / })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    page.getByRole("menuitemcheckbox", { name: "Archive" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => archiveAsked).toBe(true);
+  const archive = header.getByRole("button", { name: "Archive", exact: true });
+  await expect(archive).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  const moved = await page.evaluate(() =>
+    document.activeElement?.getAttribute("aria-label"),
+  );
+  expect(moved).toBeTruthy();
+  release();
+  await expect(page.locator('[data-item-id="Kept one"]')).toBeVisible();
+  await expect(
+    page.locator(".app-header").getByRole("button", {
+      name: moved ?? "",
+      exact: true,
+    }),
+  ).toBeFocused();
+  await expect(archive).not.toBeFocused();
 });
 
 test("the shortcuts of what moved into More keep working", async ({ page }) => {

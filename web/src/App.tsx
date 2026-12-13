@@ -174,6 +174,11 @@ const smallPhoneMoreRows: readonly MoreControl[] = [
   "theme",
   "settings",
 ];
+/** Whether a control is in the document and laid out, not hidden. */
+const laidOut = (element: Element | null | undefined): element is HTMLElement =>
+  element instanceof HTMLElement &&
+  element.isConnected &&
+  element.getClientRects().length > 0;
 
 export function App(props: {
   signOut(reason: SignOutReason): void;
@@ -1525,25 +1530,34 @@ export function App(props: {
   // A Scope change by key whose control goes with it (the chip's ×, a picker
   // choice, a Tag strip chip) leaves focus on the Scope control as it now
   // stands: the chip's body when scoped, else the Scope trigger, which below
-  // 860px is the Tag strip's `#` (#193). Focus elsewhere, such as on a grid
-  // cell that pressed Esc, stays.
-  const focusScopeControl = () => {
-    const header = document.querySelector(".app-header");
-    const control =
-      header?.querySelector<HTMLElement>(".tag-chip-body, .tag-trigger") ??
-      document.querySelector<HTMLElement>(".tag-strip__chip--hash");
-    if (control?.closest(".tag-strip")) setScopeCollapse(expandToolbar);
-    control?.focus();
-  };
-  // Notes the control that has focus as a change begins, and returns the
-  // settle that, once the change has rendered, moves focus to `target` if a
-  // key made the change and that control went with it.
-  const noteFocus = (target: () => void) => {
+  // 860px is the Tag strip's `#` (#193).
+  const scopeControl = () =>
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        ".app-header :is(.tag-chip-body, .tag-trigger), .tag-strip__chip--hash",
+      ),
+    ].find(laidOut);
+  // Notes the control that has focus as a change by key begins, and returns
+  // the settle to call once the change has rendered. The settle waits a
+  // microtask, which runs after the header's fit has refit the row the change
+  // rendered (the change's first mutation queued the fit's MutationObserver
+  // ahead of it). If the noted control went with the change, removed or hidden
+  // by the fit, and focus fell to the page, focus moves to `target`'s control.
+  // Focus elsewhere, such as on a grid cell that pressed Esc or wherever the
+  // user moved it meanwhile, stays.
+  const noteFocus = (target: () => HTMLElement | null | undefined) => {
     const had =
       inputModality.last() === "keyboard" ? document.activeElement : null;
-    return () => {
-      if (had && had !== document.body && !had.isConnected) target();
-    };
+    return () =>
+      queueMicrotask(() => {
+        if (!(had instanceof HTMLElement) || had === document.body) return;
+        if (laidOut(had)) return;
+        const now = document.activeElement;
+        if (now && now !== document.body && now !== had) return;
+        const control = target();
+        if (control?.closest(".tag-strip")) setScopeCollapse(expandToolbar);
+        control?.focus();
+      });
   };
 
   // Reloads the grid in `nextScope`. A Scope dropped by the user, by any
@@ -1577,11 +1591,11 @@ export function App(props: {
     nextScope: GridScope,
     saved: { tag_pref: string } | { feed_pref: string },
   ) => {
-    const settleFocus = noteFocus(focusScopeControl);
+    const settleFocus = noteFocus(scopeControl);
     if (sameGridScope(scope(), nextScope)) {
-      // The picker closes after its choice, so a choice of the Scope in
-      // place settles once it has.
-      queueMicrotask(settleFocus);
+      // The picker closes after its choice, within this task, so the settle's
+      // microtask finds it gone.
+      settleFocus();
       return;
     }
     await flushRead();
@@ -1687,21 +1701,23 @@ export function App(props: {
   // control's slot: the filter summary below 860px, from 860px the order
   // group's Tab stop, else the Window group's while a Feed Scope locks the
   // order (#193).
-  const focusArchiveSlot = () =>
-    document
-      .querySelector<HTMLElement>(
-        compactDisplayControls()
-          ? ".app-header .header-filter-summary"
-          : ".app-header .header-display-controls .segmented__item[tabindex='0']:not(:disabled)",
-      )
-      ?.focus();
+  const archiveSlot = () =>
+    document.querySelector<HTMLElement>(
+      compactDisplayControls()
+        ? ".app-header .header-filter-summary"
+        : ".app-header .header-display-controls .segmented__item[tabindex='0']:not(:disabled)",
+    );
 
-  const toggleArchive = async () => {
-    const settleFocus = noteFocus(focusArchiveSlot);
+  // `entered` is where focus settles when entering the Archive takes the
+  // control that had focus with it, as it can More's.
+  const toggleArchive = async (entered?: () => HTMLElement | null) => {
+    const settleFocus = noteFocus(() =>
+      mode() === "live" ? archiveSlot() : entered?.(),
+    );
     await flushRead();
     const next = mode() === "live" ? "archive" : "live";
     setMode(next);
-    if (next === "live") settleFocus();
+    if (next === "live" || entered) settleFocus();
     if (view() === "feeds") closeOverlay("feeds");
     setView("grid");
     closeReader();
@@ -1843,19 +1859,17 @@ export function App(props: {
   };
   // More goes with a choice of Archive or Feeds & settings. One made by key
   // hands focus back to More, as Escape does, and to the Archive control in
-  // the row if the change empties More (#193).
-  const runMoreRow = async (row: MoreControl) => {
+  // the row if the change empties More, as the fit applies and not after the
+  // Archive's reload (#193).
+  const runMoreRow = (row: MoreControl) => {
     if (row === "theme") return props.theme.cyclePreference();
-    const byKey = inputModality.last() === "keyboard";
     setHeaderMenu();
-    if (byKey) moreButton?.focus({ preventScroll: true });
+    if (inputModality.last() === "keyboard")
+      moreButton?.focus({ preventScroll: true });
     if (row === "settings") return openFeedsAndSettings();
-    await toggleArchive();
-    if (byKey && document.activeElement === moreButton) return;
-    if (byKey && !moreButton?.getClientRects().length)
-      document
-        .querySelector<HTMLElement>(".app-header .archive-toggle")
-        ?.focus();
+    return toggleArchive(() =>
+      document.querySelector<HTMLElement>(".app-header .archive-toggle"),
+    );
   };
   // Below 724px More is the action sheet, its rows as they were (#111).
   const moreSheetRow = (row: MoreControl) => (
