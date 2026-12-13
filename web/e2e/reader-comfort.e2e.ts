@@ -1,7 +1,6 @@
-import { animationsFinished } from "./animations";
 import { textContrast } from "./contrast";
-import { openReader } from "./reader";
-import { expect, type Page, test } from "./test";
+import { openFixtureReader, openReader } from "./reader";
+import { expect, test } from "./test";
 
 // The article column reads comfortably (#205): links pass on paper, the
 // reading type follows the root font, the measure holds below 724px, each
@@ -9,26 +8,15 @@ import { expect, type Page, test } from "./test";
 // Through the reader fixture (`web/src/e2e/header-fixture.tsx`), since none of
 // it depends on App state.
 
-async function openFixtureReader(page: Page, body: string, params = "") {
-  await page.route("**/e2e/reader-body.html", (route) =>
-    route.fulfill({ contentType: "text/html", body }),
-  );
-  await page.goto(`/e2e/header-fixture.html?view=reader&${params}`);
-  await page.locator(".app-header").waitFor();
-  await animationsFinished(page.locator(".reader"));
-  return openReader(page).locator(".article-body");
-}
-
 // Deep Marker is the accent wherever it is text on Proof Paper; at #5f7a0c
 // body links were 4.12:1 (#205).
 for (const theme of ["dark", "light"] as const) {
   test(`body links read at 4.5:1 in ${theme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
     await page.setViewportSize({ width: 1280, height: 800 });
-    const body = await openFixtureReader(
-      page,
-      '<p>Read <a href="https://example.com/">the whole story</a> here.</p>',
-    );
+    const body = await openFixtureReader(page, {
+      body: '<p>Read <a href="https://example.com/">the whole story</a> here.</p>',
+    });
     const link = body.getByRole("link", { name: "the whole story" });
     await expect(link).toBeVisible();
     expect(await textContrast(link)).toBeGreaterThanOrEqual(4.5);
@@ -76,7 +64,7 @@ for (const width of [390, 1280]) {
         roles,
       );
     };
-    await openFixtureReader(page, html);
+    await openFixtureReader(page, { body: html });
     const atSixteen = await sizes();
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "24px";
@@ -103,10 +91,9 @@ for (const width of [700, 1280]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 });
-    const body = await openFixtureReader(
-      page,
-      `<p>${"A paragraph long enough to fill its line. ".repeat(8)}</p>`,
-    );
+    const body = await openFixtureReader(page, {
+      body: `<p>${"A paragraph long enough to fill its line. ".repeat(8)}</p>`,
+    });
     const paragraph = body.locator("p");
     await expect(paragraph).toContainText("A paragraph");
     await expect
@@ -124,9 +111,8 @@ test("each body block runs in its own direction at 390px", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   const arabic = "هذه فقرة عربية فيها كلمات English words في وسطها.";
   const english = "An English paragraph with عربي in the middle.";
-  const body = await openFixtureReader(
-    page,
-    [
+  const body = await openFixtureReader(page, {
+    body: [
       `<h2>${arabic}</h2>`,
       `<p>${arabic}</p>`,
       `<p>${english}</p>`,
@@ -134,7 +120,7 @@ test("each body block runs in its own direction at 390px", async ({ page }) => {
       `<blockquote><p>${arabic}</p></blockquote>`,
       `<table><tr><th>${arabic}</th><td>${english}</td></tr><tr><th>${english}</th><td>${arabic}</td></tr></table>`,
     ].join(""),
-  );
+  });
   await expect(body.locator("td").last()).toContainText("هذه");
   await expect
     .poll(() =>
@@ -195,7 +181,9 @@ test("a quote's indent stops growing after three levels at 320px, and every leve
     (inner, level) => `<blockquote><p>Level ${level}.</p>${inner}</blockquote>`,
     "",
   );
-  const body = await openFixtureReader(page, `<p>Before.</p>${nested}`);
+  const body = await openFixtureReader(page, {
+    body: `<p>Before.</p>${nested}`,
+  });
   await expect(body.getByText("Level 10.")).toBeVisible();
   await expect
     .poll(() =>

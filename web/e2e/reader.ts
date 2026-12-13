@@ -1,3 +1,4 @@
+import { animationsFinished } from "./animations";
 import type { Page } from "./test";
 
 /** The reader once it is open. It stays mounted, and matches `.reader`, through
@@ -6,6 +7,31 @@ import type { Page } from "./test";
  * it passes on the previous reader (#69). `bun run lint` sends specs here
  * (no-closing-reader-visible.grit). */
 export const openReader = (page: Page) => page.locator(".reader:not(.closing)");
+
+/** Opens the reader fixture (`web/src/e2e/header-fixture.tsx`), which passes
+ * the props App passes, for a spec that doesn't depend on App state: `params`
+ * picks the fixture's Item, and `body`, when given, is its article body. Its
+ * Lead Image is served, so it shows rather than collapsing as one that fails
+ * to load does (#207). Returns the article body once the reader settles. */
+export async function openFixtureReader(
+  page: Page,
+  { body, params = "" }: { body?: string; params?: string } = {},
+) {
+  await page.route("**/media/e2e/reader-media/*.svg", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#52697c"/></svg>',
+    }),
+  );
+  if (body !== undefined)
+    await page.route("**/e2e/reader-body.html", (route) =>
+      route.fulfill({ contentType: "text/html", body }),
+    );
+  await page.goto(`/e2e/header-fixture.html?view=reader&${params}`);
+  await page.locator(".app-header").waitFor();
+  await animationsFinished(page.locator(".reader"));
+  return openReader(page).locator(".article-body");
+}
 
 /** Dispatches one touch event at `x` on the reader's scroller, as a finger on
  * the reader would. */
