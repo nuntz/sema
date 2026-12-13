@@ -955,6 +955,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .chrome-group .chrome-divider { display: none; }
 .read-progress { position: absolute; bottom: 0; left: 50%; z-index: 1; width: min(var(--measure-w), calc(100% - 44px)); height: var(--header-band); background: var(--surface-chrome-raised); pointer-events: none; transform: translateX(-50%); }
 .read-progress > i { height: 100%; display: block; background: var(--chrome-fg-quaternary); transition: width 80ms linear; }
+.read-progress[data-instant] > i { transition: none; }
 .search-slot { width: var(--control-h); height: var(--control-h); display: flex; justify-content: flex-end; flex: none; transition: width 160ms ease-out; }
 .search-slot.open { width: var(--search-slot); }
 /* Wide enough from 860px up for the whole placeholder beside the esc hint (#113). */

@@ -106,8 +106,9 @@ interface ReaderProps {
   lightboxMayAnimate(): boolean;
   /** Whether the More sheet may slide in as it opens (input-modality.ts). */
   sheetMayAnimate(): boolean;
-  /** Whether the phone toolbar may move as it collapses or expands now
-   * (input-modality.ts), as the Tag strip may (#206). */
+  /** Whether the phone toolbar may move as it collapses or expands now, and
+   * the read-progress fill as it follows the scroll (input-modality.ts), as
+   * the Tag strip may (#206). */
   toolbarMayAnimate(): boolean;
   onClose(): void;
   onReveal(progress: number, dragging: boolean): void;
@@ -284,6 +285,14 @@ export function Reader(props: ReaderProps) {
       () => setToolbarSlides(props.toolbarMayAnimate()),
       { defer: true },
     ),
+  );
+  // The read-progress fill too: a key that pages the article moves nothing
+  // under it, so the fill jumps to its width (#206).
+  const [progressSlides, setProgressSlides] = createSignal(true);
+  createEffect(
+    on(progress, () => setProgressSlides(props.toolbarMayAnimate()), {
+      defer: true,
+    }),
   );
   const [dragOffset, setDragOffset] = createSignal(0);
   const [panelX, setPanelX] = createSignal(0);
@@ -791,7 +800,10 @@ export function Reader(props: ReaderProps) {
 
   const updateProgress = () => {
     const range = article.scrollHeight - article.clientHeight;
-    setProgress(range <= 0 ? 1 : article.scrollTop / range);
+    // An article with nothing to scroll is read whole, but not one whose body
+    // is still on its way, such as the next Item's as Next resets the scroll:
+    // its fill would flash full, then empty (#206).
+    setProgress(range <= 0 ? (loading() ? 0 : 1) : article.scrollTop / range);
     if (narrowHeader()) {
       setToolbarState((state) =>
         updateToolbarCollapse(
@@ -1288,6 +1300,7 @@ export function Reader(props: ReaderProps) {
         onHome={props.onHome}
         scrolled={headerScrolled()}
         progress={progress()}
+        progressInstant={!progressSlides()}
       >
         <button
           type="button"
