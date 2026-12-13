@@ -248,7 +248,6 @@ export function Reader(props: ReaderProps) {
   let moreButton!: HTMLButtonElement;
   let overflowButton: HTMLButtonElement | undefined;
   let overflowMenu: HTMLDivElement | undefined;
-  let section!: HTMLElement;
   let sheetPanel!: HTMLElement;
   let sheetFirstAction!: HTMLButtonElement;
   const [lightbox, setLightbox] = createSignal<{
@@ -1060,10 +1059,10 @@ export function Reader(props: ReaderProps) {
       event.preventDefault();
       return;
     }
+    // Outside the sheet, Tab walks the page: the shell behind the reader is
+    // inert, so it stays in the reader and the layers laid beside it, the
+    // Dock and the notice stack (#202).
     if (sheetOpen()) keepTabInside(sheetPanel, event);
-    // Tab walks the reader's own controls and wraps; the shell behind it is
-    // inert (#202).
-    else if (!overflowOpen()) keepTabInside(section, event);
     if (overflowOpen()) {
       onMenuKey(event);
       return;
@@ -1257,7 +1256,6 @@ export function Reader(props: ReaderProps) {
 
   return (
     <section
-      ref={section}
       class="reader"
       classList={{
         closing: props.closing,

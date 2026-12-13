@@ -33,6 +33,8 @@ export async function openGrid(
     /** The Send action's label, as the user named their Destination. */
     sendLabel?: string;
     read?: boolean;
+    /** Every Item Kept, and so Unkept, with an Undo, from the live grid too. */
+    kept?: boolean;
     external?: boolean;
     order?: string;
     /** The Item's Lead Image, in place of the fixture's first image. */
@@ -71,7 +73,8 @@ export async function openGrid(
     connector: options.external ? "reddit" : "rss",
     external_url: options.external ? "https://v.redd.it/example" : undefined,
     signal: 0,
-    hearted: false,
+    hearted: options.kept ?? false,
+    archived: options.kept,
     ...options.lead,
   };
   const mutations: string[] = [];

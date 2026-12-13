@@ -78,9 +78,35 @@ const focusPlace = (page: Page) =>
     };
   });
 
+/** Where each of `presses` presses of `key` leaves focus: in the open reader,
+ * in a layer laid over the page beside it (the Dock or the reader's player,
+ * the notice stack), on the page itself as Tab passes the browser's own
+ * controls, or anywhere else, such as the shell behind the reader. */
+async function tabWalk(page: Page, key: string, presses: number) {
+  const stops: { where: string; name: string }[] = [];
+  for (let press = 0; press < presses; press++) {
+    await page.keyboard.press(key);
+    stops.push(
+      await page.evaluate(() => {
+        const active = document.activeElement;
+        if (!active || active === document.body)
+          return { where: "page", name: "page" };
+        const name = `${active.tagName.toLowerCase()} ${active.getAttribute("aria-label") ?? active.getAttribute("alt") ?? active.textContent?.trim().slice(0, 30)}`;
+        if (active.closest(".reader:not(.closing)"))
+          return { where: "reader", name };
+        if (active.closest(".video-stage, .notice-stack"))
+          return { where: "layer", name };
+        return { where: "outside", name };
+      }),
+    );
+  }
+  return stops;
+}
+
 // The app shell behind the reader is inert, so Tab and Shift+Tab walk the
-// reader's own controls, its header's included, and never the grid's (#202,
-// R2-1).
+// reader's own controls, its header's and its images' included, and never the
+// grid's; past the reader's last stop they pass the browser's own controls and
+// come back round (#202).
 for (const width of [724, 859, 1280]) {
   test(`Tab and Shift+Tab from the article stay inside the reader at ${width}px`, async ({
     page,
@@ -97,20 +123,62 @@ for (const width of [724, 859, 1280]) {
     );
     for (const key of ["Tab", "Shift+Tab"]) {
       await scroller(page).focus();
-      const stops: Awaited<ReturnType<typeof focusPlace>>[] = [];
-      for (let press = 0; press < 30; press++) {
-        await page.keyboard.press(key);
-        stops.push(await focusPlace(page));
-      }
+      const stops = await tabWalk(page, key, 40);
       expect(
-        stops.filter((stop) => !stop.inside).map((stop) => stop.name),
+        stops
+          .filter((stop) => stop.where !== "reader" && stop.where !== "page")
+          .map((stop) => stop.name),
         key,
       ).toEqual([]);
-      // Either way round reaches the reader's header and its article.
+      // Either way round reaches the reader's header, its article and the
+      // image that opens the Peek.
       expect(stops.map((stop) => stop.name)).toEqual(
-        expect.arrayContaining(["button Back to grid", "a a link"]),
+        expect.arrayContaining([
+          "button Back to grid",
+          "a a link",
+          "img Second",
+        ]),
       );
     }
+  });
+}
+
+// The reader holds Tab only through the inert shell behind it, so the layers
+// laid over the page beside it, a Docked video and the notice stack's Undo,
+// stay in Tab's walk while it is open (#202).
+for (const key of ["Tab", "Shift+Tab"]) {
+  test(`${key} over the reader reaches a Docked video and an Undo toast at 1280px`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await stubYouTube(page);
+    await openGrid(page, "youtube", false, "M", { second: true, kept: true });
+    await page.keyboard.press("i");
+    await expect(page.locator(".video-stage iframe")).toHaveAttribute(
+      "data-state",
+      "1",
+    );
+    await page.keyboard.press("Escape");
+    await expect(
+      page.getByRole("region", { name: "Docked video: Image article" }),
+    ).toBeVisible();
+    await clickCellTitle(page.locator('[data-item-id="other"]'));
+    await expect(openReader(page)).toHaveAttribute("aria-label", "Other image");
+    await page.keyboard.press("f");
+    const undo = page.locator(".finish-undo-toast");
+    await expect(undo.locator("> span")).toHaveText("Unkept");
+    // A pointer over the toast holds its 8s while Tab walks.
+    await undo.hover();
+    await scroller(page).focus();
+    const stops = await tabWalk(page, key, 60);
+    expect(
+      stops.filter((stop) => stop.where === "outside").map((stop) => stop.name),
+    ).toEqual([]);
+    expect(
+      stops.filter((stop) => stop.where === "layer").map((stop) => stop.name),
+    ).toEqual(expect.arrayContaining(["button Undo", "button Close video"]));
+    expect(stops.map((stop) => stop.where)).toContain("reader");
   });
 }
 
