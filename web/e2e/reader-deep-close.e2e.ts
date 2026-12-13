@@ -1,7 +1,7 @@
 import { stubGridAPI } from "./grid-header";
 import { openReader } from "./reader";
 import { expect, type Page, test } from "./test";
-import { line } from "./touch";
+import { line, touchFrames } from "./touch";
 
 // Closing the reader after a long walk lands on the last Item's cell, however
 // far the walk went: the grid mounts only the cells near its scroll, so the
@@ -174,26 +174,13 @@ for (const width of [390, 1280]) {
         page,
       }) => {
         await openFirst(page, width);
-        // Leftward across most of the width, past the 35% that commits Next,
-        // through one CDP session for the whole walk.
+        // Leftward across most of the width, past the 35% that commits Next.
         const swipe = line(
           { x: width * 0.9, y: 500 },
           { x: width * 0.1, y: 500 },
           4,
-        );
-        const session = await page.context().newCDPSession(page);
-        await walk(page, 30, async () => {
-          for (const [step, point] of swipe.entries())
-            await session.send("Input.dispatchTouchEvent", {
-              type: step === 0 ? "touchStart" : "touchMove",
-              touchPoints: [point],
-            });
-          await session.send("Input.dispatchTouchEvent", {
-            type: "touchEnd",
-            touchPoints: [],
-          });
-        });
-        await session.detach();
+        ).map((point) => [point]);
+        await walk(page, 30, () => touchFrames(page, swipe));
         await act(page);
         await expectLandedOn(page, "item-31");
       });
