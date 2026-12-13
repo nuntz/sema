@@ -818,8 +818,8 @@ body { background: var(--bg); }
   :root:has(.lb-overlay:not([data-idle]) .lb-top, .lb-overlay[data-zoom] .lb-top), :root:has(.lb-overlay:not([data-idle]) .lb-top, .lb-overlay[data-zoom] .lb-top) body { background: var(--lb-tint-bar); }
 }
 button, input { font: inherit; }
-/* Image wrappers open the Peek on a tap, so they clear the flash too (#122). */
-button, a, .lb-inline { -webkit-tap-highlight-color: transparent; }
+/* Image wrappers open the Peek on a tap, and a sheet's scrim closes it, so they clear the flash too (#122, #209). */
+button, a, .lb-inline, .action-sheet-layer { -webkit-tap-highlight-color: transparent; }
 button { border: 0; color: inherit; cursor: pointer; }
 button:disabled { cursor: default; opacity: var(--disabled-opacity); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -1491,6 +1491,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .lb-openable { cursor: zoom-in; border-radius: 4px; }
 .lb-openable:focus-visible, .lb-overlay button:focus-visible { outline: 2px solid var(--accent-loud); outline-offset: 2px; }
 .lb-hover-pill { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 8px; background: var(--media-pill-bg); color: var(--media-fg-primary); backdrop-filter: blur(12px); font: 500 12px/1 "IBM Plex Mono", monospace; pointer-events: none; opacity: 0; }
+/* Media chrome over a photo: the glyph takes the pill's light ink, not the page's (the Dark Frame Rule, #209). */
+.lb-hover-pill .icon { color: currentColor; }
 @media (hover: hover) { .lb-inline:hover .lb-hover-pill { opacity: 1; } .lb-inline:hover::after { content: ""; position: absolute; inset: 0; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(244, 242, 238, 0.14); pointer-events: none; } }
 .lb-overlay { position: fixed; inset: 0; z-index: 100; overflow: hidden; touch-action: none; user-select: none; color: var(--media-fg-primary); }
 .lb-scrim { position: absolute; inset: 0; background: var(--lb-scrim); transition: opacity 220ms cubic-bezier(.2,.8,.25,1); }

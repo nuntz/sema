@@ -1374,7 +1374,7 @@ export function Reader(props: ReaderProps) {
             {(label) => (
               <button
                 type="button"
-                class="chrome-btn chrome-btn--quiet"
+                class="chrome-btn chrome-btn--quiet has-tooltip"
                 data-action="send"
                 aria-label={label()}
                 aria-busy={props.sending}
@@ -1384,6 +1384,7 @@ export function Reader(props: ReaderProps) {
                 <Icon name="send" />
                 {/* As the user wrote it: it is their name (#121). */}
                 <span class="chrome-btn__label">{label()}</span>
+                <TooltipBubble name={label()} shortcut="s" visualOnly />
               </button>
             )}
           </Show>
