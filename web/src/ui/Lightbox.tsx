@@ -100,6 +100,9 @@ export function Lightbox(props: {
   const [captionOpen, setCaptionOpen] = createSignal(false);
   const [previousCaption, setPreviousCaption] = createSignal("");
   const [loading, setLoading] = createSignal(false);
+  // The frame's image for the current Member has decoded: until then the frame
+  // shows its loading state, never the previous Member's image (#216).
+  const [shownReady, setShownReady] = createSignal(false);
   const [sharp, setSharp] = createSignal("");
   const [failed, setFailed] = createSignal(false);
   // The shown image failed to load: the Peek fails with it unless a sharper
@@ -425,10 +428,20 @@ export function Lightbox(props: {
   // its images did: the shown one stays broken, as its element doesn't reload.
   createEffect(
     on(current, () => {
+      setShownReady(false);
       setShownBroken(false);
       setSharpFailed(false);
     }),
   );
+  // The current image and one neighbour on each side load; the rest wait,
+  // lazy, until the Peek reaches them (#216).
+  createEffect(() => {
+    for (const member of props.images.slice(
+      Math.max(0, index() - 1),
+      index() + 2,
+    ))
+      if (member.element.loading !== "eager") member.element.loading = "eager";
+  });
   createEffect(() => {
     const member = current();
     let cancelled = false;
@@ -977,16 +990,26 @@ export function Lightbox(props: {
               </div>
             }
           >
-            <Show when={current()}>
+            {/* One image per Member: a reused one keeps drawing the previous
+                image until the next loads (#216). */}
+            <Show when={current()} keyed>
               {(member) => (
                 <img
                   class="lb-image"
-                  classList={{ "lb-soft": hasVariants(member()) }}
-                  src={member().element.currentSrc || member().src}
-                  alt={member().alt}
+                  classList={{ "lb-soft": hasVariants(member) }}
+                  src={member.element.currentSrc || member.src}
+                  alt={member.alt}
                   draggable={false}
+                  data-decoded={shownReady() ? "" : undefined}
                   onLoad={(event) => {
-                    if (!sharp()) setNativeFrom(event.currentTarget);
+                    const image = event.currentTarget;
+                    if (!sharp()) setNativeFrom(image);
+                    void image.decode().then(
+                      () => {
+                        if (current() === member) setShownReady(true);
+                      },
+                      () => {},
+                    );
                   }}
                   onError={() => setShownBroken(true)}
                 />
@@ -1000,7 +1023,7 @@ export function Lightbox(props: {
                 draggable={false}
               />
             </Show>
-            <Show when={loading()}>
+            <Show when={loading() || !shownReady()}>
               <div class="lb-progress">
                 <i />
               </div>
