@@ -80,6 +80,19 @@ export function createOverlayHistory(
   const [stack, setStack] = createSignal<OverlayKind[]>([]);
   const publish = () => setStack(entries.map((entry) => entry.kind));
 
+  // Where an entry sits in this session's history: the session's base entry
+  // is 0 and each Overlay entry its ID, which grows with every push. An entry
+  // from another session, or none of Sema's, is `foreign`.
+  const base = 0;
+  const foreign = -1;
+  const positionOf = (state: unknown): number => {
+    const entry = state as HistoryState | null;
+    return entry?.semaOverlaySession === session &&
+      typeof entry.semaOverlayID === "number"
+      ? entry.semaOverlayID
+      : foreign;
+  };
+
   const stateFor = (entry: OverlayEntry): HistoryState => {
     const current = history.state;
     const state =
@@ -119,14 +132,19 @@ export function createOverlayHistory(
       return;
     }
 
-    const state = event.state as HistoryState | null;
-    const targetIndex =
-      state?.semaOverlaySession === session
-        ? entries.findIndex(
-            (entry) => entry.pushed && entry.id === state.semaOverlayID,
-          )
-        : -1;
-    const popped = entries.splice(targetIndex + 1);
+    const landed = positionOf(event.state);
+    const targetIndex = entries.findIndex(
+      (entry) => entry.pushed && entry.id === landed,
+    );
+    // An entry already closed (Forward after the Back that closed it) closes
+    // only the Overlays above it; an entry outside this session closes all.
+    const above =
+      targetIndex >= 0
+        ? targetIndex + 1
+        : landed > base
+          ? entries.findIndex((entry) => entry.pushed && entry.id > landed)
+          : 0;
+    const popped = above < 0 ? [] : entries.splice(above);
     publish();
     for (let index = popped.length - 1; index >= 0; index--)
       popped[index].onPop();

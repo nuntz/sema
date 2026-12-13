@@ -253,3 +253,19 @@ it("steps back once to clear a single overlay, and not at all for none", () => {
   overlays.clear();
   expect(browser.backs).toBe(1);
 });
+
+// #214 PD2-3: Forward onto the Peek's entry, closed by the Back before it,
+// closes nothing under it: only the Overlays above the entry it lands on.
+it("closes nothing under an entry Forward lands on after Back closed it", () => {
+  const browser = new FakeBrowser();
+  const overlays = createOverlayHistory(browser, browser);
+  const closed: string[] = [];
+  overlays.pushOverlay("reader", () => closed.push("reader"));
+  overlays.pushOverlay("lightbox", () => closed.push("lightbox"));
+
+  browser.goTo(1);
+  expect(closed).toEqual(["lightbox"]);
+  browser.goTo(2);
+  expect(closed).toEqual(["lightbox"]);
+  expect(overlays.keyboard().owner).toBe("reader");
+});
