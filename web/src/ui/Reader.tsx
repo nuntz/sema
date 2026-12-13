@@ -818,6 +818,19 @@ export function Reader(props: ReaderProps) {
       );
     }
   };
+  // A body that arrives after the last scroll event, such as the next Item's
+  // after Next's scroll reset, is measured once it is laid out (#201).
+  createEffect(
+    on(
+      loading,
+      (isLoading) => {
+        if (isLoading) return;
+        const frame = requestAnimationFrame(updateProgress);
+        onCleanup(() => cancelAnimationFrame(frame));
+      },
+      { defer: true },
+    ),
+  );
 
   const onTouchStart = (event: TouchEvent) => {
     // A second finger makes the touch a pinch, and a page pinched in pans
