@@ -71,11 +71,10 @@ import {
 } from "./toolbar-collapse";
 import {
   beginSwipe,
-  closeCommand,
-  lockSwipeAxis,
+  moveSwipe,
   panelOffset,
   type SwipeGesture,
-  swipeCommand,
+  swipeCommit,
   swipeOffset,
 } from "./touch-gestures";
 import { useSheetDrag } from "./use-sheet-drag";
@@ -297,7 +296,6 @@ export function Reader(props: ReaderProps) {
   let suppressToolbarAction = false;
   let carryingNext = false;
   let swipe: SwipeGesture | undefined;
-  let touchX = 0;
   /** The next body load is Try again's, so its failure is told. */
   let reloading = false;
 
@@ -774,7 +772,12 @@ export function Reader(props: ReaderProps) {
   };
 
   const onTouchStart = (event: TouchEvent) => {
-    if (lightboxOpen() || event.touches.length !== 1) return;
+    // A second finger makes the touch a pinch, which is the browser's (#204).
+    if (event.touches.length > 1) {
+      if (swipe) cancelSwipe();
+      return;
+    }
+    if (lightboxOpen()) return;
     // A touch on content that scrolls sideways, such as a wide table or a
     // `pre`, is that content's for the whole gesture, even at its edge (#117).
     if (startsOnSideScroller(event.target, article)) {
@@ -782,7 +785,6 @@ export function Reader(props: ReaderProps) {
       return;
     }
     const touch = event.touches[0];
-    touchX = touch.clientX;
     swipe = beginSwipe(
       touch.clientX,
       touch.clientY,
@@ -792,10 +794,18 @@ export function Reader(props: ReaderProps) {
   };
 
   const onTouchMove = (event: TouchEvent) => {
-    if (!swipe || event.touches.length !== 1) return;
+    if (!swipe) return;
+    if (event.touches.length !== 1) {
+      cancelSwipe();
+      return;
+    }
     const touch = event.touches[0];
-    touchX = touch.clientX;
-    const axis = lockSwipeAxis(swipe, touch.clientX, touch.clientY);
+    const axis = moveSwipe(
+      swipe,
+      touch.clientX,
+      touch.clientY,
+      performance.now(),
+    );
     if (axis !== "horizontal") return;
     event.preventDefault();
     setSwiping(true);
@@ -830,12 +840,10 @@ export function Reader(props: ReaderProps) {
 
   const finishSwipe = () => {
     if (!swipe) return;
-    const endedAt = performance.now();
-    const close = closeCommand(swipe, touchX, endedAt, window.innerWidth);
-    const command = swipeCommand(swipe, touchX, endedAt);
+    const command = swipeCommit(swipe, performance.now(), window.innerWidth);
     swipe = undefined;
     setSwiping(false);
-    if (close) {
+    if (command === "close") {
       setPanelX(window.innerWidth);
       props.onReveal(1, false);
       props.onClose();

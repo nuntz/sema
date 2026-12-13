@@ -406,8 +406,8 @@
   --signal-bury-surface: #f0ede7;
   --signal-boost-wash: rgba(214,242,75,.14);
   --signal-boost-border: #a9b95c;
-  --signal-label-ink: #5f7a0c;
-  --signal-focus: #5f7a0c;
+  --signal-label-ink: #546b0b;
+  --signal-focus: #546b0b;
   --cluster-pressed-down: var(--surface-selected);
   --signal-action-bg: var(--cell-action-bg);
   --signal-action-fg: var(--cell-action-fg);
@@ -440,7 +440,7 @@
   --fg-tertiary: #5c6169;
   --fg-quaternary: #71767e;
   --fg-disabled: #8e9299;
-  --fg-accent: #5f7a0c;
+  --fg-accent: #546b0b;
   --accent-loud: #d6f24b;
   --accent-block: #d6f24b;
   --accent-ink: #12160a;
@@ -483,15 +483,15 @@
   --control-wash-hover: rgba(0, 0, 0, 0.12);
   --input-bg: rgba(0, 0, 0, 0.035);
   --menu-item-hover: rgba(0, 0, 0, 0.045);
-  --accent-wash-08: rgba(95, 122, 12, 0.08);
-  --accent-wash-14: rgba(95, 122, 12, 0.14);
-  --accent-wash-15: rgba(95, 122, 12, 0.15);
-  --accent-wash-18: rgba(95, 122, 12, 0.18);
-  --accent-wash-28: rgba(95, 122, 12, 0.28);
-  --accent-wash-30: rgba(95, 122, 12, 0.3);
-  --accent-wash-45: rgba(95, 122, 12, 0.45);
-  --accent-wash-50: rgba(95, 122, 12, 0.5);
-  --accent-wash-55: rgba(95, 122, 12, 0.55);
+  --accent-wash-08: rgba(84, 107, 11, 0.08);
+  --accent-wash-14: rgba(84, 107, 11, 0.14);
+  --accent-wash-15: rgba(84, 107, 11, 0.15);
+  --accent-wash-18: rgba(84, 107, 11, 0.18);
+  --accent-wash-28: rgba(84, 107, 11, 0.28);
+  --accent-wash-30: rgba(84, 107, 11, 0.3);
+  --accent-wash-45: rgba(84, 107, 11, 0.45);
+  --accent-wash-50: rgba(84, 107, 11, 0.5);
+  --accent-wash-55: rgba(84, 107, 11, 0.55);
   --shadow-raised: 0 1px 2px rgba(28, 26, 22, 0.07);
   --shadow-menu: 0 10px 24px rgba(28, 26, 22, 0.15), 0 1px 2px rgba(28, 26, 22, 0.1);
   --shadow-popover: 0 8px 22px rgba(28, 26, 22, 0.15), 0 1px 2px rgba(28, 26, 22, 0.1);
@@ -553,7 +553,7 @@
   --badge-fallback-bg: rgba(0, 0, 0, 0.06);
   --article-body-fg: #24272c;
   --article-body-weight: 400;
-  --article-link-decoration: rgba(95, 122, 12, 0.4);
+  --article-link-decoration: rgba(84, 107, 11, 0.4);
   --body-link-decoration: rgba(20, 22, 26, 0.3);
   --ts-tile: rgba(0, 0, 0, 0.07);
   --ts-tile-hover: rgba(0, 0, 0, 0.12);
@@ -594,7 +594,7 @@
   --finish-toast-bg: #ffffff;
   --finish-toast-border: rgba(0, 0, 0, 0.12);
   --finish-toast-action: rgba(0, 0, 0, 0.06);
-  --finish-toast-progress: rgba(95, 122, 12, 0.6);
+  --finish-toast-progress: rgba(84, 107, 11, 0.6);
 }
 
 @media (prefers-color-scheme: light) {
@@ -605,8 +605,8 @@
   --signal-bury-surface: #f0ede7;
   --signal-boost-wash: rgba(214,242,75,.14);
   --signal-boost-border: #a9b95c;
-  --signal-label-ink: #5f7a0c;
-  --signal-focus: #5f7a0c;
+  --signal-label-ink: #546b0b;
+  --signal-focus: #546b0b;
   --cluster-pressed-down: var(--surface-selected);
   --signal-action-bg: var(--cell-action-bg);
   --signal-action-fg: var(--cell-action-fg);
@@ -639,7 +639,7 @@
     --fg-tertiary: #5c6169;
     --fg-quaternary: #71767e;
     --fg-disabled: #8e9299;
-    --fg-accent: #5f7a0c;
+    --fg-accent: #546b0b;
     --accent-loud: #d6f24b;
     --accent-block: #d6f24b;
     --accent-ink: #12160a;
@@ -682,15 +682,15 @@
     --control-wash-hover: rgba(0, 0, 0, 0.12);
     --input-bg: rgba(0, 0, 0, 0.035);
     --menu-item-hover: rgba(0, 0, 0, 0.045);
-    --accent-wash-08: rgba(95, 122, 12, 0.08);
-    --accent-wash-14: rgba(95, 122, 12, 0.14);
-    --accent-wash-15: rgba(95, 122, 12, 0.15);
-    --accent-wash-18: rgba(95, 122, 12, 0.18);
-    --accent-wash-28: rgba(95, 122, 12, 0.28);
-    --accent-wash-30: rgba(95, 122, 12, 0.3);
-    --accent-wash-45: rgba(95, 122, 12, 0.45);
-    --accent-wash-50: rgba(95, 122, 12, 0.5);
-    --accent-wash-55: rgba(95, 122, 12, 0.55);
+    --accent-wash-08: rgba(84, 107, 11, 0.08);
+    --accent-wash-14: rgba(84, 107, 11, 0.14);
+    --accent-wash-15: rgba(84, 107, 11, 0.15);
+    --accent-wash-18: rgba(84, 107, 11, 0.18);
+    --accent-wash-28: rgba(84, 107, 11, 0.28);
+    --accent-wash-30: rgba(84, 107, 11, 0.3);
+    --accent-wash-45: rgba(84, 107, 11, 0.45);
+    --accent-wash-50: rgba(84, 107, 11, 0.5);
+    --accent-wash-55: rgba(84, 107, 11, 0.55);
     --shadow-raised: 0 1px 2px rgba(28, 26, 22, 0.07);
     --shadow-menu: 0 10px 24px rgba(28, 26, 22, 0.15), 0 1px 2px rgba(28, 26, 22, 0.1);
     --shadow-popover: 0 8px 22px rgba(28, 26, 22, 0.15), 0 1px 2px rgba(28, 26, 22, 0.1);
@@ -752,7 +752,7 @@
     --badge-fallback-bg: rgba(0, 0, 0, 0.06);
     --article-body-fg: #24272c;
     --article-body-weight: 400;
-    --article-link-decoration: rgba(95, 122, 12, 0.4);
+    --article-link-decoration: rgba(84, 107, 11, 0.4);
     --body-link-decoration: rgba(20, 22, 26, 0.3);
     --ts-tile: rgba(0, 0, 0, 0.07);
     --ts-tile-hover: rgba(0, 0, 0, 0.12);
@@ -793,7 +793,7 @@
     --finish-toast-bg: #ffffff;
     --finish-toast-border: rgba(0, 0, 0, 0.12);
     --finish-toast-action: rgba(0, 0, 0, 0.06);
-    --finish-toast-progress: rgba(95, 122, 12, 0.6);
+    --finish-toast-progress: rgba(84, 107, 11, 0.6);
   }
 }
 
@@ -1463,13 +1463,13 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .reader-overflow-menu .chrome-btn:hover { background: var(--surface-raised-hover); color: var(--fg-primary); }
 .reader-overflow-menu .chrome-btn + .chrome-btn { margin-left: 0; }
 .reader-overflow-menu a.chrome-btn:last-child { justify-content: space-between; }
-.reader-scroll { flex: 1; overflow: auto; overscroll-behavior-y: none; touch-action: pan-y; transition: transform 200ms cubic-bezier(.2, .75, .2, 1); }
+.reader-scroll { flex: 1; overflow: auto; overscroll-behavior-y: none; touch-action: pan-y pinch-zoom; transition: transform 200ms cubic-bezier(.2, .75, .2, 1); }
 .reader-scroll:focus { outline: none; }
 .reader-scroll.swiping { transition: none; }
 /* Long words and URLs wrap inside the measure (#117); `break-word` leaves min-content alone, so a wide table still scrolls. */
 .article { width: min(640px, calc(100% - 44px)); margin: 0 auto; padding: 56px 0 64px; overflow-wrap: break-word; }
 .article-kicker { margin-bottom: 14px; color: var(--fg-quaternary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; letter-spacing: 0.07em; }
-.article h1 { margin: 0 0 18px; color: var(--fg-primary); font: 500 44px/1.14 "Instrument Sans", sans-serif; letter-spacing: -0.02em; text-wrap: pretty; }
+.article h1 { margin: 0 0 18px; color: var(--fg-primary); font: 500 2.75rem/1.14 "Instrument Sans", sans-serif; letter-spacing: -0.02em; text-wrap: pretty; }
 .byline { margin: 0 0 34px; color: var(--muted); font-size: var(--type-sm); line-height: 1.5; }
 .article-summary { margin: -12px 0 28px; padding-left: 14px; border-left: 1px solid var(--control-wash-strong); }
 .summary-provenance { margin-bottom: 9px; color: var(--fg-quaternary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; letter-spacing: .06em; text-transform: lowercase; }
@@ -1600,24 +1600,31 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 
 
 
-.article-body { color: var(--article-body-fg); font: var(--article-body-weight) 21px/1.66 "Newsreader", Georgia, serif; }
+.article-body { color: var(--article-body-fg); font: var(--article-body-weight) 1.3125rem/1.66 "Newsreader", Georgia, serif; }
 .article-body p { margin: 0 0 26px; text-wrap: pretty; }
-.article-fallback > p { margin: 0 0 26px; color: var(--article-body-fg); font: var(--article-body-weight) 21px/1.66 "Newsreader", Georgia, serif; text-wrap: pretty; }
+.article-fallback > p { margin: 0 0 26px; color: var(--article-body-fg); font: var(--article-body-weight) 1.3125rem/1.66 "Newsreader", Georgia, serif; text-wrap: pretty; }
 .article-body ul, .article-body ol { margin: 0 0 26px; padding-left: 26px; }
 .article-body li { margin-bottom: 8px; }
 .article-body li > p { margin-bottom: 8px; }
-.article-body h1, .article-body h2, .article-body h3, .article-body h4 { margin: 40px 0 16px; color: var(--fg-primary); font: 400 29px/1.25 "Newsreader", Georgia, serif; }
-.article-body blockquote { margin: 0 0 26px; padding: 2px 0 2px 22px; border-left: 2px solid var(--accent); color: var(--fg-primary); font: italic 300 22px/1.58 "Newsreader", Georgia, serif; }
+.article-body h1, .article-body h2, .article-body h3, .article-body h4 { margin: 40px 0 16px; color: var(--fg-primary); font: 400 1.8125rem/1.25 "Newsreader", Georgia, serif; }
+.article-body blockquote { margin: 0 0 26px; padding: 2px 0 2px 22px; border-left: 2px solid var(--accent); color: var(--fg-primary); font: italic 300 1.375rem/1.58 "Newsreader", Georgia, serif; }
 .article-body blockquote p { color: inherit; font: inherit; }
 /* The rule ends with the last line, so its spacing below is the quote's own (#122). */
 .article-body blockquote > :last-child { margin-bottom: 0; }
+/* Past three levels a quote indents no further, so deep nesting can't crush
+   the column: ten levels left 36px at 320px (#205). */
+.article-body blockquote blockquote blockquote blockquote { padding-left: 0; border-left: 0; }
 .article-body a { color: var(--accent); text-decoration-color: var(--article-link-decoration); text-underline-offset: 3px; }
 .article-body img { max-width: 100%; height: auto; border-radius: 4px; }
 .article-body code { font: 400 var(--type-sm)/1.4 "IBM Plex Mono", monospace; }
 .article-body pre { overflow: auto; padding: 16px; border: 1px solid var(--hairline); border-radius: 6px; background: var(--surface-code); font: 400 var(--type-xs)/1.55 "IBM Plex Mono", monospace; }
 .article-body pre code { font: inherit; }
 .article-body table { width: 100%; display: block; margin: 0 0 26px; overflow-x: auto; border-collapse: collapse; color: var(--article-body-fg); }
-.article-body th, .article-body td { padding: 8px; border: 1px solid var(--line-strong); font-size: var(--type-md); text-align: left; }
+.article-body th, .article-body td { padding: 8px; border: 1px solid var(--line-strong); font-size: var(--type-md); }
+/* Ingest strips `dir`, so each body block takes its direction from its own
+   text and aligns to its start: a mixed Arabic paragraph runs right to left
+   in an English article, and stored bodies need no backfill (#205). */
+.article-body :is(p, li, h1, h2, h3, h4, h5, h6, blockquote, th, td, figcaption, dt, dd) { unicode-bidi: plaintext; text-align: start; }
 /* Emphasis is 200 over the Reading weight, inside the Three Faces Rule's 300–600 (#122). */
 .article-body :is(strong, b, th) { font-weight: calc(var(--article-body-weight) + 200); }
 .article-body figure { margin: 0 0 26px; }
@@ -2056,18 +2063,20 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 :where(.mobile-refined-grid) .cell-meta > span { font-size: var(--type-xs); }
 :where(.mobile-refined-grid) .cell-age { display: block; }
 @media (max-width: 723px) {
-  .article { width: 100%; padding: 22px 22px 64px; }
+  /* The 640px measure holds here too: its lines, inside the 22px sides, stay
+     640px wide up to the 724px edge (#205). */
+  .article { width: min(calc(640px + 44px), 100%); padding: 22px 22px 64px; }
   .article-kicker { display: none; }
-  .article h1 { margin-bottom: 12px; font-size: 30px; line-height: 1.2; }
+  .article h1 { margin-bottom: 12px; font-size: 1.875rem; line-height: 1.2; }
   .byline { margin-bottom: 18px; color: var(--fg-tertiary); font-size: var(--type-sm); }
   .article-summary { margin-top: 0; }
   .article-summary > p { color: var(--fg-tertiary); font: 400 var(--type-sm)/1.55 "Instrument Sans", sans-serif; }
   .lb-lead-host { width: 100%; }
   .article-lead { width: 100%; height: auto; max-height: none; margin-bottom: 20px; }
-  .article-body { font-size: 19px; line-height: 1.66; }
+  .article-body { font-size: 1.1875rem; line-height: 1.66; }
   .article-body p, .article-body table, .article-fallback > p { margin-bottom: 18px; }
-  .article-fallback > p { font-size: 19px; line-height: 1.66; }
-  .article-body blockquote { font-size: 20px; }
+  .article-fallback > p { font-size: 1.1875rem; line-height: 1.66; }
+  .article-body blockquote { font-size: 1.25rem; }
   /* The article ends on its hairline, then Next or the end of the grid (#120). */
   .article-next { margin-top: 40px; flex-direction: column; align-items: flex-start; gap: 10px; }
   .article-next button { min-height: var(--touch-min); padding: 0; }
