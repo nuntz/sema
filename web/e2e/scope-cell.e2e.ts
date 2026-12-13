@@ -1636,7 +1636,7 @@ test.describe("the desktop Scope chip", () => {
 
 test.describe("the Unread switch and the header's state marks", () => {
   const lime = "rgb(214, 242, 75)";
-  const deepMarker = "rgb(95, 122, 12)";
+  const deepMarker = "rgb(84, 107, 11)";
 
   test("at 1280px it sits 7px from the Window track and shows a check only when on", async ({
     page,

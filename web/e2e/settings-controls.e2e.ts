@@ -126,7 +126,7 @@ async function openSettings(
 
 const lime = "rgb(214, 242, 75)";
 const markerInk = "rgb(18, 22, 10)";
-const deepMarker = "rgb(95, 122, 12)";
+const deepMarker = "rgb(84, 107, 11)";
 
 for (const theme of ["dark", "light"] as const)
   test(`Cadence's segments say which is pressed, the pressed one in lime (${theme})`, async ({

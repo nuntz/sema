@@ -2582,7 +2582,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(cursor).toHaveCSS("outline-width", "2px");
     await expect(cursor).toHaveCSS(
       "outline-color",
-      theme === "light" ? "rgb(95, 122, 12)" : "rgb(214, 242, 75)",
+      theme === "light" ? "rgb(84, 107, 11)" : "rgb(214, 242, 75)",
     );
 
     await page.locator('[data-item-id="photo-space-0"] .cell-main').click();
