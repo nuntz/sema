@@ -1469,7 +1469,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 /* Long words and URLs wrap inside the measure (#117); `break-word` leaves min-content alone, so a wide table still scrolls. */
 .article { width: min(640px, calc(100% - 44px)); margin: 0 auto; padding: 56px 0 64px; overflow-wrap: break-word; }
 .article-kicker { margin-bottom: 14px; color: var(--fg-quaternary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; letter-spacing: 0.07em; }
-.article h1 { margin: 0 0 18px; color: var(--fg-primary); font: 500 44px/1.14 "Instrument Sans", sans-serif; letter-spacing: -0.02em; text-wrap: pretty; }
+.article h1 { margin: 0 0 18px; color: var(--fg-primary); font: 500 2.75rem/1.14 "Instrument Sans", sans-serif; letter-spacing: -0.02em; text-wrap: pretty; }
 .byline { margin: 0 0 34px; color: var(--muted); font-size: var(--type-sm); line-height: 1.5; }
 .article-summary { margin: -12px 0 28px; padding-left: 14px; border-left: 1px solid var(--control-wash-strong); }
 .summary-provenance { margin-bottom: 9px; color: var(--fg-quaternary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; letter-spacing: .06em; text-transform: lowercase; }
@@ -1600,14 +1600,14 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 
 
 
-.article-body { color: var(--article-body-fg); font: var(--article-body-weight) 21px/1.66 "Newsreader", Georgia, serif; }
+.article-body { color: var(--article-body-fg); font: var(--article-body-weight) 1.3125rem/1.66 "Newsreader", Georgia, serif; }
 .article-body p { margin: 0 0 26px; text-wrap: pretty; }
-.article-fallback > p { margin: 0 0 26px; color: var(--article-body-fg); font: var(--article-body-weight) 21px/1.66 "Newsreader", Georgia, serif; text-wrap: pretty; }
+.article-fallback > p { margin: 0 0 26px; color: var(--article-body-fg); font: var(--article-body-weight) 1.3125rem/1.66 "Newsreader", Georgia, serif; text-wrap: pretty; }
 .article-body ul, .article-body ol { margin: 0 0 26px; padding-left: 26px; }
 .article-body li { margin-bottom: 8px; }
 .article-body li > p { margin-bottom: 8px; }
-.article-body h1, .article-body h2, .article-body h3, .article-body h4 { margin: 40px 0 16px; color: var(--fg-primary); font: 400 29px/1.25 "Newsreader", Georgia, serif; }
-.article-body blockquote { margin: 0 0 26px; padding: 2px 0 2px 22px; border-left: 2px solid var(--accent); color: var(--fg-primary); font: italic 300 22px/1.58 "Newsreader", Georgia, serif; }
+.article-body h1, .article-body h2, .article-body h3, .article-body h4 { margin: 40px 0 16px; color: var(--fg-primary); font: 400 1.8125rem/1.25 "Newsreader", Georgia, serif; }
+.article-body blockquote { margin: 0 0 26px; padding: 2px 0 2px 22px; border-left: 2px solid var(--accent); color: var(--fg-primary); font: italic 300 1.375rem/1.58 "Newsreader", Georgia, serif; }
 .article-body blockquote p { color: inherit; font: inherit; }
 /* The rule ends with the last line, so its spacing below is the quote's own (#122). */
 .article-body blockquote > :last-child { margin-bottom: 0; }
@@ -2055,16 +2055,16 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 @media (max-width: 723px) {
   .article { width: 100%; padding: 22px 22px 64px; }
   .article-kicker { display: none; }
-  .article h1 { margin-bottom: 12px; font-size: 30px; line-height: 1.2; }
+  .article h1 { margin-bottom: 12px; font-size: 1.875rem; line-height: 1.2; }
   .byline { margin-bottom: 18px; color: var(--fg-tertiary); font-size: var(--type-sm); }
   .article-summary { margin-top: 0; }
   .article-summary > p { color: var(--fg-tertiary); font: 400 var(--type-sm)/1.55 "Instrument Sans", sans-serif; }
   .lb-lead-host { width: 100%; }
   .article-lead { width: 100%; height: auto; max-height: none; margin-bottom: 20px; }
-  .article-body { font-size: 19px; line-height: 1.66; }
+  .article-body { font-size: 1.1875rem; line-height: 1.66; }
   .article-body p, .article-body table, .article-fallback > p { margin-bottom: 18px; }
-  .article-fallback > p { font-size: 19px; line-height: 1.66; }
-  .article-body blockquote { font-size: 20px; }
+  .article-fallback > p { font-size: 1.1875rem; line-height: 1.66; }
+  .article-body blockquote { font-size: 1.25rem; }
   /* The article ends on its hairline, then Next or the end of the grid (#120). */
   .article-next { margin-top: 40px; flex-direction: column; align-items: flex-start; gap: 10px; }
   .article-next button { min-height: var(--touch-min); padding: 0; }

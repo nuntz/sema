@@ -34,3 +34,63 @@ for (const theme of ["dark", "light"] as const) {
     expect(await textContrast(link)).toBeGreaterThanOrEqual(4.5);
   });
 }
+
+// The reading roles are sized in rem, so the reader's text size (the root
+// font) reaches them: at a 24px root each is half again its 16px size, where
+// px titles and bodies stayed put (#205, R2-5).
+for (const width of [390, 1280]) {
+  test(`the reading type grows with a 24px root font at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const html = [
+      "<h2>A heading in the body</h2>",
+      "<p>A paragraph of the body.</p>",
+      "<blockquote><p>A quote in the body.</p></blockquote>",
+      '<figure><img alt="" width="40" height="30" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><figcaption>A caption.</figcaption></figure>',
+    ].join("");
+    const roles = {
+      title: ".article h1",
+      byline: ".byline",
+      summary: ".article-summary > p",
+      "body heading": ".article-body h2",
+      body: ".article-body > p",
+      quote: ".article-body blockquote p",
+      caption: ".article-body figcaption",
+    };
+    const sizes = async () => {
+      const article = openReader(page).locator(".article");
+      await expect(article.locator("figcaption")).toHaveText("A caption.");
+      return article.evaluate(
+        (root, roles) =>
+          Object.fromEntries(
+            Object.entries(roles).map(([role, selector]) => {
+              const element = root.querySelector(selector);
+              if (!element) throw new Error(`no ${selector}`);
+              return [
+                role,
+                Number.parseFloat(getComputedStyle(element).fontSize),
+              ];
+            }),
+          ),
+        roles,
+      );
+    };
+    await openFixtureReader(page, html);
+    const atSixteen = await sizes();
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "24px";
+    });
+    const atTwentyFour = await sizes();
+    expect(
+      Object.fromEntries(
+        Object.keys(roles).map((role) => [
+          role,
+          Math.round((atTwentyFour[role] / atSixteen[role]) * 100) / 100,
+        ]),
+      ),
+    ).toEqual(
+      Object.fromEntries(Object.keys(roles).map((role) => [role, 1.5])),
+    );
+  });
+}
