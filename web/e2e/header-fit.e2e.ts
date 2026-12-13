@@ -422,7 +422,9 @@ test("the shortcuts of what moved into More keep working", async ({ page }) => {
 // em, so a local monospace face scaled to that advance lays out mono text at
 // Plex's width, rounding small glyphs to whole pixels as Plex's are on Linux:
 // it stands in for IBM Plex Mono, and the spec checks that it loaded rather
-// than falling back.
+// than falling back. The 0.6em advance is Plex Mono's: if DESIGN's mono face
+// changes, change it here, or serve the real file once the fonts are
+// self-hosted.
 async function standInPlexMono(page: Page) {
   await page.addInitScript(() => {
     const local = 'local("DejaVu Sans Mono")';
