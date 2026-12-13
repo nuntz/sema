@@ -241,6 +241,7 @@ export function Reader(props: ReaderProps) {
       props.archive,
     ).lifetime;
   let article!: HTMLDivElement;
+  let articleContent!: HTMLElement;
   let cancelPageScroll = () => {};
   const stopPageScroll = () => cancelPageScroll();
   let heading!: HTMLHeadingElement;
@@ -801,9 +802,15 @@ export function Reader(props: ReaderProps) {
   const updateProgress = () => {
     const range = article.scrollHeight - article.clientHeight;
     // An article with nothing to scroll is read whole, but not one whose body
-    // is still on its way, such as the next Item's as Next resets the scroll:
-    // its fill would flash full, then empty (#206).
-    setProgress(range <= 0 ? (loading() ? 0 : 1) : article.scrollTop / range);
+    // is still on its way, such as the next Item's as Next resets the scroll,
+    // nor one that didn't load: its fill would flash full, then empty (#206).
+    setProgress(
+      range <= 0
+        ? loading() || bodyFailed()
+          ? 0
+          : 1
+        : article.scrollTop / range,
+    );
     if (narrowHeader()) {
       setToolbarState((state) =>
         updateToolbarCollapse(
@@ -818,18 +825,18 @@ export function Reader(props: ReaderProps) {
       );
     }
   };
-  // A body that arrives after the last scroll event, such as the next Item's
-  // after Next's scroll reset, is measured once it is laid out (#201).
+  // The fill follows what the article holds as well as its scroll: a body
+  // that lands after the last scroll event, such as the next Item's after
+  // Next's scroll reset, or grows as an image without a stored size loads or
+  // collapses as one fails, is measured again (#201).
+  onMount(() => {
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => updateProgress());
+    observer.observe(articleContent);
+    onCleanup(() => observer.disconnect());
+  });
   createEffect(
-    on(
-      loading,
-      (isLoading) => {
-        if (isLoading) return;
-        const frame = requestAnimationFrame(updateProgress);
-        onCleanup(() => cancelAnimationFrame(frame));
-      },
-      { defer: true },
-    ),
+    on([loading, bodyFailed], () => updateProgress(), { defer: true }),
   );
 
   const onTouchStart = (event: TouchEvent) => {
@@ -1595,7 +1602,7 @@ export function Reader(props: ReaderProps) {
         style={{ transform: `translate3d(${dragOffset()}px, 0, 0)` }}
         ref={article}
       >
-        <article class="article">
+        <article class="article" ref={articleContent}>
           <Show when={!isVideoItem(props.item) && !isRedditItem(props.item)}>
             {/* The reading time counts the text shown, and only a body has one (#121). */}
             <div class="article-kicker">
