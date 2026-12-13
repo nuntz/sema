@@ -48,15 +48,20 @@ export async function seekPlayer(player: Locator, seconds: number) {
  * refuses the embed (onError 150), and "timeout" never answers, as a player
  * YouTube doesn't serve; "offline" is the context's, not the player's.
  * `controls` adds Seek, Pause and Mute buttons inside the player.
+ * `advancing` moves `currentTime` on in real time while playing, reported
+ * every 250ms as a real player does; without it the player holds still at
+ * its start, 87s by default.
  */
 export async function stubYouTube(
   page: Page,
   {
     failure,
     controls = false,
+    advancing = false,
   }: {
     failure?: Exclude<VideoFailure, "offline">;
     controls?: boolean;
+    advancing?: boolean;
   } = {},
 ) {
   await page.route("https://www.youtube-nocookie.com/embed/*", (route) =>
@@ -67,7 +72,13 @@ export async function stubYouTube(
       const origin = params.get('origin');
       let seconds = Number(params.get('start')) || 87;
       const send = message => parent.postMessage(JSON.stringify(message), origin);
-      const state = playerState => send({event:'infoDelivery', info:{playerState, currentTime:seconds}});
+      let ticker;
+      const state = playerState => {
+        clearInterval(ticker);
+        if (${advancing} && playerState === 1)
+          ticker = setInterval(() => { seconds += 0.25; send({event:'infoDelivery', info:{currentTime:seconds}}); }, 250);
+        send({event:'infoDelivery', info:{playerState, currentTime:seconds}});
+      };
       let plays = [];
       const play = delay => plays.push(setTimeout(() => state(1), delay));
       const pause = () => { plays.forEach(clearTimeout); plays = []; state(2); };
