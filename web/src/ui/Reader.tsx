@@ -106,6 +106,9 @@ interface ReaderProps {
   lightboxMayAnimate(): boolean;
   /** Whether the More sheet may slide in as it opens (input-modality.ts). */
   sheetMayAnimate(): boolean;
+  /** Whether the phone toolbar may move as it collapses or expands now
+   * (input-modality.ts), as the Tag strip may (#206). */
+  toolbarMayAnimate(): boolean;
   onClose(): void;
   onReveal(progress: number, dragging: boolean): void;
   onHome(): void;
@@ -271,6 +274,17 @@ export function Reader(props: ReaderProps) {
   const [sheetOpen, setSheetOpen] = createSignal(false);
   const [toolbarState, setToolbarState] = createSignal(
     initialToolbarCollapseState(),
+  );
+  // Whether the toolbar moves as it collapses or expands: in place for a key
+  // (PageDown, Space, a key Next), with motion for a wheel or a finger,
+  // settled by the input behind each change (#206).
+  const [toolbarSlides, setToolbarSlides] = createSignal(true);
+  createEffect(
+    on(
+      () => toolbarState().collapsed,
+      () => setToolbarSlides(props.toolbarMayAnimate()),
+      { defer: true },
+    ),
   );
   const [dragOffset, setDragOffset] = createSignal(0);
   const [panelX, setPanelX] = createSignal(0);
@@ -1402,7 +1416,7 @@ export function Reader(props: ReaderProps) {
             {(label) => (
               <button
                 type="button"
-                class="chrome-btn chrome-btn--quiet"
+                class="chrome-btn chrome-btn--quiet has-tooltip"
                 data-action="send"
                 aria-label={label()}
                 aria-busy={props.sending}
@@ -1412,6 +1426,7 @@ export function Reader(props: ReaderProps) {
                 <Icon name="send" />
                 {/* As the user wrote it: it is their name (#121). */}
                 <span class="chrome-btn__label">{label()}</span>
+                <TooltipBubble name={label()} shortcut="s" visualOnly />
               </button>
             )}
           </Show>
@@ -1792,6 +1807,7 @@ export function Reader(props: ReaderProps) {
         ref={toolbar}
         class="reader-bottom-actions"
         classList={{ collapsed: toolbarState().collapsed }}
+        data-instant={toolbarSlides() ? undefined : ""}
         aria-label="Article actions"
         onPointerDown={onToolbarPointerDown}
         onPointerUp={onToolbarPointerUp}
