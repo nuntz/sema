@@ -109,17 +109,17 @@ test("the Lead's reader names the Headline's Source, which opens the Headline's 
   await expect(line).toHaveText("Also covered by Daily");
   const visible = (name: string) =>
     reader.getByRole("button", { name, exact: true }).filter({ visible: true });
-  await visible("Previous item").click();
+  await visible("Previous Item").click();
   await expect(title).toHaveText("Image article");
 
   await line.getByRole("button", { name: "Wire", exact: true }).click();
   await expect(title).toHaveText("Another headline");
-  await visible("Next item").click();
+  await visible("Next Item").click();
   await expect(title).toHaveText("Other article");
   await expect(line).toHaveCount(0);
 
   // Closing from a Headline the grid doesn't list puts focus on its Story.
-  await visible("Previous item").click();
+  await visible("Previous Item").click();
   await expect(title).toHaveText("Image article");
   await line.getByRole("button", { name: "Wire", exact: true }).click();
   await expect(title).toHaveText("Another headline");

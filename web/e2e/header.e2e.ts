@@ -1099,7 +1099,7 @@ for (const width of [320, phoneViewportMaxWidth - 1]) {
       const end = page.locator(".article-next");
       const button = end.getByRole("button");
       await expect(button).toHaveText(
-        last ? "You’re at the end" : "Continue to the next item",
+        last ? "You’re at the end" : "Continue to the next Item",
       );
       await expect(button).toBeEnabled({ enabled: !last });
       await page.locator(".reader-scroll").evaluate((element) => {
@@ -1180,7 +1180,7 @@ test("phone reader toolbar fits Send at 320px, and Back is not Previous", async 
           drawn: !!back,
           previous:
             back ===
-            glyph('.reader-bottom-actions [aria-label="Previous item"]'),
+            glyph('.reader-bottom-actions [aria-label="Previous Item"]'),
         };
       }),
     )
@@ -1205,8 +1205,8 @@ test("phone reader exposes six native actions and clears the final line", async 
     "Bury (−)",
     "Keep",
     "More actions",
-    "Previous item",
-    "Next item",
+    "Previous Item",
+    "Next Item",
   ]);
   const heights = await actions.evaluateAll((buttons) =>
     buttons.map((button) => button.getBoundingClientRect().height),
@@ -1772,7 +1772,7 @@ test.describe("header controls under a coarse pointer", () => {
             "Scope to top scoring links",
             "Keep",
             "Send to reading list",
-            "Next item",
+            "Next Item",
           ]),
         );
         const expected = Object.fromEntries(
