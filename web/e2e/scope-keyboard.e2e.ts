@@ -1,5 +1,10 @@
 import { compactHeaderMaxWidth } from "../src/viewport";
-import { itemCounts, type Profile, stubGridAPI } from "./grid-header";
+import {
+  type GridAPI,
+  itemCounts,
+  type Profile,
+  stubGridAPI,
+} from "./grid-header";
 import { expect, type Page, test } from "./test";
 
 // The keyboard keeps its place across Scope changes (#193): a Scope change by
@@ -69,11 +74,12 @@ interface Stub {
 }
 
 /** Opens the live grid at `width`, remembering `profile`'s Scope, and records
- * every profile patch and grid request. */
+ * every profile patch and grid request; `answer` answers a request first. */
 async function openGrid(
   page: Page,
   width: number,
   profile: Profile = {},
+  answer?: GridAPI["answer"],
 ): Promise<Stub> {
   const stub: Stub = { patches: [], itemRequests: [] };
   await stubGridAPI(page, {
@@ -97,6 +103,7 @@ async function openGrid(
       return tag && tag !== "tech" ? [] : [kept];
     },
     answer: async (request, url, route) => {
+      if (await answer?.(request, url, route)) return true;
       if (url.pathname === "/api/me" && request.method() === "PATCH") {
         stub.patches.push(request.postDataJSON());
         await route.fulfill({ status: 204 });
@@ -252,6 +259,102 @@ for (const width of [390, 1280]) {
           .getByRole("radiogroup", { name: "Item order" })
           .getByRole("radio", { name: "Front Page" }),
       ).toBeFocused();
+  });
+}
+
+/** Whether focus is on a grid cell's control. */
+const cellFocused = (page: Page) =>
+  page.evaluate(() =>
+    Boolean(document.activeElement?.closest("[data-item-id]")),
+  );
+
+/** Where focus is: in the header (its Tag strip included), else elsewhere. */
+const focusPlace = (page: Page) =>
+  page.evaluate(() =>
+    document.activeElement?.closest(".app-header, .tag-strip")
+      ? "header"
+      : "elsewhere",
+  );
+
+// The settle moves focus only off a header control the change took with it:
+// a change by key from a grid cell, whose reload takes the cell, leaves focus
+// where the grid's own rules put it, never in the header (#193).
+for (const width of [1280, 390]) {
+  test.describe(`at ${width}px, a change by key from a grid cell keeps focus out of the header`, () => {
+    test("entering the Archive by Shift+A", async ({ page }) => {
+      await openGrid(page, width);
+      await page.keyboard.press("ArrowRight");
+      await expect.poll(() => cellFocused(page)).toBe(true);
+      await page.keyboard.press("Shift+A");
+      await expect(page.locator('[data-item-id="Wire kept"]')).toBeVisible();
+      expect(await focusPlace(page)).toBe("elsewhere");
+    });
+
+    test("leaving the Archive by g then u", async ({ page }) => {
+      await openGrid(page, width);
+      await page.keyboard.press("Shift+A");
+      await expect(page.locator('[data-item-id="Wire kept"]')).toBeVisible();
+      await page.keyboard.press("ArrowRight");
+      await expect.poll(() => cellFocused(page)).toBe(true);
+      await page.keyboard.press("g");
+      await page.keyboard.press("u");
+      await expect(page.locator('[data-item-id="Daily one"]')).toBeVisible();
+      expect(await focusPlace(page)).toBe("elsewhere");
+    });
+
+    test("dropping the Scope by Esc", async ({ page }) => {
+      await openGrid(page, width, { tag_pref: "tech" });
+      await page.keyboard.press("ArrowRight");
+      await expect.poll(() => cellFocused(page)).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(page.locator('[data-item-id="Daily one"]')).toBeVisible();
+      expect(await focusPlace(page)).toBe("elsewhere");
+    });
+  });
+}
+
+// An Archive change by key reads the mode it changes from once the pending
+// Reads have flushed, so a second Shift+A pressed during a slow flush leaves
+// the Archive the first enters, and a second g then r stays in it (#193).
+for (const [name, keys, archived] of [
+  ["Shift+A twice", ["Shift+A", "Shift+A"], false],
+  ["g then r twice", ["g", "r", "g", "r"], true],
+] as const) {
+  test(`${name} during a slow Read flush ${archived ? "stays in" : "enters and leaves"} the Archive`, async ({
+    page,
+  }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let flushes = 0;
+    await openGrid(page, 1280, {}, async (_request, url, route) => {
+      if (url.pathname !== "/api/items/read-batch") return false;
+      flushes++;
+      await held;
+      await route.fulfill({ status: 204 });
+      return true;
+    });
+    // Clear marks the grid Read, pending until the Archive change flushes it.
+    await page
+      .getByRole("button", {
+        name: /^(Mark the rest read & clear|Clear grid)$/,
+      })
+      .click();
+    await expect(page.locator('[data-item-id="Daily one"]')).toHaveCount(0);
+    for (const key of keys) await page.keyboard.press(key);
+    await expect.poll(() => flushes).toBe(1);
+    release();
+    const leave = page
+      .locator(".app-header")
+      .getByRole("button", { name: "Leave the Archive", exact: true });
+    if (archived) {
+      await expect(page.locator('[data-item-id="Wire kept"]')).toBeVisible();
+      await expect(leave).toBeVisible();
+    } else {
+      await expect(page.locator('[data-item-id="Daily one"]')).toBeVisible();
+      await expect(leave).toHaveCount(0);
+    }
   });
 }
 

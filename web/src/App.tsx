@@ -1537,21 +1537,27 @@ export function App(props: {
         ".app-header :is(.tag-chip-body, .tag-trigger), .tag-strip__chip--hash",
       ),
     ].find(laidOut);
-  // Notes the control that has focus as a change by key begins, and returns
-  // the settle to call once the change has rendered. The settle waits a
-  // microtask, which runs after the header's fit has refit the row the change
-  // rendered (the change's first mutation queued the fit's MutationObserver
-  // ahead of it). If the noted control went with the change, removed or hidden
-  // by the fit, and focus fell to the page, focus moves to `target`'s control,
-  // or, when the fit has hidden that one too, to a control that never leaves
-  // the row: the Scope control, else Search. Focus elsewhere, such as on a
-  // grid cell that pressed Esc or wherever the user moved it meanwhile, stays.
+  // Notes, as a change by key begins and before any await, whether focus is
+  // on a control the change can take with it: the header's (its picker and
+  // More included), the Tag strip's, or the Undo that brings a Scope back.
+  // Returns the settle to call once the change has rendered; with focus
+  // anywhere else, such as on a grid cell whose reload takes it, the settle
+  // does nothing. It waits a microtask, which runs after the header's fit has
+  // refit the row the change rendered (the change's first mutation queued the
+  // fit's MutationObserver ahead of it). If the noted control went with the
+  // change, removed or hidden by the fit, and focus fell to the page, focus
+  // moves to `target`'s control, or, when the fit has hidden that one too, to
+  // a control that never leaves the row: the Scope control, else Search.
   const noteFocus = (target: () => HTMLElement | null | undefined) => {
     const had =
       inputModality.last() === "keyboard" ? document.activeElement : null;
+    if (
+      !(had instanceof HTMLElement) ||
+      !had.closest(".app-header, .tag-strip, .finish-undo-toast")
+    )
+      return () => {};
     return () =>
       queueMicrotask(() => {
-        if (!(had instanceof HTMLElement) || had === document.body) return;
         if (laidOut(had)) return;
         const now = document.activeElement;
         if (now && now !== document.body && now !== had) return;
@@ -1718,12 +1724,10 @@ export function App(props: {
         ? ".app-header .header-filter-summary"
         : ".app-header .header-display-controls .segmented__item[tabindex='0']:not(:disabled)",
     );
-  const noteModeFocus = (
-    next: "live" | "archive",
-    entered?: () => HTMLElement | null,
-  ) =>
+  // The target reads the mode as the settle runs, after the change.
+  const noteModeFocus = (entered?: () => HTMLElement | null) =>
     noteFocus(() =>
-      next === "live"
+      mode() === "live"
         ? archiveSlot()
         : (entered?.() ??
           document.querySelector<HTMLElement>(
@@ -1731,10 +1735,18 @@ export function App(props: {
           )),
     );
 
-  const toggleArchive = async (entered?: () => HTMLElement | null) => {
-    const next = mode() === "live" ? "archive" : "live";
-    const settleFocus = noteModeFocus(next, entered);
+  // Goes to `wanted`, or toggles the mode without it. The mode it changes
+  // from is read once the pending Reads have flushed, so a second press
+  // during a slow flush builds on the first: Shift+A twice enters and leaves,
+  // g → r twice stays in.
+  const toggleArchive = async (
+    entered?: () => HTMLElement | null,
+    wanted?: "archive",
+  ) => {
+    const settleFocus = noteModeFocus(entered);
     await flushRead();
+    const next = wanted ?? (mode() === "live" ? "archive" : "live");
+    if (next === mode()) return;
     setMode(next);
     settleFocus();
     if (view() === "feeds") closeOverlay("feeds");
@@ -1751,21 +1763,25 @@ export function App(props: {
     }
     if (view() === "feeds") await closeFeedsAndSettings();
     if (command === "archive") {
-      if (mode() !== "archive") await toggleArchive();
+      await toggleArchive(undefined, "archive");
       return;
     }
+    // From the Archive, a Window or Unread command leaves it, if it still
+    // holds once the pending Reads have flushed.
     if (mode() === "archive") {
-      const settleFocus = noteModeFocus("live");
+      const settleFocus = noteModeFocus();
       await flushRead();
-      if (command === "unread") setUnreadOnly(!unreadOnly());
-      else setItemWindow(command);
-      setMode("live");
-      settleFocus();
-      await reload();
-    } else {
-      if (command === "unread") await toggleUnread();
-      else await selectWindow(command);
+      if (mode() === "archive") {
+        if (command === "unread") setUnreadOnly(!unreadOnly());
+        else setItemWindow(command);
+        setMode("live");
+        settleFocus();
+        await reload();
+        return;
+      }
     }
+    if (command === "unread") await toggleUnread();
+    else await selectWindow(command);
   };
 
   const changeCharacterShortcuts = (enabled: boolean) => {
