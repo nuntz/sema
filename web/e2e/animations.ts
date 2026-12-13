@@ -94,7 +94,9 @@ export function startedAnimations(
  * so a check reads the first frame of whatever a step starts, and a value an
  * animation would still be moving is final: a slide that ran would sit at its
  * start for as long as the check polls. Releasing restores the playback rate
- * SEMA_E2E_STRESS=animation sets (./test.ts). Chromium only. */
+ * SEMA_E2E_STRESS=animation sets (./test.ts). Chromium only. Detaching any
+ * CDP session lets the timeline run again, so a step that holds it touches
+ * through ./touch, whose session stays attached. */
 export async function animationTimeline(page: Page) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Animation.enable");
