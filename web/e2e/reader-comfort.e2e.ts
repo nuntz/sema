@@ -179,3 +179,39 @@ test("each body block runs in its own direction at 390px", async ({ page }) => {
       "td Arabic: starts right",
     ]);
 });
+
+// Each quote indents its text from the one around it, but only for three
+// levels: ten nested quotes left a 36px column at 320px (#205, R2-19).
+test("a quote's indent stops growing after three levels at 320px", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  const nested = Array.from(
+    { length: 10 },
+    (_, index) => index + 1,
+  ).reduceRight(
+    (inner, level) => `<blockquote><p>Level ${level}.</p>${inner}</blockquote>`,
+    "",
+  );
+  const body = await openFixtureReader(page, `<p>Before.</p>${nested}`);
+  await expect(body.getByText("Level 10.")).toBeVisible();
+  await expect
+    .poll(() =>
+      body.evaluate((root) => {
+        const left = (element: Element | null) => {
+          if (!element) throw new Error("missing an element");
+          return element.getBoundingClientRect().left;
+        };
+        const start = left(root.querySelector(":scope > p"));
+        return [...root.querySelectorAll("blockquote > p")].map(
+          (paragraph) =>
+            `${paragraph.textContent} ${Math.round(left(paragraph) - start)}px in`,
+        );
+      }),
+    )
+    .toEqual([
+      "Level 1. 24px in",
+      "Level 2. 48px in",
+      ...Array.from({ length: 8 }, (_, index) => `Level ${index + 3}. 72px in`),
+    ]);
+});
