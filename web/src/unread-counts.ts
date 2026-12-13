@@ -60,22 +60,27 @@ export function createUnreadCounts(
     const key = windowKey(itemWindow);
     const unreadOnly = view.unreadOnly();
     if (countsKey() !== key) setCountsKey(undefined);
+    let accepted = false;
     try {
       const snapshot = await reads.settledSnapshot(
         () => current === generation,
         () => api.feedItemCounts(window),
       );
-      if (!snapshot?.value || current !== generation) return;
-      snapshot.accept((latest) => {
-        setCounts(latest);
-        setCountsWindow(window);
-        setCountedUnread(unreadOnly);
-        setWindowCounts((cached) => ({ ...cached, [itemWindow]: latest }));
-        setCountsKey(key);
-      });
+      if (snapshot?.value && current === generation)
+        accepted = snapshot.accept((latest) => {
+          setCounts(latest);
+          setCountsWindow(window);
+          setCountedUnread(unreadOnly);
+          setWindowCounts((cached) => ({ ...cached, [itemWindow]: latest }));
+          setCountsKey(key);
+        });
     } catch (caught) {
       handleError(caught);
     }
+    // A refresh that failed or was dropped brings no counts to change with,
+    // so the strip follows the setting now, from the counts on hand, which
+    // hold both the unread and the all count.
+    if (!accepted && current === generation) setCountedUnread(undefined);
   };
 
   const optimistic = (snapshot: FeedItemCounts): FeedItemCounts => {
@@ -118,6 +123,7 @@ export function createUnreadCounts(
      * The unread setting as of the counts on hand: it follows an Unread
      * toggle once the counts loaded after it arrive, so the Tag strip, which
      * ranks by count, holds still while they load and changes once (#195).
+     * A refresh that fails or is dropped lets it follow the setting at once.
      */
     countedUnreadOnly: () => countedUnread() ?? view.unreadOnly(),
     /** Per-Feed counts for the Tag strip and Scope picker, optimistic for Read. */

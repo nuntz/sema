@@ -162,6 +162,24 @@ describe("Unread counts", () => {
     cleanup();
   });
 
+  // The counts on hand hold both the unread and the all count, so the strip
+  // can rank by the new setting from them rather than hold the old one until
+  // a later refresh lands.
+  it("follows an Unread toggle at once when the counts loaded after it fail", async () => {
+    const { session, unread, requests, errors, cleanup } = await loaded();
+    const before = session.unreadOnly();
+    session.setUnreadOnly(!before);
+    const refresh = unread.refresh();
+    await flushMicrotasks();
+    expect(unread.countedUnreadOnly()).toBe(before);
+    const failure = new Error("offline");
+    requests[1].reply.reject(failure);
+    await refresh;
+    expect(errors).toHaveBeenCalledWith(failure);
+    expect(unread.countedUnreadOnly()).toBe(!before);
+    cleanup();
+  });
+
   it("ignores a delayed reply superseded by a later refresh", async () => {
     const { unread, requests, cleanup } = await loaded();
     const older = unread.refresh();
