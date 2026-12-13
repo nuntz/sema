@@ -14,22 +14,32 @@ type Point = { x: number; y: number };
  * with `pointerType: "touch"`. Each finger is a list of points it passes
  * through, in steps; fingers move together. */
 export async function touchGesture(page: Page, fingers: Point[][]) {
-  const session = await page.context().newCDPSession(page);
-  const at = (step: number) =>
-    fingers.map((path, id) => ({
-      ...path[Math.min(step, path.length - 1)],
-      id,
-    }));
   const steps = Math.max(...fingers.map((path) => path.length));
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: at(0),
-  });
-  for (let step = 1; step < steps; step++)
+  await touchFrames(
+    page,
+    Array.from({ length: steps }, (_, step) =>
+      fingers.map((path) => path[Math.min(step, path.length - 1)]),
+    ),
+  );
+}
+
+/** Real touches through CDP, one frame per step: each frame lists the fingers
+ * down at that step, finger `i` at index `i`, so a finger added to a later
+ * frame lands mid-gesture. `afterFrame` runs after each frame lands, to move
+ * the page's clock or check the page mid-gesture; then every finger lifts. */
+export async function touchFrames(
+  page: Page,
+  frames: Point[][],
+  afterFrame?: (step: number) => Promise<void>,
+) {
+  const session = await page.context().newCDPSession(page);
+  for (const [step, frame] of frames.entries()) {
     await session.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: at(step),
+      type: step === 0 ? "touchStart" : "touchMove",
+      touchPoints: frame.map((point, id) => ({ ...point, id })),
     });
+    await afterFrame?.(step);
+  }
   await session.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
     touchPoints: [],
