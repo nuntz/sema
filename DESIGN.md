@@ -5,7 +5,7 @@ colors:
   marker-lime: "#d6f24b"
   marker-lime-hover: "#c8e63c"
   marker-lime-active: "#b9d72f"
-  deep-marker: "#5f7a0c"
+  deep-marker: "#546b0b"
   marker-ink: "#12160a"
   bone: "#e8e6e1"
   bone-deep: "#4a4339"
@@ -187,7 +187,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 
 ### Primary
 - **Marker Lime** (`marker-lime`): the grease pencil. It fills the active segment in the header, the unread dot, the filter summary's departure dot, primary buttons, focus rings and the scope count. Hover and pressed states step down to `marker-lime-hover` and `marker-lime-active`. Text set on it is always `marker-ink`.
-- **Deep Marker** (`deep-marker`): Marker Lime's stand-in wherever the accent is text or a line on Proof Paper. Pure lime has no contrast on paper.
+- **Deep Marker** (`deep-marker`): Marker Lime's stand-in wherever the accent is text or a line on Proof Paper. Pure lime has no contrast on paper. It is dark enough for body links and small accent text on every paper surface: 5.06:1 on the page, 4.57:1 on sunken wells, 6.03:1 on white.
 
 ### Secondary
 - **Bone** (`bone`): the Keep colour. It's used for the Kept marker, the Keep wash, a pressed Keep in the grid and the reader, the header Scope chip, the header's Archive control and the Play glyph. On Proof Paper it darkens to `bone-deep`, except over a photo and on the dark chrome, where it stays `bone`. The reader lends it to nothing else: a reader control that isn't about Keep, such as Open original beside a missing body, takes a neutral raised fill.
@@ -341,7 +341,7 @@ Copy is plain and exact, in the glossary's words (`GLOSSARY.md`, PRODUCT.md's Vo
 
 ### Do:
 - **Do** spend Marker Lime (#d6f24b) only on state: unread, active, focus, or the single primary action (The Grease Pencil Rule).
-- **Do** switch accent text and lines to Deep Marker (#5f7a0c) on Proof Paper; lime stays a fill there.
+- **Do** switch accent text and lines to Deep Marker (#546b0b) on Proof Paper; lime stays a fill there.
 - **Do** keep the grid header, the desktop reader header, the Peek (its `?` card included), media scrims, cell labels and controls over images, and the Dock dark in both themes, one scrim and one set of media tokens for both, and let the phone reader's bars follow the page (The Dark Frame Rule).
 - **Do** set every bookkeeping string (feed name, age, count, Tag, control label) in IBM Plex Mono (The Edge Print Rule).
 - **Do** take chrome heights, insets and the 724px phone edge from `CODING_STANDARDS.md`, and extend its e2e specs when a change touches a measured rule.
