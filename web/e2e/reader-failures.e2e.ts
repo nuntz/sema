@@ -137,3 +137,63 @@ test("a 401 on a Keep in the reader signs out and says the Keep wasn’t saved",
   await expect(page.locator(".signin-reason")).toHaveRole("status");
   expect(keeps).toBe(1);
 });
+
+test("at 390, a Lead Image and a body image that 404 collapse, and only the image that loaded can open the Peek", async ({
+  page,
+}) => {
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="teal"/></svg>';
+  await page.route("**/media/e2e/failures/**", (route) =>
+    route.request().url().endsWith("/loaded.svg")
+      ? route.fulfill({ contentType: "image/svg+xml", body: svg })
+      : route.fulfill({ status: 404, body: "" }),
+  );
+  await page.route("**/e2e/images-body.html", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: [
+        "<p>Before the images.</p>",
+        '<figure><img src="/media/e2e/failures/missing.jpg" width="800" height="600" alt="Missing"><figcaption>A missing image</figcaption></figure>',
+        "<p>Between the images.</p>",
+        '<figure><img src="/media/e2e/failures/loaded.svg" width="800" height="600" alt="Loaded"></figure>',
+        "<p>After the images.</p>",
+      ].join(""),
+    }),
+  );
+  await openOn(
+    page,
+    [
+      item("pictured", {
+        has_body: true,
+        body_url: "/e2e/images-body.html",
+        media_url: "/media/e2e/failures/lead.jpg",
+        media_w: 1200,
+        media_h: 800,
+      }),
+    ],
+    { width: 390 },
+  );
+  const reader = openReader(page);
+  await expect(reader.locator(".article-body")).toContainText(
+    "After the images.",
+  );
+  const loaded = reader.locator('.article-body img[alt="Loaded"]');
+  await expect
+    .poll(() =>
+      loaded.evaluate((image: HTMLImageElement) => image.naturalWidth),
+    )
+    .toBe(800);
+  // Each failed image leaves no box, blank or broken: neither it nor its
+  // figure takes any room.
+  await expect(reader.locator(".lb-lead-host")).toBeHidden();
+  await expect(
+    reader.locator("figure", { has: page.locator('img[alt="Missing"]') }),
+  ).toBeHidden();
+  // The loaded image alone keeps its expand pill, with no count of two.
+  const pills = reader.locator(".lb-hover-pill");
+  await expect(pills).toHaveCount(1);
+  await expect(
+    reader.locator(".lb-inline", { has: loaded }).locator(".lb-hover-pill"),
+  ).toHaveCount(1);
+  await expect(pills).toHaveText("");
+});

@@ -55,7 +55,11 @@ import { buildLightboxSet, type LightboxImage } from "./lightbox-set";
 import { closeOverlay, pushOverlay } from "./overlay-history";
 import { animatePageScroll } from "./page-scroll";
 import { ResponsiveImage } from "./ResponsiveImage";
-import { type PreparedReaderBody, prepareReaderBody } from "./reader-content";
+import {
+  markImageFailed,
+  type PreparedReaderBody,
+  prepareReaderBody,
+} from "./reader-content";
 import { mountReaderVideos } from "./reader-videos";
 import { SourceBadge } from "./SourceBadge";
 import { StorySources } from "./StorySources";
@@ -865,7 +869,7 @@ export function Reader(props: ReaderProps) {
           ? article.querySelector<HTMLImageElement>(
               isRedditItem(item)
                 ? ".lb-lead-host img.reddit-lead-image"
-                : ".article-lead",
+                : ".article-lead:not([data-load-failed])",
             )
           : null;
       const images = buildLightboxSet(
@@ -949,11 +953,24 @@ export function Reader(props: ReaderProps) {
           cleanup();
         });
     };
+    // A failed Lead Image or body image collapses and loses its pill.
+    const failed = (event: Event) => {
+      const image = event.target;
+      if (
+        !(image instanceof HTMLImageElement) ||
+        !image.matches(".article-lead, .article-body img")
+      )
+        return;
+      markImageFailed(image);
+      rebuild();
+    };
     queueMicrotask(rebuild);
     // Extracted images may have no dimensions until their first inline load.
     article.addEventListener("load", rebuild, true);
+    article.addEventListener("error", failed, true);
     onCleanup(() => {
       article.removeEventListener("load", rebuild, true);
+      article.removeEventListener("error", failed, true);
       disposed = true;
       removeAffordances();
       setLightbox(undefined);
