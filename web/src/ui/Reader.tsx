@@ -801,9 +801,11 @@ export function Reader(props: ReaderProps) {
 
   const updateProgress = () => {
     const range = article.scrollHeight - article.clientHeight;
-    // An article with nothing to scroll is read whole only once it holds a
-    // body: not while one is on its way, such as the next Item's as Next
-    // resets the scroll, and not beside a missing body's note (#206, #201).
+    // The fill gauges reading through a body, so an article with nothing to
+    // scroll reads whole only once it holds one: not while one is on its way,
+    // such as the next Item's as Next resets the scroll, not beside a missing
+    // body's note, and never for an Item without a body, such as a Link Item,
+    // a video or a Reddit post (#206, #201).
     setProgress(
       range <= 0 ? (body() && !loading() ? 1 : 0) : article.scrollTop / range,
     );
