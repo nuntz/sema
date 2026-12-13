@@ -17,11 +17,13 @@ import { phoneViewportQuery } from "../viewport";
 import { imageIndex, lightboxBindings, lightboxCommand } from "./lightbox-keys";
 import { lightboxTap } from "./lightbox-pointer";
 import {
+  clampPan,
   fittedRect,
   hasVariants,
   type LightboxImage,
   originalSource,
   type PeekBars,
+  panAbout,
 } from "./lightbox-set";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
 import { PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
@@ -138,11 +140,39 @@ export function Lightbox(props: {
         pinched?: boolean;
         moved: boolean;
         scrim: boolean;
+        /** Began on a nav zone under touch: a tap there pages that way. */
+        zone?: number;
+        /** Where it caught the image, which was settling or springing back. */
+        base: { travel: number; down: number };
       }
     | undefined;
+  // When a touch last left a nav zone: the click a tap there may still send
+  // its buttons is the touch's, which has already paged.
+  let zoneTouchEnded = Number.NEGATIVE_INFINITY;
+  const zoneClick = (direction: number) => {
+    if (performance.now() - zoneTouchEnded < 600) return;
+    navigate(index() + direction);
+  };
   const pointers = new Map<number, { x: number; y: number }>();
-  let pinchDistance = 0;
-  let pinchZoom = 1;
+  // Where a pinch began: its fingers' spread and midpoint, the zoom and pan,
+  // and the swipe's or drag's offset, which stays put while it lasts. The
+  // point under that midpoint follows the fingers' (#215).
+  let pinch = {
+    distance: 0,
+    mid: { x: 0, y: 0 },
+    zoom: 1,
+    pan: { x: 0, y: 0 },
+    offset: { x: 0, y: 0 },
+  };
+  // The frame's open motion, which a touch doesn't catch.
+  let grow: Animation | undefined;
+  // Where the frame is drawn now, mid-transition included, from where it rests.
+  const drawnOffset = () => {
+    const transform = getComputedStyle(frame).transform;
+    if (!transform || transform === "none") return { x: 0, y: 0 };
+    const matrix = new DOMMatrixReadOnly(transform);
+    return { x: matrix.e, y: matrix.f };
+  };
   const caption = () => current()?.caption ?? "";
   // "<Item title>, image N of M": the caption describes the image instead.
   const name = () => {
@@ -213,39 +243,33 @@ export function Lightbox(props: {
     clearTimeout(mapTimer);
     mapTimer = window.setTimeout(() => setMapVisible(false), 1200);
   };
+  // Pan and zoom measure from the fitted rectangle, which a desktop's bars
+  // put below the view's centre (#215).
   const constrainPan = (x: number, y: number, scale = zoom()) => {
-    const maxX = Math.max(0, (rect().width * scale - viewWidth()) / 2);
-    const maxY = Math.max(0, (rect().height * scale - viewHeight()) / 2);
-    setPan({
-      x: Math.max(-maxX, Math.min(maxX, x)),
-      y: Math.max(-maxY, Math.min(maxY, y)),
-    });
+    setPan(clampPan(rect(), view(), scale, { x, y }));
     showMap();
   };
-  // Zooms about (x, y), the view's centre by default. A key zooms in place,
+  const clampZoom = (scale: number) =>
+    Math.max(
+      1,
+      Math.min(gestures() ? Math.max(6, fillZoom()) : native(), scale),
+    );
+  // Zooms about (x, y), the image's centre by default. A key zooms in place,
   // without the frame's transition (#135).
   const setScale = (
     scale: number,
     {
-      x = viewWidth() / 2,
-      y = viewHeight() / 2,
+      x = rect().left + rect().width / 2,
+      y = rect().top + rect().height / 2,
       inPlace = false,
     }: { x?: number; y?: number; inPlace?: boolean } = {},
   ) => {
     if (native() <= 1) return;
     setZoomInPlace(inPlace);
-    const next = Math.max(
-      1,
-      Math.min(gestures() ? Math.max(6, fillZoom()) : native(), scale),
-    );
-    const ratio = next / zoom();
-    const previous = pan();
+    const next = clampZoom(scale);
+    const target = panAbout(rect(), pan(), zoom(), next, { x, y });
     setZoom(next);
-    constrainPan(
-      (previous.x - x + viewWidth() / 2) * ratio + x - viewWidth() / 2,
-      (previous.y - y + viewHeight() / 2) * ratio + y - viewHeight() / 2,
-      next,
-    );
+    constrainPan(target.x, target.y, next);
     wake();
   };
   // The zoom at which the image fills the view, its short side edge to edge:
@@ -622,7 +646,7 @@ export function Lightbox(props: {
     const to = rect();
     if (!opensInPlace) {
       // An origin with no box, as a cell's missing image, has nothing to grow from.
-      frame.animate(
+      grow = frame.animate(
         reduced() || !from.width
           ? [{ opacity: 0 }, { opacity: 1 }]
           : [
@@ -662,32 +686,65 @@ export function Lightbox(props: {
   });
   const pointerDown = (event: PointerEvent) => {
     setZoomInPlace(false);
+    const target = event.target as HTMLElement;
+    // Under touch a nav zone, its button included, is part of the image: a
+    // touch that moves on it swipes, and one that doesn't pages (#215).
+    const zone = coarse()
+      ? target.closest<HTMLElement>(".lb-zone")?.dataset.direction
+      : undefined;
     if (
-      (event.target as HTMLElement).closest(
-        "button, .lb-help, #lb-caption[role='button']",
-      ) ||
-      closing() ||
-      swipeTarget !== undefined
+      (!zone &&
+        target.closest("button, .lb-help, #lb-caption[role='button']")) ||
+      closing()
     )
       return;
+    // A touch on the image as it moves, settling after a swipe or springing
+    // back from a drag, catches it where it is: a settling swipe lands on its
+    // image first, so a new swipe goes on from there (#215).
+    let base = { travel: 0, down: 0 };
+    if (
+      !pointers.size &&
+      zoom() === 1 &&
+      gestures() &&
+      grow?.playState !== "running"
+    ) {
+      const from = index();
+      const drawn = drawnOffset();
+      finishSwipe();
+      base = {
+        travel: drawn.x + (index() - from) * (viewWidth() + 24),
+        down: Math.max(0, drawn.y),
+      };
+    }
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     dialog.setPointerCapture(event.pointerId);
     if (pointers.size === 2 && gestures()) {
       const [a, b] = [...pointers.values()];
-      pinchDistance = Math.hypot(a.x - b.x, a.y - b.y);
-      pinchZoom = zoom();
+      pinch = {
+        distance: Math.hypot(a.x - b.x, a.y - b.y),
+        mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+        zoom: zoom(),
+        pan: pan(),
+        offset: { x: travel(), y: down() },
+      };
+      // A second finger mid-swipe holds the image where it is; it settles
+      // once every finger lifts.
       if (gesture) gesture.pinched = true;
-      setDown(0);
-      setTravel(0);
-    } else
+    } else {
       gesture = {
         x: event.clientX,
         y: event.clientY,
         time: performance.now(),
         pan: pan(),
+        axis: base.travel ? "x" : base.down ? "y" : undefined,
         moved: false,
         scrim: event.target === scrim,
+        zone: zone ? Number(zone) : undefined,
+        base,
       };
+      setTravel(base.travel);
+      setDown(base.down);
+    }
     setDragging(true);
   };
   const pointerMove = (event: PointerEvent) => {
@@ -695,12 +752,25 @@ export function Lightbox(props: {
     if (!pointers.has(event.pointerId) || !gesture) return;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pointers.size === 2 && gestures()) {
+      if (native() <= 1) return;
       const [a, b] = [...pointers.values()];
-      setScale(
-        (pinchZoom * Math.hypot(a.x - b.x, a.y - b.y)) /
-          Math.max(1, pinchDistance),
-        { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      setZoomInPlace(false);
+      const next = clampZoom(
+        (pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y)) /
+          Math.max(1, pinch.distance),
       );
+      const shifted = {
+        ...rect(),
+        left: rect().left + pinch.offset.x,
+        top: rect().top + pinch.offset.y,
+      };
+      const target = panAbout(shifted, pinch.pan, pinch.zoom, next, pinch.mid, {
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2,
+      });
+      setZoom(next);
+      constrainPan(target.x, target.y, next);
+      wake();
       return;
     }
     if (gesture.pinched) return;
@@ -718,11 +788,19 @@ export function Lightbox(props: {
       const atEnd =
         (index() === 0 && x > 0) ||
         (index() === props.images.length - 1 && x < 0);
-      setTravel(atEnd ? Math.sign(x) * Math.min(16, Math.abs(x) / 5) : x);
+      setTravel(
+        gesture.base.travel +
+          (atEnd ? Math.sign(x) * Math.min(16, Math.abs(x) / 5) : x),
+      );
       setIdle(true);
     } else if (gesture.axis === "y") {
       const drag = beginSheetDrag("touch", gesture.y, gesture.time, 0);
-      if (drag) setDown(lightboxDragOffset(drag, event.clientY));
+      if (drag)
+        setDown(
+          gesture.base.down
+            ? Math.max(0, gesture.base.down + y)
+            : lightboxDragOffset(drag, event.clientY),
+        );
       if (down()) setIdle(true);
     }
   };
@@ -739,8 +817,20 @@ export function Lightbox(props: {
       wake();
       return;
     }
-    if (previous.pinched) return;
+    if (previous.pinched) {
+      setTravel(0);
+      setDown(0);
+      wake();
+      return;
+    }
     const tap = lightboxTap(previous, event.clientX, event.clientY);
+    if (previous.zone) {
+      zoneTouchEnded = performance.now();
+      if (tap) {
+        navigate(index() + previous.zone);
+        return;
+      }
+    }
     if (tap === "scrim") {
       close();
       return;
@@ -749,7 +839,8 @@ export function Lightbox(props: {
       const drag = beginSheetDrag("touch", previous.y, previous.time, 0);
       if (
         drag &&
-        shouldDismissLightbox(drag, event.clientY, performance.now())
+        (shouldDismissLightbox(drag, event.clientY, performance.now()) ||
+          previous.base.down + event.clientY - previous.y >= 120)
       ) {
         close(true);
         return;
@@ -757,16 +848,17 @@ export function Lightbox(props: {
       setDown(0);
       wake();
     } else if (zoom() === 1 && previous.axis === "x") {
-      const distance = event.clientX - previous.x;
+      // Past halfway it goes where it lies; a flick goes the finger's way.
+      const moved = event.clientX - previous.x;
+      const distance = previous.base.travel + moved;
       const next = imageIndex(
         index(),
-        Math.abs(distance) >= (viewWidth() + 24) / 2 ||
-          Math.abs(distance) / Math.max(1, performance.now() - previous.time) >
-            0.5
-          ? distance < 0
-            ? 1
-            : -1
-          : 0,
+        Math.abs(distance) >= (viewWidth() + 24) / 2
+          ? -Math.sign(distance)
+          : Math.abs(moved) / Math.max(1, performance.now() - previous.time) >
+              0.5
+            ? -Math.sign(moved)
+            : 0,
         props.images.length,
       );
       swipeTarget = next;
@@ -920,6 +1012,7 @@ export function Lightbox(props: {
             {(direction) => (
               <div
                 class={`lb-zone lb-zone-${direction === -1 ? "prev" : "next"}`}
+                data-direction={direction}
               >
                 <button
                   type="button"
@@ -931,7 +1024,7 @@ export function Lightbox(props: {
                     imageIndex(index(), direction, props.images.length) ===
                     index()
                   }
-                  onClick={() => navigate(index() + direction)}
+                  onClick={() => zoneClick(direction)}
                 >
                   <Icon
                     name={direction === -1 ? "previous-item" : "next-item"}
@@ -945,7 +1038,7 @@ export function Lightbox(props: {
                   tabindex="-1"
                   aria-hidden="true"
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => navigate(index() + direction)}
+                  onClick={() => zoneClick(direction)}
                 />
               </div>
             )}
@@ -1137,8 +1230,8 @@ export function Lightbox(props: {
               style={{
                 width: `${(100 * viewWidth()) / (rect().width * zoom())}%`,
                 height: `${(100 * viewHeight()) / (rect().height * zoom())}%`,
-                left: `${50 - (100 * (viewWidth() / 2 + pan().x)) / (rect().width * zoom())}%`,
-                top: `${50 - (100 * (viewHeight() / 2 + pan().y)) / (rect().height * zoom())}%`,
+                left: `${50 - (100 * (rect().left + rect().width / 2 + pan().x)) / (rect().width * zoom())}%`,
+                top: `${50 - (100 * (rect().top + rect().height / 2 + pan().y)) / (rect().height * zoom())}%`,
               }}
             />
           </div>

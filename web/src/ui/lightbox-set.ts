@@ -157,6 +157,58 @@ export function fittedRect(
   };
 }
 
+/** The fitted rectangle `fittedRect` returns, where the image rests. */
+export type PeekRect = ReturnType<typeof fittedRect>;
+type Point = { x: number; y: number };
+
+/** Clamps a pan, the image's offset from where it rests, at `zoom` (about the
+ * rectangle's centre, which a desktop's bars put below the view's). On an axis
+ * where the zoomed image overflows the view it pans edge to edge and no
+ * further; on one where it fits it stays as near its rest as keeps it all on
+ * screen (#215). */
+export function clampPan(
+  rect: PeekRect,
+  view: { width: number; height: number },
+  zoom: number,
+  pan: Point,
+): Point {
+  const axis = (start: number, length: number, extent: number, at: number) => {
+    const size = length * zoom;
+    const centre = start + length / 2;
+    // The pans that put the image's near edge on the view's, and its far edge.
+    const near = size / 2 - centre;
+    const far = extent - centre - size / 2;
+    return size > extent
+      ? Math.max(far, Math.min(near, at))
+      : Math.max(near, Math.min(far, 0));
+  };
+  return {
+    x: axis(rect.left, rect.width, view.width, pan.x),
+    y: axis(rect.top, rect.height, view.height, pan.y),
+  };
+}
+
+/** The pan that, as the zoom goes from `from` to `to`, brings the image's
+ * point under `anchor` to `target` (by default the anchor itself): a
+ * double-tap, wheel or pinch zooms about the point under it, and a pinch's
+ * midpoint carries that point with it (#215). */
+export function panAbout(
+  rect: PeekRect,
+  pan: Point,
+  from: number,
+  to: number,
+  anchor: Point,
+  target: Point = anchor,
+): Point {
+  const ratio = to / from;
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  return {
+    x: target.x - cx - (anchor.x - cx - pan.x) * ratio,
+    y: target.y - cy - (anchor.y - cy - pan.y) * ratio,
+  };
+}
+
 function largestVariant(image: LightboxImage) {
   return image.variants?.reduce<MediaVariant | undefined>(
     (largest, variant) =>
