@@ -1704,28 +1704,39 @@ export function App(props: {
     await leaveFeedsAndSettings();
   };
 
-  // Leave the Archive by key hands focus to the control that takes the Archive
-  // control's slot: the filter summary below 860px, from 860px the order
-  // group's Tab stop, else the Window group's while a Feed Scope locks the
-  // order (#193). The settle falls back as `noteFocus` says when the fit has
-  // hidden that control, as an open Search does the segments from 860px.
+  // An Archive mode change by key hands focus to the control that takes the
+  // slot of the one it removed (#193). Leaving, that is the filter summary
+  // below 860px, from 860px the order group's Tab stop, else the Window
+  // group's while a Feed Scope locks the order; entering, the Archive
+  // control's × in the same slot, or `entered` where the change took another
+  // control, as it can More. The settle falls back as `noteFocus` says when
+  // the fit has hidden that control, as an open Search does the segments from
+  // 860px.
   const archiveSlot = () =>
     document.querySelector<HTMLElement>(
       compactDisplayControls()
         ? ".app-header .header-filter-summary"
         : ".app-header .header-display-controls .segmented__item[tabindex='0']:not(:disabled)",
     );
-
-  // `entered` is where focus settles when entering the Archive takes the
-  // control that had focus with it, as it can More's.
-  const toggleArchive = async (entered?: () => HTMLElement | null) => {
-    const settleFocus = noteFocus(() =>
-      mode() === "live" ? archiveSlot() : entered?.(),
+  const noteModeFocus = (
+    next: "live" | "archive",
+    entered?: () => HTMLElement | null,
+  ) =>
+    noteFocus(() =>
+      next === "live"
+        ? archiveSlot()
+        : (entered?.() ??
+          document.querySelector<HTMLElement>(
+            ".app-header .archive-chip__close",
+          )),
     );
-    await flushRead();
+
+  const toggleArchive = async (entered?: () => HTMLElement | null) => {
     const next = mode() === "live" ? "archive" : "live";
+    const settleFocus = noteModeFocus(next, entered);
+    await flushRead();
     setMode(next);
-    if (next === "live" || entered) settleFocus();
+    settleFocus();
     if (view() === "feeds") closeOverlay("feeds");
     setView("grid");
     closeReader();
@@ -1744,10 +1755,12 @@ export function App(props: {
       return;
     }
     if (mode() === "archive") {
+      const settleFocus = noteModeFocus("live");
       await flushRead();
       if (command === "unread") setUnreadOnly(!unreadOnly());
       else setItemWindow(command);
       setMode("live");
+      settleFocus();
       await reload();
     } else {
       if (command === "unread") await toggleUnread();

@@ -78,9 +78,11 @@ export function createUnreadCounts(
       handleError(caught);
     }
     // A refresh that failed or was dropped brings no counts to change with,
-    // so the strip follows the setting now, from the counts on hand, which
-    // hold both the unread and the all count.
-    if (!accepted && current === generation) setCountedUnread(undefined);
+    // so the strip follows the setting it was taken for now, from the counts
+    // on hand, which hold both the unread and the all count. Recording that
+    // setting, rather than clearing it, keeps the next toggle held until its
+    // own counts arrive.
+    if (!accepted && current === generation) setCountedUnread(unreadOnly);
   };
 
   const optimistic = (snapshot: FeedItemCounts): FeedItemCounts => {
@@ -123,7 +125,8 @@ export function createUnreadCounts(
      * The unread setting as of the counts on hand: it follows an Unread
      * toggle once the counts loaded after it arrive, so the Tag strip, which
      * ranks by count, holds still while they load and changes once (#195).
-     * A refresh that fails or is dropped lets it follow the setting at once.
+     * A refresh that fails or is dropped lets it follow the setting that
+     * refresh was taken for at once.
      */
     countedUnreadOnly: () => countedUnread() ?? view.unreadOnly(),
     /** Per-Feed counts for the Tag strip and Scope picker, optimistic for Read. */

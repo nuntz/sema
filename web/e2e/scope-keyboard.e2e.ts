@@ -194,6 +194,67 @@ for (const width of [390, 1280]) {
   });
 }
 
+// Entering the Archive by key puts the Archive control in the slot of the
+// control that had focus, so focus goes to it, the Archive chip's ×, rather
+// than to the page (#193).
+for (const [width, from] of [
+  [390, "the filter summary"],
+  [1280, "an order segment"],
+] as const) {
+  test(`at ${width}px, Shift+A from ${from} leaves focus on the Archive control`, async ({
+    page,
+  }) => {
+    await openGrid(page, width);
+    const header = page.locator(".app-header");
+    const start =
+      width < compactHeaderMaxWidth
+        ? header.getByRole("button", { name: /^Filter: / })
+        : header
+            .getByRole("radiogroup", { name: "Item order" })
+            .getByRole("radio", { name: "Front Page" });
+    await start.focus();
+    await page.keyboard.press("Shift+A");
+    await expect(page.locator('[data-item-id="Wire kept"]')).toBeVisible();
+    await expect(start).toHaveCount(0);
+    await expect(
+      header.getByRole("button", { name: "Leave the Archive", exact: true }),
+    ).toBeFocused();
+  });
+}
+
+// g then u leaves the Archive as its × does, so focus on the × goes to the
+// control that takes its slot (#193).
+for (const width of [390, 1280]) {
+  const compact = width < compactHeaderMaxWidth;
+  test(`at ${width}px, g then u from Leave the Archive leaves focus on the ${compact ? "filter summary" : "order group"}`, async ({
+    page,
+  }) => {
+    await openGrid(page, width);
+    await page.keyboard.press("Shift+A");
+    const header = page.locator(".app-header");
+    const leave = header.getByRole("button", {
+      name: "Leave the Archive",
+      exact: true,
+    });
+    await expect(page.locator('[data-item-id="Wire kept"]')).toBeVisible();
+    await leave.focus();
+    await page.keyboard.press("g");
+    await page.keyboard.press("u");
+    await expect(leave).toHaveCount(0);
+    await expect(page.locator('[data-item-id="Daily one"]')).toBeVisible();
+    if (compact)
+      await expect(
+        header.getByRole("button", { name: /^Filter: / }),
+      ).toBeFocused();
+    else
+      await expect(
+        header
+          .getByRole("radiogroup", { name: "Item order" })
+          .getByRole("radio", { name: "Front Page" }),
+      ).toBeFocused();
+  });
+}
+
 for (const width of [1280, 390]) {
   test(`at ${width}px, the picker opens on the current Scope, marked, and Enter keeps it`, async ({
     page,
