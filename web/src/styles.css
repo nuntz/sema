@@ -1617,7 +1617,11 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .article-body pre { overflow: auto; padding: 16px; border: 1px solid var(--hairline); border-radius: 6px; background: var(--surface-code); font: 400 var(--type-xs)/1.55 "IBM Plex Mono", monospace; }
 .article-body pre code { font: inherit; }
 .article-body table { width: 100%; display: block; margin: 0 0 26px; overflow-x: auto; border-collapse: collapse; color: var(--article-body-fg); }
-.article-body th, .article-body td { padding: 8px; border: 1px solid var(--line-strong); font-size: var(--type-md); text-align: left; }
+.article-body th, .article-body td { padding: 8px; border: 1px solid var(--line-strong); font-size: var(--type-md); }
+/* Ingest strips `dir`, so each body block takes its direction from its own
+   text and aligns to its start: a mixed Arabic paragraph runs right to left
+   in an English article, and stored bodies need no backfill (#205). */
+.article-body :is(p, li, h1, h2, h3, h4, h5, h6, blockquote, th, td, figcaption, dt, dd) { unicode-bidi: plaintext; text-align: start; }
 /* Emphasis is 200 over the Reading weight, inside the Three Faces Rule's 300–600 (#122). */
 .article-body :is(strong, b, th) { font-weight: calc(var(--article-body-weight) + 200); }
 .article-body figure { margin: 0 0 26px; }

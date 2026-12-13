@@ -116,3 +116,66 @@ for (const width of [700, 1280]) {
       .toBe(640);
   });
 }
+
+// Ingest strips `dir`, so each body block takes its direction from its own
+// first strong character, and a mixed Arabic paragraph runs right to left
+// from the right edge while an English one stays on the left (#205, R2-9).
+test("each body block runs in its own direction at 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  const arabic = "هذه فقرة عربية فيها كلمات English words في وسطها.";
+  const english = "An English paragraph with عربي in the middle.";
+  const body = await openFixtureReader(
+    page,
+    [
+      `<h2>${arabic}</h2>`,
+      `<p>${arabic}</p>`,
+      `<p>${english}</p>`,
+      `<ul><li>${arabic}</li></ul>`,
+      `<blockquote><p>${arabic}</p></blockquote>`,
+      `<table><tr><th>${arabic}</th><td>${english}</td></tr><tr><th>${english}</th><td>${arabic}</td></tr></table>`,
+    ].join(""),
+  );
+  await expect(body.locator("td").last()).toContainText("هذه");
+  await expect
+    .poll(() =>
+      body.evaluate((root) =>
+        [
+          ...root.querySelectorAll(
+            ":scope > h2, :scope > p, li, blockquote p, th, td",
+          ),
+        ].map((element) => {
+          const text = [...element.childNodes].find(
+            (node): node is Text => node instanceof Text,
+          );
+          if (!text) throw new Error(`no text in ${element.tagName}`);
+          const range = document.createRange();
+          range.setStart(text, 0);
+          range.setEnd(text, 1);
+          const glyph = range.getBoundingClientRect();
+          const box = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          const left = box.left + Number.parseFloat(style.paddingLeft);
+          const right = box.right - Number.parseFloat(style.paddingRight);
+          const edge =
+            Math.abs(glyph.right - right) < 2
+              ? "right"
+              : Math.abs(glyph.left - left) < 2
+                ? "left"
+                : `${glyph.left - left}px in`;
+          const language = /[؀-ۿ]/.test(text.data[0]) ? "Arabic" : "English";
+          return `${element.tagName.toLowerCase()} ${language}: starts ${edge}`;
+        }),
+      ),
+    )
+    .toEqual([
+      "h2 Arabic: starts right",
+      "p Arabic: starts right",
+      "p English: starts left",
+      "li Arabic: starts right",
+      "p Arabic: starts right",
+      "th Arabic: starts right",
+      "td English: starts left",
+      "th English: starts left",
+      "td Arabic: starts right",
+    ]);
+});
