@@ -2053,7 +2053,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 :where(.mobile-refined-grid) .cell-meta > span { font-size: var(--type-xs); }
 :where(.mobile-refined-grid) .cell-age { display: block; }
 @media (max-width: 723px) {
-  .article { width: 100%; padding: 22px 22px 64px; }
+  /* The 640px measure holds here too: its lines, inside the 22px sides, stay
+     640px wide up to the 724px edge (#205). */
+  .article { width: min(calc(640px + 44px), 100%); padding: 22px 22px 64px; }
   .article-kicker { display: none; }
   .article h1 { margin-bottom: 12px; font-size: 1.875rem; line-height: 1.2; }
   .byline { margin-bottom: 18px; color: var(--fg-tertiary); font-size: var(--type-sm); }

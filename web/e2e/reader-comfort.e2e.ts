@@ -94,3 +94,25 @@ for (const width of [390, 1280]) {
     );
   });
 }
+
+// Below 724px the article fills the reader, so at 685–723px its lines ran
+// 641–679px, 81–91 characters; they keep the desktop's 640px measure instead
+// (#205, R2-8).
+for (const width of [700, 1280]) {
+  test(`the article's lines keep the 640px measure at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const body = await openFixtureReader(
+      page,
+      `<p>${"A paragraph long enough to fill its line. ".repeat(8)}</p>`,
+    );
+    const paragraph = body.locator("p");
+    await expect(paragraph).toContainText("A paragraph");
+    await expect
+      .poll(() =>
+        paragraph.evaluate((element) => element.getBoundingClientRect().width),
+      )
+      .toBe(640);
+  });
+}
