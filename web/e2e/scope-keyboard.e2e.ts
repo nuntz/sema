@@ -313,12 +313,15 @@ for (const width of [1280, 390]) {
   });
 }
 
-// An Archive change by key reads the mode it changes from once the pending
-// Reads have flushed, so a second Shift+A pressed during a slow flush leaves
-// the Archive the first enters, and a second g then r stays in it (#193).
+// Archive changes by key run in the order they were pressed, each reading the
+// mode it changes from once the pending Reads have flushed: a second Shift+A
+// pressed during a slow flush leaves the Archive the first enters, a second
+// g then r stays in it, and a mixed pair ends where its last key asks (#193).
 for (const [name, keys, archived] of [
   ["Shift+A twice", ["Shift+A", "Shift+A"], false],
   ["g then r twice", ["g", "r", "g", "r"], true],
+  ["g then r, then Shift+A,", ["g", "r", "Shift+A"], false],
+  ["Shift+A, then g then u,", ["Shift+A", "g", "u"], false],
 ] as const) {
   test(`${name} during a slow Read flush ${archived ? "stays in" : "enters and leaves"} the Archive`, async ({
     page,
@@ -342,6 +345,9 @@ for (const [name, keys, archived] of [
       })
       .click();
     await expect(page.locator('[data-item-id="Daily one"]')).toHaveCount(0);
+    // Clear focuses the grid in a frame, and a focus move cancels a pending
+    // g prefix, so the keys wait for it.
+    await expect(page.locator(".grid-scroll")).toBeFocused();
     for (const key of keys) await page.keyboard.press(key);
     await expect.poll(() => flushes).toBe(1);
     release();

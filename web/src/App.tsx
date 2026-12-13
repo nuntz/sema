@@ -1766,19 +1766,18 @@ export function App(props: {
       await toggleArchive(undefined, "archive");
       return;
     }
-    // From the Archive, a Window or Unread command leaves it, if it still
-    // holds once the pending Reads have flushed.
+    // From the Archive, a Window or Unread command leaves it. Whether it is in
+    // the Archive is read once the pending Reads have flushed, so a command
+    // pressed during another key's slow flush builds on that key's change.
+    const settleFocus = noteModeFocus();
+    await flushRead();
     if (mode() === "archive") {
-      const settleFocus = noteModeFocus();
-      await flushRead();
-      if (mode() === "archive") {
-        if (command === "unread") setUnreadOnly(!unreadOnly());
-        else setItemWindow(command);
-        setMode("live");
-        settleFocus();
-        await reload();
-        return;
-      }
+      if (command === "unread") setUnreadOnly(!unreadOnly());
+      else setItemWindow(command);
+      setMode("live");
+      settleFocus();
+      await reload();
+      return;
     }
     if (command === "unread") await toggleUnread();
     else await selectWindow(command);

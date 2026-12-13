@@ -208,7 +208,13 @@ export function createReadState(
     globalThis.clearTimeout(readTimer);
     readTimer = undefined;
     const ids = [...pendingRead];
-    if (ids.length === 0) return Promise.resolve();
+    // With nothing pending, still wait for the flushes in flight, so a caller
+    // that awaits this before reading state runs after an earlier caller
+    // whose flush is still writing (an Archive key pressed during another's
+    // slow flush, #191).
+    if (ids.length === 0) {
+      return Promise.all([...readFlushes]).then(() => undefined);
+    }
     setUndo((current) => (current?.gridSnapshot ? current : { ids }));
     const previousWrites = [...readFlushes];
     const operation = pendingRead
