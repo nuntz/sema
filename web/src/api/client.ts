@@ -34,6 +34,14 @@ export class APIError extends Error {
   }
 }
 
+/** A stored body the server answered for without its text. */
+export class BodyUnavailable extends Error {
+  constructor(readonly status: number) {
+    super("body unavailable");
+    this.name = "BodyUnavailable";
+  }
+}
+
 let sessionBootstrap: MeResponse | undefined;
 
 export function primeSessionBootstrap(value: MeResponse): void {
@@ -58,7 +66,7 @@ function appendScope(params: URLSearchParams, scope: GridScope): void {
 export class APIClient {
   async body(url: string, signal?: AbortSignal): Promise<string> {
     const response = await fetch(url, { credentials: "same-origin", signal });
-    if (!response.ok) throw new Error("body unavailable");
+    if (!response.ok) throw new BodyUnavailable(response.status);
     return response.text();
   }
   private storyCache = new Map<string, ConditionalCache<StoriesResponse>>();

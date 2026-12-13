@@ -372,6 +372,7 @@ function ReaderFixture() {
             Number(document.body.dataset.retries || 0) + 1,
           );
         }}
+        onReloadFailed={() => undefined}
         storySources={otherSources(story, readerItem().item_id)}
         onOpenMember={(member) => {
           document.body.dataset.openedMember = member.item_id;

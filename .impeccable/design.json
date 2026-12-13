@@ -22,7 +22,7 @@
       "deep-marker": {
         "role": "primary",
         "displayName": "Deep Marker",
-        "canonical": "oklch(53.9% 0.129 124)"
+        "canonical": "oklch(49.2% 0.117 123)"
       },
       "marker-ink": {
         "role": "primary",
@@ -359,7 +359,7 @@
     ],
     "dos": [
       "**Do** spend Marker Lime (#d6f24b) only on state: unread, active, focus, or the single primary action (The Grease Pencil Rule).",
-      "**Do** switch accent text and lines to Deep Marker (#5f7a0c) on Proof Paper; lime stays a fill there.",
+      "**Do** switch accent text and lines to Deep Marker (#546b0b) on Proof Paper; lime stays a fill there.",
       "**Do** keep the header, the Peek, media scrims, and cell labels and controls over images dark in both themes (The Dark Frame Rule).",
       "**Do** set every bookkeeping string (feed name, age, count, Tag, control label) in IBM Plex Mono (The Edge Print Rule).",
       "**Do** take chrome heights, insets and the 724px phone edge from `CODING_STANDARDS.md`, and extend its e2e specs when a change touches a measured rule.",
