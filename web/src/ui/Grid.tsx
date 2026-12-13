@@ -857,19 +857,43 @@ function GridContent(props: GridProps) {
     focusControl(id)?.focus({ preventScroll: true });
   };
 
+  const mountedCell = (id: string) =>
+    scroller.querySelector<HTMLElement>(
+      `[data-focus-id="${CSS.escape(id)}"], [data-item-id="${CSS.escape(id)}"]`,
+    );
+
+  // The grid mounts only the cells near its scroll, so a cell far from it,
+  // such as the last Item of a long reader walk, has no element to focus: the
+  // grid scrolls to its place in the layout first, then focuses it once it
+  // mounts, a frame later at most (#203).
   const focusElement = (id: string) => {
     endRequested = false;
     props.actions.onFocus(id);
-    requestAnimationFrame(() => {
+    const land = (framesLeft: number) => {
       programmaticScroll(() => {
-        const target = scroller.querySelector<HTMLElement>(
-          `[data-focus-id="${CSS.escape(id)}"], [data-item-id="${CSS.escape(id)}"]`,
-        );
-        target?.scrollIntoView({ block: "nearest", inline: "nearest" });
-        const control = focusControl(id);
-        control?.focus({ preventScroll: true });
+        if (!mountedCell(id)) {
+          const rect = cellRects(rows()).find(
+            (candidate) => candidate.id === id,
+          );
+          if (rect) {
+            scroller.scrollTop = cellLandingTop(
+              rect,
+              scroller.scrollTop,
+              scroller.clientHeight,
+            );
+            setScrollTop(scroller.scrollTop);
+          }
+        }
+        const target = mountedCell(id);
+        if (!target) {
+          if (framesLeft > 0) requestAnimationFrame(() => land(framesLeft - 1));
+          return;
+        }
+        target.scrollIntoView({ block: "nearest", inline: "nearest" });
+        focusControl(id)?.focus({ preventScroll: true });
       });
-    });
+    };
+    requestAnimationFrame(() => land(2));
   };
 
   const focusedEntry = () =>
