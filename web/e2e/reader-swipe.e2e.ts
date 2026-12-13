@@ -186,3 +186,31 @@ test.describe("a swipe to Next", () => {
     await expect(title).toHaveText("Other article");
   });
 });
+
+// The article pinch-zooms: `.reader-scroll` leaves pinches to the browser as it
+// leaves vertical pans (#204, R2-5).
+test.describe("a pinch on the article", () => {
+  test.use({ hasTouch: true });
+
+  test("zooms it", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openGrid(page, "body", false, "M", {
+      second: "article",
+      body: "<p>An ordinary paragraph of article text.</p>".repeat(12),
+    });
+    await page.keyboard.press("Enter");
+    await expect(openReader(page).locator(".article h1")).toHaveText(
+      "Image article",
+    );
+    const scale = () => page.evaluate(() => visualViewport?.scale ?? 1);
+    await expect.poll(scale).toBe(1);
+    const upper = line({ x: 195, y: 420 }, { x: 195, y: 260 }, 10);
+    const lower = line({ x: 195, y: 480 }, { x: 195, y: 640 }, 10);
+    await touchFrames(
+      page,
+      upper.map((point, step) => [point, lower[step]]),
+    );
+    await expect.poll(scale).toBeGreaterThan(1.5);
+  });
+});

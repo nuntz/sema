@@ -1463,7 +1463,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .reader-overflow-menu .chrome-btn:hover { background: var(--surface-raised-hover); color: var(--fg-primary); }
 .reader-overflow-menu .chrome-btn + .chrome-btn { margin-left: 0; }
 .reader-overflow-menu a.chrome-btn:last-child { justify-content: space-between; }
-.reader-scroll { flex: 1; overflow: auto; overscroll-behavior-y: none; touch-action: pan-y; transition: transform 200ms cubic-bezier(.2, .75, .2, 1); }
+.reader-scroll { flex: 1; overflow: auto; overscroll-behavior-y: none; touch-action: pan-y pinch-zoom; transition: transform 200ms cubic-bezier(.2, .75, .2, 1); }
 .reader-scroll:focus { outline: none; }
 .reader-scroll.swiping { transition: none; }
 /* Long words and URLs wrap inside the measure (#117); `break-word` leaves min-content alone, so a wide table still scrolls. */
