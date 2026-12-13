@@ -20,7 +20,7 @@ async function openFixtureReader(page: Page, body: string, params = "") {
 }
 
 // Deep Marker is the accent wherever it is text on Proof Paper; at #5f7a0c
-// body links were 4.12:1 (#205, R2-4).
+// body links were 4.12:1 (#205).
 for (const theme of ["dark", "light"] as const) {
   test(`body links read at 4.5:1 in ${theme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
@@ -37,7 +37,7 @@ for (const theme of ["dark", "light"] as const) {
 
 // The reading roles are sized in rem, so the reader's text size (the root
 // font) reaches them: at a 24px root each is half again its 16px size, where
-// px titles and bodies stayed put (#205, R2-5).
+// px titles and bodies stayed put (#205).
 for (const width of [390, 1280]) {
   test(`the reading type grows with a 24px root font at ${width}px`, async ({
     page,
@@ -97,7 +97,7 @@ for (const width of [390, 1280]) {
 
 // Below 724px the article fills the reader, so at 685–723px its lines ran
 // 641–679px, 81–91 characters; they keep the desktop's 640px measure instead
-// (#205, R2-8).
+// (#205).
 for (const width of [700, 1280]) {
   test(`the article's lines keep the 640px measure at ${width}px`, async ({
     page,
@@ -119,7 +119,7 @@ for (const width of [700, 1280]) {
 
 // Ingest strips `dir`, so each body block takes its direction from its own
 // first strong character, and a mixed Arabic paragraph runs right to left
-// from the right edge while an English one stays on the left (#205, R2-9).
+// from the right edge while an English one stays on the left (#205).
 test("each body block runs in its own direction at 390px", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   const arabic = "هذه فقرة عربية فيها كلمات English words في وسطها.";

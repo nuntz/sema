@@ -205,7 +205,7 @@ async function openFirstOfThree(page: Page, width: number) {
 
 // Every Item change focuses the article, as opening does, so a clicked Next
 // leaves Space to page the new Item, not to press Next again and skip one
-// (#202, R2-2).
+// (#202).
 const clickedNexts = [
   { width: 1280, way: "the header's Next", name: /^Next item$/i },
   { width: 390, way: "the toolbar's Next", name: /^Next item$/i },
@@ -301,7 +301,7 @@ test("closing the reader leaves focus and the Cursor on the last Item it showed"
 
 // Next changes more than the dialog's name: one polite live region in the
 // reader says the new Item's title, and a missing body's note is a status, so
-// a screen reader hears both (#202, R2-6).
+// a screen reader hears both (#202).
 test("Next announces the new Item's title, and a missing body's note is a status", async ({
   page,
 }) => {
@@ -322,7 +322,7 @@ test("Next announces the new Item's title, and a missing body's note is a status
 
 // A control that goes as it is pressed takes focus with it; the reader puts
 // it back on the article rather than the page, so Tab starts inside the reader
-// (#202, R2-20).
+// (#202).
 test("an offline Try again keeps focus inside the reader at 390px", async ({
   page,
 }) => {

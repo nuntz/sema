@@ -4,8 +4,7 @@ import { mediaInk } from "./palette";
 import { openReader } from "./reader";
 import { expect, type Page, test } from "./test";
 
-// Three small details of the reader's chrome, through the App (#209, from the
-// reader review, pass two: R2-12, R2-21, R2-22).
+// Three small details of the reader's chrome, through the App (#209).
 
 /** A white photo, as bright as a Lead Image gets. */
 const brightImage =
@@ -23,7 +22,7 @@ async function openOnItem(page: Page, options: Parameters<typeof openGrid>[4]) {
 
 // The expand pill is media chrome over a photo, so its glyph is the pill's own
 // light ink in both themes (the Dark Frame Rule), not the page's tertiary ink,
-// which over a bright photo in light read at 1.14:1 (R2-12, #116's R16).
+// which over a bright photo in light read at 1.14:1 (#209, #116).
 test("in light, the image expand pill's glyph is the pill's light ink over a bright Lead Image and body image", async ({
   page,
 }) => {
@@ -51,7 +50,7 @@ test("in light, the image expand pill's glyph is the pill's light ink over a bri
 });
 
 // Send names its key in a tooltip, as Keep, copy link, similar and original
-// do, whether or not the header shows its label (R2-21).
+// do, whether or not the header shows its label (#209).
 for (const scrolled of [false, true]) {
   test(`the reader's Send names its key in a tooltip on the ${scrolled ? "scrolled" : "unscrolled"} header at 1280px`, async ({
     page,
@@ -87,7 +86,7 @@ for (const scrolled of [false, true]) {
 
 // A tap on the More sheet's scrim closes the sheet and flashes nothing: the
 // global reset covers only buttons and links, and the scrim is a click target
-// (R2-22).
+// (#209).
 test("the reader's More sheet scrim has no tap highlight", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const reader = await openOnItem(page, {});

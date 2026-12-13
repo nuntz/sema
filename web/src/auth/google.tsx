@@ -105,7 +105,7 @@ export async function deleteSession(
 
 /** Why App signs out: the user asked, or a request found the session
  * lapsed; "lapsed-keep" when that request was a Keep, which was lost with it
- * (#207, R2-11). Only "requested" turns One Tap's auto-select off. */
+ * (#207). Only "requested" turns One Tap's auto-select off. */
 export type SignOutReason = "requested" | "lapsed" | "lapsed-keep";
 
 type Lapse = "session" | "keep";

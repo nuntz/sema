@@ -59,7 +59,7 @@ export async function prepareReaderBody(
 }
 
 /** Marks an image that failed to load: it collapses, figure and all, instead
- * of leaving a blank box, and leaves the Peek's set (#207, R2-18). */
+ * of leaving a blank box, and leaves the Peek's set (#207). */
 export function markImageFailed(image: HTMLImageElement): void {
   image.dataset.loadFailed = "";
 }

@@ -122,7 +122,7 @@ test.describe("a sideways drag on wide content", () => {
 
 // A swipe to Next commits by the rule a swipe to close does: on 35% of the
 // width or on its speed as it lifts, so a slow, deliberate drag reaches Next
-// as the same drag rightward closes (#204, R2-13). A second finger makes the
+// as the same drag rightward closes (#204). A second finger makes the
 // touch the browser's, to pinch, so the swipe lets go of it (#204).
 test.describe("a swipe to Next", () => {
   test.use({ hasTouch: true });
@@ -188,7 +188,7 @@ test.describe("a swipe to Next", () => {
 });
 
 // The article pinch-zooms: `.reader-scroll` leaves pinches to the browser as it
-// leaves vertical pans (#204, R2-5).
+// leaves vertical pans (#204).
 test.describe("a pinch on the article", () => {
   test.use({ hasTouch: true });
 
