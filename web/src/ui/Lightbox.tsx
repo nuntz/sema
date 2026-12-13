@@ -12,6 +12,7 @@ import {
 import { Portal } from "solid-js/web";
 import { Icon } from "../components/Icon";
 import { coarsePointerQuery } from "../input-modality";
+import { responsiveMediaSource } from "../media-image";
 import { createMediaQuery } from "../media-query";
 import { phoneViewportQuery } from "../viewport";
 import { imageIndex, lightboxBindings, lightboxCommand } from "./lightbox-keys";
@@ -175,6 +176,36 @@ export function Lightbox(props: {
     if (!transform || transform === "none") return { x: 0, y: 0 };
     const matrix = new DOMMatrixReadOnly(transform);
     return { x: matrix.e, y: matrix.f };
+  };
+  // A filmstrip tile draws the Lead's smallest variant; body images have none
+  // (#216).
+  const tileSource = (member: LightboxImage) =>
+    responsiveMediaSource(
+      { media_url: member.src, media_variants: member.variants },
+      44,
+      undefined,
+      devicePixelRatio,
+    ).src ?? member.src;
+  // A tile gets its source once it scrolls into the strip's view: a lazy
+  // image's own margin would fetch a long strip whole (#216).
+  let tileObserver: IntersectionObserver | undefined;
+  const tileShown = new WeakMap<Element, () => void>();
+  const observeTile = (tile: HTMLElement, show: () => void) => {
+    const strip = tile.parentElement;
+    if (typeof IntersectionObserver === "undefined" || !strip) return show();
+    tileObserver ??= new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          tileShown.get(entry.target)?.();
+          tileObserver?.unobserve(entry.target);
+        }
+      },
+      { root: strip },
+    );
+    tileShown.set(tile, show);
+    tileObserver.observe(tile);
+    onCleanup(() => tileObserver?.unobserve(tile));
   };
   const caption = () => current()?.caption ?? "";
   // "<Item title>, image N of M": the caption describes the image instead.
@@ -1211,12 +1242,16 @@ export function Lightbox(props: {
               strip = element;
               onCleanup(() => {
                 strip = undefined;
+                tileObserver?.disconnect();
+                tileObserver = undefined;
               });
             }}
           >
             <For each={props.images}>
               {(member, i) => {
                 let tile!: HTMLButtonElement;
+                const [seen, setSeen] = createSignal(false);
+                onMount(() => observeTile(tile, () => setSeen(true)));
                 createEffect(() => {
                   if (index() === i())
                     tile?.scrollIntoView({
@@ -1232,7 +1267,12 @@ export function Lightbox(props: {
                     aria-current={i() === index()}
                     onClick={() => navigate(i())}
                   >
-                    <img src={member.element.currentSrc || member.src} alt="" />
+                    <img
+                      src={seen() ? tileSource(member) : undefined}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                    />
                   </button>
                 );
               }}

@@ -111,3 +111,79 @@ test.describe("an image still loading", () => {
     });
   });
 });
+
+// A big set loads what's in view first: the current image and one neighbour
+// on each side, and the filmstrip tiles in view; the Lead's tile is its
+// smallest variant (PD2-8).
+for (const viewport of [
+  { width: 1280, height: 844 },
+  { width: 390, height: 844 },
+]) {
+  test(`at ${viewport.width} a 61-image Peek fetches three frame images and the tiles in view`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    const requested = new Set<string>();
+    let counting = false;
+    await page.route("**/media/e2e-many/*.svg", async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (counting) requested.add(path);
+      await route.fulfill({
+        contentType: "image/svg+xml",
+        body: flat("#406080"),
+      });
+    });
+    const variant = (width: number) => ({
+      url: `/media/e2e-many/lead-${width}.svg`,
+      width,
+      height: (width * 5) / 8,
+    });
+    const { cell } = await openGrid(page, "image", false, "M", {
+      lead: {
+        media_url: "/media/e2e-many/lead-1600.svg",
+        media_variants: [variant(160), variant(640), variant(1600)],
+      },
+      body: Array.from(
+        { length: 60 },
+        (_, i) =>
+          `<img src="/media/e2e-many/${i + 1}.svg" width="1600" height="1000" alt="">`,
+      ).join(""),
+    });
+    await expect
+      .poll(() =>
+        cell
+          .locator("img")
+          .first()
+          .evaluate((image) => (image as HTMLImageElement).complete),
+      )
+      .toBe(true);
+    counting = true;
+    await page.keyboard.press("i");
+    await expect(page.locator(".lb-counter")).toHaveText("1 / 61");
+    const tiles = page.locator(".lb-strip img");
+    await expect(tiles.first()).toHaveJSProperty("complete", true);
+    expect(
+      new URL(
+        await tiles
+          .first()
+          .evaluate((image) => (image as HTMLImageElement).currentSrc),
+      ).pathname,
+    ).toBe("/media/e2e-many/lead-160.svg");
+    // The tiles in view, inside the strip's visible box.
+    const inView = await page.locator(".lb-strip").evaluate((strip) => {
+      const box = strip.getBoundingClientRect();
+      return Array.from(strip.querySelectorAll("img")).filter((image) => {
+        const tile = image.getBoundingClientRect();
+        return (
+          tile.right > Math.max(0, box.left) &&
+          tile.left < Math.min(innerWidth, box.right)
+        );
+      }).length;
+    });
+    expect(inView).toBeGreaterThan(4);
+    expect(inView).toBeLessThan(40);
+    // biome-ignore lint/plugin: requests that should never come have no event to wait for.
+    await page.waitForTimeout(1000);
+    expect(requested.size).toBeLessThanOrEqual(3 + inView);
+  });
+}
