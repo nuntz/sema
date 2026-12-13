@@ -2352,6 +2352,7 @@ export function App(props: {
               <MoreMenu
                 label="More options"
                 anchor={() => moreButton}
+                overlayDepth={() => keyboard().overlays.length}
                 onClose={(restoreFocus) => {
                   setHeaderMenu();
                   if (restoreFocus) moreButton?.focus({ preventScroll: true });

@@ -6,11 +6,16 @@ import { type JSX, onCleanup, onMount } from "solid-js";
  * owns focus while open: its first item takes focus, the arrow keys, Home and
  * End move between items, and Escape closes it and returns focus to the More
  * button. Tab and a press outside it close it and leave focus where it goes.
+ * An Overlay opened over it, such as keyboard help or Search, owns the keys
+ * and presses until it closes, so its Escape doesn't close More underneath.
  */
 export function MoreMenu(props: {
   label: string;
   /** The button that opened it, whose presses toggle it rather than close it. */
   anchor(): HTMLElement | undefined;
+  /** How many Overlays are open: one more than when it opened means one sits
+   * over it. */
+  overlayDepth(): number;
   onClose(restoreFocus: boolean): void;
   children: JSX.Element;
 }) {
@@ -24,7 +29,10 @@ export function MoreMenu(props: {
   };
   onMount(() => {
     const frame = requestAnimationFrame(() => focusItem(0));
+    const depth = props.overlayDepth();
+    const covered = () => props.overlayDepth() > depth;
     const keydown = (event: KeyboardEvent) => {
+      if (covered()) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -48,6 +56,7 @@ export function MoreMenu(props: {
       event.stopImmediatePropagation();
     };
     const pointerdown = (event: PointerEvent) => {
+      if (covered()) return;
       const target = event.target as Node;
       if (menu.contains(target) || props.anchor()?.contains(target)) return;
       props.onClose(false);

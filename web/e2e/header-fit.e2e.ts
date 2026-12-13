@@ -394,6 +394,48 @@ test("a slow Archive chosen in More by key settles focus once, before its reload
   await expect(archive).not.toBeFocused();
 });
 
+// Keyboard help opened over More owns the keyboard: Escape and Tab reach it,
+// not the menu underneath.
+for (const key of ["Escape", "Tab"] as const) {
+  test(`${key} in keyboard help opened over More goes to help, not More`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: compactHeaderMaxWidth, height: 800 });
+    await openGrid(page, scopes["a Feed Scope"]);
+    await expect.poll(() => moreState(page)).toEqual({ inRow: [], more: true });
+    await page
+      .locator(".app-header")
+      .getByRole("button", { name: "More" })
+      .focus();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("menu", { name: "More options" });
+    await expect(
+      page.getByRole("menuitem", { name: /^Theme: / }),
+    ).toBeFocused();
+    await page.keyboard.press("?");
+    const help = page.getByRole("dialog", { name: "Keyboard" });
+    await expect(help).toBeVisible();
+    await page.keyboard.press(key);
+    await expect(menu).toBeVisible();
+    if (key === "Escape") {
+      await expect(help).toHaveCount(0);
+      // With help closed, More has the keys back.
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+      await expect(
+        page.locator(".app-header").getByRole("button", { name: "More" }),
+      ).toBeFocused();
+    } else {
+      await expect(help).toBeVisible();
+      await expect
+        .poll(() =>
+          help.evaluate((dialog) => dialog.contains(document.activeElement)),
+        )
+        .toBe(true);
+    }
+  });
+}
+
 test("the shortcuts of what moved into More keep working", async ({ page }) => {
   await page.setViewportSize({ width: compactHeaderMaxWidth, height: 800 });
   await openGrid(page, scopes["a Feed Scope"]);
