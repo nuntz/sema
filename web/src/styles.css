@@ -1628,6 +1628,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 /* Emphasis is 200 over the Reading weight, inside the Three Faces Rule's 300–600 (#122). */
 .article-body :is(strong, b, th) { font-weight: calc(var(--article-body-weight) + 200); }
 .article-body figure { margin: 0 0 26px; }
+/* A Lead Image or body image that failed to load collapses, with a figure it
+   leaves empty, rather than showing a blank box (#207, R2-18). */
+.article-lead[data-load-failed], .article-body img[data-load-failed], .lb-lead-host:has(> img[data-load-failed]), .article-body figure:has(img[data-load-failed]):not(:has(img:not([data-load-failed]))) { display: none; }
 .article-body figcaption { margin-top: 8px; color: var(--fg-quaternary); font: 400 var(--type-xs)/1.5 "Instrument Sans", sans-serif; }
 .article-body .media-card { margin: 30px 0; display: block; overflow: hidden; border: 1px solid var(--line-medium); border-radius: var(--media-radius); background: var(--surface); box-shadow: var(--shadow-raised); color: inherit; text-decoration: none; }
 .article-body .media-card:hover { border-color: var(--line-heavy); }
@@ -1701,7 +1704,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .finish-undo-toast:hover .finish-undo-toast__progress, .finish-undo-toast:focus-within .finish-undo-toast__progress { animation-play-state: paused; }
 @keyframes finish-undo-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
-.modal-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: calc(20px + var(--safe-top)) 20px 20px; background: var(--modal-scrim); backdrop-filter: blur(4px); }
+.modal-backdrop { position: fixed; inset: 0; z-index: 160; display: grid; place-items: center; padding: calc(20px + var(--safe-top)) 20px 20px; background: var(--modal-scrim); backdrop-filter: blur(4px); }
 .keys-card { max-height: calc(100dvh + var(--viewport-gap) - 40px - var(--safe-top)); overflow: auto; width: min(860px, 100%); padding: 24px 26px 26px; border: 1px solid var(--control-wash-strong); border-radius: 8px; background: var(--raised); box-shadow: var(--shadow-keys); }
 .keys-card header { margin-bottom: 18px; display: flex; align-items: baseline; justify-content: space-between; }
 .keys-card h2 { margin: 0; color: var(--fg-primary); font: 400 var(--type-xl)/1 "Newsreader", Georgia, serif; }

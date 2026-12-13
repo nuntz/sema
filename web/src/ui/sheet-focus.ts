@@ -1,3 +1,5 @@
+import { keyOwnership } from "./overlay-history";
+
 /** What Tab stops at inside a sheet, Overlay or dialog: its enabled buttons
  * and form fields, such as the Feeds drawer's Name and the keymap's checkbox,
  * and its links, such as an external Item's Open and a Reddit Item's
@@ -31,3 +33,8 @@ export function keepTabInside(
     first?.focus();
   }
 }
+
+/** Whether keyboard help lies over every sheet, so a sheet's own keys, its
+ * Escape and its Tab, wait until help closes (#208). */
+export const underKeyboardHelp = () =>
+  keyOwnership().overlays.at(-1) === "keyboard-help";
