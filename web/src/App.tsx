@@ -91,6 +91,7 @@ import { createGridHeaderFit } from "./ui/grid-header-fit";
 import { HeaderSheet } from "./ui/HeaderSheet";
 import type { MoreControl } from "./ui/header-fit";
 import { ItemSheet } from "./ui/ItemSheet";
+import { inertBehind } from "./ui/inert-behind";
 import { KeyboardMap } from "./ui/KeyboardMap";
 import {
   allowsAppShortcut,
@@ -298,6 +299,7 @@ export function App(props: {
   const openTagPalette = (mode: TagFilterMode) =>
     setTagOpenRequest((current) => ({ id: (current?.id ?? 0) + 1, mode }));
   let readerCloseTimer: number | undefined;
+  let appShell: HTMLElement | undefined;
   const goSequence = createGoSequence();
   let gridHome: (() => void) | undefined;
   const keyboard = () =>
@@ -1117,10 +1119,12 @@ export function App(props: {
   const beginReaderClose = (popHistory: boolean) => {
     if (!readerID() || readerClosing()) return;
     if (popHistory) closeOverlay("reader");
-    returnCursorFromReader();
     const inPlace = !inputModality.slidesCoreNavigation();
     setReaderLeavesInPlace(inPlace);
+    // Closing lifts the shell's inert (the effect below) before the Cursor
+    // returns, so whatever focuses its cell finds the cell live.
     setReaderClosing(true);
+    returnCursorFromReader();
     setReaderReveal(1);
     setReaderDragging(false);
     const duration =
@@ -1131,6 +1135,17 @@ export function App(props: {
   };
 
   const closeReader = () => beginReaderClose(true);
+
+  // The reader owns focus for its whole life: while it is open, the shell
+  // behind it (the grid's header, the grid, Search) is inert, so Tab and
+  // assistive tech never reach it; Overlays opened over the reader mount after
+  // it and stay live (#202). It lifts as the reader begins to close.
+  createEffect(() => {
+    if (!readerID() || readerClosing()) return;
+    const shell = appShell;
+    const reader = shell?.querySelector(":scope > .reader");
+    if (shell && reader) onCleanup(inertBehind(shell, reader));
+  });
 
   // Opening an Item while the reader is still leaving cancels that exit, or
   // its timer would clear the Item just opened (#69).
@@ -2022,6 +2037,7 @@ export function App(props: {
         }
       >
         <main
+          ref={appShell}
           class="app-shell"
           classList={{
             searching: searchActive(),
