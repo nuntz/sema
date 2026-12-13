@@ -227,6 +227,10 @@ export function App(props: {
   // for the reader's whole visit, or a swipe would restart its slide-in.
   const [readerEnteredInPlace, setReaderEnteredInPlace] = createSignal(false);
   const [readerLeavesInPlace, setReaderLeavesInPlace] = createSignal(false);
+  // The grid under the reader follows it without its transition: from an
+  // in-place open until a swipe drags the reader, and through an in-place
+  // close. Hidden under the opaque reader, its slide would only run (#206).
+  const [readerUnderlayInPlace, setReaderUnderlayInPlace] = createSignal(false);
   const inputModality = createInputModality();
   onCleanup(() => inputModality.dispose());
   // A sign-out unmounts App: its overlays go with it, so the first Back on
@@ -1122,6 +1126,7 @@ export function App(props: {
     if (popHistory) closeOverlay("reader");
     const inPlace = !inputModality.slidesCoreNavigation();
     setReaderLeavesInPlace(inPlace);
+    setReaderUnderlayInPlace(inPlace);
     // Closing lifts the shell's inert (the effect below) before the Cursor
     // returns, so whatever focuses its cell finds the cell live.
     setReaderClosing(true);
@@ -1156,7 +1161,9 @@ export function App(props: {
     if (readerID() && !readerClosing()) return;
     window.clearTimeout(readerCloseTimer);
     readerCloseTimer = undefined;
-    setReaderEnteredInPlace(flip || !inputModality.slidesCoreNavigation());
+    const inPlace = flip || !inputModality.slidesCoreNavigation();
+    setReaderEnteredInPlace(inPlace);
+    setReaderUnderlayInPlace(inPlace);
     setReaderLeavesInPlace(false);
     setReaderClosing(false);
     setReaderReveal(0);
@@ -2526,7 +2533,7 @@ export function App(props: {
                     readerReveal: readerReveal(),
                     readerOpen: Boolean(readerID()),
                     readerDragging: readerDragging(),
-                    readerLeavesInPlace: readerLeavesInPlace(),
+                    readerUnderlayInPlace: readerUnderlayInPlace(),
                   }}
                   actions={{
                     onClearScope: () =>
@@ -2652,8 +2659,10 @@ export function App(props: {
                 leavesInPlace={readerLeavesInPlace()}
                 lightboxMayAnimate={inputModality.movesOccasionalSurface}
                 sheetMayAnimate={inputModality.movesOccasionalSurface}
+                toolbarMayAnimate={inputModality.movesOccasionalSurface}
                 onClose={closeReader}
                 onReveal={(progress, dragging) => {
+                  if (dragging) setReaderUnderlayInPlace(false);
                   setReaderReveal(progress);
                   setReaderDragging(dragging);
                 }}

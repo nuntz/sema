@@ -122,8 +122,10 @@ interface GridProps {
     readerOpen: boolean;
     readerReveal: number;
     readerDragging: boolean;
-    /** The reader is leaving in place (input-modality.ts), so the grid under it doesn't slide back. */
-    readerLeavesInPlace: boolean;
+    /** The grid under the reader moves with it in place: under a reader
+     * that came in place, until a swipe moves it, and under one leaving in
+     * place (input-modality.ts). */
+    readerUnderlayInPlace: boolean;
   };
   actions: GridActions;
   /** Names the Send action; absent when the user has no enabled Destination. */
@@ -1151,7 +1153,7 @@ function GridContent(props: GridProps) {
         "keyboard-focus": keyboardFocus() && !overlayOnTop(),
         "reader-underlay": props.reader.readerOpen,
         "reader-underlay-dragging": props.reader.readerDragging,
-        "reader-underlay-in-place": props.reader.readerLeavesInPlace,
+        "reader-underlay-in-place": props.reader.readerUnderlayInPlace,
       }}
       style={{ "--reader-reveal": props.reader.readerReveal }}
       ref={scroller}

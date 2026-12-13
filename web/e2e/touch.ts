@@ -1,4 +1,9 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import {
+  type CDPSession,
+  expect,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { phoneViewportMaxWidth } from "../src/viewport";
 
 /** A phone turned on its side: a touch screen at or past the phone edge, so it
@@ -9,6 +14,21 @@ if (landscapePhone.width < phoneViewportMaxWidth)
   throw new Error("landscapePhone must be at or past the phone edge");
 
 type Point = { x: number; y: number };
+
+const sessions = new WeakMap<Page, Promise<CDPSession>>();
+
+/** One CDP session per page for every touch, left attached: detaching any
+ * session lets a held animation timeline (`animationTimeline`) run again, so
+ * a touch that detached its own would let the motion it started finish before
+ * a check could list it (#206). */
+function touchSession(page: Page) {
+  let session = sessions.get(page);
+  if (!session) {
+    session = page.context().newCDPSession(page);
+    sessions.set(page, session);
+  }
+  return session;
+}
 
 /** Real touches through CDP, which the page sees as touch and pointer events
  * with `pointerType: "touch"`. Each finger is a list of points it passes
@@ -32,7 +52,7 @@ export async function touchFrames(
   frames: Point[][],
   afterFrame?: (step: number) => Promise<void>,
 ) {
-  const session = await page.context().newCDPSession(page);
+  const session = await touchSession(page);
   for (const [step, frame] of frames.entries()) {
     await session.send("Input.dispatchTouchEvent", {
       type: step === 0 ? "touchStart" : "touchMove",
@@ -44,7 +64,6 @@ export async function touchFrames(
     type: "touchEnd",
     touchPoints: [],
   });
-  await session.detach();
 }
 
 /** A straight path from `from` to `to` in `steps` moves. */
@@ -62,7 +81,7 @@ export async function longPress(page: Page, locator: Locator, title: string) {
     const rect = element.getBoundingClientRect();
     return { x: rect.x + rect.width / 2, y: rect.y + rect.height - 12 };
   });
-  const session = await page.context().newCDPSession(page);
+  const session = await touchSession(page);
   await session.send("Input.dispatchTouchEvent", {
     type: "touchStart",
     touchPoints: [press],
@@ -73,6 +92,5 @@ export async function longPress(page: Page, locator: Locator, title: string) {
     type: "touchEnd",
     touchPoints: [],
   });
-  await session.detach();
   return sheet;
 }

@@ -1937,6 +1937,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .reader-bottom-actions.collapsed { height: calc(28px + var(--reader-bottom-pad)); }
   .reader-bottom-actions.collapsed .reader-bottom-actions__row { height: 28px; opacity: .35; }
   .reader-bottom-actions.collapsed .reader-toolbar-action .icon { width: 18px; height: 18px; }
+  /* A key collapses and expands it in place (Reader.tsx, input-modality.ts, #206). */
+  .reader-bottom-actions[data-instant], .reader-bottom-actions[data-instant] .reader-bottom-actions__row { transition: none; }
   .reader-action-sheet { border: .5px solid var(--border-hairline); border-bottom: 0; border-radius: 7px 7px 0 0; background: color-mix(in srgb, var(--surface-page) 92%, transparent); box-shadow: none; -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
 }
 
