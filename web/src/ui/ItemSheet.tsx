@@ -5,7 +5,7 @@ import { Icon } from "../components/Icon";
 import { gridSourceName, headlineText } from "../grid-display";
 import { keptBuryLabel, type SignalValue } from "../signal-feedback";
 import type { Item } from "../types";
-import { keepTabInside } from "./sheet-focus";
+import { keepTabInside, underKeyboardHelp } from "./sheet-focus";
 import { useSheetDrag } from "./use-sheet-drag";
 
 /** The action sheet for one Item: the grid's, which a long press, More or
@@ -110,6 +110,7 @@ export function ItemSheet(props: {
       panel.removeEventListener("click", click, capture);
     });
     const keydown = (event: KeyboardEvent) => {
+      if (underKeyboardHelp()) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopImmediatePropagation();

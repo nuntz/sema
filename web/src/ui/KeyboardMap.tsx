@@ -1,4 +1,5 @@
 import { For, onCleanup, onMount } from "solid-js";
+import { Portal } from "solid-js/web";
 import { lightboxBindings } from "./lightbox-keys";
 import { keepTabInside } from "./sheet-focus";
 
@@ -94,63 +95,82 @@ export function KeyboardMap(props: {
         previous.focus();
     });
   });
+  let backdropPressed = false;
+  // Mounted on <body>, as the sheets are, so help stays outside an inert app
+  // shell, and its layer sits over every action sheet (#208).
   return (
-    <div class="modal-backdrop">
-      <section
-        ref={dialog}
-        class="keys-card"
-        onKeyDown={(event) => {
-          if (event.isComposing) return;
-          if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            props.onClose();
-          } else keepTabInside(dialog, event);
+    <Portal>
+      <div
+        class="modal-backdrop"
+        role="presentation"
+        onPointerDown={(event) => {
+          backdropPressed = event.target === event.currentTarget;
         }}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="keys-title"
+        // A press and release outside the card closes help only; closing on
+        // the press would hand the rest of the click to the sheet under it.
+        // A native listener, so iOS treats the layer as clickable.
+        on:click={(event) => {
+          if (backdropPressed && event.target === event.currentTarget)
+            props.onClose();
+          backdropPressed = false;
+        }}
       >
-        <header>
-          <h2 id="keys-title">Keyboard</h2>
-          <button ref={closeButton} type="button" onClick={props.onClose}>
-            Close · Esc
-          </button>
-        </header>
-        <p class="keys-note">
-          Press sequences one key at a time: g → t means g, then t. Shortcuts
-          pause while typing. Reader keys are suspended while a Peek is open.
-        </p>
-        <label class="keys-preference">
-          <input
-            type="checkbox"
-            checked={props.characterShortcuts}
-            onChange={(event) =>
-              props.onCharacterShortcuts(event.currentTarget.checked)
-            }
-          />
-          Letter and symbol shortcuts
-        </label>
-        <div class="key-groups">
-          <For each={groups}>
-            {(group) => (
-              <section aria-label={group.title}>
-                <h3>{group.title}</h3>
-                <div class="key-grid">
-                  <For each={group.bindings}>
-                    {([key, label]) => (
-                      <div class="key-row">
-                        <kbd>{key}</kbd>
-                        <span>{label}</span>
-                      </div>
-                    )}
-                  </For>
-                </div>
-              </section>
-            )}
-          </For>
-        </div>
-      </section>
-    </div>
+        <section
+          ref={dialog}
+          class="keys-card"
+          onKeyDown={(event) => {
+            if (event.isComposing) return;
+            if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              props.onClose();
+            } else keepTabInside(dialog, event);
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="keys-title"
+        >
+          <header>
+            <h2 id="keys-title">Keyboard</h2>
+            <button ref={closeButton} type="button" onClick={props.onClose}>
+              Close · Esc
+            </button>
+          </header>
+          <p class="keys-note">
+            Press sequences one key at a time: g → t means g, then t. Shortcuts
+            pause while typing. Reader keys are suspended while a Peek is open.
+          </p>
+          <label class="keys-preference">
+            <input
+              type="checkbox"
+              checked={props.characterShortcuts}
+              onChange={(event) =>
+                props.onCharacterShortcuts(event.currentTarget.checked)
+              }
+            />
+            Letter and symbol shortcuts
+          </label>
+          <div class="key-groups">
+            <For each={groups}>
+              {(group) => (
+                <section aria-label={group.title}>
+                  <h3>{group.title}</h3>
+                  <div class="key-grid">
+                    <For each={group.bindings}>
+                      {([key, label]) => (
+                        <div class="key-row">
+                          <kbd>{key}</kbd>
+                          <span>{label}</span>
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                </section>
+              )}
+            </For>
+          </div>
+        </section>
+      </div>
+    </Portal>
   );
 }
