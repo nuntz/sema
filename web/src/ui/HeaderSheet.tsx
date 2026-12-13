@@ -1,7 +1,7 @@
 import { type JSX, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
 import { Icon } from "../components/Icon";
-import { keepTabInside } from "./sheet-focus";
+import { keepTabInside, underKeyboardHelp } from "./sheet-focus";
 import { useSheetDrag } from "./use-sheet-drag";
 
 /** A phone action sheet opened from the grid header, such as the filter sheet
@@ -38,6 +38,7 @@ export function HeaderSheet(props: {
   onMount(() => {
     closeButton?.focus();
     const keydown = (event: KeyboardEvent) => {
+      if (underKeyboardHelp()) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopImmediatePropagation();
