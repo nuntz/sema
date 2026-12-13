@@ -173,6 +173,9 @@ for (const width of [390, 1280]) {
       test(`30 Items deep by swipe at ${width}px, closed by ${close}, lands on the last Item`, async ({
         page,
       }) => {
+        // Thirty swipes, each waited out until the article settles, run past
+        // half the default timeout under the resize leg's delayed observers.
+        test.slow();
         await openFirst(page, width);
         // Leftward across most of the width, past the 35% that commits Next.
         const swipe = line(
