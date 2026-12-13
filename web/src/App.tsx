@@ -1718,12 +1718,10 @@ export function App(props: {
         ? ".app-header .header-filter-summary"
         : ".app-header .header-display-controls .segmented__item[tabindex='0']:not(:disabled)",
     );
-  const noteModeFocus = (
-    next: "live" | "archive",
-    entered?: () => HTMLElement | null,
-  ) =>
+  // The target reads the mode as the settle runs, after the change.
+  const noteModeFocus = (entered?: () => HTMLElement | null) =>
     noteFocus(() =>
-      next === "live"
+      mode() === "live"
         ? archiveSlot()
         : (entered?.() ??
           document.querySelector<HTMLElement>(
@@ -1731,10 +1729,18 @@ export function App(props: {
           )),
     );
 
-  const toggleArchive = async (entered?: () => HTMLElement | null) => {
-    const next = mode() === "live" ? "archive" : "live";
-    const settleFocus = noteModeFocus(next, entered);
+  // Goes to `wanted`, or toggles the mode without it. The mode it changes
+  // from is read once the pending Reads have flushed, so a second press
+  // during a slow flush builds on the first: Shift+A twice enters and leaves,
+  // g → r twice stays in.
+  const toggleArchive = async (
+    entered?: () => HTMLElement | null,
+    wanted?: "archive",
+  ) => {
+    const settleFocus = noteModeFocus(entered);
     await flushRead();
+    const next = wanted ?? (mode() === "live" ? "archive" : "live");
+    if (next === mode()) return;
     setMode(next);
     settleFocus();
     if (view() === "feeds") closeOverlay("feeds");
@@ -1751,21 +1757,25 @@ export function App(props: {
     }
     if (view() === "feeds") await closeFeedsAndSettings();
     if (command === "archive") {
-      if (mode() !== "archive") await toggleArchive();
+      await toggleArchive(undefined, "archive");
       return;
     }
+    // From the Archive, a Window or Unread command leaves it, if it still
+    // holds once the pending Reads have flushed.
     if (mode() === "archive") {
-      const settleFocus = noteModeFocus("live");
+      const settleFocus = noteModeFocus();
       await flushRead();
-      if (command === "unread") setUnreadOnly(!unreadOnly());
-      else setItemWindow(command);
-      setMode("live");
-      settleFocus();
-      await reload();
-    } else {
-      if (command === "unread") await toggleUnread();
-      else await selectWindow(command);
+      if (mode() === "archive") {
+        if (command === "unread") setUnreadOnly(!unreadOnly());
+        else setItemWindow(command);
+        setMode("live");
+        settleFocus();
+        await reload();
+        return;
+      }
     }
+    if (command === "unread") await toggleUnread();
+    else await selectWindow(command);
   };
 
   const changeCharacterShortcuts = (enabled: boolean) => {
