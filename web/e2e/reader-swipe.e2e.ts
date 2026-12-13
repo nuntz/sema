@@ -122,7 +122,7 @@ test.describe("a sideways drag on wide content", () => {
 
 // A swipe to Next commits by the rule a swipe to close does: on 35% of the
 // width or on its speed as it lifts, so a slow, deliberate drag reaches Next
-// as the same drag rightward closes (#204, R2-13). A second finger makes the
+// as the same drag rightward closes (#204). A second finger makes the
 // touch the browser's, to pinch, so the swipe lets go of it (#204).
 test.describe("a swipe to Next", () => {
   test.use({ hasTouch: true });
@@ -188,7 +188,7 @@ test.describe("a swipe to Next", () => {
 });
 
 // The article pinch-zooms: `.reader-scroll` leaves pinches to the browser as it
-// leaves vertical pans (#204, R2-5).
+// leaves vertical pans (#204).
 test.describe("a pinch on the article", () => {
   test.use({ hasTouch: true });
 
@@ -213,4 +213,60 @@ test.describe("a pinch on the article", () => {
     );
     await expect.poll(scale).toBeGreaterThan(1.5);
   });
+
+  // Zoomed in, a one-finger drag sideways pans the zoomed page, as a vertical
+  // one scrolls it: it is never a swipe to Next or to close (#204).
+  for (const [way, from, to] of [
+    ["leftward", 240, 60],
+    ["rightward", 60, 240],
+  ] as const) {
+    test(`then a ${way} drag pans it, and neither moves on nor closes`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openGrid(page, "body", false, "M", {
+        second: "article",
+        body: "<p>An ordinary paragraph of article text.</p>".repeat(12),
+      });
+      await page.keyboard.press("Enter");
+      const title = openReader(page).locator(".article h1");
+      await expect(title).toHaveText("Image article");
+      const viewport = () =>
+        page.evaluate(() => ({
+          scale: visualViewport?.scale ?? 1,
+          left: visualViewport?.offsetLeft ?? 0,
+        }));
+      // A small pinch about the middle leaves room to pan either way.
+      const upper = line({ x: 195, y: 420 }, { x: 195, y: 380 }, 10);
+      const lower = line({ x: 195, y: 480 }, { x: 195, y: 520 }, 10);
+      await touchFrames(
+        page,
+        upper.map((point, step) => [point, lower[step]]),
+      );
+      await expect
+        .poll(async () => (await viewport()).scale)
+        .toBeGreaterThan(1.05);
+      const before = await viewport();
+      expect(before.left).toBeGreaterThan(5);
+      await touchFrames(
+        page,
+        line({ x: from, y: 450 }, { x: to, y: 450 }, 10).map((point) => [
+          point,
+        ]),
+      );
+      await expect(openReader(page)).toHaveAttribute(
+        "aria-label",
+        "Image article",
+      );
+      await expect(title).toHaveText("Image article");
+      await expect(openReader(page).locator(".reader-scroll")).toHaveCSS(
+        "transform",
+        "matrix(1, 0, 0, 1, 0, 0)",
+      );
+      await expect
+        .poll(async () => (await viewport()).left)
+        .not.toBeCloseTo(before.left, 0);
+    });
+  }
 });

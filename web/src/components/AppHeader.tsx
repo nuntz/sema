@@ -8,6 +8,8 @@ export function AppHeader(props: {
   tooltipDisabled?: boolean;
   scrolled?: boolean;
   progress?: number;
+  /** The progress fill moves to its width at once, as after a key (#206). */
+  progressInstant?: boolean;
   children: JSX.Element;
 }) {
   const progressPercent = () =>
@@ -35,8 +37,12 @@ export function AppHeader(props: {
           aria-valuenow={progressPercent()}
           aria-valuemin="0"
           aria-valuemax="100"
+          data-instant={props.progressInstant ? "" : undefined}
         >
-          <i style={{ width: `${progressPercent()}%` }} />
+          <i
+            class="read-progress__fill"
+            style={{ width: `${progressPercent()}%` }}
+          />
         </div>
       </Show>
     </header>

@@ -4,7 +4,7 @@ import { openReader } from "./reader";
 import { expect, type Page, test } from "./test";
 
 // When a step fails in the reader, the message names that step and what was
-// lost (#207, R2-10, R2-11, R2-18; CODING_STANDARDS Web, "A failure message
+// lost (#207; CODING_STANDARDS Web, "A failure message
 // names the step that failed").
 
 const feeds = [

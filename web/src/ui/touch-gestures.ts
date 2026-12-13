@@ -15,10 +15,13 @@ export interface SwipeGesture {
 }
 
 /** A swipe commits on this share of the viewport's width, or on a release
- * faster than `SWIPE_COMMIT_VELOCITY`, to Next and to close alike (#204). */
+ * faster than `SWIPE_COMMIT_VELOCITY` once it has covered
+ * `SWIPE_FLICK_DISTANCE`, to Next and to close alike (#204). */
 const SWIPE_COMMIT_SHARE = 0.35;
 /** In px/ms, over the last `RELEASE_WINDOW_MS` before the finger lifts. */
 const SWIPE_COMMIT_VELOCITY = 0.5;
+/** In px: a shorter flick, such as a twitch as a finger lands, snaps back. */
+const SWIPE_FLICK_DISTANCE = 60;
 const RELEASE_WINDOW_MS = 100;
 
 export interface LongPressGesture {
@@ -91,8 +94,8 @@ export function moveSwipe(
 }
 
 /** What a horizontal swipe lifted at `endedAt` does: leftward to Next,
- * rightward to close, each once it covers 35% of the width or lifts moving
- * faster than 0.5px/ms that way; otherwise it snaps back. */
+ * rightward to close, each once it covers 35% of the width, or 60px and
+ * lifts moving faster than 0.5px/ms that way; otherwise it snaps back. */
 export function swipeCommit(
   gesture: SwipeGesture,
   endedAt: number,
@@ -108,10 +111,10 @@ export function swipeCommit(
     gesture.samples.find(({ at }) => endedAt - at <= RELEASE_WINDOW_MS) ?? last;
   const velocity = (last.x - from.x) / Math.max(1, endedAt - from.at);
   const direction = Math.sign(distance);
-  if (
-    Math.abs(distance) < viewportWidth * SWIPE_COMMIT_SHARE &&
-    velocity * direction <= SWIPE_COMMIT_VELOCITY
-  )
+  const flicked =
+    Math.abs(distance) >= SWIPE_FLICK_DISTANCE &&
+    velocity * direction > SWIPE_COMMIT_VELOCITY;
+  if (Math.abs(distance) < viewportWidth * SWIPE_COMMIT_SHARE && !flicked)
     return;
   return direction < 0 ? "next" : "close";
 }

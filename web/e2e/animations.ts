@@ -43,17 +43,21 @@ export async function animationsFinished(
  * its own transitions to a poll that runs that long. `durations` adds each
  * one's duration, as `… for 220ms`, for a step that checks a surface's timing,
  * and `frames` names a property whose keyframes it adds, as
- * `… transform translateY(100%) → none`, for one that checks a direction. */
+ * `… transform translateY(100%) → none`, for one that checks a direction.
+ * `undeclared: false` leaves out the transitions reduced motion's 0.01ms floor
+ * (styles.css) starts on elements that declare none of their own, whose
+ * `transition-property` stays `all`, such as an icon resized in place. */
 export function startedAnimations(
   locator: Locator,
   {
     except = [] as string[],
     durations = false,
     frames = undefined as string | undefined,
+    undeclared = true,
   } = {},
 ) {
   return locator.evaluate(
-    (element, { except, durations, frames }) => {
+    (element, { except, durations, frames, undeclared }) => {
       const describe = (animation: Animation) => {
         if (animation instanceof CSSAnimation) return animation.animationName;
         if (animation instanceof CSSTransition)
@@ -72,6 +76,12 @@ export function startedAnimations(
             const target = (animation.effect as KeyframeEffect | null)?.target;
             if (!target || except.some((selector) => target.matches(selector)))
               return [];
+            if (
+              !undeclared &&
+              animation instanceof CSSTransition &&
+              getComputedStyle(target).transitionProperty === "all"
+            )
+              return [];
             const duration = animation.effect?.getTiming().duration;
             const moves = frames
               ? ` ${frames} ${(animation.effect as KeyframeEffect)
@@ -86,7 +96,7 @@ export function startedAnimations(
           .sort()
       );
     },
-    { except, durations, frames },
+    { except, durations, frames, undeclared },
   );
 }
 

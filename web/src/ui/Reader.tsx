@@ -106,8 +106,9 @@ interface ReaderProps {
   lightboxMayAnimate(): boolean;
   /** Whether the More sheet may slide in as it opens (input-modality.ts). */
   sheetMayAnimate(): boolean;
-  /** Whether the phone toolbar may move as it collapses or expands now
-   * (input-modality.ts), as the Tag strip may (#206). */
+  /** Whether the phone toolbar may move as it collapses or expands now, and
+   * the read-progress fill as it follows the scroll (input-modality.ts), as
+   * the Tag strip may (#206). */
   toolbarMayAnimate(): boolean;
   onClose(): void;
   onReveal(progress: number, dragging: boolean): void;
@@ -248,7 +249,6 @@ export function Reader(props: ReaderProps) {
   let moreButton!: HTMLButtonElement;
   let overflowButton: HTMLButtonElement | undefined;
   let overflowMenu: HTMLDivElement | undefined;
-  let section!: HTMLElement;
   let sheetPanel!: HTMLElement;
   let sheetFirstAction!: HTMLButtonElement;
   const [lightbox, setLightbox] = createSignal<{
@@ -285,6 +285,14 @@ export function Reader(props: ReaderProps) {
       () => setToolbarSlides(props.toolbarMayAnimate()),
       { defer: true },
     ),
+  );
+  // The read-progress fill too: a key that pages the article moves nothing
+  // under it, so the fill jumps to its width (#206).
+  const [progressSlides, setProgressSlides] = createSignal(true);
+  createEffect(
+    on(progress, () => setProgressSlides(props.toolbarMayAnimate()), {
+      defer: true,
+    }),
   );
   const [dragOffset, setDragOffset] = createSignal(0);
   const [panelX, setPanelX] = createSignal(0);
@@ -792,7 +800,10 @@ export function Reader(props: ReaderProps) {
 
   const updateProgress = () => {
     const range = article.scrollHeight - article.clientHeight;
-    setProgress(range <= 0 ? 1 : article.scrollTop / range);
+    // An article with nothing to scroll is read whole, but not one whose body
+    // is still on its way, such as the next Item's as Next resets the scroll:
+    // its fill would flash full, then empty (#206).
+    setProgress(range <= 0 ? (loading() ? 0 : 1) : article.scrollTop / range);
     if (narrowHeader()) {
       setToolbarState((state) =>
         updateToolbarCollapse(
@@ -809,8 +820,9 @@ export function Reader(props: ReaderProps) {
   };
 
   const onTouchStart = (event: TouchEvent) => {
-    // A second finger makes the touch a pinch, which is the browser's (#204).
-    if (event.touches.length > 1) {
+    // A second finger makes the touch a pinch, and a page pinched in pans
+    // under one; either is the browser's (#204).
+    if (event.touches.length > 1 || pinchedIn()) {
       if (swipe) cancelSwipe();
       return;
     }
@@ -832,7 +844,7 @@ export function Reader(props: ReaderProps) {
 
   const onTouchMove = (event: TouchEvent) => {
     if (!swipe) return;
-    if (event.touches.length !== 1) {
+    if (event.touches.length !== 1 || pinchedIn()) {
       cancelSwipe();
       return;
     }
@@ -891,6 +903,17 @@ export function Reader(props: ReaderProps) {
     if (command === "next" && props.canNext) carryToNext();
     else setDragOffset(0);
   };
+
+  /** Whether the page is pinch-zoomed in, so a sideways drag pans it. */
+  const pinchedIn = () => (window.visualViewport?.scale ?? 1) > 1;
+  const [zoomed, setZoomed] = createSignal(pinchedIn());
+  onMount(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const sync = () => setZoomed(pinchedIn());
+    viewport.addEventListener("resize", sync);
+    onCleanup(() => viewport.removeEventListener("resize", sync));
+  });
 
   const cancelSwipe = () => {
     swipe = undefined;
@@ -1060,10 +1083,10 @@ export function Reader(props: ReaderProps) {
       event.preventDefault();
       return;
     }
+    // Outside the sheet, Tab walks the page: the shell behind the reader is
+    // inert, so it stays in the reader and the layers laid beside it, the
+    // Dock and the notice stack (#202).
     if (sheetOpen()) keepTabInside(sheetPanel, event);
-    // Tab walks the reader's own controls and wraps; the shell behind it is
-    // inert (#202).
-    else if (!overflowOpen()) keepTabInside(section, event);
     if (overflowOpen()) {
       onMenuKey(event);
       return;
@@ -1257,7 +1280,6 @@ export function Reader(props: ReaderProps) {
 
   return (
     <section
-      ref={section}
       class="reader"
       classList={{
         closing: props.closing,
@@ -1278,6 +1300,7 @@ export function Reader(props: ReaderProps) {
         onHome={props.onHome}
         scrolled={headerScrolled()}
         progress={progress()}
+        progressInstant={!progressSlides()}
       >
         <button
           type="button"
@@ -1554,7 +1577,7 @@ export function Reader(props: ReaderProps) {
       </p>
       <div
         class="reader-scroll"
-        classList={{ swiping: swiping() }}
+        classList={{ swiping: swiping(), zoomed: zoomed() }}
         tabIndex={-1}
         style={{ transform: `translate3d(${dragOffset()}px, 0, 0)` }}
         ref={article}

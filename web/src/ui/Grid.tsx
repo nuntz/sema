@@ -103,6 +103,10 @@ import {
   PRESS_DELAY_MS,
 } from "./touch-gestures";
 
+/** How long a Cursor landing far from the grid's scroll waits for its cell to
+ * mount, which a busy page can take many frames to do (#203). */
+const CELL_LANDING_WAIT_MS = 1_000;
+
 interface GridProps {
   model: GridModel;
   pendingNewCount: number;
@@ -692,6 +696,7 @@ function GridContent(props: GridProps) {
     onCleanup(() => {
       props.onScrollPosition?.(scroller.scrollTop);
       stopPageScroll();
+      cancelAnimationFrame(landingFrame);
       observer.disconnect();
       scroller.removeEventListener("pointerdown", stopPageScroll);
       scroller.removeEventListener("touchstart", stopPageScroll);
@@ -865,11 +870,21 @@ function GridContent(props: GridProps) {
   // The grid mounts only the cells near its scroll, so a cell far from it,
   // such as the last Item of a long reader walk, has no element to focus: the
   // grid scrolls to its place in the layout first, then focuses it once it
-  // mounts, a frame later at most (#203).
+  // mounts, however many frames that takes up to `CELL_LANDING_WAIT_MS`. A
+  // Cursor that moves on, or a scroll of the user's, ends the wait (#203).
+  let landingFrame = 0;
   const focusElement = (id: string) => {
     endRequested = false;
     props.actions.onFocus(id);
-    const land = (framesLeft: number) => {
+    cancelAnimationFrame(landingFrame);
+    const intentVersion = userScrollIntentVersion;
+    const deadline = performance.now() + CELL_LANDING_WAIT_MS;
+    const land = () => {
+      if (
+        props.layout.focusedID !== id ||
+        userScrollIntentVersion !== intentVersion
+      )
+        return;
       programmaticScroll(() => {
         if (!mountedCell(id)) {
           const rect = cellRects(rows()).find(
@@ -886,14 +901,15 @@ function GridContent(props: GridProps) {
         }
         const target = mountedCell(id);
         if (!target) {
-          if (framesLeft > 0) requestAnimationFrame(() => land(framesLeft - 1));
+          if (performance.now() < deadline)
+            landingFrame = requestAnimationFrame(land);
           return;
         }
         target.scrollIntoView({ block: "nearest", inline: "nearest" });
         focusControl(id)?.focus({ preventScroll: true });
       });
     };
-    requestAnimationFrame(() => land(2));
+    landingFrame = requestAnimationFrame(land);
   };
 
   const focusedEntry = () =>

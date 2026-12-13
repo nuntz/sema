@@ -105,7 +105,7 @@ export async function deleteSession(
 
 /** Why App signs out: the user asked, or a request found the session
  * lapsed; "lapsed-keep" when that request was a Keep, which was lost with it
- * (#207, R2-11). Only "requested" turns One Tap's auto-select off. */
+ * (#207). Only "requested" turns One Tap's auto-select off. */
 export type SignOutReason = "requested" | "lapsed" | "lapsed-keep";
 
 type Lapse = "session" | "keep";
@@ -113,6 +113,13 @@ type Lapse = "session" | "keep";
 const lapsedCopy: Record<Lapse, string> = {
   session: "Your session ended. Sign in again.",
   keep: "Your session ended, so this Keep wasn’t saved. Sign in to keep reading.",
+};
+
+/** The lapse each sign-out tells of; a requested one tells of none. */
+const lapseOf: Record<SignOutReason, Lapse | undefined> = {
+  requested: undefined,
+  lapsed: "session",
+  "lapsed-keep": "keep",
 };
 const scriptFailedCopy =
   "Google Sign-In couldn't load. Check the connection or a content blocker, then retry.";
@@ -128,9 +135,9 @@ export function AuthGate(props: {
   const [ready, setReady] = createSignal(false);
   const [error, setError] = createSignal("");
   // The lapse line shares the error's slot; an error replaces it.
-  const [lapsed, setLapsed] = createSignal<Lapse>();
+  const [shownLapse, setShownLapse] = createSignal<Lapse>();
   const lapseLine = () => {
-    const shown = lapsed();
+    const shown = shownLapse();
     return shown ? lapsedCopy[shown] : "";
   };
   createEffect(() => props.onSignedInChange(signedIn()));
@@ -146,10 +153,10 @@ export function AuthGate(props: {
   let sessionEnded: Promise<unknown> = Promise.resolve();
   // Why the session last lapsed, for the line shown once the sign-in screen
   // is up; undefined after a requested sign-out.
-  let lapse: Lapse | undefined;
+  let pendingLapse: Lapse | undefined;
 
   const fail = (message: string) => {
-    setLapsed();
+    setShownLapse();
     setError(message);
   };
 
@@ -157,7 +164,7 @@ export function AuthGate(props: {
     setError("");
     try {
       await signInWithCredential(credential);
-      setLapsed();
+      setShownLapse();
       setSignedIn(true);
     } catch (caught) {
       fail(caught instanceof Error ? caught.message : "Google Sign-In failed.");
@@ -231,9 +238,9 @@ export function AuthGate(props: {
   const signOut = (reason: SignOutReason) => {
     if (!signedIn()) {
       // A Keep lost in the same lapse as another request still says so.
-      if (reason === "lapsed-keep" && lapse) {
-        lapse = "keep";
-        if (lapsed()) setLapsed("keep");
+      if (reason === "lapsed-keep" && pendingLapse) {
+        pendingLapse = "keep";
+        if (shownLapse()) setShownLapse("keep");
       }
       return;
     }
@@ -241,21 +248,17 @@ export function AuthGate(props: {
     setSignedIn(false);
     setReady(false);
     setError("");
-    setLapsed();
-    lapse =
-      reason === "lapsed-keep"
-        ? "keep"
-        : reason === "lapsed"
-          ? "session"
-          : undefined;
+    setShownLapse();
+    pendingLapse = lapseOf[reason];
     // A script that failed while signed in loads again below; until then
     // the slot shows busy, not a Retry with nothing said.
     setScriptFailed(false);
     // Set once the line's live region is on the page, so it's announced.
-    if (lapse)
+    if (pendingLapse)
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
-          if (!signedIn() && !error() && lapse) setLapsed(lapse);
+          if (!signedIn() && !error() && pendingLapse)
+            setShownLapse(pendingLapse);
         }),
       );
     sessionEnded = deleteSession().catch(() => undefined);

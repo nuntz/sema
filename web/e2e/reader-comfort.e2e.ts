@@ -1,7 +1,6 @@
-import { animationsFinished } from "./animations";
 import { textContrast } from "./contrast";
-import { openReader } from "./reader";
-import { expect, type Page, test } from "./test";
+import { openFixtureReader, openReader } from "./reader";
+import { expect, test } from "./test";
 
 // The article column reads comfortably (#205): links pass on paper, the
 // reading type follows the root font, the measure holds below 724px, each
@@ -9,26 +8,15 @@ import { expect, type Page, test } from "./test";
 // Through the reader fixture (`web/src/e2e/header-fixture.tsx`), since none of
 // it depends on App state.
 
-async function openFixtureReader(page: Page, body: string, params = "") {
-  await page.route("**/e2e/reader-body.html", (route) =>
-    route.fulfill({ contentType: "text/html", body }),
-  );
-  await page.goto(`/e2e/header-fixture.html?view=reader&${params}`);
-  await page.locator(".app-header").waitFor();
-  await animationsFinished(page.locator(".reader"));
-  return openReader(page).locator(".article-body");
-}
-
 // Deep Marker is the accent wherever it is text on Proof Paper; at #5f7a0c
-// body links were 4.12:1 (#205, R2-4).
+// body links were 4.12:1 (#205).
 for (const theme of ["dark", "light"] as const) {
   test(`body links read at 4.5:1 in ${theme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
     await page.setViewportSize({ width: 1280, height: 800 });
-    const body = await openFixtureReader(
-      page,
-      '<p>Read <a href="https://example.com/">the whole story</a> here.</p>',
-    );
+    const body = await openFixtureReader(page, {
+      body: '<p>Read <a href="https://example.com/">the whole story</a> here.</p>',
+    });
     const link = body.getByRole("link", { name: "the whole story" });
     await expect(link).toBeVisible();
     expect(await textContrast(link)).toBeGreaterThanOrEqual(4.5);
@@ -37,7 +25,7 @@ for (const theme of ["dark", "light"] as const) {
 
 // The reading roles are sized in rem, so the reader's text size (the root
 // font) reaches them: at a 24px root each is half again its 16px size, where
-// px titles and bodies stayed put (#205, R2-5).
+// px titles and bodies stayed put (#205).
 for (const width of [390, 1280]) {
   test(`the reading type grows with a 24px root font at ${width}px`, async ({
     page,
@@ -76,7 +64,7 @@ for (const width of [390, 1280]) {
         roles,
       );
     };
-    await openFixtureReader(page, html);
+    await openFixtureReader(page, { body: html });
     const atSixteen = await sizes();
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "24px";
@@ -97,16 +85,15 @@ for (const width of [390, 1280]) {
 
 // Below 724px the article fills the reader, so at 685–723px its lines ran
 // 641–679px, 81–91 characters; they keep the desktop's 640px measure instead
-// (#205, R2-8).
+// (#205).
 for (const width of [700, 1280]) {
   test(`the article's lines keep the 640px measure at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 });
-    const body = await openFixtureReader(
-      page,
-      `<p>${"A paragraph long enough to fill its line. ".repeat(8)}</p>`,
-    );
+    const body = await openFixtureReader(page, {
+      body: `<p>${"A paragraph long enough to fill its line. ".repeat(8)}</p>`,
+    });
     const paragraph = body.locator("p");
     await expect(paragraph).toContainText("A paragraph");
     await expect
@@ -119,14 +106,13 @@ for (const width of [700, 1280]) {
 
 // Ingest strips `dir`, so each body block takes its direction from its own
 // first strong character, and a mixed Arabic paragraph runs right to left
-// from the right edge while an English one stays on the left (#205, R2-9).
+// from the right edge while an English one stays on the left (#205).
 test("each body block runs in its own direction at 390px", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   const arabic = "هذه فقرة عربية فيها كلمات English words في وسطها.";
   const english = "An English paragraph with عربي in the middle.";
-  const body = await openFixtureReader(
-    page,
-    [
+  const body = await openFixtureReader(page, {
+    body: [
       `<h2>${arabic}</h2>`,
       `<p>${arabic}</p>`,
       `<p>${english}</p>`,
@@ -134,7 +120,7 @@ test("each body block runs in its own direction at 390px", async ({ page }) => {
       `<blockquote><p>${arabic}</p></blockquote>`,
       `<table><tr><th>${arabic}</th><td>${english}</td></tr><tr><th>${english}</th><td>${arabic}</td></tr></table>`,
     ].join(""),
-  );
+  });
   await expect(body.locator("td").last()).toContainText("هذه");
   await expect
     .poll(() =>
@@ -181,8 +167,10 @@ test("each body block runs in its own direction at 390px", async ({ page }) => {
 });
 
 // Each quote indents its text from the one around it, but only for three
-// levels: ten nested quotes left a 36px column at 320px (#205, R2-19).
-test("a quote's indent stops growing after three levels at 320px", async ({
+// levels: ten nested quotes left a 36px column at 320px. Every level keeps its
+// 2px rule; past three, the rule sits between the third's rule and the text,
+// where the text no longer moves (#205).
+test("a quote's indent stops growing after three levels at 320px, and every level keeps its rule", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 780 });
@@ -193,7 +181,9 @@ test("a quote's indent stops growing after three levels at 320px", async ({
     (inner, level) => `<blockquote><p>Level ${level}.</p>${inner}</blockquote>`,
     "",
   );
-  const body = await openFixtureReader(page, `<p>Before.</p>${nested}`);
+  const body = await openFixtureReader(page, {
+    body: `<p>Before.</p>${nested}`,
+  });
   await expect(body.getByText("Level 10.")).toBeVisible();
   await expect
     .poll(() =>
@@ -203,15 +193,20 @@ test("a quote's indent stops growing after three levels at 320px", async ({
           return element.getBoundingClientRect().left;
         };
         const start = left(root.querySelector(":scope > p"));
-        return [...root.querySelectorAll("blockquote > p")].map(
-          (paragraph) =>
-            `${paragraph.textContent} ${Math.round(left(paragraph) - start)}px in`,
-        );
+        return [...root.querySelectorAll("blockquote")].map((quote) => {
+          const style = getComputedStyle(quote);
+          const text = quote.querySelector(":scope > p");
+          return `${text?.textContent} ${Math.round(left(text) - start)}px in, a ${style.borderLeftWidth} ${style.borderLeftStyle} rule ${Math.round(left(quote) - start)}px in`;
+        });
       }),
     )
     .toEqual([
-      "Level 1. 24px in",
-      "Level 2. 48px in",
-      ...Array.from({ length: 8 }, (_, index) => `Level ${index + 3}. 72px in`),
+      "Level 1. 24px in, a 2px solid rule 0px in",
+      "Level 2. 48px in, a 2px solid rule 24px in",
+      "Level 3. 72px in, a 2px solid rule 48px in",
+      ...Array.from(
+        { length: 7 },
+        (_, index) => `Level ${index + 4}. 72px in, a 2px solid rule 60px in`,
+      ),
     ]);
 });

@@ -6,8 +6,8 @@ import { line, touchFrames } from "./touch";
 // Closing the reader after a long walk lands on the last Item's cell, however
 // far the walk went: the grid mounts only the cells near its scroll, so the
 // grid scrolls to that Item's place, waits for its cell, then focuses it with
-// the Cursor on it (#203, R2-3). A walk of 30 runs well past the cells the
-// grid keeps mounted at either width; a shallow one stays inside them.
+// the Cursor on it (#203). A walk of 30 runs well past the cells the grid
+// keeps mounted at either width; a shallow one stays inside them.
 
 const published = "2026-09-07T20:00:00Z";
 const count = 40;
@@ -185,5 +185,37 @@ for (const width of [390, 1280]) {
         await expectLandedOn(page, "item-31");
       });
     }
+  });
+}
+
+// A cell that mounts late, here because the grid has no layout box for a
+// while after the close, still takes focus once it mounts: the grid waits for
+// it rather than for a frame or two (#203).
+for (const width of [390, 1280]) {
+  test(`a deep close at ${width}px waits for a late cell`, async ({ page }) => {
+    await openFirst(page, width);
+    await walk(page, 30, () => page.keyboard.press("j"));
+    await page.addStyleTag({
+      content: ".grid-scroll.late-layout { display: none !important; }",
+    });
+    await page
+      .locator(".grid-scroll")
+      .evaluate((grid) => grid.classList.add("late-layout"));
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".reader")).toHaveCount(0);
+    // Twenty frames or so, well past any frame budget.
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          let frames = 20;
+          const tick = () =>
+            --frames > 0 ? requestAnimationFrame(tick) : done();
+          requestAnimationFrame(tick);
+        }),
+    );
+    await page
+      .locator(".grid-scroll")
+      .evaluate((grid) => grid.classList.remove("late-layout"));
+    await expectLandedOn(page, "item-31");
   });
 }
