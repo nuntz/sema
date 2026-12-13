@@ -193,7 +193,9 @@ test("at 390, a Lead Image and a body image that 404 collapse, and only the imag
   const pills = reader.locator(".lb-hover-pill");
   await expect(pills).toHaveCount(1);
   await expect(
-    reader.locator(".lb-inline", { has: loaded }).locator(".lb-hover-pill"),
+    reader
+      .locator(".lb-inline", { has: page.locator('img[alt="Loaded"]') })
+      .locator(".lb-hover-pill"),
   ).toHaveCount(1);
   await expect(pills).toHaveText("");
 });
