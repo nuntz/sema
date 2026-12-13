@@ -81,7 +81,17 @@ describe("reader swipe", () => {
 
   it("commits close by distance or fast rightward velocity", () => {
     expect(swipeCommit(drag(100, 240, 10, 100), 1_000, 400)).toBe("close");
-    expect(swipeCommit(drag(100, 140, 3, 20), 60, 400)).toBe("close");
+    expect(swipeCommit(drag(100, 170, 3, 20), 60, 400)).toBe("close");
+  });
+
+  it("does not commit a twitch, however fast, short of 60px", () => {
+    // 12px in 20ms locks the axis and lifts at 0.6px/ms (#204).
+    expect(swipeCommit(drag(200, 188, 2, 10), 20, 390)).toBeUndefined();
+    expect(swipeCommit(drag(200, 212, 2, 10), 20, 390)).toBeUndefined();
+    expect(swipeCommit(drag(200, 141, 3, 10), 30, 390)).toBeUndefined();
+    expect(swipeCommit(drag(200, 140, 3, 10), 30, 390)).toBe("next");
+    expect(swipeCommit(drag(100, 159, 3, 10), 30, 390)).toBeUndefined();
+    expect(swipeCommit(drag(100, 160, 3, 10), 30, 390)).toBe("close");
   });
 
   it("snaps back when the lift flicks against the drag", () => {
