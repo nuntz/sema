@@ -31,7 +31,7 @@ These hold for the grid and reader headers, the phone reader, the Peek, the read
 ### Grid header below 860px
 
 - It carries the active Scope chip and a filter summary, with a 52px tag strip under it. The strip collapses on scroll; the header never does. _(e2e: the collapse)_
-- The Tag strip collapses and returns in place when a key scrolls the grid, and slides for 160ms for a wheel or a finger. A Scope change keeps its scroll position, and an Unread toggle reaches it with the counts loaded after the toggle, so its chips hold still while those load and change once; if that load fails, the toggle reaches it at once, from the counts on hand. The active Tag stays out of it, since the header chip names the Scope. _(e2e: `tag-strip.e2e.ts`, at 390 and 723px)_
+- The Tag strip collapses and returns in place when a key scrolls the grid, and slides for 160ms for a wheel or a finger. A Scope change keeps its scroll position, and an Unread toggle reaches it with the counts loaded after the toggle, so its chips hold still while those load and change once; if that load fails, the toggle reaches it at once, from the counts on hand, and the next toggle again waits for its own counts. The active Tag stays out of it, since the header chip names the Scope. _(e2e: `tag-strip.e2e.ts`, at 390 and 723px)_
 - At 430px and below, the grid header is 44px.
 - At 430px and below, the open Scope picker fills the header row in place of the header tools; its field and every option row are at least 44px, and a Tag stays on one line, ending in an ellipsis if it must. _(e2e)_
 - The filter summary is the one raised control in the trailing group; Search and More are bare glyphs. _(e2e)_
