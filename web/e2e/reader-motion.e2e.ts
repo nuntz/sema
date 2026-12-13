@@ -17,7 +17,7 @@ import { line, touchFrames } from "./touch";
 // under it follows the reader's slide or stays put with it. The phone toolbar
 // is an occasional surface, as the Tag strip is: it collapses and expands in
 // place for a key and with motion for a wheel or a finger. The crumb and the
-// scrolled title crossfade for every input, and the reading progress fills.
+// scrolled title crossfade for every input.
 
 const body =
   "<p>An ordinary paragraph of article text, long enough to scroll the reader a good way.</p>".repeat(
@@ -27,12 +27,14 @@ const body =
 /** Every animation the page started, as `startedAnimations` names it, with
  * its duration. Left out: the grid's cells under the reader, which change
  * state as an Item is Read or the Cursor moves rather than move, and a
- * hovered control's tooltip, which fades on its own timer. The grid is named
+ * hovered control's tooltip, which fades on its own timer, and the read
+ * progress fill, which follows the article's scroll and length rather than
+ * the input, and refills or not as a new Item's body lands. The grid is named
  * `.grid-scroll` alone: its other classes are layout's and the Cursor's. */
 async function moving(page: Page) {
   const started = await startedAnimations(page.locator("html"), {
     durations: true,
-    except: [".grid-scroll *", ".tooltip-bubble"],
+    except: [".grid-scroll *", ".tooltip-bubble", ".read-progress > i"],
   });
   return started
     .map((entry) => entry.replace(/ on \.grid-scroll\S*/, " on .grid-scroll"))
@@ -43,9 +45,6 @@ const crossfade = [
   "transition:opacity on .reader-crumb for 220ms",
   "transition:opacity on .reader-title for 220ms",
 ];
-// The read progress fill, an unclassed <i>, which refills as each Item's
-// article lays out.
-const progress = ["transition:width on . for 80ms"];
 const toolbar = (collapsed: boolean) => [
   `transition:height on .reader-bottom-actions${collapsed ? ".collapsed" : ""} for 200ms`,
   "transition:height on .reader-bottom-actions__row for 200ms",
@@ -173,7 +172,7 @@ for (const width of [390, 1280]) {
         await expect(bottomBar(page)).not.toHaveClass(/collapsed/);
       await expect
         .poll(() => moving(page))
-        .toEqual(list(crossfade, progress, phone ? [] : scrolledChrome));
+        .toEqual(list(crossfade, phone ? [] : scrolledChrome));
     }
 
     await step(() => page.keyboard.press("j"));
@@ -183,11 +182,7 @@ for (const width of [390, 1280]) {
     await expect
       .poll(() => moving(page))
       .toEqual(
-        list(
-          crossfade,
-          progress,
-          phone ? [] : [...scrolledChrome, ...previousWakes],
-        ),
+        list(crossfade, phone ? [] : [...scrolledChrome, ...previousWakes]),
       );
   });
 
@@ -218,16 +213,12 @@ for (const width of [390, 1280]) {
     if (phone) await expect(bottomBar(page)).toHaveClass(/collapsed/);
     await expect
       .poll(() => moving(page))
-      .toEqual(
-        list(crossfade, progress, phone ? toolbar(true) : scrolledChrome),
-      );
+      .toEqual(list(crossfade, phone ? toolbar(true) : scrolledChrome));
 
     if (phone) {
       await step(() => page.mouse.wheel(0, -200));
       await expect(bottomBar(page)).not.toHaveClass(/collapsed/);
-      await expect
-        .poll(() => moving(page))
-        .toEqual(list(progress, toolbar(false)));
+      await expect.poll(() => moving(page)).toEqual(list(toolbar(false)));
     }
 
     await step(() => nextButton(page).click());
@@ -236,11 +227,7 @@ for (const width of [390, 1280]) {
     await expect
       .poll(() => moving(page))
       .toEqual(
-        list(
-          crossfade,
-          progress,
-          phone ? [] : [...scrolledChrome, ...previousWakes],
-        ),
+        list(crossfade, phone ? [] : [...scrolledChrome, ...previousWakes]),
       );
   });
 
@@ -273,9 +260,7 @@ for (const width of [390, 1280]) {
       if (phone) await expect(bottomBar(page)).toHaveClass(/collapsed/);
       await expect
         .poll(() => moving(page))
-        .toEqual(
-          list(crossfade, progress, phone ? toolbar(true) : scrolledChrome),
-        );
+        .toEqual(list(crossfade, phone ? toolbar(true) : scrolledChrome));
 
       await step(() => swipeNext(page, width));
       await expect(title(page)).toHaveText("Other article");
@@ -286,7 +271,6 @@ for (const width of [390, 1280]) {
         .toEqual(
           list(
             crossfade,
-            progress,
             ["transition:transform on .reader-scroll for 200ms"],
             phone ? toolbar(false) : [...scrolledChrome, ...previousWakes],
           ),
@@ -296,7 +280,7 @@ for (const width of [390, 1280]) {
       await expect(title(page)).toHaveText("Third article");
       await expect
         .poll(() => moving(page))
-        .toEqual(list(progress, phone ? [] : nextSleeps));
+        .toEqual(list(phone ? [] : nextSleeps));
     });
 
     // Under reduced motion every surface still changes, but nothing takes
