@@ -22,6 +22,10 @@ class FakeBrowser implements OverlayHistoryLike, PopStateSource {
     this.pushes++;
   }
 
+  replaceState(data: unknown): void {
+    this.entries[this.index] = data;
+  }
+
   back(): void {
     this.backs++;
   }
@@ -252,4 +256,112 @@ it("steps back once to clear a single overlay, and not at all for none", () => {
   overlays.pushOverlay("reader", () => undefined);
   overlays.clear();
   expect(browser.backs).toBe(1);
+});
+
+// #214 PD2-3: Forward onto the Peek's entry, closed by the Back before it,
+// closes nothing under it: only the Overlays above the entry it lands on.
+it("closes nothing under an entry Forward lands on after Back closed it", () => {
+  const browser = new FakeBrowser();
+  const overlays = createOverlayHistory(browser, browser);
+  const closed: string[] = [];
+  overlays.pushOverlay("reader", () => closed.push("reader"));
+  overlays.pushOverlay("lightbox", () => closed.push("lightbox"));
+
+  browser.goTo(1);
+  expect(closed).toEqual(["lightbox"]);
+  browser.goTo(2);
+  expect(closed).toEqual(["lightbox"]);
+  expect(overlays.keyboard().owner).toBe("reader");
+});
+
+// #214 PD2-28: an entry whose Overlay is already gone is dead, so a popstate
+// that lands on one and closes nothing steps once more the same way.
+it("after Back then Forward, the next Back closes the layer under the Peek", () => {
+  const browser = new FakeBrowser();
+  const overlays = createOverlayHistory(browser, browser);
+  const closed: string[] = [];
+  overlays.pushOverlay("reader", () => closed.push("reader"));
+  overlays.pushOverlay("lightbox", () => closed.push("lightbox"));
+
+  browser.goTo(1);
+  browser.goTo(2);
+  // Nothing lies past the Peek's entry, so Forward stays on it.
+  expect(browser.gone).toEqual([]);
+  browser.goTo(1);
+  expect(browser.backs).toBe(1);
+  expect(closed).toEqual(["lightbox"]);
+  browser.goTo(0);
+  expect(closed).toEqual(["lightbox", "reader"]);
+});
+
+it("Forward onto a closed walk steps on to its end, and no further", () => {
+  const browser = new FakeBrowser();
+  const overlays = createOverlayHistory(browser, browser);
+  overlays.pushOverlay("similar", () => undefined);
+  overlays.stackOverlay("similar", () => undefined);
+  overlays.stackOverlay("similar", () => undefined);
+
+  browser.goTo(0);
+  expect(overlays.keyboard().owner).toBe("grid");
+  browser.goTo(1);
+  expect(browser.gone).toEqual([1]);
+  browser.goTo(2);
+  expect(browser.gone).toEqual([1, 1]);
+  browser.goTo(3);
+  expect(browser.gone).toEqual([1, 1]);
+  expect(browser.backs).toBe(0);
+  expect(overlays.keyboard().owner).toBe("grid");
+});
+
+// #214 PD2-28: a reload with a Peek open comes back to the grid on the old
+// session's Peek entry. The new session replaces it with its base, and the
+// first Back, onto the old session's grid entry, moves on off it.
+it("replaces an Overlay entry a reload left, and Back steps past the old session", () => {
+  const before = new FakeBrowser();
+  const old = createOverlayHistory(before, before);
+  old.pushOverlay("lightbox", () => undefined);
+  old.destroy();
+
+  const browser = new FakeBrowser();
+  browser.entries = [...before.entries];
+  browser.index = before.index;
+  const overlays = createOverlayHistory(browser, browser);
+  expect(browser.state).not.toHaveProperty("sema");
+  expect(browser.entries).toHaveLength(2);
+
+  browser.goTo(0);
+  expect(browser.backs).toBe(1);
+  overlays.destroy();
+});
+
+it("a Forward onto the old session's entries comes back without bouncing", () => {
+  const before = new FakeBrowser();
+  const old = createOverlayHistory(before, before);
+  old.pushOverlay("lightbox", () => undefined);
+  old.destroy();
+
+  // Reloaded on the grid's entry, with the old Peek's entry past it.
+  const browser = new FakeBrowser();
+  browser.entries = [...before.entries];
+  browser.index = 0;
+  createOverlayHistory(browser, browser);
+
+  browser.goTo(1);
+  expect(browser.backs).toBe(1);
+  browser.goTo(0);
+  expect(browser.backs).toBe(1);
+  expect(browser.gone).toEqual([]);
+});
+
+// An entry no Sema session wrote, as a fragment link's would be, is the
+// page's own: Sema closes its Overlays there as before, but never steps past.
+it("never steps past an entry no Sema session wrote", () => {
+  const browser = new FakeBrowser();
+  createOverlayHistory(browser, browser);
+  browser.pushState(null);
+
+  browser.goTo(0);
+  browser.goTo(1);
+  expect(browser.backs).toBe(0);
+  expect(browser.gone).toEqual([]);
 });
