@@ -10,8 +10,9 @@ export interface LightboxImage {
   variants?: MediaVariant[];
 }
 
+// An image that failed to load has nothing to show (reader-content.ts).
 const excluded =
-  ".media-card, .video-media-card, a.reddit-media-card, video, iframe, .video-wrapper, .iframe-wrapper, .video-container, .video-embed, .iframe-embed, .embed-container, .embed-responsive, .embed, [data-video]";
+  "[data-load-failed], .media-card, .video-media-card, a.reddit-media-card, video, iframe, .video-wrapper, .iframe-wrapper, .video-container, .video-embed, .iframe-embed, .embed-container, .embed-responsive, .embed, [data-video]";
 
 function imageOnlyLink(anchor: HTMLAnchorElement): boolean {
   const imageOnly = (node: Node): boolean => {

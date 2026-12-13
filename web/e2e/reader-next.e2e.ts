@@ -27,7 +27,7 @@ for (const width of [390, 1280]) {
 
     // The visible Next: the header's on a desktop, the toolbar's on a phone.
     await reader
-      .getByRole("button", { name: "Next item", exact: true })
+      .getByRole("button", { name: "Next Item", exact: true })
       .filter({ visible: true })
       .click();
     await expect(title).toHaveText("Other article");

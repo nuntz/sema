@@ -255,9 +255,20 @@ test("desktop zoom, help, body failure and inline keyboard entry", async ({
   await page.keyboard.press("Escape");
   await expect(overlay).toHaveCount(0);
   await expect(origin).toBeFocused();
-  await page.route("**/lightbox-images/1.svg", (route) => route.abort());
+  // An image that has already failed loses its pill and can't open (#207), so
+  // the Peek opens on one still loading, which then fails.
+  let failImage = () => {};
+  const failing = new Promise<void>((resolve) => {
+    failImage = resolve;
+  });
+  await page.route("**/lightbox-images/1.svg", async (route) => {
+    await failing;
+    await route.abort();
+  });
   await page.reload();
   await page.locator(".lb-openable").first().click();
+  await expect(overlay).toBeVisible();
+  failImage();
   await expect(page.locator(".lb-failure")).toContainText(
     "Image could not be loaded",
   );

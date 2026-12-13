@@ -55,6 +55,7 @@ import {
 import { createMediaQuery } from "./media-query";
 import { createReadState } from "./read-state";
 import { resolveReaderItem } from "./reader-item";
+import { retryFailureMessage } from "./retry-failure";
 import { normalizeSearchResponse, SEARCH_DEBOUNCE_MS } from "./search";
 import { sendFailureToast, sendToast } from "./send-action";
 import { nextSignalNotice, type SignalNotice } from "./signal-feedback";
@@ -91,6 +92,7 @@ import { createGridHeaderFit } from "./ui/grid-header-fit";
 import { HeaderSheet } from "./ui/HeaderSheet";
 import type { MoreControl } from "./ui/header-fit";
 import { ItemSheet } from "./ui/ItemSheet";
+import { inertBehind } from "./ui/inert-behind";
 import { KeyboardMap } from "./ui/KeyboardMap";
 import {
   allowsAppShortcut,
@@ -223,8 +225,14 @@ export function App(props: {
   // How the reader came in and how it leaves, each settled once at its
   // moment (input-modality.ts holds the policy). Entering in place holds
   // for the reader's whole visit, or a swipe would restart its slide-in.
-  const [readerEnteredInPlace, setReaderEnteredInPlace] = createSignal(false);
-  const [readerLeavesInPlace, setReaderLeavesInPlace] = createSignal(false);
+  // The grid under the reader follows it without its transition: from an
+  // in-place open until a swipe drags the reader, and through an in-place
+  // close. Hidden under the opaque reader, its slide would only run (#206).
+  const [readerMotion, setReaderMotion] = createSignal({
+    enteredInPlace: false,
+    leavesInPlace: false,
+    underlayInPlace: false,
+  });
   const inputModality = createInputModality();
   onCleanup(() => inputModality.dispose());
   // A sign-out unmounts App: its overlays go with it, so the first Back on
@@ -298,6 +306,7 @@ export function App(props: {
   const openTagPalette = (mode: TagFilterMode) =>
     setTagOpenRequest((current) => ({ id: (current?.id ?? 0) + 1, mode }));
   let readerCloseTimer: number | undefined;
+  let appShell: HTMLElement | undefined;
   const goSequence = createGoSequence();
   let gridHome: (() => void) | undefined;
   const keyboard = () =>
@@ -1090,7 +1099,7 @@ export function App(props: {
     setReaderID("");
     setReaderItem();
     setReaderClosing(false);
-    setReaderLeavesInPlace(false);
+    setReaderMotion((motion) => ({ ...motion, leavesInPlace: false }));
     setReaderReveal(0);
     setReaderDragging(false);
   };
@@ -1117,10 +1126,16 @@ export function App(props: {
   const beginReaderClose = (popHistory: boolean) => {
     if (!readerID() || readerClosing()) return;
     if (popHistory) closeOverlay("reader");
-    returnCursorFromReader();
     const inPlace = !inputModality.slidesCoreNavigation();
-    setReaderLeavesInPlace(inPlace);
+    setReaderMotion((motion) => ({
+      ...motion,
+      leavesInPlace: inPlace,
+      underlayInPlace: inPlace,
+    }));
+    // Closing lifts the shell's inert (the effect below) before the Cursor
+    // returns, so whatever focuses its cell finds the cell live.
     setReaderClosing(true);
+    returnCursorFromReader();
     setReaderReveal(1);
     setReaderDragging(false);
     const duration =
@@ -1132,6 +1147,17 @@ export function App(props: {
 
   const closeReader = () => beginReaderClose(true);
 
+  // The reader owns focus for its whole life: while it is open, the shell
+  // behind it (the grid's header, the grid, Search) is inert, so Tab and
+  // assistive tech never reach it; Overlays opened over the reader mount after
+  // it and stay live (#202). It lifts as the reader begins to close.
+  createEffect(() => {
+    if (!readerID() || readerClosing()) return;
+    const shell = appShell;
+    const reader = shell?.querySelector(":scope > .reader");
+    if (shell && reader) onCleanup(inertBehind(shell, reader));
+  });
+
   // Opening an Item while the reader is still leaving cancels that exit, or
   // its timer would clear the Item just opened (#69).
   // A Flip's reader takes the place of the Peek it leaves, so it doesn't slide
@@ -1140,8 +1166,12 @@ export function App(props: {
     if (readerID() && !readerClosing()) return;
     window.clearTimeout(readerCloseTimer);
     readerCloseTimer = undefined;
-    setReaderEnteredInPlace(flip || !inputModality.slidesCoreNavigation());
-    setReaderLeavesInPlace(false);
+    const inPlace = flip || !inputModality.slidesCoreNavigation();
+    setReaderMotion({
+      enteredInPlace: inPlace,
+      leavesInPlace: false,
+      underlayInPlace: inPlace,
+    });
     setReaderClosing(false);
     setReaderReveal(0);
     setReaderDragging(false);
@@ -1217,7 +1247,9 @@ export function App(props: {
       acceptKeptCount(result.heart_count);
     } catch (caught) {
       replaceItem(item.item_id, { hearted: previous, signal: item.signal });
-      if (caught instanceof UnauthorizedError) props.signOut("lapsed");
+      // A lapse that loses a Keep says so on the sign-in screen (#207).
+      if (caught instanceof UnauthorizedError)
+        props.signOut(next ? "lapsed-keep" : "lapsed");
       else
         toasts.show(
           "error",
@@ -2022,6 +2054,7 @@ export function App(props: {
         }
       >
         <main
+          ref={appShell}
           class="app-shell"
           classList={{
             searching: searchActive(),
@@ -2507,7 +2540,7 @@ export function App(props: {
                     readerReveal: readerReveal(),
                     readerOpen: Boolean(readerID()),
                     readerDragging: readerDragging(),
-                    readerLeavesInPlace: readerLeavesInPlace(),
+                    readerUnderlayInPlace: readerMotion().underlayInPlace,
                   }}
                   actions={{
                     onClearScope: () =>
@@ -2629,12 +2662,18 @@ export function App(props: {
                 canPrevious={readerGridPlace().previous !== undefined}
                 canNext={readerGridPlace().next !== undefined}
                 closing={readerClosing()}
-                enteredInPlace={readerEnteredInPlace()}
-                leavesInPlace={readerLeavesInPlace()}
+                enteredInPlace={readerMotion().enteredInPlace}
+                leavesInPlace={readerMotion().leavesInPlace}
                 lightboxMayAnimate={inputModality.movesOccasionalSurface}
                 sheetMayAnimate={inputModality.movesOccasionalSurface}
+                toolbarMayAnimate={inputModality.movesOccasionalSurface}
                 onClose={closeReader}
                 onReveal={(progress, dragging) => {
+                  if (dragging && readerMotion().underlayInPlace)
+                    setReaderMotion((motion) => ({
+                      ...motion,
+                      underlayInPlace: false,
+                    }));
                   setReaderReveal(progress);
                   setReaderDragging(dragging);
                 }}
@@ -2659,8 +2698,18 @@ export function App(props: {
                     .then(() =>
                       toasts.show("success", "Reading the Original again"),
                     )
-                    .catch(handleError);
+                    .catch((caught) =>
+                      handleError(caught, () =>
+                        toasts.show(
+                          "error",
+                          retryFailureMessage("extract", caught),
+                        ),
+                      ),
+                    );
                 }}
+                onReloadFailed={(caught) =>
+                  toasts.show("error", retryFailureMessage("load", caught))
+                }
                 storySources={readerStorySources()}
                 onOpenMember={openAsOnGrid}
                 onDwell={(itemID, dwellMS) =>

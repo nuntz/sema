@@ -103,6 +103,10 @@ import {
   PRESS_DELAY_MS,
 } from "./touch-gestures";
 
+/** How long a Cursor landing far from the grid's scroll waits for its cell to
+ * mount, which a busy page can take many frames to do (#203). */
+const CELL_LANDING_WAIT_MS = 1_000;
+
 interface GridProps {
   model: GridModel;
   pendingNewCount: number;
@@ -122,8 +126,10 @@ interface GridProps {
     readerOpen: boolean;
     readerReveal: number;
     readerDragging: boolean;
-    /** The reader is leaving in place (input-modality.ts), so the grid under it doesn't slide back. */
-    readerLeavesInPlace: boolean;
+    /** The grid under the reader moves with it in place: under a reader
+     * that came in place, until a swipe moves it, and under one leaving in
+     * place (input-modality.ts). */
+    readerUnderlayInPlace: boolean;
   };
   actions: GridActions;
   /** Names the Send action; absent when the user has no enabled Destination. */
@@ -690,6 +696,7 @@ function GridContent(props: GridProps) {
     onCleanup(() => {
       props.onScrollPosition?.(scroller.scrollTop);
       stopPageScroll();
+      cancelAnimationFrame(landingFrame);
       observer.disconnect();
       scroller.removeEventListener("pointerdown", stopPageScroll);
       scroller.removeEventListener("touchstart", stopPageScroll);
@@ -855,19 +862,54 @@ function GridContent(props: GridProps) {
     focusControl(id)?.focus({ preventScroll: true });
   };
 
+  const mountedCell = (id: string) =>
+    scroller.querySelector<HTMLElement>(
+      `[data-focus-id="${CSS.escape(id)}"], [data-item-id="${CSS.escape(id)}"]`,
+    );
+
+  // The grid mounts only the cells near its scroll, so a cell far from it,
+  // such as the last Item of a long reader walk, has no element to focus: the
+  // grid scrolls to its place in the layout first, then focuses it once it
+  // mounts, however many frames that takes up to `CELL_LANDING_WAIT_MS`. A
+  // Cursor that moves on, or a scroll of the user's, ends the wait (#203).
+  let landingFrame = 0;
   const focusElement = (id: string) => {
     endRequested = false;
     props.actions.onFocus(id);
-    requestAnimationFrame(() => {
+    cancelAnimationFrame(landingFrame);
+    const intentVersion = userScrollIntentVersion;
+    const deadline = performance.now() + CELL_LANDING_WAIT_MS;
+    const land = () => {
+      if (
+        props.layout.focusedID !== id ||
+        userScrollIntentVersion !== intentVersion
+      )
+        return;
       programmaticScroll(() => {
-        const target = scroller.querySelector<HTMLElement>(
-          `[data-focus-id="${CSS.escape(id)}"], [data-item-id="${CSS.escape(id)}"]`,
-        );
-        target?.scrollIntoView({ block: "nearest", inline: "nearest" });
-        const control = focusControl(id);
-        control?.focus({ preventScroll: true });
+        if (!mountedCell(id)) {
+          const rect = cellRects(rows()).find(
+            (candidate) => candidate.id === id,
+          );
+          if (rect) {
+            scroller.scrollTop = cellLandingTop(
+              rect,
+              scroller.scrollTop,
+              scroller.clientHeight,
+            );
+            setScrollTop(scroller.scrollTop);
+          }
+        }
+        const target = mountedCell(id);
+        if (!target) {
+          if (performance.now() < deadline)
+            landingFrame = requestAnimationFrame(land);
+          return;
+        }
+        target.scrollIntoView({ block: "nearest", inline: "nearest" });
+        focusControl(id)?.focus({ preventScroll: true });
       });
-    });
+    };
+    landingFrame = requestAnimationFrame(land);
   };
 
   const focusedEntry = () =>
@@ -1151,7 +1193,7 @@ function GridContent(props: GridProps) {
         "keyboard-focus": keyboardFocus() && !overlayOnTop(),
         "reader-underlay": props.reader.readerOpen,
         "reader-underlay-dragging": props.reader.readerDragging,
-        "reader-underlay-in-place": props.reader.readerLeavesInPlace,
+        "reader-underlay-in-place": props.reader.readerUnderlayInPlace,
       }}
       style={{ "--reader-reveal": props.reader.readerReveal }}
       ref={scroller}

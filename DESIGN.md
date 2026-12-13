@@ -5,7 +5,7 @@ colors:
   marker-lime: "#d6f24b"
   marker-lime-hover: "#c8e63c"
   marker-lime-active: "#b9d72f"
-  deep-marker: "#5f7a0c"
+  deep-marker: "#546b0b"
   marker-ink: "#12160a"
   bone: "#e8e6e1"
   bone-deep: "#4a4339"
@@ -36,7 +36,7 @@ colors:
 typography:
   display:
     fontFamily: "Instrument Sans, system-ui, sans-serif"
-    fontSize: "44px"
+    fontSize: "2.75rem"
     fontWeight: 500
     lineHeight: 1.14
     letterSpacing: "-0.02em"
@@ -80,12 +80,12 @@ typography:
     lineHeight: 1.45
   reading:
     fontFamily: "Newsreader, Georgia, serif"
-    fontSize: "21px"
+    fontSize: "1.3125rem"
     fontWeight: 300
     lineHeight: 1.66
   reading-heading:
     fontFamily: "Newsreader, Georgia, serif"
-    fontSize: "29px"
+    fontSize: "1.8125rem"
     fontWeight: 400
     lineHeight: 1.25
   wordmark:
@@ -187,7 +187,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 
 ### Primary
 - **Marker Lime** (`marker-lime`): the grease pencil. It fills the active segment in the header, the unread dot, the filter summary's departure dot, primary buttons, focus rings and the scope count. Hover and pressed states step down to `marker-lime-hover` and `marker-lime-active`. Text set on it is always `marker-ink`.
-- **Deep Marker** (`deep-marker`): Marker Lime's stand-in wherever the accent is text or a line on Proof Paper. Pure lime has no contrast on paper.
+- **Deep Marker** (`deep-marker`): Marker Lime's stand-in wherever the accent is text or a line on Proof Paper. Pure lime has no contrast on paper. It is dark enough for body links and small accent text on every paper surface: 5.06:1 on the page, 4.57:1 on sunken wells, 6.03:1 on white.
 
 ### Secondary
 - **Bone** (`bone`): the Keep colour. It's used for the Kept marker, the Keep wash, a pressed Keep in the grid and the reader, the header Scope chip, the header's Archive control and the Play glyph. On Proof Paper it darkens to `bone-deep`, except over a photo and on the dark chrome, where it stays `bone`. The reader lends it to nothing else: a reader control that isn't about Keep, such as Open original beside a missing body, takes a neutral raised fill.
@@ -217,7 +217,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 **Character:** A plain, slightly condensed grotesque does the talking, mono does the bookkeeping, and a quiet text serif takes over once the user settles in to read.
 
 ### Hierarchy
-- **Display** (500, 44px, 1.14, −0.02em): the article title in the reader. Nowhere else.
+- **Display** (500, 2.75rem / 1.875rem, 1.14 / 1.2, −0.02em): the article title in the reader, 44px on desktop and 30px on a phone. Nowhere else.
 - **Cell titles** take one role each, from the `--type-cell-*` tokens in `web/src/styles.css`. Desktop sizes and line-heights come first, with the phone's after, at the default root size; a phone grid takes the phone scale even in a wider viewport. These are the values the grid renders (#93). Each title clamps to whole lines, from two to four by Size and cell type.
   - **Cell Lead** (600, 1.6875rem / 1.375rem, 1.12 / 1.18): the Lead title of an L Story, photo or text, 27px on desktop and 22px on a phone.
   - **Cell L** (600, 1.6875rem / 1.1875rem; 1.12 over a photo and 1.15 on a text cell, 1.2 on a phone): an L Item's title, photo or text, 27px or 19px.
@@ -227,8 +227,8 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
   - **Cell Headline** (500, 0.84375rem / 0.875rem, 1.3): a Story's Headline titles, under its Lead.
 - **Cell meta** (IBM Plex Mono 400, 12px, 1.2; `--type-cell-meta`): a grid cell's feed line, and the Signal line under it, which shares its size (#181).
 - **Body** (400, 0.9375rem, 1.45): cell summaries, settings copy and sheet rows.
-- **Reading** (300 on dark / 400 on paper, 21px, 1.66): article bodies at a 640px measure. Bold and table headers sit 200 above it, 500 on dark / 600 on paper. Quotes are set italic 300 at 22px with a 2px accent rule that ends with the last line. Tables leave the paragraph spacing below them.
-- **Reading Heading** (Newsreader 400, 29px, 1.25): headings inside article bodies. The same serif at 1.1875–2rem titles empty states and the end of the feed.
+- **Reading** (300 on dark / 400 on paper, 1.3125rem / 1.1875rem, 1.66): article bodies at a 640px measure at every width, 21px on desktop and 19px on a phone. The reading roles (the title, body, quotes, headings, byline, summary and captions) are sized in rem, so the reader's text size reaches them. Each body block runs in its own direction (`unicode-bidi: plaintext`) and aligns to its start. Bold and table headers sit 200 above it, 500 on dark / 600 on paper. Quotes are set italic 300 at 1.375rem (1.25rem on a phone) with a 2px accent rule that ends with the last line; a quote nested past three levels keeps its rule but indents no further. Tables leave the paragraph spacing below them.
+- **Reading Heading** (Newsreader 400, 1.8125rem, 1.25): headings inside article bodies. The same serif at 1.1875–2rem titles empty states and the end of the feed.
 - **Wordmark** (600, 17px on desktop and 18px on a phone, −0.02em): "Sema" beside the mark in the brand slot. It is the logotype, so it keeps its drawn size at any text size the reader sets, and at 200% text still ends inside the brand-to-next gap (#198).
 - **Label** (IBM Plex Mono 500/400, 0.8125rem, line-height 1, 0.01em): feed names, ages, counts, chips, the header's segmented controls and crumbs. All chrome text is label type. Label text that can wrap, such as a Story's other Sources under the reader's byline, takes line-height 1.5.
 
@@ -326,7 +326,7 @@ A 7px Marker Lime circle. It enters in 100ms and leaves with a 140ms scale-and-f
 - **Update notice:** a 44px card on the raised surface with the toast shadow, floating 8px under the header (under the Tag strip while it shows) at the grid's right inset. It never pushes the grid, and from 860px never covers a cell. It is no member of the notice stack, since it reports on the app rather than the user's action. Reload and × take 44px targets.
 - **Peek:** a media surface. Its bars, controls and caption stay dark in both themes. An image never shows above its natural size, and on a desktop it sits between the top bar and the strip or caption. A long caption shows two lines until a tap or click opens the rest.
 - **Video Peek and Dock:** one stage, with a strip above the 16:9 frame: the Item title in Instrument Sans, then Flip and Close in the Peek, or Expand and Close in the Dock. A phone's Dock drops the title, which has no room to be read there.
-- **Motion:** sheets and drawers enter in 180ms ease-out. The reader slides on `cubic-bezier(.2, .75, .2, 1)` at 200–220ms, and phone toolbars on `cubic-bezier(.32, .72, 0, 1)`. What moves follows the last input (`web/src/input-modality.ts`, #88), where a wheel or a trackpad counts as the mouse, a pen as touch, and Enter on a focused button as a key (#195): the reader slides only for touch, where the slide is how its swipe lands; the grid's Peeks, the reader's Peek and the Dock move for any pointer; and nothing slides for a key. A pointer grows a Peek from its cell in 180ms, moves the Dock in 220ms and fades it out over 140ms on Close; a key opens, zooms, Docks and closes them in place (#135). The grid's Cursor reveals its cell's actions in place for a key and fades them in for a hover (#183). Similar moves like the Peek: it slides in and out in 180ms for a pointer or a finger, and opens and closes in place for a key (#151). The Feeds drawer and Add feed move only for a pointer or a finger: from 724px the drawer slides in from the right and Add feed rises a little as it fades in, below 724px both rise from the bottom, each over 180ms ease-out, and a pointer close fades them out over 140ms; a key opens and closes them in place (#157).
+- **Motion:** sheets and drawers enter in 180ms ease-out. The reader slides on `cubic-bezier(.2, .75, .2, 1)` at 200–220ms, and phone toolbars on `cubic-bezier(.32, .72, 0, 1)`. What moves follows the last input (`web/src/input-modality.ts`, #88), where a wheel or a trackpad counts as the mouse, a pen as touch, and Enter on a focused button as a key (#195): the reader slides only for touch, where the slide is how its swipe lands, and the grid under it moves only with that slide; the phone reader's toolbar collapses and expands as the Tag strip does, in place for a key (PageDown, Space, a key Next) and with motion for a wheel or a finger, while its crumb and scrolled title crossfade for any input (#206); the grid's Peeks, the reader's Peek and the Dock move for any pointer; and nothing slides for a key. A pointer grows a Peek from its cell in 180ms, moves the Dock in 220ms and fades it out over 140ms on Close; a key opens, zooms, Docks and closes them in place (#135). The grid's Cursor reveals its cell's actions in place for a key and fades them in for a hover (#183). Similar moves like the Peek: it slides in and out in 180ms for a pointer or a finger, and opens and closes in place for a key (#151). The Feeds drawer and Add feed move only for a pointer or a finger: from 724px the drawer slides in from the right and Add feed rises a little as it fades in, below 724px both rise from the bottom, each over 180ms ease-out, and a pointer close fades them out over 140ms; a key opens and closes them in place (#157).
 
 ## Voice
 
@@ -341,7 +341,7 @@ Copy is plain and exact, in the glossary's words (`GLOSSARY.md`, PRODUCT.md's Vo
 
 ### Do:
 - **Do** spend Marker Lime (#d6f24b) only on state: unread, active, focus, or the single primary action (The Grease Pencil Rule).
-- **Do** switch accent text and lines to Deep Marker (#5f7a0c) on Proof Paper; lime stays a fill there.
+- **Do** switch accent text and lines to Deep Marker (#546b0b) on Proof Paper; lime stays a fill there.
 - **Do** keep the grid header, the desktop reader header, the Peek (its `?` card included), media scrims, cell labels and controls over images, and the Dock dark in both themes, one scrim and one set of media tokens for both, and let the phone reader's bars follow the page (The Dark Frame Rule).
 - **Do** set every bookkeeping string (feed name, age, count, Tag, control label) in IBM Plex Mono (The Edge Print Rule).
 - **Do** take chrome heights, insets and the 724px phone edge from `CODING_STANDARDS.md`, and extend its e2e specs when a change touches a measured rule.

@@ -55,7 +55,11 @@ import { buildLightboxSet, type LightboxImage } from "./lightbox-set";
 import { closeOverlay, pushOverlay } from "./overlay-history";
 import { animatePageScroll } from "./page-scroll";
 import { ResponsiveImage } from "./ResponsiveImage";
-import { type PreparedReaderBody, prepareReaderBody } from "./reader-content";
+import {
+  markImageFailed,
+  type PreparedReaderBody,
+  prepareReaderBody,
+} from "./reader-content";
 import { mountReaderVideos } from "./reader-videos";
 import { SourceBadge } from "./SourceBadge";
 import { StorySources } from "./StorySources";
@@ -67,11 +71,10 @@ import {
 } from "./toolbar-collapse";
 import {
   beginSwipe,
-  closeCommand,
-  lockSwipeAxis,
+  moveSwipe,
   panelOffset,
   type SwipeGesture,
-  swipeCommand,
+  swipeCommit,
   swipeOffset,
 } from "./touch-gestures";
 import { useSheetDrag } from "./use-sheet-drag";
@@ -103,6 +106,10 @@ interface ReaderProps {
   lightboxMayAnimate(): boolean;
   /** Whether the More sheet may slide in as it opens (input-modality.ts). */
   sheetMayAnimate(): boolean;
+  /** Whether the phone toolbar may move as it collapses or expands now, and
+   * the read-progress fill as it follows the scroll (input-modality.ts), as
+   * the Tag strip may (#206). */
+  toolbarMayAnimate(): boolean;
   onClose(): void;
   onReveal(progress: number, dragging: boolean): void;
   onHome(): void;
@@ -119,6 +126,8 @@ interface ReaderProps {
   onSimilar(): void;
   onApplyFeed(): void;
   onRetry(): void;
+  /** Try again on a body that didn't load failed again, with why. */
+  onReloadFailed(error: unknown): void;
   /** One Member per other Source of the Front Page Story this Item belongs
    * to, the Lead's first; empty outside one, so in Chrono order and in the
    * Archive (#123). */
@@ -162,6 +171,18 @@ export function Reader(props: ReaderProps) {
     PlaybackState | "loading" | "failed"
   >();
   let playbackArchive = false;
+  let refocusFrame = 0;
+  /** A control that goes as it is pressed, such as Play or Try again, takes
+   * focus with it; once it has gone, focus returns to the article, not the
+   * page, so Tab starts inside the reader (#202). */
+  const keepFocusInside = () => {
+    cancelAnimationFrame(refocusFrame);
+    refocusFrame = requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (!props.closing && (!active || active === document.body))
+        article.focus({ preventScroll: true });
+    });
+  };
   /** Only a start from the Poster is a Play; on a Played video this resumes or seeks. */
   const play = (seconds?: number) => {
     if (!isVideoItem(props.item)) return;
@@ -171,6 +192,7 @@ export function Reader(props: ReaderProps) {
     }
     props.onPlay?.();
     props.onOriginal();
+    keepFocusInside();
     playbackArchive = props.archive;
     playbackState = "loading";
     syncDwell();
@@ -219,6 +241,7 @@ export function Reader(props: ReaderProps) {
       props.archive,
     ).lifetime;
   let article!: HTMLDivElement;
+  let articleContent!: HTMLElement;
   let cancelPageScroll = () => {};
   const stopPageScroll = () => cancelPageScroll();
   let heading!: HTMLHeadingElement;
@@ -247,9 +270,30 @@ export function Reader(props: ReaderProps) {
   const [scrolled, setScrolled] = createSignal(false);
   const [headlineVisible, setHeadlineVisible] = createSignal(true);
   const [overflowOpen, setOverflowOpen] = createSignal(false);
+  /** What the reader's live region says: the title of the Item it moved to. */
+  const [announcement, setAnnouncement] = createSignal("");
   const [sheetOpen, setSheetOpen] = createSignal(false);
   const [toolbarState, setToolbarState] = createSignal(
     initialToolbarCollapseState(),
+  );
+  // Whether the toolbar moves as it collapses or expands: in place for a key
+  // (PageDown, Space, a key Next), with motion for a wheel or a finger,
+  // settled by the input behind each change (#206).
+  const [toolbarSlides, setToolbarSlides] = createSignal(true);
+  createEffect(
+    on(
+      () => toolbarState().collapsed,
+      () => setToolbarSlides(props.toolbarMayAnimate()),
+      { defer: true },
+    ),
+  );
+  // The read-progress fill too: a key that pages the article moves nothing
+  // under it, so the fill jumps to its width (#206).
+  const [progressSlides, setProgressSlides] = createSignal(true);
+  createEffect(
+    on(progress, () => setProgressSlides(props.toolbarMayAnimate()), {
+      defer: true,
+    }),
   );
   const [dragOffset, setDragOffset] = createSignal(0);
   const [panelX, setPanelX] = createSignal(0);
@@ -291,7 +335,8 @@ export function Reader(props: ReaderProps) {
   let suppressToolbarAction = false;
   let carryingNext = false;
   let swipe: SwipeGesture | undefined;
-  let touchX = 0;
+  /** The next body load is Try again's, so its failure is told. */
+  let reloading = false;
 
   const displaySummary = createMemo(() =>
     stripSummaryEcho(props.item.summary ?? "", props.item.title),
@@ -325,7 +370,11 @@ export function Reader(props: ReaderProps) {
         case "unloaded":
           return {
             sentence: "The article didn't load.",
-            retry: () => setBodyAttempt((attempt) => attempt + 1),
+            retry: () => {
+              reloading = true;
+              setBodyAttempt((attempt) => attempt + 1);
+              keepFocusInside();
+            },
           };
         case "extraction":
           // Only the live grid can ask the server to extract it again.
@@ -436,12 +485,19 @@ export function Reader(props: ReaderProps) {
     }
     if (!carryingNext) setDragOffset(0);
     if (article) article.scrollTop = 0;
+    // Whatever changed the Item, a Next, a key, a swipe or a Story Source,
+    // the keys act on its article, as on open, and the change is announced
+    // (#202).
+    if (!props.closing) article?.focus({ preventScroll: true });
+    setAnnouncement(props.item.title);
     startDwell();
   });
 
   createEffect(() => {
     const source = bodySource();
     bodyAttempt();
+    const retried = reloading;
+    reloading = false;
     const url = source.url;
     setBody(undefined);
     setBodyFailed(false);
@@ -464,6 +520,7 @@ export function Reader(props: ReaderProps) {
         if (!controller.signal.aborted && error.name !== "AbortError") {
           setBody(undefined);
           setBodyFailed(true);
+          if (retried) props.onReloadFailed(error);
         }
       })
       .finally(() => {
@@ -479,6 +536,7 @@ export function Reader(props: ReaderProps) {
       onPlay: () => {
         props.onPlay?.();
         props.onOriginal();
+        keepFocusInside();
       },
       onState: (card, state) => {
         inlinePlayback.set(card, state);
@@ -743,7 +801,14 @@ export function Reader(props: ReaderProps) {
 
   const updateProgress = () => {
     const range = article.scrollHeight - article.clientHeight;
-    setProgress(range <= 0 ? 1 : article.scrollTop / range);
+    // The fill gauges reading through a body, so an article with nothing to
+    // scroll reads whole only once it holds one: not while one is on its way,
+    // such as the next Item's as Next resets the scroll, not beside a missing
+    // body's note, and never for an Item without a body, such as a Link Item,
+    // a video or a Reddit post (#206, #201).
+    setProgress(
+      range <= 0 ? (body() && !loading() ? 1 : 0) : article.scrollTop / range,
+    );
     if (narrowHeader()) {
       setToolbarState((state) =>
         updateToolbarCollapse(
@@ -758,9 +823,35 @@ export function Reader(props: ReaderProps) {
       );
     }
   };
+  // The fill follows what the article holds as well as its scroll. It is
+  // measured a frame after each Item change and each body change, once the
+  // new content is laid out, and again whenever that content changes size,
+  // as an image without a stored size loads or a failed one collapses (#201).
+  onMount(() => {
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => updateProgress());
+    observer.observe(articleContent);
+    onCleanup(() => observer.disconnect());
+  });
+  createEffect(
+    on(
+      [() => props.item.item_id, body, loading],
+      () => {
+        const frame = requestAnimationFrame(updateProgress);
+        onCleanup(() => cancelAnimationFrame(frame));
+      },
+      { defer: true },
+    ),
+  );
 
   const onTouchStart = (event: TouchEvent) => {
-    if (lightboxOpen() || event.touches.length !== 1) return;
+    // A second finger makes the touch a pinch, and a page pinched in pans
+    // under one; either is the browser's (#204).
+    if (event.touches.length > 1 || pinchedIn()) {
+      if (swipe) cancelSwipe();
+      return;
+    }
+    if (lightboxOpen()) return;
     // A touch on content that scrolls sideways, such as a wide table or a
     // `pre`, is that content's for the whole gesture, even at its edge (#117).
     if (startsOnSideScroller(event.target, article)) {
@@ -768,7 +859,6 @@ export function Reader(props: ReaderProps) {
       return;
     }
     const touch = event.touches[0];
-    touchX = touch.clientX;
     swipe = beginSwipe(
       touch.clientX,
       touch.clientY,
@@ -778,10 +868,18 @@ export function Reader(props: ReaderProps) {
   };
 
   const onTouchMove = (event: TouchEvent) => {
-    if (!swipe || event.touches.length !== 1) return;
+    if (!swipe) return;
+    if (event.touches.length !== 1 || pinchedIn()) {
+      cancelSwipe();
+      return;
+    }
     const touch = event.touches[0];
-    touchX = touch.clientX;
-    const axis = lockSwipeAxis(swipe, touch.clientX, touch.clientY);
+    const axis = moveSwipe(
+      swipe,
+      touch.clientX,
+      touch.clientY,
+      performance.now(),
+    );
     if (axis !== "horizontal") return;
     event.preventDefault();
     setSwiping(true);
@@ -816,12 +914,10 @@ export function Reader(props: ReaderProps) {
 
   const finishSwipe = () => {
     if (!swipe) return;
-    const endedAt = performance.now();
-    const close = closeCommand(swipe, touchX, endedAt, window.innerWidth);
-    const command = swipeCommand(swipe, touchX, endedAt);
+    const command = swipeCommit(swipe, performance.now(), window.innerWidth);
     swipe = undefined;
     setSwiping(false);
-    if (close) {
+    if (command === "close") {
       setPanelX(window.innerWidth);
       props.onReveal(1, false);
       props.onClose();
@@ -832,6 +928,17 @@ export function Reader(props: ReaderProps) {
     if (command === "next" && props.canNext) carryToNext();
     else setDragOffset(0);
   };
+
+  /** Whether the page is pinch-zoomed in, so a sideways drag pans it. */
+  const pinchedIn = () => (window.visualViewport?.scale ?? 1) > 1;
+  const [zoomed, setZoomed] = createSignal(pinchedIn());
+  onMount(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const sync = () => setZoomed(pinchedIn());
+    viewport.addEventListener("resize", sync);
+    onCleanup(() => viewport.removeEventListener("resize", sync));
+  });
 
   const cancelSwipe = () => {
     swipe = undefined;
@@ -855,7 +962,7 @@ export function Reader(props: ReaderProps) {
           ? article.querySelector<HTMLImageElement>(
               isRedditItem(item)
                 ? ".lb-lead-host img.reddit-lead-image"
-                : ".article-lead",
+                : ".article-lead:not([data-load-failed])",
             )
           : null;
       const images = buildLightboxSet(
@@ -939,11 +1046,24 @@ export function Reader(props: ReaderProps) {
           cleanup();
         });
     };
+    // A failed Lead Image or body image collapses and loses its pill.
+    const failed = (event: Event) => {
+      const image = event.target;
+      if (
+        !(image instanceof HTMLImageElement) ||
+        !image.matches(".article-lead, .article-body img")
+      )
+        return;
+      markImageFailed(image);
+      rebuild();
+    };
     queueMicrotask(rebuild);
     // Extracted images may have no dimensions until their first inline load.
     article.addEventListener("load", rebuild, true);
+    article.addEventListener("error", failed, true);
     onCleanup(() => {
       article.removeEventListener("load", rebuild, true);
+      article.removeEventListener("error", failed, true);
       disposed = true;
       removeAffordances();
       setLightbox(undefined);
@@ -988,6 +1108,9 @@ export function Reader(props: ReaderProps) {
       event.preventDefault();
       return;
     }
+    // Outside the sheet, Tab walks the page: the shell behind the reader is
+    // inert, so it stays in the reader and the layers laid beside it, the
+    // Dock and the notice stack (#202).
     if (sheetOpen()) keepTabInside(sheetPanel, event);
     if (overflowOpen()) {
       onMenuKey(event);
@@ -1174,6 +1297,7 @@ export function Reader(props: ReaderProps) {
       cancelAnimationFrame(carryFrame);
       cancelAnimationFrame(sheetFocusFrame);
       cancelAnimationFrame(menuFocusFrame);
+      cancelAnimationFrame(refocusFrame);
       if (sheetOpen()) closeOverlay("action-sheet");
       if (overflowOpen()) closeOverlay("reader-menu");
     });
@@ -1201,6 +1325,7 @@ export function Reader(props: ReaderProps) {
         onHome={props.onHome}
         scrolled={headerScrolled()}
         progress={progress()}
+        progressInstant={!progressSlides()}
       >
         <button
           type="button"
@@ -1339,7 +1464,7 @@ export function Reader(props: ReaderProps) {
             {(label) => (
               <button
                 type="button"
-                class="chrome-btn chrome-btn--quiet"
+                class="chrome-btn chrome-btn--quiet has-tooltip"
                 data-action="send"
                 aria-label={label()}
                 aria-busy={props.sending}
@@ -1349,6 +1474,7 @@ export function Reader(props: ReaderProps) {
                 <Icon name="send" />
                 {/* As the user wrote it: it is their name (#121). */}
                 <span class="chrome-btn__label">{label()}</span>
+                <TooltipBubble name={label()} shortcut="s" visualOnly />
               </button>
             )}
           </Show>
@@ -1411,7 +1537,7 @@ export function Reader(props: ReaderProps) {
             class="chrome-btn chrome-btn--icon chrome-btn--prev"
             onClick={props.onPrevious}
             disabled={!props.canPrevious}
-            aria-label="Previous item"
+            aria-label="Previous Item"
           >
             <Icon name="previous-item" />
             <span class="chrome-btn__label">prev</span>
@@ -1421,7 +1547,7 @@ export function Reader(props: ReaderProps) {
             class="chrome-btn chrome-btn--emphasis"
             onClick={props.onNext}
             disabled={!props.canNext}
-            aria-label="Next item"
+            aria-label="Next Item"
           >
             <span class="chrome-btn__label">next</span>
             <Icon name="next-item" />
@@ -1470,14 +1596,18 @@ export function Reader(props: ReaderProps) {
           </div>
         </Show>
       </AppHeader>
+      {/* The dialog's name changes with the Item too, but only this says so. */}
+      <p class="sr-only" aria-live="polite">
+        {announcement()}
+      </p>
       <div
         class="reader-scroll"
-        classList={{ swiping: swiping() }}
+        classList={{ swiping: swiping(), zoomed: zoomed() }}
         tabIndex={-1}
         style={{ transform: `translate3d(${dragOffset()}px, 0, 0)` }}
         ref={article}
       >
-        <article class="article">
+        <article class="article" ref={articleContent}>
           <Show when={!isVideoItem(props.item) && !isRedditItem(props.item)}>
             {/* The reading time counts the text shown, and only a body has one (#121). */}
             <div class="article-kicker">
@@ -1711,7 +1841,7 @@ export function Reader(props: ReaderProps) {
             >
               <span>
                 {props.canNext
-                  ? "Continue to the next item"
+                  ? "Continue to the next Item"
                   : "You’re at the end"}
               </span>
               <Show when={props.canNext}>
@@ -1725,6 +1855,7 @@ export function Reader(props: ReaderProps) {
         ref={toolbar}
         class="reader-bottom-actions"
         classList={{ collapsed: toolbarState().collapsed }}
+        data-instant={toolbarSlides() ? undefined : ""}
         aria-label="Article actions"
         onPointerDown={onToolbarPointerDown}
         onPointerUp={onToolbarPointerUp}
@@ -1805,7 +1936,7 @@ export function Reader(props: ReaderProps) {
             class="reader-toolbar-action"
             onClick={props.onPrevious}
             disabled={!props.canPrevious}
-            aria-label="Previous item"
+            aria-label="Previous Item"
           >
             <Icon name="previous-item" />
           </button>
@@ -1814,7 +1945,7 @@ export function Reader(props: ReaderProps) {
             class="reader-toolbar-action"
             onClick={props.onNext}
             disabled={!props.canNext}
-            aria-label="Next item"
+            aria-label="Next Item"
           >
             <Icon name="next-item" />
           </button>
@@ -2385,7 +2516,8 @@ function OriginalRequired(props: {
 }) {
   return (
     <div class="original-required">
-      <p>{props.sentence}</p>
+      {/* Announced, since it takes the body's place (#202). */}
+      <p role="status">{props.sentence}</p>
       <div>
         <OriginalLink url={props.url} onOriginal={props.onOriginal} />
         <Show when={props.retry}>
