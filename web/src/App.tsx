@@ -1218,7 +1218,9 @@ export function App(props: {
       acceptKeptCount(result.heart_count);
     } catch (caught) {
       replaceItem(item.item_id, { hearted: previous, signal: item.signal });
-      if (caught instanceof UnauthorizedError) props.signOut("lapsed");
+      // A lapse that loses a Keep says so on the sign-in screen (R2-11).
+      if (caught instanceof UnauthorizedError)
+        props.signOut(next ? "lapsed-keep" : "lapsed");
       else
         toasts.show(
           "error",

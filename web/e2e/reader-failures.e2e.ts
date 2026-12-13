@@ -1,3 +1,4 @@
+import { stubGoogle } from "./google-stub";
 import { stubGridAPI } from "./grid-header";
 import { openReader } from "./reader";
 import { expect, type Page, test } from "./test";
@@ -112,4 +113,27 @@ test.describe("offline, Try again names the step it retried", () => {
     // The note stays, with its Try again, for when the connection is back.
     await expect(note.getByRole("button", { name: "Try again" })).toBeVisible();
   });
+});
+
+test("a 401 on a Keep in the reader signs out and says the Keep wasn’t saved", async ({
+  page,
+}) => {
+  await stubGoogle(page);
+  let keeps = 0;
+  await openOn(page, [item("kept")], {
+    answer: async (_request, url, route) => {
+      if (!url.pathname.endsWith("/heart")) return false;
+      keeps++;
+      await route.fulfill({ status: 401, json: {} });
+      return true;
+    },
+  });
+  await page.keyboard.press("f");
+  await expect(page.locator(".gsi-stub-button")).toHaveCount(1);
+  await expect(openReader(page)).toHaveCount(0);
+  await expect(page.locator(".signin-reason")).toHaveText(
+    "Your session ended, so this Keep wasn’t saved. Sign in to keep reading.",
+  );
+  await expect(page.locator(".signin-reason")).toHaveRole("status");
+  expect(keeps).toBe(1);
 });
