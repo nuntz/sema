@@ -17,11 +17,13 @@ import { phoneViewportQuery } from "../viewport";
 import { imageIndex, lightboxBindings, lightboxCommand } from "./lightbox-keys";
 import { lightboxTap } from "./lightbox-pointer";
 import {
+  clampPan,
   fittedRect,
   hasVariants,
   type LightboxImage,
   originalSource,
   type PeekBars,
+  panAbout,
 } from "./lightbox-set";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
 import { PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
@@ -213,39 +215,33 @@ export function Lightbox(props: {
     clearTimeout(mapTimer);
     mapTimer = window.setTimeout(() => setMapVisible(false), 1200);
   };
+  // Pan and zoom measure from the fitted rectangle, which a desktop's bars
+  // put below the view's centre (#215).
   const constrainPan = (x: number, y: number, scale = zoom()) => {
-    const maxX = Math.max(0, (rect().width * scale - viewWidth()) / 2);
-    const maxY = Math.max(0, (rect().height * scale - viewHeight()) / 2);
-    setPan({
-      x: Math.max(-maxX, Math.min(maxX, x)),
-      y: Math.max(-maxY, Math.min(maxY, y)),
-    });
+    setPan(clampPan(rect(), view(), scale, { x, y }));
     showMap();
   };
-  // Zooms about (x, y), the view's centre by default. A key zooms in place,
+  const clampZoom = (scale: number) =>
+    Math.max(
+      1,
+      Math.min(gestures() ? Math.max(6, fillZoom()) : native(), scale),
+    );
+  // Zooms about (x, y), the image's centre by default. A key zooms in place,
   // without the frame's transition (#135).
   const setScale = (
     scale: number,
     {
-      x = viewWidth() / 2,
-      y = viewHeight() / 2,
+      x = rect().left + rect().width / 2,
+      y = rect().top + rect().height / 2,
       inPlace = false,
     }: { x?: number; y?: number; inPlace?: boolean } = {},
   ) => {
     if (native() <= 1) return;
     setZoomInPlace(inPlace);
-    const next = Math.max(
-      1,
-      Math.min(gestures() ? Math.max(6, fillZoom()) : native(), scale),
-    );
-    const ratio = next / zoom();
-    const previous = pan();
+    const next = clampZoom(scale);
+    const target = panAbout(rect(), pan(), zoom(), next, { x, y });
     setZoom(next);
-    constrainPan(
-      (previous.x - x + viewWidth() / 2) * ratio + x - viewWidth() / 2,
-      (previous.y - y + viewHeight() / 2) * ratio + y - viewHeight() / 2,
-      next,
-    );
+    constrainPan(target.x, target.y, next);
     wake();
   };
   // The zoom at which the image fills the view, its short side edge to edge:
@@ -1137,8 +1133,8 @@ export function Lightbox(props: {
               style={{
                 width: `${(100 * viewWidth()) / (rect().width * zoom())}%`,
                 height: `${(100 * viewHeight()) / (rect().height * zoom())}%`,
-                left: `${50 - (100 * (viewWidth() / 2 + pan().x)) / (rect().width * zoom())}%`,
-                top: `${50 - (100 * (viewHeight() / 2 + pan().y)) / (rect().height * zoom())}%`,
+                left: `${50 - (100 * (rect().left + rect().width / 2 + pan().x)) / (rect().width * zoom())}%`,
+                top: `${50 - (100 * (rect().top + rect().height / 2 + pan().y)) / (rect().height * zoom())}%`,
               }}
             />
           </div>
