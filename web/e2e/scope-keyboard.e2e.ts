@@ -262,6 +262,57 @@ for (const width of [390, 1280]) {
   });
 }
 
+/** Whether focus is on a grid cell's control. */
+const cellFocused = (page: Page) =>
+  page.evaluate(() =>
+    Boolean(document.activeElement?.closest("[data-item-id]")),
+  );
+
+/** Where focus is: in the header (its Tag strip included), else elsewhere. */
+const focusPlace = (page: Page) =>
+  page.evaluate(() =>
+    document.activeElement?.closest(".app-header, .tag-strip")
+      ? "header"
+      : "elsewhere",
+  );
+
+// The settle moves focus only off a header control the change took with it:
+// a change by key from a grid cell, whose reload takes the cell, leaves focus
+// where the grid's own rules put it, never in the header (#193).
+for (const width of [1280, 390]) {
+  test.describe(`at ${width}px, a change by key from a grid cell keeps focus out of the header`, () => {
+    test("entering the Archive by Shift+A", async ({ page }) => {
+      await openGrid(page, width);
+      await page.keyboard.press("ArrowRight");
+      await expect.poll(() => cellFocused(page)).toBe(true);
+      await page.keyboard.press("Shift+A");
+      await expect(page.locator('[data-item-id="Wire kept"]')).toBeVisible();
+      expect(await focusPlace(page)).toBe("elsewhere");
+    });
+
+    test("leaving the Archive by g then u", async ({ page }) => {
+      await openGrid(page, width);
+      await page.keyboard.press("Shift+A");
+      await expect(page.locator('[data-item-id="Wire kept"]')).toBeVisible();
+      await page.keyboard.press("ArrowRight");
+      await expect.poll(() => cellFocused(page)).toBe(true);
+      await page.keyboard.press("g");
+      await page.keyboard.press("u");
+      await expect(page.locator('[data-item-id="Daily one"]')).toBeVisible();
+      expect(await focusPlace(page)).toBe("elsewhere");
+    });
+
+    test("dropping the Scope by Esc", async ({ page }) => {
+      await openGrid(page, width, { tag_pref: "tech" });
+      await page.keyboard.press("ArrowRight");
+      await expect.poll(() => cellFocused(page)).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(page.locator('[data-item-id="Daily one"]')).toBeVisible();
+      expect(await focusPlace(page)).toBe("elsewhere");
+    });
+  });
+}
+
 // An Archive change by key reads the mode it changes from once the pending
 // Reads have flushed, so a second Shift+A pressed during a slow flush leaves
 // the Archive the first enters, and a second g then r stays in it (#193).

@@ -1537,21 +1537,27 @@ export function App(props: {
         ".app-header :is(.tag-chip-body, .tag-trigger), .tag-strip__chip--hash",
       ),
     ].find(laidOut);
-  // Notes the control that has focus as a change by key begins, and returns
-  // the settle to call once the change has rendered. The settle waits a
-  // microtask, which runs after the header's fit has refit the row the change
-  // rendered (the change's first mutation queued the fit's MutationObserver
-  // ahead of it). If the noted control went with the change, removed or hidden
-  // by the fit, and focus fell to the page, focus moves to `target`'s control,
-  // or, when the fit has hidden that one too, to a control that never leaves
-  // the row: the Scope control, else Search. Focus elsewhere, such as on a
-  // grid cell that pressed Esc or wherever the user moved it meanwhile, stays.
+  // Notes, as a change by key begins and before any await, whether focus is
+  // on a control the change can take with it: the header's (its picker and
+  // More included), the Tag strip's, or the Undo that brings a Scope back.
+  // Returns the settle to call once the change has rendered; with focus
+  // anywhere else, such as on a grid cell whose reload takes it, the settle
+  // does nothing. It waits a microtask, which runs after the header's fit has
+  // refit the row the change rendered (the change's first mutation queued the
+  // fit's MutationObserver ahead of it). If the noted control went with the
+  // change, removed or hidden by the fit, and focus fell to the page, focus
+  // moves to `target`'s control, or, when the fit has hidden that one too, to
+  // a control that never leaves the row: the Scope control, else Search.
   const noteFocus = (target: () => HTMLElement | null | undefined) => {
     const had =
       inputModality.last() === "keyboard" ? document.activeElement : null;
+    if (
+      !(had instanceof HTMLElement) ||
+      !had.closest(".app-header, .tag-strip, .finish-undo-toast")
+    )
+      return () => {};
     return () =>
       queueMicrotask(() => {
-        if (!(had instanceof HTMLElement) || had === document.body) return;
         if (laidOut(had)) return;
         const now = document.activeElement;
         if (now && now !== document.body && now !== had) return;
