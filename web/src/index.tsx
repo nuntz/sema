@@ -3,10 +3,12 @@ import { App } from "./App";
 import { APIClient } from "./api/client";
 import { AuthGate } from "./auth/google";
 import { createThemeController } from "./theme";
+import { startOverlayHistory } from "./ui/overlay-history";
 import "./styles.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Sema root element is missing");
+startOverlayHistory();
 
 render(() => {
   const theme = createThemeController();

@@ -29,6 +29,7 @@ interface HistoryState {
 export interface OverlayHistoryLike {
   readonly state: unknown;
   pushState(data: unknown, unused: string): void;
+  replaceState(data: unknown, unused: string): void;
   back(): void;
   go(delta: number): void;
 }
@@ -77,20 +78,26 @@ export function createOverlayHistory(
   let nextID = 0;
   let programmaticPops = 0;
   const entries: OverlayEntry[] = [];
+  // The position of the entry the browser is on, and of the last one past it.
+  let current = 0;
+  let last = 0;
   const [stack, setStack] = createSignal<OverlayKind[]>([]);
   const publish = () => setStack(entries.map((entry) => entry.kind));
 
   // Where an entry sits in this session's history: the session's base entry
   // is 0 and each Overlay entry its ID, which grows with every push. An entry
-  // from another session, or none of Sema's, is `foreign`.
+  // an earlier session wrote, all behind this one's base, is `stale`; one no
+  // Sema session wrote, such as a fragment link's, is `outside`.
   const base = 0;
-  const foreign = -1;
+  const stale = -1;
+  const outside = -2;
   const positionOf = (state: unknown): number => {
     const entry = state as HistoryState | null;
-    return entry?.semaOverlaySession === session &&
+    if (typeof entry?.semaOverlaySession !== "string") return outside;
+    return entry.semaOverlaySession === session &&
       typeof entry.semaOverlayID === "number"
       ? entry.semaOverlayID
-      : foreign;
+      : stale;
   };
 
   const stateFor = (entry: OverlayEntry): HistoryState => {
@@ -116,6 +123,8 @@ export function createOverlayHistory(
   const pushEntry = (entry: OverlayEntry) => {
     history.pushState(stateFor(entry), "");
     entry.pushed = true;
+    // A push drops every entry past this one, so this is the last.
+    current = last = entry.id;
   };
 
   const flushDeferredPushes = () => {
@@ -126,13 +135,15 @@ export function createOverlayHistory(
   };
 
   const onPopState = (event: PopStateEvent) => {
+    const from = current;
+    const landed = positionOf(event.state);
+    current = landed;
     if (programmaticPops > 0) {
       programmaticPops--;
       flushDeferredPushes();
       return;
     }
 
-    const landed = positionOf(event.state);
     const targetIndex = entries.findIndex(
       (entry) => entry.pushed && entry.id === landed,
     );
@@ -148,6 +159,19 @@ export function createOverlayHistory(
     publish();
     for (let index = popped.length - 1; index >= 0; index--)
       popped[index].onPop();
+    if (popped.length === 0) stepPast(from, landed);
+  };
+
+  // A popstate that closed nothing landed on a dead entry, or came from one:
+  // Back and Forward each move one layer, so step once more the same way,
+  // and Forward only while an entry lies past this one. A stale entry is
+  // dead and lies behind. One reached from a stale entry has no known
+  // direction and stays put, so a Forward onto a stale entry comes back
+  // once rather than bouncing. An outside entry is never stepped past.
+  const stepPast = (from: number, landed: number) => {
+    if (landed === stale || (from >= base && landed >= base && landed < from))
+      history.back();
+    else if (from >= base && landed > from && landed < last) history.go(1);
   };
 
   // One step back through every pushed entry, so one popstate answers it.
@@ -159,6 +183,17 @@ export function createOverlayHistory(
     else history.go(-pushed);
   };
 
+  // The entry the session starts on is its base. An Overlay entry left there
+  // by the session before a reload names an Overlay no longer open, so the
+  // base replaces it, and the first Back moves off the grid's entry (#214).
+  const { sema, semaOverlayID, semaOverlaySession, ...kept } =
+    history.state && typeof history.state === "object"
+      ? (history.state as HistoryState)
+      : ({} as HistoryState);
+  history.replaceState(
+    { ...kept, semaOverlayID: base, semaOverlaySession: session },
+    "",
+  );
   events.addEventListener("popstate", onPopState);
 
   return {
@@ -226,6 +261,12 @@ function browserHistory(): OverlayHistory {
   if (!browserOverlayHistory)
     browserOverlayHistory = createOverlayHistory(window.history, window);
   return browserOverlayHistory;
+}
+
+/** Starts the page's overlay history at boot, so an Overlay entry a reload
+ * left is replaced before the first Back (#214). */
+export function startOverlayHistory(): void {
+  browserHistory();
 }
 
 export function pushOverlay(
