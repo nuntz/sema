@@ -7,6 +7,14 @@ import { expect, type Page, test } from "./test";
 // passes. None of these depend on App state.
 
 async function openFixtureReader(page: Page, params = "") {
+  // The fixture's Lead Image is served here: one that fails to load
+  // collapses, pill and all (#207).
+  await page.route("**/media/e2e/reader-media/*.svg", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#52697c"/></svg>',
+    }),
+  );
   await page.goto(`/e2e/header-fixture.html?view=reader&${params}`);
   await page.locator(".app-header").waitFor();
   await animationsFinished(page.locator(".reader"));

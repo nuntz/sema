@@ -55,6 +55,7 @@ import {
 import { createMediaQuery } from "./media-query";
 import { createReadState } from "./read-state";
 import { resolveReaderItem } from "./reader-item";
+import { retryFailureMessage } from "./retry-failure";
 import { normalizeSearchResponse, SEARCH_DEBOUNCE_MS } from "./search";
 import { sendFailureToast, sendToast } from "./send-action";
 import { nextSignalNotice, type SignalNotice } from "./signal-feedback";
@@ -1217,7 +1218,9 @@ export function App(props: {
       acceptKeptCount(result.heart_count);
     } catch (caught) {
       replaceItem(item.item_id, { hearted: previous, signal: item.signal });
-      if (caught instanceof UnauthorizedError) props.signOut("lapsed");
+      // A lapse that loses a Keep says so on the sign-in screen (R2-11).
+      if (caught instanceof UnauthorizedError)
+        props.signOut(next ? "lapsed-keep" : "lapsed");
       else
         toasts.show(
           "error",
@@ -2659,8 +2662,18 @@ export function App(props: {
                     .then(() =>
                       toasts.show("success", "Reading the Original again"),
                     )
-                    .catch(handleError);
+                    .catch((caught) =>
+                      handleError(caught, () =>
+                        toasts.show(
+                          "error",
+                          retryFailureMessage("extract", caught),
+                        ),
+                      ),
+                    );
                 }}
+                onReloadFailed={(caught) =>
+                  toasts.show("error", retryFailureMessage("load", caught))
+                }
                 storySources={readerStorySources()}
                 onOpenMember={openAsOnGrid}
                 onDwell={(itemID, dwellMS) =>
