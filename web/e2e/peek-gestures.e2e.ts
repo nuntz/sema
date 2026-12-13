@@ -1,7 +1,7 @@
 import { animationsFinished } from "./animations";
 import { openGrid } from "./grid-fixture";
 import { expect, type Locator, type Page, test } from "./test";
-import { line, touchGesture } from "./touch";
+import { line, touchFrames, touchGesture } from "./touch";
 
 // Swipes, pinches, pans and double-taps in the grid's image Peek, through the
 // App (#215). The fixture's Item has three 1600×1000 images.
@@ -113,3 +113,44 @@ test.describe("pan and zoom measure from where the image rests", () => {
     });
   });
 });
+
+// A pinch tracks the fingers' midpoint, so moving both fingers together pans
+// the image with them (PD2-10).
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1180, height: 820 },
+]) {
+  test.describe(`under touch at ${viewport.width}×${viewport.height}`, () => {
+    test.use({ viewport, hasTouch: true });
+
+    test("two fingers moving together move the image with them", async ({
+      page,
+    }) => {
+      const frame = await openPeek(page);
+      const rest = await drawn(frame);
+      const middle = { x: viewport.width / 2, y: viewport.height / 2 };
+      // Spread from 60px apart to 300px (5×), then move both +40/+30.
+      const spread = line({ x: 0, y: 0 }, { x: 120, y: 0 });
+      const together = line({ x: 0, y: 0 }, { x: 40, y: 30 }).slice(1);
+      const frames = [
+        ...spread.map(({ x }) => [
+          { x: middle.x - 30 - x, y: middle.y },
+          { x: middle.x + 30 + x, y: middle.y },
+        ]),
+        ...together.map(({ x, y }) => [
+          { x: middle.x - 150 + x, y: middle.y + y },
+          { x: middle.x + 150 + x, y: middle.y + y },
+        ]),
+      ];
+      const seen: Drawn[] = [];
+      await touchFrames(page, frames, async (step) => {
+        if (step === spread.length - 1 || step === frames.length - 1)
+          seen.push(await drawn(frame));
+      });
+      const [pinched, moved] = seen;
+      expect(pinched.width / rest.width).toBeCloseTo(5, 1);
+      expect(Math.abs(moved.left - pinched.left - 40)).toBeLessThanOrEqual(2);
+      expect(Math.abs(moved.top - pinched.top - 30)).toBeLessThanOrEqual(2);
+    });
+  });
+}

@@ -143,8 +143,14 @@ export function Lightbox(props: {
       }
     | undefined;
   const pointers = new Map<number, { x: number; y: number }>();
-  let pinchDistance = 0;
-  let pinchZoom = 1;
+  // Where a pinch began: its fingers' spread and midpoint, and the zoom and
+  // pan then. The point under that midpoint follows the fingers' (#215).
+  let pinch = {
+    distance: 0,
+    mid: { x: 0, y: 0 },
+    zoom: 1,
+    pan: { x: 0, y: 0 },
+  };
   const caption = () => current()?.caption ?? "";
   // "<Item title>, image N of M": the caption describes the image instead.
   const name = () => {
@@ -670,8 +676,12 @@ export function Lightbox(props: {
     dialog.setPointerCapture(event.pointerId);
     if (pointers.size === 2 && gestures()) {
       const [a, b] = [...pointers.values()];
-      pinchDistance = Math.hypot(a.x - b.x, a.y - b.y);
-      pinchZoom = zoom();
+      pinch = {
+        distance: Math.hypot(a.x - b.x, a.y - b.y),
+        mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+        zoom: zoom(),
+        pan: pan(),
+      };
       if (gesture) gesture.pinched = true;
       setDown(0);
       setTravel(0);
@@ -691,12 +701,20 @@ export function Lightbox(props: {
     if (!pointers.has(event.pointerId) || !gesture) return;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pointers.size === 2 && gestures()) {
+      if (native() <= 1) return;
       const [a, b] = [...pointers.values()];
-      setScale(
-        (pinchZoom * Math.hypot(a.x - b.x, a.y - b.y)) /
-          Math.max(1, pinchDistance),
-        { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      setZoomInPlace(false);
+      const next = clampZoom(
+        (pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y)) /
+          Math.max(1, pinch.distance),
       );
+      const target = panAbout(rect(), pinch.pan, pinch.zoom, next, pinch.mid, {
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2,
+      });
+      setZoom(next);
+      constrainPan(target.x, target.y, next);
+      wake();
       return;
     }
     if (gesture.pinched) return;
