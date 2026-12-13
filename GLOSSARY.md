@@ -100,6 +100,14 @@ _Avoid_: Seen, cleared, dismissed, skipped
 Emptying the grid of everything already loaded, so only what arrives afterwards shows. Clearing marks nothing Read by itself; marking the rest Read is a separate choice made with it. Dropping a Scope is not a Clear.
 _Avoid_: Dismiss, hide, archive (as a verb), clear (for leaving a Scope)
 
+**Reader**:
+The full-screen view of one Item, which owns the keyboard and the back button until it closes. Opening an Item in the reader marks it Read. The reader is not an Overlay; Overlays open over it.
+_Avoid_: Article view, detail view, viewer, modal
+
+**Next**:
+Moving the reader to the Item after the open one in grid order, Read Items included. In the Archive it walks Kept Items.
+_Avoid_: Next unread, skip, forward
+
 ### Grid
 
 **Front Page**:
