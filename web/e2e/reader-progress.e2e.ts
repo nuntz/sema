@@ -20,7 +20,7 @@ const lateImage = (page: Page) =>
     await new Promise((resolve) => setTimeout(resolve, 400));
     await route.fulfill({
       contentType: "image/svg+xml",
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="4000"><rect width="800" height="4000" fill="#888"/></svg>',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="12000"><rect width="800" height="12000" fill="#888"/></svg>',
     });
   });
 
@@ -124,6 +124,18 @@ for (const width of [390, 1280]) {
 
     await reader.getByRole("button", { name: "Try again" }).click();
     await expect(reader.locator(".article p").nth(40)).toBeAttached();
+    await expect.poll(() => progressNow(page)).toBe(0);
+  });
+
+  test(`an Item with no body reads empty beside its note at ${width}px`, async ({
+    page,
+  }) => {
+    // A blank stored body is an extraction that found no text.
+    const reader = await openAt(page, width, () => ({ body: "   " }));
+    await expect(
+      reader.getByText("Sema couldn't extract this page's text."),
+    ).toBeVisible();
+    // The note is laid out by now; the fill never filled for it.
     await expect.poll(() => progressNow(page)).toBe(0);
   });
 }

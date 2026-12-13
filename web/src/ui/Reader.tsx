@@ -801,15 +801,11 @@ export function Reader(props: ReaderProps) {
 
   const updateProgress = () => {
     const range = article.scrollHeight - article.clientHeight;
-    // An article with nothing to scroll is read whole, but not one whose body
-    // is still on its way, such as the next Item's as Next resets the scroll,
-    // nor one that didn't load: its fill would flash full, then empty (#206).
+    // An article with nothing to scroll is read whole only once it holds a
+    // body: not while one is on its way, such as the next Item's as Next
+    // resets the scroll, and not beside a missing body's note (#206, #201).
     setProgress(
-      range <= 0
-        ? loading() || bodyFailed()
-          ? 0
-          : 1
-        : article.scrollTop / range,
+      range <= 0 ? (body() && !loading() ? 1 : 0) : article.scrollTop / range,
     );
     if (narrowHeader()) {
       setToolbarState((state) =>
@@ -825,10 +821,10 @@ export function Reader(props: ReaderProps) {
       );
     }
   };
-  // The fill follows what the article holds as well as its scroll: a body
-  // that lands after the last scroll event, such as the next Item's after
-  // Next's scroll reset, or grows as an image without a stored size loads or
-  // collapses as one fails, is measured again (#201).
+  // The fill follows what the article holds as well as its scroll. It is
+  // measured a frame after each Item change and each body change, once the
+  // new content is laid out, and again whenever that content changes size,
+  // as an image without a stored size loads or a failed one collapses (#201).
   onMount(() => {
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => updateProgress());
@@ -836,7 +832,14 @@ export function Reader(props: ReaderProps) {
     onCleanup(() => observer.disconnect());
   });
   createEffect(
-    on([loading, bodyFailed], () => updateProgress(), { defer: true }),
+    on(
+      [() => props.item.item_id, body, loading],
+      () => {
+        const frame = requestAnimationFrame(updateProgress);
+        onCleanup(() => cancelAnimationFrame(frame));
+      },
+      { defer: true },
+    ),
   );
 
   const onTouchStart = (event: TouchEvent) => {
