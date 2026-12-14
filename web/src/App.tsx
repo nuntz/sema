@@ -142,7 +142,7 @@ import {
   updateToolbarCollapse,
 } from "./ui/toolbar-collapse";
 import { watchTouchPress } from "./ui/touch-press";
-import { VideoStage } from "./ui/VideoStage";
+import { pointerOnDockedPlayer, VideoStage } from "./ui/VideoStage";
 import { createUnkeepHold } from "./unkeep-hold";
 import { createUnreadCounts } from "./unread-counts";
 import { createUpdateNotice, type UpdateState } from "./update-notice";
@@ -1532,6 +1532,13 @@ export function App(props: {
     else if (owner === "feeds") setFeedsFocusVersion((value) => value + 1);
   };
 
+  // The Docked player hands the keys back as the pointer leaves it; beside
+  // an Overlay, that Overlay takes them again (#221).
+  const returnFocusToOverlay = () => {
+    const owner = keyboard().owner;
+    if (owner === "search" || owner === "feeds") returnFocusToKeys();
+  };
+
   // Overlays cover the Dock, except those that act as pages beside it; so
   // does the phone's More sheet, which is not an Overlay (#221).
   const dockCovered = () =>
@@ -2323,7 +2330,13 @@ export function App(props: {
                       placeholder="Search or describe a topic"
                       aria-label="Search live and Kept Items"
                       onFocus={() => setSearchFocused(true)}
-                      onBlur={() => setSearchFocused(false)}
+                      onBlur={(event) => {
+                        // A press in the Docked player is inside the Dock,
+                        // never an outside click (GLOSSARY, Dock; #221).
+                        if (!event.relatedTarget && pointerOnDockedPlayer())
+                          return;
+                        setSearchFocused(false);
+                      }}
                       onInput={(event) =>
                         setSearchQuery(event.currentTarget.value)
                       }
@@ -2868,6 +2881,7 @@ export function App(props: {
         origin={() => videoOrigin}
         onExpand={expandDock}
         onLeave={returnFocusToKeys}
+        onRelease={returnFocusToOverlay}
         onFlip={flipVideo}
         onOriginal={recordClickThrough}
       />

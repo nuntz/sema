@@ -163,6 +163,32 @@ for (const overlay of ["Settings & Feeds", "Search"] as const)
       .toBe(true);
   });
 
+// A click inside the Docked player is a click inside the Dock, so it never
+// closes an empty Search either, and once the pointer leaves the player,
+// Search's field has the keys again (PD2-23).
+test("beside an empty Search, a click in the Docked player leaves Search open, and its field takes the keys back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await stubYouTube(page, { controls: true });
+  await openGrid(page, "youtube");
+  await dockFromPeek(page);
+  await page.keyboard.press("/");
+  const field = page.getByRole("searchbox", {
+    name: "Search live and Kept Items",
+  });
+  await expect(field).toBeFocused();
+  await page
+    .frameLocator(".video-stage iframe")
+    .getByRole("button", { name: "Mute" })
+    .click();
+  await expect(player(page)).toBeFocused();
+  await expect(page.locator(".search-field")).toBeVisible();
+  await page.mouse.move(400, 400);
+  await expect(field).toBeFocused();
+  await expect(page.locator(".search-field")).toBeVisible();
+});
+
 // The grid's end clears the Dock while Docked, so the finish card's action,
 // which sits at the grid's end, scrolls clear of the Dock even with the
 // notice stack lifting it, on short touch screens too (PD2-7).
