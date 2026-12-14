@@ -21,6 +21,19 @@ const FLIP_MS = 220;
 const FLIP_EASING = "cubic-bezier(.32, .72, 0, 1)";
 const CLOSE_MS = 140;
 
+/** Where a Peek flies back to: its origin's box, while it is in view. */
+function landing(origin: HTMLElement | undefined) {
+  if (!origin?.isConnected) return undefined;
+  const box = origin.getBoundingClientRect();
+  return box.width &&
+    box.bottom > 0 &&
+    box.top < innerHeight &&
+    box.right > 0 &&
+    box.left < innerWidth
+    ? box
+    : undefined;
+}
+
 /**
  * The single host for a Peeked or Docked video. It never moves in the DOM;
  * changing mode restyles it in place so the iframe keeps playing.
@@ -161,13 +174,14 @@ function Stage(props: {
     move?.cancel();
     move = undefined;
     const last = stage.getBoundingClientRect();
-    const to = props.origin()?.getBoundingClientRect();
+    const to = landing(props.origin());
     const toward = (box: DOMRect) => ({
       transformOrigin: "top left",
       transform: `translate(${box.left - last.left}px, ${box.top - last.top}px) scale(${box.width / last.width}, ${box.height / last.height})`,
     });
     const key = props.videoKey;
-    // An origin with no box, as a cell scrolled away, has nowhere to land.
+    // An origin out of view, as a cell scrolled away since its Play or one
+    // the grid has dropped, has nowhere to land, so the Peek fades in place.
     const back = stage.animate(
       to?.width && visible.width && last.width && last.height
         ? [toward(visible), toward(to)]

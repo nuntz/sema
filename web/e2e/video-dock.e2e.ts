@@ -6,6 +6,7 @@ import {
   startedAnimations,
 } from "./animations";
 import { clickCellTitle, openGrid } from "./grid-fixture";
+import { itemCounts, stubGridAPI } from "./grid-header";
 import { expect, type Page, test } from "./test";
 import { landscapePhone } from "./touch";
 import { logPlayerStates, seekPlayer, stubYouTube } from "./youtube-stub";
@@ -403,6 +404,96 @@ test.describe("on a phone's touch screen", () => {
     await stubYouTube(page);
     await closePausedPeek(page, "touch");
   });
+});
+
+// A Peek Expanded from the Dock after its cell scrolled out of view has no
+// cell in sight to fly back to, so a pointer's close fades it where it is
+// (#220).
+test("a paused video Peek Expanded after its cell scrolled away fades out in place", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await stubYouTube(page);
+  const feeds = [
+    {
+      feed_id: "daily",
+      title: "Daily",
+      url: "https://example.com/feed",
+      connector: "rss",
+      tags: [],
+      item_count: 60,
+    },
+  ];
+  const item = (index: number) => ({
+    item_id: index ? `filler-${index}` : "peek",
+    feed_id: "daily",
+    feed_title: "Daily",
+    connector: "rss",
+    url: index
+      ? `https://example.com/${index}`
+      : "https://youtu.be/dQw4w9WgXcQ",
+    title: index ? `Filler ${index}` : "Image article",
+    summary: "An Item",
+    published_ts: "2026-09-07T12:00:00Z",
+    fetched_ts: "2026-09-07T12:00:00Z",
+    has_body: false,
+    media_url: "/media/e2e/lightbox-images/1.svg",
+    media_type: "image",
+    media_w: 1600,
+    media_h: 1000,
+    extract_quality: 0.8,
+    score: 0.9 - index / 100,
+    size: "M",
+    read: false,
+    signal: 0,
+    hearted: false,
+  });
+  await stubGridAPI(page, {
+    feeds: () => feeds,
+    counts: () => itemCounts(feeds),
+    items: () => Array.from({ length: 60 }, (_, index) => item(index)),
+  });
+  await page.goto("/");
+  const cell = page.locator('[data-item-id="peek"]');
+  await cell.getByRole("button", { name: "Play Image article" }).click();
+  await expect(player(page)).toHaveAttribute("data-state", "1");
+  await page.keyboard.press("Escape");
+  await expect(docked(page)).toBeVisible();
+  // Just out of view above the window, where the grid keeps it mounted.
+  await page.locator(".grid-scroll").evaluate((element) => {
+    const image = document.querySelector('[data-item-id="peek"] img');
+    element.scrollTop += (image?.getBoundingClientRect().bottom ?? 0) + 40;
+  });
+  await expect
+    .poll(() =>
+      cell.locator("img").evaluate((image) => {
+        const box = image.getBoundingClientRect();
+        return image.isConnected && box.bottom < 0;
+      }),
+    )
+    .toBe(true);
+  await page.keyboard.press("d");
+  await expect(page.locator(".video-peek")).toBeVisible();
+  await page.keyboard.press(" ");
+  await expect(player(page)).toHaveAttribute("data-state", "2");
+  await animationsFinished(stage(page));
+  const layer = page.locator(".video-layer");
+  const hold = await animationTimeline(page);
+  await hold(true);
+  await page.locator(".video-scrim").click({ position: { x: 4, y: 4 } });
+  await expect
+    .poll(() =>
+      startedAnimations(layer, {
+        frames: "opacity",
+        except: [".tooltip-bubble"],
+      }),
+    )
+    .toEqual([
+      "animate() on .video-scrim opacity 1 → 0",
+      "animate() on .video-stage opacity 1 → 0",
+    ]);
+  await hold(false);
+  await expect(stage(page)).toHaveCount(0);
 });
 
 test("Peeking or Expanding the Docked Item reuses its player without another Play", async ({
