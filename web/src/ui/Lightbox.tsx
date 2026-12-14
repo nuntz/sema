@@ -12,6 +12,7 @@ import {
 import { Portal } from "solid-js/web";
 import { Icon } from "../components/Icon";
 import { coarsePointerQuery } from "../input-modality";
+import { responsiveMediaSource } from "../media-image";
 import { createMediaQuery } from "../media-query";
 import { phoneViewportQuery } from "../viewport";
 import { imageIndex, lightboxBindings, lightboxCommand } from "./lightbox-keys";
@@ -100,6 +101,18 @@ export function Lightbox(props: {
   const [captionOpen, setCaptionOpen] = createSignal(false);
   const [previousCaption, setPreviousCaption] = createSignal("");
   const [loading, setLoading] = createSignal(false);
+  // Whether the frame's image for the current Member has decoded, or its own
+  // element already had, as a grid lead has: until then the frame shows its
+  // loading state, never the previous Member's image (#216).
+  const [decodedMember, setDecodedMember] = createSignal<LightboxImage>();
+  const shownReady = () => {
+    const member = current();
+    return Boolean(
+      member &&
+        (decodedMember() === member ||
+          (member.element.complete && member.element.naturalWidth)),
+    );
+  };
   const [sharp, setSharp] = createSignal("");
   const [failed, setFailed] = createSignal(false);
   // The shown image failed to load: the Peek fails with it unless a sharper
@@ -172,6 +185,36 @@ export function Lightbox(props: {
     if (!transform || transform === "none") return { x: 0, y: 0 };
     const matrix = new DOMMatrixReadOnly(transform);
     return { x: matrix.e, y: matrix.f };
+  };
+  // A filmstrip tile draws the Lead's smallest variant; body images have none
+  // (#216).
+  const tileSource = (member: LightboxImage) =>
+    responsiveMediaSource(
+      { media_url: member.src, media_variants: member.variants },
+      44,
+      undefined,
+      devicePixelRatio,
+    ).src ?? member.src;
+  // A tile gets its source once it scrolls into the strip's view: a lazy
+  // image's own margin would fetch a long strip whole (#216).
+  let tileObserver: IntersectionObserver | undefined;
+  const tileShown = new WeakMap<Element, () => void>();
+  const observeTile = (tile: HTMLElement, show: () => void) => {
+    const strip = tile.parentElement;
+    if (typeof IntersectionObserver === "undefined" || !strip) return show();
+    tileObserver ??= new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          tileShown.get(entry.target)?.();
+          tileObserver?.unobserve(entry.target);
+        }
+      },
+      { root: strip },
+    );
+    tileShown.set(tile, show);
+    tileObserver.observe(tile);
+    onCleanup(() => tileObserver?.unobserve(tile));
   };
   const caption = () => current()?.caption ?? "";
   // "<Item title>, image N of M": the caption describes the image instead.
@@ -429,6 +472,15 @@ export function Lightbox(props: {
       setSharpFailed(false);
     }),
   );
+  // The current image and one neighbour on each side load; the rest wait,
+  // lazy, until the Peek reaches them (#216).
+  createEffect(() => {
+    for (const member of props.images.slice(
+      Math.max(0, index() - 1),
+      index() + 2,
+    ))
+      if (member.element.loading !== "eager") member.element.loading = "eager";
+  });
   createEffect(() => {
     const member = current();
     let cancelled = false;
@@ -977,16 +1029,26 @@ export function Lightbox(props: {
               </div>
             }
           >
-            <Show when={current()}>
+            {/* One image per Member: a reused one keeps drawing the previous
+                image until the next loads (#216). */}
+            <Show when={current()} keyed>
               {(member) => (
                 <img
                   class="lb-image"
-                  classList={{ "lb-soft": hasVariants(member()) }}
-                  src={member().element.currentSrc || member().src}
-                  alt={member().alt}
+                  classList={{ "lb-soft": hasVariants(member) }}
+                  src={member.element.currentSrc || member.src}
+                  alt={member.alt}
                   draggable={false}
+                  data-decoded={shownReady() ? "" : undefined}
                   onLoad={(event) => {
-                    if (!sharp()) setNativeFrom(event.currentTarget);
+                    const image = event.currentTarget;
+                    if (!sharp()) setNativeFrom(image);
+                    void image.decode().then(
+                      () => {
+                        setDecodedMember(member);
+                      },
+                      () => {},
+                    );
                   }}
                   onError={() => setShownBroken(true)}
                 />
@@ -1000,7 +1062,7 @@ export function Lightbox(props: {
                 draggable={false}
               />
             </Show>
-            <Show when={loading()}>
+            <Show when={loading() || !shownReady()}>
               <div class="lb-progress">
                 <i />
               </div>
@@ -1188,12 +1250,16 @@ export function Lightbox(props: {
               strip = element;
               onCleanup(() => {
                 strip = undefined;
+                tileObserver?.disconnect();
+                tileObserver = undefined;
               });
             }}
           >
             <For each={props.images}>
               {(member, i) => {
                 let tile!: HTMLButtonElement;
+                const [seen, setSeen] = createSignal(false);
+                onMount(() => observeTile(tile, () => setSeen(true)));
                 createEffect(() => {
                   if (index() === i())
                     tile?.scrollIntoView({
@@ -1209,7 +1275,12 @@ export function Lightbox(props: {
                     aria-current={i() === index()}
                     onClick={() => navigate(i())}
                   >
-                    <img src={member.element.currentSrc || member.src} alt="" />
+                    <img
+                      src={seen() ? tileSource(member) : undefined}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                    />
                   </button>
                 );
               }}

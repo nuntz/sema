@@ -83,9 +83,14 @@ it("loads body images in order, filtering external images and duplicates", async
     "https://sema.test/media/a.jpg",
     "https://sema.test/media/b.jpg",
   ]);
-  expect(images.slice(1).map((member) => member.element.loading)).toEqual([
-    "eager",
-    "eager",
+  // Body images wait, lazy, until the Peek reaches them (#216).
+  expect(
+    images
+      .slice(1)
+      .map((member) => [member.element.loading, member.element.decoding]),
+  ).toEqual([
+    ["lazy", "async"],
+    ["lazy", "async"],
   ]);
   expect(fetcher).toHaveBeenCalledWith(item.body_url, {
     credentials: "same-origin",
