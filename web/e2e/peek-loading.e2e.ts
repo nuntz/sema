@@ -1,4 +1,5 @@
 import { deflateSync } from "node:zlib";
+import { screenshotPixels } from "./contrast";
 import { openGrid } from "./grid-fixture";
 import { proofPaper } from "./palette";
 import { expect, type Page, test } from "./test";
@@ -71,14 +72,7 @@ async function shown(page: Page) {
       height: 1,
     },
   });
-  const [r, g] = await page.evaluate(async (data) => {
-    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-    const bitmap = await createImageBitmap(new Blob([bytes]));
-    const canvas = new OffscreenCanvas(1, 1);
-    const context = canvas.getContext("2d");
-    context?.drawImage(bitmap, 0, 0);
-    return Array.from(context?.getImageData(0, 0, 1, 1).data ?? []);
-  }, png.toString("base64"));
+  const [[r, g]] = await screenshotPixels(page, png);
   return r > 150 && g < 80 ? "first" : g > 120 && r < 80 ? "second" : "other";
 }
 

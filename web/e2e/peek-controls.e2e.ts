@@ -1,5 +1,6 @@
 import { animationsFinished } from "./animations";
 import { openGrid } from "./grid-fixture";
+import { routeSizedImages } from "./peek-images";
 import { expect, type Locator, type Page, test } from "./test";
 import { stubYouTube } from "./youtube-stub";
 
@@ -8,18 +9,9 @@ import { stubYouTube } from "./youtube-stub";
 
 const player = (page: Page) => page.locator(".video-stage iframe");
 
-const svg = (width: number, height: number) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><path fill="#52697c" d="M0 0h${width}v${height}H0z"/></svg>`;
-
 /** Opens the Peek by key on a lead of the given stored and decoded size. */
 async function peekLead(page: Page, width: number, height: number) {
-  await page.route("**/media/e2e/peek/*.svg", (route) => {
-    const [, w, h] = /(\d+)x(\d+)\.svg/.exec(route.request().url()) ?? [];
-    return route.fulfill({
-      contentType: "image/svg+xml",
-      body: svg(Number(w), Number(h)),
-    });
-  });
+  await routeSizedImages(page);
   await openGrid(page, "image", false, "M", {
     lead: {
       media_url: `/media/e2e/peek/${width}x${height}.svg`,
