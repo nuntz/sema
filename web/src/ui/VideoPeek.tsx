@@ -8,6 +8,7 @@ import {
   Show,
 } from "solid-js";
 import { Icon } from "../components/Icon";
+import { focusQuietly, TooltipBubble } from "../components/Tooltip";
 import type { Item } from "../types";
 import { inertOutside } from "./inert-behind";
 import { isVideoToggleKey } from "./keyboard";
@@ -50,13 +51,13 @@ export function VideoPeek(props: {
           ? active
           : undefined;
       setHelp(true);
-      helpClose?.focus();
+      if (helpClose) focusQuietly(helpClose);
       return;
     }
     setHelp(false);
     const target = helpReturn?.isConnected ? helpReturn : dialog;
     helpReturn = undefined;
-    target.focus({ preventScroll: true });
+    focusQuietly(target, { preventScroll: true });
   };
   const returnFocus = () => {
     // YouTube's cross-origin controls cannot forward Escape. Once playback
@@ -181,15 +182,16 @@ export function VideoPeek(props: {
     <Show when={help()}>
       <section class="lb-help" aria-label="Video keyboard help">
         <header>
-          VIDEO
+          <span>VIDEO</span>
           <button
             ref={helpClose}
             type="button"
-            class="lb-control"
+            class="lb-control has-tooltip"
             aria-label="Close video keyboard help"
             onClick={() => showHelp(false)}
           >
             <Icon name="close" />
+            <TooltipBubble name="Close" shortcut="Esc" visualOnly />
           </button>
         </header>
         {/* A description list, so each key is read with its action (#218). */}

@@ -1,5 +1,6 @@
+import { animationsFinished } from "./animations";
 import { openGrid } from "./grid-fixture";
-import { expect, type Page, test } from "./test";
+import { expect, type Locator, type Page, test } from "./test";
 import { stubYouTube } from "./youtube-stub";
 
 // Every Peek and Dock control names itself and its key, Zoom is offered only
@@ -137,4 +138,158 @@ test("z at phone width takes a panorama to fill the height, as a double-tap does
   await expect
     .poll(async () => Math.round((await frameBox(page)).height))
     .toBe(Math.round(view));
+});
+
+/** Hovers `control` and finds its Tooltip naming it and its key, drawn whole
+ * inside the viewport and inside `within` when given. */
+async function expectTooltip(
+  control: Locator,
+  name: string,
+  key: string,
+  /** A selector for an ancestor the Tooltip must stay inside. */
+  within?: string,
+) {
+  await control.hover();
+  const tooltip = control.locator(".tooltip-bubble");
+  // The Tooltip shows after a 450ms delay, which SEMA_E2E_STRESS=animation
+  // plays at a tenth of its speed.
+  await expect(tooltip).toBeVisible({ timeout: 10_000 });
+  await expect(tooltip).toHaveText(`${name}${key}`);
+  await expect(tooltip.locator("kbd")).toHaveText(key);
+  // How far the Tooltip spills past the viewport or `within`, left and right.
+  const spill = () =>
+    tooltip.evaluate((bubble, selector) => {
+      const box = bubble.getBoundingClientRect();
+      const bounds = selector
+        ? bubble.closest(selector)?.getBoundingClientRect()
+        : undefined;
+      const left = Math.max(0, bounds?.left ?? 0);
+      const right = Math.min(window.innerWidth, bounds?.right ?? Infinity);
+      return [
+        Math.max(0, Math.ceil(left - box.left)),
+        Math.max(0, Math.ceil(box.right - right)),
+      ];
+    }, within);
+  await expect.poll(spill).toEqual([0, 0]);
+  // No other shown Tooltip, as focused Close's, overlaps it.
+  const overlapping = () =>
+    tooltip.evaluate((bubble) => {
+      const box = bubble.getBoundingClientRect();
+      return Array.from(document.querySelectorAll(".tooltip-bubble")).filter(
+        (other) => {
+          if (
+            other === bubble ||
+            getComputedStyle(other).visibility !== "visible"
+          )
+            return false;
+          const near = other.getBoundingClientRect();
+          return (
+            near.left < box.right &&
+            box.left < near.right &&
+            near.top < box.bottom &&
+            box.top < near.bottom
+          );
+        },
+      ).length;
+    });
+  await expect.poll(overlapping).toBe(0);
+}
+
+test.describe("each Peek and Dock control's Tooltip names it and its key", () => {
+  test.use({ viewport: { width: 1280, height: 844 } });
+
+  test("in the image Peek", async ({ page }) => {
+    await openGrid(page);
+    await page.keyboard.press("i");
+    const overlay = page.locator(".lb-overlay");
+    await expect(overlay).toBeVisible();
+    const button = (name: string) =>
+      overlay.getByRole("button", { name, exact: true });
+    // Tabbed to, a control shows its Tooltip for keys too.
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(button("Close Peek")).toBeFocused();
+    await expect(button("Close Peek").locator(".tooltip-bubble")).toBeVisible({
+      timeout: 10_000,
+    });
+    for (const [control, name, key] of [
+      ["Previous image", "Previous image", "←"],
+      ["Next image", "Next image", "→"],
+      ["Zoom in", "Zoom in", "z"],
+      ["Open original", "Open original", "v"],
+      ["Flip to reader", "Flip to reader", "o"],
+      ["Close Peek", "Close", "Esc"],
+    ] as const)
+      await expectTooltip(button(control), name, key);
+    await page.keyboard.press("?");
+    await expectTooltip(button("Close image keyboard help"), "Close", "Esc");
+  });
+
+  test("in the video Peek and the Dock", async ({ page }) => {
+    await stubYouTube(page);
+    await openGrid(page, "youtube");
+    await page.keyboard.press("i");
+    await expect(player(page)).toHaveAttribute("data-state", "1");
+    const stage = page.locator(".video-stage");
+    await expectTooltip(
+      stage.getByRole("button", { name: "Flip to reader" }),
+      "Flip to reader",
+      "o",
+    );
+    await expectTooltip(
+      stage.getByRole("button", { name: "Close Peek" }),
+      "Close",
+      "Esc",
+    );
+    await page.keyboard.press("Escape");
+    const dock = page.locator('.video-stage[data-mode="dock"]');
+    await expect(dock).toBeVisible();
+    await animationsFinished(dock);
+    const expand = dock.getByRole("button", { name: "Expand video" });
+    // Expand leaves the Dock for the Peek: it shrinks nothing to fullscreen.
+    await expect(expand.locator("svg")).toHaveClass(/lucide-shrink/);
+    await expectTooltip(expand, "Expand", "d", ".video-stage");
+    await expectTooltip(
+      dock.getByRole("button", { name: "Close video" }),
+      "Close the Dock",
+      "Shift+D",
+      ".video-stage",
+    );
+  });
+});
+
+test.describe("no Peek or Dock Tooltip shows under touch at 390px", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  /** Every Tooltip in `scope`, `count` of them, computes to no box. */
+  const expectNoTooltips = async (scope: Locator, count: number) => {
+    const tooltips = scope.locator(".tooltip-bubble");
+    await expect(tooltips).toHaveCount(count);
+    for (const tooltip of await tooltips.all())
+      await expect(tooltip).toHaveCSS("display", "none");
+  };
+
+  test("in the image Peek", async ({ page }) => {
+    await openGrid(page);
+    await page.keyboard.press("i");
+    const overlay = page.locator(".lb-overlay");
+    await expect(overlay).toBeVisible();
+    // Zoom in, Open original, Flip to reader and Close: a phone has no nav zones.
+    await expectNoTooltips(overlay, 4);
+    await overlay.getByRole("button", { name: "Zoom in" }).tap();
+    await expect(overlay).toHaveAttribute("data-zoom", "");
+    await expectNoTooltips(overlay, 4);
+  });
+
+  test("in the video Peek and the Dock", async ({ page }) => {
+    await stubYouTube(page);
+    await openGrid(page, "youtube");
+    await page.keyboard.press("i");
+    await expect(player(page)).toHaveAttribute("data-state", "1");
+    const stage = page.locator(".video-stage");
+    await expectNoTooltips(stage, 2);
+    await page.keyboard.press("Escape");
+    await expect(page.locator('.video-stage[data-mode="dock"]')).toBeVisible();
+    await expectNoTooltips(stage, 2);
+  });
 });

@@ -208,7 +208,7 @@ test("the reader's Peek's accessible names", async ({ page }) => {
       - button "Next image"
       - banner:
         - text: 1 / 2
-        - button "Open original image"
+        - button "Open original"
         - button "Close Peek"
   `);
   await expect(dialog.getByRole("button", { name: /zone|reader/ })).toHaveCount(
