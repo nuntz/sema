@@ -145,7 +145,7 @@ for (const viewport of [
   { width: 1280, height: 844 },
   { width: 390, height: 844 },
 ]) {
-  test(`at ${viewport.width} a 61-image Peek fetches three frame images and the tiles in view`, async ({
+  test(`at ${viewport.width} a 61-image Peek fetches its frame images and the tiles in view`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
@@ -183,6 +183,13 @@ for (const viewport of [
           .evaluate((image) => (image as HTMLImageElement).complete),
       )
       .toBe(true);
+    // The cell's variant, which the frame shows soft until the sharp copy.
+    const soft = new URL(
+      await cell
+        .locator("img")
+        .first()
+        .evaluate((image) => (image as HTMLImageElement).currentSrc),
+    ).pathname;
     counting = true;
     await page.keyboard.press("i");
     await expect(page.locator(".lb-counter")).toHaveText("1 / 61");
@@ -195,22 +202,56 @@ for (const viewport of [
           .evaluate((image) => (image as HTMLImageElement).currentSrc),
       ).pathname,
     ).toBe("/media/e2e-many/lead-160.svg");
-    // The tiles in view, inside the strip's visible box.
-    const inView = await page.locator(".lb-strip").evaluate((strip) => {
-      const box = strip.getBoundingClientRect();
-      return Array.from(strip.querySelectorAll("img")).filter((image) => {
-        const tile = image.getBoundingClientRect();
-        return (
-          tile.right > Math.max(0, box.left) &&
-          tile.left < Math.min(innerWidth, box.right)
+    // The sources of the tiles in view, inside the strip's visible box, once
+    // each has loaded.
+    const tilesInView = () =>
+      page.locator(".lb-strip").evaluate((strip) => {
+        const box = strip.getBoundingClientRect();
+        const shown = Array.from(strip.querySelectorAll("img")).filter(
+          (image) => {
+            const tile = image.getBoundingClientRect();
+            return (
+              tile.right > Math.max(0, box.left) &&
+              tile.left < Math.min(innerWidth, box.right)
+            );
+          },
         );
-      }).length;
-    });
-    expect(inView).toBeGreaterThan(4);
-    expect(inView).toBeLessThan(40);
-    // biome-ignore lint/plugin: requests that should never come have no event to wait for.
-    await page.waitForTimeout(1000);
-    expect(requested.size).toBeLessThanOrEqual(3 + inView);
+        return shown.every((image) => image.src && image.complete)
+          ? shown.map((image) => new URL(image.src).pathname)
+          : [];
+      });
+    await expect
+      .poll(async () => (await tilesInView()).length)
+      .toBeGreaterThan(4);
+    const first = await tilesInView();
+    expect(first.length).toBeLessThan(40);
+    // A request that should never come has no event to wait for, so End
+    // follows: its image and tiles arrive after any the open sent, in order.
+    await page.keyboard.press("End");
+    await expect(page.locator(".lb-counter")).toHaveText("61 / 61");
+    await expect(page.locator(".lb-frame .lb-image")).toHaveAttribute(
+      "data-decoded",
+      "",
+    );
+    await expect
+      .poll(async () =>
+        (await tilesInView()).includes("/media/e2e-many/60.svg"),
+      )
+      .toBe(true);
+    const last = await tilesInView();
+    // The Lead's soft and sharp copies and its neighbour on opening; the
+    // last image and its neighbour at the end; and the tiles in view at
+    // either end.
+    const expected = new Set([
+      soft,
+      "/media/e2e-many/lead-1600.svg",
+      "/media/e2e-many/1.svg",
+      "/media/e2e-many/59.svg",
+      "/media/e2e-many/60.svg",
+      ...first,
+      ...last,
+    ]);
+    expect([...requested].filter((path) => !expected.has(path))).toEqual([]);
   });
 }
 
