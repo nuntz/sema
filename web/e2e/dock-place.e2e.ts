@@ -252,6 +252,39 @@ test("beside an empty Search, a click in the Docked player leaves Search open, i
   await expect(page.locator(".search-field")).toHaveCount(0);
 });
 
+// Search kept open for focus in the player closes once that focus has gone:
+// the Dock's Close takes the player, and with it the focus, away (#212).
+test("beside an empty Search, a click in the Docked player and then on the Dock's Close closes Search", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await dockBesideEmptySearch(page);
+  await muteInPlayer(page).click();
+  await expect(player(page)).toBeFocused();
+  await expect(page.locator(".search-field")).toBeVisible();
+  await page.getByRole("button", { name: "Close the Dock" }).click();
+  await expect(docked(page)).toHaveCount(0);
+  await expect(page.locator(".search-field")).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => history.state?.sema ?? "none"))
+    .toBe("none");
+});
+
+// A press outside the Dock's buttons is outside the player too, even on the
+// Dock's title, which takes no focus (#212).
+test("beside an empty Search, a click in the Docked player and then on the Dock's title closes Search", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await dockBesideEmptySearch(page);
+  await muteInPlayer(page).click();
+  await expect(player(page)).toBeFocused();
+  await expect(page.locator(".search-field")).toBeVisible();
+  await page.locator(".video-dock-title").click();
+  await expect(page.locator(".search-field")).toHaveCount(0);
+  await expect(docked(page)).toBeVisible();
+});
+
 // Where focus went decides, whichever target the blur names: an engine that
 // names the iframe as the blur's relatedTarget keeps Search open too.
 test("beside an empty Search, focus moving to the Docked player with the iframe as the blur's relatedTarget leaves Search open", async ({
