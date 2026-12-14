@@ -96,6 +96,11 @@ test("? in the video Peek opens its own card, and Escape closes the card first",
   await page.keyboard.press("?");
   await expect(card).toHaveCount(0);
   await expect(peek).toBeVisible();
+  // Enter presses the card's focused Close, as any button.
+  await page.keyboard.press("?");
+  await page.keyboard.press("Enter");
+  await expect(card).toHaveCount(0);
+  await expect(peek).toBeVisible();
 });
 
 test("Zoom in is absent where zooming would scale the image under 1.1×", async ({
