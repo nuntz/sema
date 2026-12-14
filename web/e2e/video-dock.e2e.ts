@@ -2,6 +2,7 @@ import { phoneViewportMaxWidth } from "../src/viewport";
 import {
   animationsFinished,
   animationTimeline,
+  seekAnimations,
   startedAnimations,
 } from "./animations";
 import { clickCellTitle, openGrid } from "./grid-fixture";
@@ -230,6 +231,71 @@ test("the Dock's move runs 220ms for a pointer", async ({ page }) => {
     ]);
   await hold(false);
 });
+
+// Docking and Expanding reverse from where the stage is: halfway through a
+// Dock, Expand starts its move from that frame, and halfway back, Close Docks
+// from there. Each FLIP once measured its end with the move it reversed still
+// applied, so the stage jumped about 90px in one frame (#220). With the
+// timeline held, the stage paints the reversal's first frame while the polls
+// read it.
+for (const width of [390, 1280]) {
+  test(`reversing a Dock or an Expand halfway moves on from where the stage is at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await stubYouTube(page);
+    await openGrid(page, "youtube");
+    const layer = page.locator(".video-layer");
+    const hold = await animationTimeline(page);
+    const painted = () =>
+      stage(page).evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return [box.left, box.top, box.width, box.height];
+      });
+    // How far the stage's painted box sits from its laid-out one.
+    const offFinal = () =>
+      stage(page).evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const laidOut = element as HTMLElement;
+        return [
+          box.left - laidOut.offsetLeft,
+          box.top - laidOut.offsetTop,
+          box.width - laidOut.offsetWidth,
+          box.height - laidOut.offsetHeight,
+        ].map((value) => Math.round(value) || 0);
+      });
+    // Within 10px of where the stage painted before the reversal.
+    const jumpFrom = (before: number[]) => async () =>
+      (await painted()).map(
+        (value, index) => Math.abs(value - before[index]) <= 10,
+      );
+    await page.keyboard.press("i");
+    await expect(player(page)).toHaveAttribute("data-state", "1");
+
+    await hold(true);
+    await page.getByRole("button", { name: "Close Peek" }).click();
+    await expect(docked(page)).toBeVisible();
+    await seekAnimations(layer, 0.5);
+    const midDock = await painted();
+    // Halfway, the stage is neither the Peek nor the Dock.
+    await expect.poll(offFinal).not.toEqual([0, 0, 0, 0]);
+    await docked(page).getByRole("button", { name: "Expand video" }).click();
+    await expect(page.locator(".video-peek")).toBeVisible();
+    await expect.poll(jumpFrom(midDock)).toEqual([true, true, true, true]);
+
+    await seekAnimations(layer, 0.5);
+    const midExpand = await painted();
+    await expect.poll(offFinal).not.toEqual([0, 0, 0, 0]);
+    await page.getByRole("button", { name: "Close Peek" }).click();
+    await expect(docked(page)).toBeVisible();
+    await expect.poll(jumpFrom(midExpand)).toEqual([true, true, true, true]);
+    await hold(false);
+    // The stage alone: Close's Tooltip, under the pointer, fades in for longer
+    // than a poll waits under SEMA_E2E_STRESS=animation.
+    await animationsFinished(stage(page));
+    await expect.poll(offFinal).toEqual([0, 0, 0, 0]);
+  });
+}
 
 test("the Cursor draws no ring under a Peek, and does beside the Dock", async ({
   page,

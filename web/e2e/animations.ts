@@ -118,3 +118,21 @@ export async function animationTimeline(page: Page) {
       playbackRate: held ? 0 : rate,
     });
 }
+
+/** Moves every finite animation on `locator` and its descendants to
+ * `fraction` of its duration, so a step can act mid-animation, such as
+ * reversing a move halfway. Hold the timeline first (`animationTimeline`),
+ * or the animations run on from there. */
+export function seekAnimations(locator: Locator, fraction: number) {
+  return locator.evaluate((element, fraction) => {
+    // biome-ignore lint/plugin: specs reach animations only through this file.
+    for (const animation of element.getAnimations({ subtree: true })) {
+      const timing = animation.effect?.getTiming();
+      if (
+        timing?.iterations !== Infinity &&
+        typeof timing?.duration === "number"
+      )
+        animation.currentTime = timing.duration * fraction;
+    }
+  }, fraction);
+}

@@ -80,6 +80,8 @@ function Stage(props: {
   let player: VideoPlayerHandle | undefined;
   // A pointer's Close fades the Dock out before it ends.
   let fade: Animation | undefined;
+  // The stage's grow or FLIP, which a change of mode reverses from where it is.
+  let move: Animation | undefined;
   const [state, setState] = createSignal<StageState>("loading");
   const mode = () => props.dock.mode();
   const docked = () => mode() === "dock";
@@ -156,6 +158,10 @@ function Stage(props: {
           ? props.origin()?.getBoundingClientRect()
           : undefined
         : stage.getBoundingClientRect();
+      // Measured where the stage paints, a move it reverses goes, so the
+      // stage's new box is read without it (#220).
+      move?.cancel();
+      move = undefined;
       const mayAnimate = followInput();
       // The Dock's `bottom` transition rides the reader's toolbar; the switch
       // itself lands at once, then moves only by the FLIP below.
@@ -172,7 +178,7 @@ function Stage(props: {
         return;
       const last = stage.getBoundingClientRect();
       if (!last.width || !last.height) return;
-      stage.animate(
+      move = stage.animate(
         [
           {
             transformOrigin: "top left",
