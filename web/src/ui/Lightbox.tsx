@@ -8,6 +8,7 @@ import {
   onCleanup,
   onMount,
   Show,
+  untrack,
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { Icon } from "../components/Icon";
@@ -514,7 +515,9 @@ export function Lightbox(props: {
       return;
     }
     const naturalWidth = member.element.naturalWidth;
-    setNativeFrom(member.element);
+    // Untracked: an image with no natural size sets the rectangle once it
+    // loads, and a rerun for that would wait for it again, without end.
+    untrack(() => setNativeFrom(member.element));
     const prefetch = () => {
       for (const neighbour of [
         props.images[index() - 1],
@@ -565,10 +568,15 @@ export function Lightbox(props: {
       ) {
         // A lazy body image made eager above starts loading only now, and
         // its decode rejects until it has: wait for its load (#216). One
-        // already complete with no size has failed to load (#212).
+        // already complete with no size has failed to load if it won't
+        // decode; an SVG with only a viewBox has no size but decodes (#212).
         const loaded = new Promise<void>((resolve, reject) => {
           if (element.complete)
-            return element.naturalWidth ? resolve() : reject();
+            return void element
+              .decode()
+              .then(resolve, () =>
+                element.naturalWidth ? resolve() : reject(),
+              );
           element.addEventListener("load", () => resolve(), { once: true });
           element.addEventListener("error", () => reject(), { once: true });
         });
