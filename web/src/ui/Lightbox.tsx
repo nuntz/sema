@@ -564,9 +564,11 @@ export function Lightbox(props: {
         (element.currentSrc || element.getAttribute("src"))
       ) {
         // A lazy body image made eager above starts loading only now, and
-        // its decode rejects until it has: wait for its load (#216).
+        // its decode rejects until it has: wait for its load (#216). One
+        // already complete with no size has failed to load (#212).
         const loaded = new Promise<void>((resolve, reject) => {
-          if (element.complete) return resolve();
+          if (element.complete)
+            return element.naturalWidth ? resolve() : reject();
           element.addEventListener("load", () => resolve(), { once: true });
           element.addEventListener("error", () => reject(), { once: true });
         });

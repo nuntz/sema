@@ -426,6 +426,46 @@ test("at 1280 an image whose decode rejects after it loads leaves the loading st
   await expect(page.locator(".lb-frame .lb-image")).toBeVisible();
 });
 
+// A body image whose request has already failed when the Peek reaches it is
+// complete with no size: the Peek shows the failure card, as for one that
+// fails while shown, rather than sizing itself by a 0×0 image (#212).
+test("at 1280 a body image that 404ed before the Peek reaches it shows the failure card", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  const missing = "/media/e2e-peek/missing.svg";
+  await page.route(`**${first}`, (route) =>
+    route.fulfill({ contentType: "image/svg+xml", body: flat("#d02020") }),
+  );
+  await page.route(`**${missing}`, (route) =>
+    route.fulfill({ status: 404, body: "" }),
+  );
+  await openGrid(page, "image", false, "M", {
+    lead: { media_url: first },
+    body: `<p>Article body</p><img src="${missing}" alt="Missing">`,
+  });
+  await page.keyboard.press("i");
+  await expect(page.locator(".lb-counter")).toHaveText("1 / 2");
+  // The body's images start loading as it is parsed, the second one too.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (missing) =>
+          performance
+            .getEntriesByType("resource")
+            .some((entry) => entry.name.endsWith(missing)),
+        missing,
+      ),
+    )
+    .toBe(true);
+  await page.keyboard.press("j");
+  await expect(page.locator(".lb-counter")).toHaveText("2 / 2");
+  const failure = page.locator(".lb-frame .lb-failure");
+  await expect(failure).toContainText("Image could not be loaded.");
+  await expect(failure).toHaveRole("status");
+  await expect(failure).toBeVisible();
+});
+
 // A caption that is one long URL wraps inside the caption, rather than being
 // cut off with no way to open it (PD2-20).
 for (const width of [390, 1280]) {
