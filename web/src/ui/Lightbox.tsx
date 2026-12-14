@@ -331,11 +331,18 @@ export function Lightbox(props: {
   // a double-tap goes there when that is more than 2× (#130).
   const fillZoom = () =>
     Math.max(viewWidth() / rect().width, viewHeight() / rect().height);
+  // Where zooming in goes: under the gestures a double-tap's fill or 2×, else
+  // the decoded size. Zoom is offered only when that is at least 1.1× (#219).
+  const zoomTarget = () =>
+    native() > 1
+      ? clampZoom(gestures() ? Math.max(2, fillZoom()) : native())
+      : 1;
+  const zoomable = () => zoomTarget() >= 1.1;
+  // A key zooms as a double-tap does, about the image's centre.
   const toggleZoom = () => {
-    if (native() > 1)
-      setScale(zoom() > 1 ? 1 : gestures() ? 2 : native(), {
-        inPlace: !props.mayAnimate(),
-      });
+    if (zoom() > 1) setScale(1, { inPlace: !props.mayAnimate() });
+    else if (zoomable())
+      setScale(zoomTarget(), { inPlace: !props.mayAnimate() });
   };
   const openOriginal = () => {
     const member = current();
@@ -925,7 +932,7 @@ export function Lightbox(props: {
     } else if (tap && gestures()) {
       const now = performance.now();
       if (now - lastTap < 300)
-        setScale(zoom() > 1 ? 1 : Math.max(2, fillZoom()), {
+        setScale(zoom() > 1 ? 1 : zoomTarget(), {
           x: event.clientX,
           y: event.clientY,
         });
@@ -1135,7 +1142,7 @@ export function Lightbox(props: {
             </Show>
           </div>
           <div class="lb-actions">
-            <Show when={native() > 1}>
+            <Show when={zoom() > 1 || zoomable()}>
               <button
                 type="button"
                 class="lb-control"
