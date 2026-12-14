@@ -781,7 +781,7 @@ for (const width of [390, 1280]) {
         };
       });
     const dark = {
-      scrim: "rgba(6, 7, 8, 0.94)",
+      scrim: "rgb(6, 7, 8)",
       card: "rgb(23, 24, 26)",
       text: "rgb(244, 242, 238)",
       close: "rgba(23, 24, 26, 0.72)",

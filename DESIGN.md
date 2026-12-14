@@ -206,7 +206,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 ### Named Rules
 **The Grease Pencil Rule.** Marker Lime marks state and nothing else: unread, active, focused, or the one primary action. If removing the lime would lose no information, it doesn't belong there.
 
-**The Dark Frame Rule.** The grid header, the desktop reader header, the Peek, media scrims, cell labels and controls over images, and the Dock stay dark in both themes. Only the page and the surfaces that sit on it follow the theme. The one exception is the phone reader: its nav bar, toolbar and More sheet are page material, translucent over the article, so a light article reads as one sheet of paper from edge to edge. In the installed app the status bar takes its tint from that material.
+**The Dark Frame Rule.** The grid header, the desktop reader header, the Peek, media scrims, cell labels and controls over images, and the Dock stay dark in both themes. The image Peek and the video Peek sit on an opaque Darkroom base (`--lb-scrim`, #060708), so nothing of the page shows through and they composite the same pixels in both themes. Only the page and the surfaces that sit on it follow the theme. The one exception is the phone reader: its nav bar, toolbar and More sheet are page material, translucent over the article, so a light article reads as one sheet of paper from edge to edge. In the installed app the status bar takes its tint from that material.
 
 ## Typography
 

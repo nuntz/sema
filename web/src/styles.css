@@ -25,7 +25,9 @@
   --scope-title-max: 620px;
   --scope-title-max-sm: 250px;
   --scope-count-ink: var(--accent-loud);
-  --lb-scrim: rgba(6, 7, 8, 0.94);
+  /* The image and video Peek's opaque Darkroom base: nothing of the page shows
+     through, so the Peek composites the same in both themes (the Dark Frame Rule, #217). */
+  --lb-scrim: #060708;
   /* Opaque status-bar tints for the phone Peek: its top bar composited over the scrim,
      and the bare scrim over the grid's chrome header or over the reader's page. The
      scrim and tints are the same in both themes (the Dark Frame Rule, #129). */
