@@ -63,6 +63,30 @@ test("desktop zoom speaks through the counter, as the phone's does", async ({
   await expect(counter).toHaveText("1 / 3");
 });
 
+// A single image has no counter, so its zoom speaks from a polite region of
+// its own, in the counter's words (#218).
+for (const width of [1280, 390])
+  test(`at ${width}px a single image's zoom is spoken`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openGrid(page, "body", false, "M", {
+      body: '<p>Article body</p><img src="/media/e2e/lightbox-images/2.svg" width="1600" height="1000" alt="Only">',
+    });
+    await page.keyboard.press("i");
+    await expect(page.locator(".lb-overlay")).toBeVisible();
+    await expect(page.locator(".lb-counter")).toHaveCount(0);
+    const spoken = page.locator('.lb-overlay [aria-live="polite"]');
+    await expect(spoken).toHaveCount(1);
+    await expect(spoken).toHaveText("");
+    await page.keyboard.press("z");
+    await expect(page.locator(".lb-ratio")).toBeVisible();
+    const ratio = await page.locator(".lb-ratio").textContent();
+    expect(ratio).toMatch(width === 1280 ? /^1:1$/ : /^\d+\.\d×$/);
+    await expect(spoken).toHaveText(ratio ?? "");
+    await page.keyboard.press("z");
+    await expect(page.locator(".lb-ratio")).toHaveCount(0);
+    await expect(spoken).toHaveText("");
+  });
+
 test.describe("Docking is spoken", () => {
   test("by key at 1280px", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 844 });

@@ -1144,11 +1144,15 @@ export function Lightbox(props: {
               </span>
             </Show>
             <Show when={zoom() > 1 && (!phone() || props.images.length === 1)}>
-              <span
-                class="lb-ratio"
-                aria-hidden={props.images.length > 1 || undefined}
-              >
+              <span class="lb-ratio" aria-hidden="true">
                 {ratio()}
+              </span>
+            </Show>
+            <Show when={props.images.length === 1}>
+              {/* A single image has no counter, so its zoom speaks here, in
+                  the counter's words (#218). */}
+              <span class="sr-only" aria-live="polite" aria-atomic="true">
+                {zoom() > 1 ? ratio() : ""}
               </span>
             </Show>
           </div>
