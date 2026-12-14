@@ -926,8 +926,12 @@ export function Lightbox(props: {
       const drag = beginSheetDrag("touch", previous.y, previous.time, 0);
       if (
         drag &&
-        (shouldDismissLightbox(drag, event.clientY, performance.now()) ||
-          previous.base.down + event.clientY - previous.y >= 120)
+        shouldDismissLightbox(
+          drag,
+          event.clientY,
+          performance.now(),
+          previous.base.down,
+        )
       ) {
         close(true);
         return;

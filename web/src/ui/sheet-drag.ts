@@ -58,12 +58,15 @@ export function shouldDismissLightbox(
   gesture: SheetDragGesture,
   y: number,
   endedAt: number,
+  /** How far down the image was when the touch caught it springing back,
+   * which the distance counts from; the speed is the finger's alone. */
+  caught = 0,
 ): boolean {
-  const distance = y - gesture.startY;
+  const moved = y - gesture.startY;
+  const distance = caught + moved;
   return (
     distance > 0 &&
-    (distance >= 120 ||
-      distance / Math.max(1, endedAt - gesture.startedAt) >= 0.5)
+    (distance >= 120 || moved / Math.max(1, endedAt - gesture.startedAt) >= 0.5)
   );
 }
 
