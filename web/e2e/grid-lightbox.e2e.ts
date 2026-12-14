@@ -478,7 +478,22 @@ test("the grid Peek's accessible names", async ({ page }) => {
     - region "Image keyboard help":
       - text: IMAGE · 2 OF 3
       - button "Close image keyboard help"
-      - text: ← / k · → / j Previous / next image Escape / i Close Peek z Toggle fit / 1:1 Home / End First / last image v Open image original Tab / Shift+Tab Cycle Peek controls ? Show / hide this card o Flip to reader
+      - term: ← / k · → / j
+      - definition: Previous / next image
+      - term: Escape / i
+      - definition: Close Peek
+      - term: z
+      - definition: Toggle fit / 1:1
+      - term: Home / End
+      - definition: First / last image
+      - term: v
+      - definition: Open image original
+      - term: Tab / Shift+Tab
+      - definition: Cycle Peek controls
+      - term: "?"
+      - definition: Show / hide this card
+      - term: o
+      - definition: Flip to reader
   `);
 });
 

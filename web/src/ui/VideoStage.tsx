@@ -309,6 +309,7 @@ function Stage(props: {
             {(_key) => (
               <VideoPlayer
                 videoID={videoItemID(props.item) || ""}
+                title={props.item.title}
                 start={props.start}
                 onReady={(ready) => {
                   player = ready;

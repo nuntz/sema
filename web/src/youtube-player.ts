@@ -19,6 +19,9 @@ export type VideoFailure = "refused" | "offline" | "timeout";
 type RequestedState = Extract<PlaybackState, "playing" | "paused">;
 export interface PlayerOptions {
   videoID: string;
+  /** The iframe's title, which names the player to assistive tech: the
+   * Item's title, never YouTube's generic "YouTube video player" (#218). */
+  title: string;
   start: number;
   /** False keeps the iframe, and YouTube's controls, out of the Tab order. */
   tabbable?: boolean;
@@ -143,7 +146,7 @@ export function createVideoPlayer(
     () => fail(navigator.onLine ? "timeout" : "offline"),
     15_000,
   );
-  iframe.title = "YouTube video player";
+  iframe.title = options.title;
   iframe.allow = "autoplay; fullscreen; picture-in-picture; encrypted-media";
   iframe.referrerPolicy = "strict-origin-when-cross-origin";
   iframe.allowFullscreen = true;
