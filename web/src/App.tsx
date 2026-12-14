@@ -227,6 +227,7 @@ export function App(props: {
     createSignal(0);
   // Bumped to hand focus to the open reader's article.
   const [readerFocusVersion, setReaderFocusVersion] = createSignal(0);
+  const [feedsFocusVersion, setFeedsFocusVersion] = createSignal(0);
   // How the reader came in and how it leaves, each settled once at its
   // moment (input-modality.ts holds the policy). Entering in place holds
   // for the reader's whole visit, or a swipe would restart its slide-in.
@@ -1521,15 +1522,20 @@ export function App(props: {
   };
 
   // When the Dock or a notice goes and takes focus with it, focus returns to
-  // where the keys act: the open reader, else the Cursor's cell (#134).
+  // where the keys act: the open reader, else the Cursor's cell (#134), or
+  // the Overlay the Dock sat beside, Search or Settings & Feeds (#221).
   const returnFocusToKeys = () => {
     const owner = keyboard().owner;
     if (owner === "reader") setReaderFocusVersion((value) => value + 1);
     else if (owner === "grid") setCursorFocusVersion((value) => value + 1);
+    else if (owner === "search") searchInput?.focus({ preventScroll: true });
+    else if (owner === "feeds") setFeedsFocusVersion((value) => value + 1);
   };
 
-  // Overlays cover the Dock, except those that act as pages beside it.
+  // Overlays cover the Dock, except those that act as pages beside it; so
+  // does the phone's More sheet, which is not an Overlay (#221).
   const dockCovered = () =>
+    (headerMenu() === "overflow" && phoneViewport()) ||
     keyboard().overlays.some(
       (overlay) =>
         overlay !== "reader" &&
@@ -2035,6 +2041,7 @@ export function App(props: {
               itemCounts={unreadCounts.feedsScreenCounts()}
               onRefreshCounts={unreadCounts.refresh}
               focusSearch={focusFeedSearch()}
+              focusKey={feedsFocusVersion()}
               heartCount={heartCount()}
               onBack={() => void closeFeedsAndSettings()}
               onKeys={openKeys}

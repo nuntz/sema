@@ -1256,7 +1256,10 @@ function GridContent(props: GridProps) {
         class="virtual-canvas"
         classList={{ "pull-tracking": pullTracking() }}
         style={{
-          height: `${canvasHeight()}px`,
+          // The grid's end clears the Dock while Docked (styles.css).
+          height: props.model.hasMore
+            ? `${canvasHeight()}px`
+            : `calc(${canvasHeight()}px + var(--grid-end-clear, 0px))`,
           transform:
             pullDistance() > 0 ? `translateY(${pullDistance()}px)` : undefined,
         }}
@@ -1678,7 +1681,7 @@ function GridContent(props: GridProps) {
                 ? `${Math.max(viewportHeight(), width() < 520 ? 474 : 520)}px`
                 : closedEmpty()
                   ? undefined
-                  : `${viewportHeight()}px`,
+                  : `calc(${viewportHeight()}px + var(--grid-end-clear, 0px))`,
             }}
           >
             <div>
