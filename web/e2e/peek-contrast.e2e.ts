@@ -1,5 +1,5 @@
 import { animationsFinished } from "./animations";
-import { paintedTextContrast } from "./contrast";
+import { paintedTextContrast, screenshotPixels } from "./contrast";
 import { openGrid } from "./grid-fixture";
 import { expect, type Page, test } from "./test";
 import { stubYouTube } from "./youtube-stub";
@@ -9,33 +9,17 @@ import { stubYouTube } from "./youtube-stub";
 
 /** Compares two screenshots pixel by pixel: the largest difference in any
  * channel, and how many distinct colours the first holds. */
-function compare(page: Page, first: Buffer, second: Buffer) {
-  return page.evaluate(
-    async ([a, b]) => {
-      const decode = async (data: string) => {
-        const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-        const bitmap = await createImageBitmap(new Blob([bytes]));
-        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-        const context = canvas.getContext("2d");
-        context?.drawImage(bitmap, 0, 0);
-        return (
-          context?.getImageData(0, 0, bitmap.width, bitmap.height).data ??
-          new Uint8ClampedArray()
-        );
-      };
-      const [left, right] = await Promise.all([decode(a), decode(b)]);
-      let largest = left.length === right.length ? 0 : 255;
-      const colours = new Set<number>();
-      for (let i = 0; i < left.length; i += 4) {
-        for (let c = 0; c < 3; c++)
-          largest = Math.max(largest, Math.abs(left[i + c] - right[i + c]));
-        if (colours.size < 64)
-          colours.add((left[i] << 16) | (left[i + 1] << 8) | left[i + 2]);
-      }
-      return { largest, colours: colours.size };
-    },
-    [first.toString("base64"), second.toString("base64")],
-  );
+async function compare(page: Page, first: Buffer, second: Buffer) {
+  const [left, right] = await screenshotPixels(page, first, second);
+  let largest = left.length === right.length ? 0 : 255;
+  const colours = new Set<number>();
+  for (let i = 0; i < left.length; i += 4) {
+    for (let c = 0; c < 3; c++)
+      largest = Math.max(largest, Math.abs(left[i + c] - right[i + c]));
+    if (colours.size < 64)
+      colours.add((left[i] << 16) | (left[i + 1] << 8) | left[i + 2]);
+  }
+  return { largest, colours: colours.size };
 }
 
 /** Screenshots the Peek's background, with everything drawn over its base

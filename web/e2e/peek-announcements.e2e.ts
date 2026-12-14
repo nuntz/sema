@@ -63,6 +63,30 @@ test("desktop zoom speaks through the counter, as the phone's does", async ({
   await expect(counter).toHaveText("1 / 3");
 });
 
+// A single image has no counter, so its zoom speaks from a polite region of
+// its own, in the counter's words (#218).
+for (const width of [1280, 390])
+  test(`at ${width}px a single image's zoom is spoken`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openGrid(page, "body", false, "M", {
+      body: '<p>Article body</p><img src="/media/e2e/lightbox-images/2.svg" width="1600" height="1000" alt="Only">',
+    });
+    await page.keyboard.press("i");
+    await expect(page.locator(".lb-overlay")).toBeVisible();
+    await expect(page.locator(".lb-counter")).toHaveCount(0);
+    const spoken = page.locator('.lb-overlay [aria-live="polite"]');
+    await expect(spoken).toHaveCount(1);
+    await expect(spoken).toHaveText("");
+    await page.keyboard.press("z");
+    await expect(page.locator(".lb-ratio")).toBeVisible();
+    const ratio = await page.locator(".lb-ratio").textContent();
+    expect(ratio).toMatch(width === 1280 ? /^1:1$/ : /^\d+\.\d×$/);
+    await expect(spoken).toHaveText(ratio ?? "");
+    await page.keyboard.press("z");
+    await expect(page.locator(".lb-ratio")).toHaveCount(0);
+    await expect(spoken).toHaveText("");
+  });
+
 test.describe("Docking is spoken", () => {
   test("by key at 1280px", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 844 });
@@ -173,4 +197,34 @@ for (const viewport of [{ width: 390, height: 844 }, landscapePhone])
         .poll(async () => (await link.boundingBox())?.height)
         .toBeGreaterThanOrEqual(44);
     });
+  });
+
+// The page behind a modal Peek stays inert as it changes: a banner that
+// mounts while the Peek is open, as a failed request's, is out of reach too
+// (#218).
+for (const kind of ["image", "youtube"] as const)
+  test(`an error banner raised over ${kind === "image" ? "an image" : "a video"} Peek is inert`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 844 });
+    if (kind === "youtube") await stubYouTube(page);
+    await openGrid(page, kind);
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/items/peek/signal", async (route) => {
+      await released;
+      await route.fulfill({ status: 500, json: { error: "Signal failed" } });
+    });
+    await page.keyboard.press("+");
+    await page.keyboard.press("i");
+    await expect(
+      page.locator(kind === "image" ? ".lb-overlay" : ".video-peek"),
+    ).toBeVisible();
+
+    release();
+    const banner = page.locator(".error-banner");
+    await expect(banner).toBeVisible();
+    await expect.poll(() => live(banner)).toBe(false);
   });

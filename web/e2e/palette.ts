@@ -22,3 +22,7 @@ export const pageThemeColor = { light: "#edebe6", dark: "#0b0c0e" } as const;
 
 /** theme-color under the app's chrome. */
 export const chromeThemeColor = { light: "#14161a", dark: "#0b0c0e" } as const;
+
+/** The backing a decoded Peek image sits on (`--media-image-backing`, Proof
+ * Paper), the same in both themes. */
+export const proofPaper = "rgb(237, 235, 230)";

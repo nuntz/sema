@@ -177,7 +177,7 @@ for (const key of ["Tab", "Shift+Tab"]) {
     ).toEqual([]);
     expect(
       stops.filter((stop) => stop.where === "layer").map((stop) => stop.name),
-    ).toEqual(expect.arrayContaining(["button Undo", "button Close video"]));
+    ).toEqual(expect.arrayContaining(["button Undo", "button Close the Dock"]));
     expect(stops.map((stop) => stop.where)).toContain("reader");
   });
 }

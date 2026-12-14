@@ -1,5 +1,6 @@
 import { animationsFinished } from "./animations";
 import { openGrid } from "./grid-fixture";
+import { routeSizedImages } from "./peek-images";
 import { expect, type Locator, type Page, test } from "./test";
 import { stubYouTube } from "./youtube-stub";
 
@@ -8,18 +9,9 @@ import { stubYouTube } from "./youtube-stub";
 
 const player = (page: Page) => page.locator(".video-stage iframe");
 
-const svg = (width: number, height: number) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><path fill="#52697c" d="M0 0h${width}v${height}H0z"/></svg>`;
-
 /** Opens the Peek by key on a lead of the given stored and decoded size. */
 async function peekLead(page: Page, width: number, height: number) {
-  await page.route("**/media/e2e/peek/*.svg", (route) => {
-    const [, w, h] = /(\d+)x(\d+)\.svg/.exec(route.request().url()) ?? [];
-    return route.fulfill({
-      contentType: "image/svg+xml",
-      body: svg(Number(w), Number(h)),
-    });
-  });
+  await routeSizedImages(page);
   await openGrid(page, "image", false, "M", {
     lead: {
       media_url: `/media/e2e/peek/${width}x${height}.svg`,
@@ -161,6 +153,11 @@ async function expectTooltip(
   await expect(tooltip).toBeVisible({ timeout: 10_000 });
   await expect(tooltip).toHaveText(`${name}${key}`);
   await expect(tooltip.locator("kbd")).toHaveText(key);
+  // The control's name holds the name it shows, so a voice command saying
+  // what the Tooltip reads finds it (WCAG 2.5.3, label in name).
+  await expect(control).toHaveAccessibleName(
+    new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+  );
   // How far the Tooltip spills past the viewport or `within`, left and right.
   const spill = () =>
     tooltip.evaluate((bubble, selector) => {
@@ -250,12 +247,12 @@ test.describe("each Peek and Dock control's Tooltip names it and its key", () =>
     const dock = page.locator('.video-stage[data-mode="dock"]');
     await expect(dock).toBeVisible();
     await animationsFinished(dock);
-    const expand = dock.getByRole("button", { name: "Expand video" });
+    const expand = dock.getByRole("button", { name: "Expand the Dock" });
     // Expand leaves the Dock for the Peek: it shrinks nothing to fullscreen.
     await expect(expand.locator("svg")).toHaveClass(/lucide-shrink/);
     await expectTooltip(expand, "Expand", "d", ".video-stage");
     await expectTooltip(
-      dock.getByRole("button", { name: "Close video" }),
+      dock.getByRole("button", { name: "Close the Dock" }),
       "Close the Dock",
       "Shift+D",
       ".video-stage",

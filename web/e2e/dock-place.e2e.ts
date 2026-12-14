@@ -153,7 +153,7 @@ for (const overlay of ["Settings & Feeds", "Search"] as const)
     else await page.getByRole("button", { name: "Feeds & settings" }).click();
     await expect(surface).toBeVisible();
     await expect(docked(page)).not.toHaveClass(/is-covered/);
-    await page.getByRole("button", { name: "Close video" }).click();
+    await page.getByRole("button", { name: "Close the Dock" }).click();
     await expect(docked(page)).toHaveCount(0);
     await expect(surface).toBeVisible();
     await expect
@@ -162,6 +162,51 @@ for (const overlay of ["Settings & Feeds", "Search"] as const)
       )
       .toBe(true);
   });
+
+// With no Overlay open, the Dock's buttons take focus from a press as any
+// button does; only beside an Overlay does the strip keep it (PD2-23).
+test("with no Overlay open, a press on the Dock's Close focuses it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await stubYouTube(page);
+  await openGrid(page, "youtube");
+  await dockFromPeek(page);
+  const close = docked(page).getByRole("button", { name: "Close the Dock" });
+  const box = await close.boundingBox();
+  if (!box) throw new Error("Close is not laid out");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(close).toBeFocused();
+  await page.mouse.up();
+  await expect(docked(page)).toHaveCount(0);
+});
+
+// A click inside the Docked player is a click inside the Dock, so it never
+// closes an empty Search either, and once the pointer leaves the player,
+// Search's field has the keys again (PD2-23).
+test("beside an empty Search, a click in the Docked player leaves Search open, and its field takes the keys back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await stubYouTube(page, { controls: true });
+  await openGrid(page, "youtube");
+  await dockFromPeek(page);
+  await page.keyboard.press("/");
+  const field = page.getByRole("searchbox", {
+    name: "Search live and Kept Items",
+  });
+  await expect(field).toBeFocused();
+  await page
+    .frameLocator(".video-stage iframe")
+    .getByRole("button", { name: "Mute" })
+    .click();
+  await expect(player(page)).toBeFocused();
+  await expect(page.locator(".search-field")).toBeVisible();
+  await page.mouse.move(400, 400);
+  await expect(field).toBeFocused();
+  await expect(page.locator(".search-field")).toBeVisible();
+});
 
 // The grid's end clears the Dock while Docked, so the finish card's action,
 // which sits at the grid's end, scrolls clear of the Dock even with the

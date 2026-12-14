@@ -82,6 +82,10 @@
           "#8b8f96"
         ]
       },
+      "darkroom-base": {
+        "role": "neutral",
+        "displayName": "Darkroom Base"
+      },
       "chrome-on-paper": {
         "role": "neutral",
         "displayName": "Chrome on Paper"

@@ -1,5 +1,7 @@
 import { deflateSync } from "node:zlib";
+import { screenshotPixels } from "./contrast";
 import { openGrid } from "./grid-fixture";
+import { proofPaper } from "./palette";
 import { expect, type Page, test } from "./test";
 import { line, touchGesture } from "./touch";
 
@@ -70,14 +72,7 @@ async function shown(page: Page) {
       height: 1,
     },
   });
-  const [r, g] = await page.evaluate(async (data) => {
-    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-    const bitmap = await createImageBitmap(new Blob([bytes]));
-    const canvas = new OffscreenCanvas(1, 1);
-    const context = canvas.getContext("2d");
-    context?.drawImage(bitmap, 0, 0);
-    return Array.from(context?.getImageData(0, 0, 1, 1).data ?? []);
-  }, png.toString("base64"));
+  const [[r, g]] = await screenshotPixels(page, png);
   return r > 150 && g < 80 ? "first" : g > 120 && r < 80 ? "second" : "other";
 }
 
@@ -144,7 +139,7 @@ for (const viewport of [
   { width: 1280, height: 844 },
   { width: 390, height: 844 },
 ]) {
-  test(`at ${viewport.width} a 61-image Peek fetches three frame images and the tiles in view`, async ({
+  test(`at ${viewport.width} a 61-image Peek fetches its frame images and the tiles in view`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
@@ -182,6 +177,13 @@ for (const viewport of [
           .evaluate((image) => (image as HTMLImageElement).complete),
       )
       .toBe(true);
+    // The cell's variant, which the frame shows soft until the sharp copy.
+    const soft = new URL(
+      await cell
+        .locator("img")
+        .first()
+        .evaluate((image) => (image as HTMLImageElement).currentSrc),
+    ).pathname;
     counting = true;
     await page.keyboard.press("i");
     await expect(page.locator(".lb-counter")).toHaveText("1 / 61");
@@ -194,24 +196,85 @@ for (const viewport of [
           .evaluate((image) => (image as HTMLImageElement).currentSrc),
       ).pathname,
     ).toBe("/media/e2e-many/lead-160.svg");
-    // The tiles in view, inside the strip's visible box.
-    const inView = await page.locator(".lb-strip").evaluate((strip) => {
-      const box = strip.getBoundingClientRect();
-      return Array.from(strip.querySelectorAll("img")).filter((image) => {
-        const tile = image.getBoundingClientRect();
-        return (
-          tile.right > Math.max(0, box.left) &&
-          tile.left < Math.min(innerWidth, box.right)
+    // The sources of the tiles in view, inside the strip's visible box, once
+    // each has loaded.
+    const tilesInView = () =>
+      page.locator(".lb-strip").evaluate((strip) => {
+        const box = strip.getBoundingClientRect();
+        const shown = Array.from(strip.querySelectorAll("img")).filter(
+          (image) => {
+            const tile = image.getBoundingClientRect();
+            return (
+              tile.right > Math.max(0, box.left) &&
+              tile.left < Math.min(innerWidth, box.right)
+            );
+          },
         );
-      }).length;
-    });
-    expect(inView).toBeGreaterThan(4);
-    expect(inView).toBeLessThan(40);
-    // biome-ignore lint/plugin: requests that should never come have no event to wait for.
-    await page.waitForTimeout(1000);
-    expect(requested.size).toBeLessThanOrEqual(3 + inView);
+        return shown.every((image) => image.src && image.complete)
+          ? shown.map((image) => new URL(image.src).pathname)
+          : [];
+      });
+    await expect
+      .poll(async () => (await tilesInView()).length)
+      .toBeGreaterThan(4);
+    const first = await tilesInView();
+    expect(first.length).toBeLessThan(40);
+    // A request that should never come has no event to wait for, so End
+    // follows: its image and tiles arrive after any the open sent, in order.
+    await page.keyboard.press("End");
+    await expect(page.locator(".lb-counter")).toHaveText("61 / 61");
+    await expect(page.locator(".lb-frame .lb-image")).toHaveAttribute(
+      "data-decoded",
+      "",
+    );
+    await expect
+      .poll(async () =>
+        (await tilesInView()).includes("/media/e2e-many/60.svg"),
+      )
+      .toBe(true);
+    const last = await tilesInView();
+    // The Lead's soft and sharp copies and its neighbour on opening; the
+    // last image and its neighbour at the end; and the tiles in view at
+    // either end.
+    const expected = new Set([
+      soft,
+      "/media/e2e-many/lead-1600.svg",
+      "/media/e2e-many/1.svg",
+      "/media/e2e-many/59.svg",
+      "/media/e2e-many/60.svg",
+      ...first,
+      ...last,
+    ]);
+    expect([...requested].filter((path) => !expected.has(path))).toEqual([]);
   });
 }
+
+// A tile far from the open image moves to a body image still waiting, lazy,
+// which loads once the Peek reaches it rather than failing (#216).
+test("at 1280 a filmstrip tile far from the open image shows that image", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await page.route("**/media/e2e-many/*.svg", (route) =>
+    route.fulfill({ contentType: "image/svg+xml", body: flat("#406080") }),
+  );
+  await openGrid(page, "body", false, "M", {
+    body: Array.from(
+      { length: 20 },
+      (_, i) =>
+        `<img src="/media/e2e-many/${i + 1}.svg" width="1600" height="1000" alt="">`,
+    ).join(""),
+  });
+  await page.keyboard.press("i");
+  await expect(page.locator(".lb-counter")).toHaveText("1 / 20");
+  await page.getByRole("button", { name: "Image 9", exact: true }).click();
+  await expect(page.locator(".lb-counter")).toHaveText("9 / 20");
+  await expect(page.locator(".lb-failure")).toHaveCount(0);
+  await expect(page.locator(".lb-frame .lb-image")).toHaveAttribute(
+    "data-decoded",
+    "",
+  );
+});
 
 /** A 400×250 PNG, transparent but for one dark line across its middle. */
 function transparentPng() {
@@ -277,7 +340,7 @@ test("at 1280 a transparent PNG's backing is Proof Paper once decoded, and none 
     polls++;
   }
   expect(polls).toBeGreaterThan(3);
-  await expect.poll(backing).toBe("rgb(237, 235, 230)");
+  await expect.poll(backing).toBe(proofPaper);
   // The backing is the image's own rectangle, the frame's.
   await expect
     .poll(() =>
@@ -293,6 +356,72 @@ test("at 1280 a transparent PNG's backing is Proof Paper once decoded, and none 
       }),
     )
     .toEqual([400, 250, 400, 250]);
+});
+
+// The sharper copy stands in for a soft image that fails: once it loads, the
+// frame leaves its loading state and the image sits on Proof Paper (#216).
+test("at 1280 a Lead whose soft variant fails shows its sharp copy, with no loading state", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await page.route("**/media/e2e-soft/*.svg", (route) =>
+    new URL(route.request().url()).pathname.endsWith("lead-1600.svg")
+      ? route.fulfill({ contentType: "image/svg+xml", body: flat("#20a040") })
+      : route.fulfill({ status: 404, body: "" }),
+  );
+  const variant = (width: number) => ({
+    url: `/media/e2e-soft/lead-${width}.svg`,
+    width,
+    height: (width * 5) / 8,
+  });
+  await openGrid(page, "image", false, "M", {
+    lead: {
+      media_url: "/media/e2e-soft/lead-1600.svg",
+      media_variants: [variant(320), variant(640), variant(1600)],
+    },
+  });
+  await page.keyboard.press("i");
+  const sharp = page.locator(".lb-frame .lb-sharp");
+  await expect(sharp).toHaveJSProperty("complete", true);
+  await expect.poll(() => shown(page)).toBe("second");
+  await expect(page.locator(".lb-frame .lb-progress")).toHaveCount(0);
+  await expect(page.locator(".lb-failure")).toHaveCount(0);
+  await expect
+    .poll(() =>
+      sharp.evaluate((element) => getComputedStyle(element).backgroundColor),
+    )
+    .toBe(proofPaper);
+});
+
+// A decode that rejects on an image that has loaded still ends the loading
+// state: the browser draws what it loaded (#216).
+test("at 1280 an image whose decode rejects after it loads leaves the loading state", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  const path = "/media/e2e-peek/undecodable.svg";
+  await page.route(`**${path}`, (route) =>
+    route.fulfill({ contentType: "image/svg+xml", body: flat("#20a040") }),
+  );
+  // The frame's own image only: the Peek's other reads of it decode as usual.
+  await page.addInitScript((path) => {
+    const decode = HTMLImageElement.prototype.decode;
+    HTMLImageElement.prototype.decode = function () {
+      if (this.closest(".lb-frame") && this.src.endsWith(path))
+        return Promise.reject(new DOMException("", "EncodingError"));
+      return decode.call(this);
+    };
+  }, path);
+  await openGrid(page, "body", false, "M", {
+    body: `<p>Article body</p><img src="${path}" width="1600" height="1000" alt="Undecodable">`,
+  });
+  await page.keyboard.press("i");
+  await expect(page.locator(".lb-frame .lb-image")).toHaveJSProperty(
+    "complete",
+    true,
+  );
+  await expect.poll(() => shown(page)).toBe("second");
+  await expect(page.locator(".lb-frame .lb-progress")).toHaveCount(0);
 });
 
 // A caption that is one long URL wraps inside the caption, rather than being

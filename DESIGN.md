@@ -12,6 +12,7 @@ colors:
   alarm: "#ff5f6d"
   alarm-deep: "#bb2c39"
   darkroom: "#0b0c0e"
+  darkroom-base: "#060708"
   darkroom-sunken: "#101113"
   darkroom-raised: "#17181a"
   darkroom-hover: "#1f2124"
@@ -196,7 +197,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 - **Alarm** (`alarm`): errors, and an Item about to Expire. On Proof Paper it deepens to `alarm-deep`, deep enough for small error text: 4.99:1 on the page, 4.51:1 on sunken wells, 5.95:1 on white. It's rare by design.
 
 ### Neutral
-- **Darkroom** (`darkroom`): the dark page, and the chrome in the dark theme. Tonal steps lift from it for wells (`darkroom-sunken`), cells and controls (`darkroom-raised`), hover (`darkroom-hover`) and selection (`darkroom-selected`).
+- **Darkroom** (`darkroom`): the dark page, and the chrome in the dark theme. Tonal steps lift from it for wells (`darkroom-sunken`), cells and controls (`darkroom-raised`), hover (`darkroom-hover`) and selection (`darkroom-selected`). **Darkroom Base** (`darkroom-base`), a step below it, is the opaque base the image and video Peek sit on (The Dark Frame Rule).
 - **Chrome on Paper** (`chrome-on-paper`): the grid header and the desktop reader header in the light theme. They stay dark over Proof Paper; the phone reader's bars are page material instead (The Dark Frame Rule).
 - **Print White → Print Disabled** (`print-white`, `print-grey`, `print-mid`, `print-faint`, `print-disabled`): a five-step text ladder on dark. White is for titles; grey and mid are for summaries, metadata and Read titles; faint is for quiet labels.
 - **Proof Paper** (`proof-paper`): the light-theme page, warm off-white. Cells and sheets sit on `proof-paper-raised` (white), and wells use `proof-paper-sunken`.
@@ -206,7 +207,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 ### Named Rules
 **The Grease Pencil Rule.** Marker Lime marks state and nothing else: unread, active, focused, or the one primary action. If removing the lime would lose no information, it doesn't belong there.
 
-**The Dark Frame Rule.** The grid header, the desktop reader header, the Peek, media scrims, cell labels and controls over images, and the Dock stay dark in both themes. The image Peek and the video Peek sit on an opaque Darkroom base (`--lb-scrim`, #060708), so nothing of the page shows through and they composite the same pixels in both themes. Only the page and the surfaces that sit on it follow the theme. The one exception is the phone reader: its nav bar, toolbar and More sheet are page material, translucent over the article, so a light article reads as one sheet of paper from edge to edge. In the installed app the status bar takes its tint from that material.
+**The Dark Frame Rule.** The grid header, the desktop reader header, the Peek, media scrims, cell labels and controls over images, and the Dock stay dark in both themes. The image Peek and the video Peek sit on an opaque Darkroom Base (`darkroom-base`, `--lb-scrim`), so nothing of the page shows through and they composite the same pixels in both themes. Only the page and the surfaces that sit on it follow the theme. The one exception is the phone reader: its nav bar, toolbar and More sheet are page material, translucent over the article, so a light article reads as one sheet of paper from edge to edge. In the installed app the status bar takes its tint from that material.
 
 ## Typography
 

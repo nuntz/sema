@@ -34,7 +34,8 @@ import {
   panAbout,
 } from "./lightbox-set";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
-import { PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
+import { createPeekHelp } from "./peek-help";
+import { PEEK_CLOSE_MS, PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
 import {
   beginSheetDrag,
   lightboxDragOffset,
@@ -109,24 +110,26 @@ export function Lightbox(props: {
   const [down, setDown] = createSignal(0);
   const [idle, setIdle] = createSignal(false);
   const [mapVisible, setMapVisible] = createSignal(true);
-  const [help, setHelp] = createSignal(false);
   // A clamped caption opens in full on a tap or click (#130).
   const [captionOpen, setCaptionOpen] = createSignal(false);
   const [previousCaption, setPreviousCaption] = createSignal("");
   const [loading, setLoading] = createSignal(false);
-  // Whether the frame's image for the current Member has decoded, or its own
+  // Whether the frame's copy of the current image has decoded, or its own
   // element already had, as a grid lead has: until then the frame shows its
-  // loading state, never the previous Member's image (#216).
-  const [decodedMember, setDecodedMember] = createSignal<LightboxImage>();
+  // loading state, never the previous image (#216).
+  const [decodedImage, setDecodedImage] = createSignal<LightboxImage>();
+  const [sharp, setSharp] = createSignal("");
+  // A loaded sharper copy stands in for the shown image, which may have
+  // failed (#216).
   const shownReady = () => {
-    const member = current();
+    const shown = current();
     return Boolean(
-      member &&
-        (decodedMember() === member ||
-          (member.element.complete && member.element.naturalWidth)),
+      shown &&
+        (decodedImage() === shown ||
+          sharp() ||
+          (shown.element.complete && shown.element.naturalWidth)),
     );
   };
-  const [sharp, setSharp] = createSignal("");
   const [failed, setFailed] = createSignal(false);
   // The shown image failed to load: the Peek fails with it unless a sharper
   // copy is still loading or has loaded (#131).
@@ -202,13 +205,13 @@ export function Lightbox(props: {
   };
   // A filmstrip tile draws the Lead's smallest variant; body images have none
   // (#216).
-  const tileSource = (member: LightboxImage) =>
+  const tileSource = (image: LightboxImage) =>
     responsiveMediaSource(
-      { media_url: member.src, media_variants: member.variants },
+      { media_url: image.src, media_variants: image.variants },
       44,
       undefined,
       devicePixelRatio,
-    ).src ?? member.src;
+    ).src ?? image.src;
   // A tile gets its source once it scrolls into the strip's view: a lazy
   // image's own margin would fetch a long strip whole (#216).
   let tileObserver: IntersectionObserver | undefined;
@@ -350,27 +353,12 @@ export function Lightbox(props: {
     const member = current();
     if (member) window.open(member.src, "_blank", "noopener,noreferrer");
   };
-  // Opening the ? card focuses its close button; closing it hands focus back
-  // to the control that had it, or to Close when that control has gone.
-  let helpReturn: HTMLElement | undefined;
-  let helpClose: HTMLButtonElement | undefined;
-  const showHelp = (open: boolean) => {
-    if (open === help()) return;
-    if (open) {
-      const active = document.activeElement;
-      helpReturn =
-        active instanceof HTMLElement && dialog.contains(active)
-          ? active
-          : undefined;
-      setHelp(true);
-      if (helpClose) focusQuietly(helpClose);
-      return;
-    }
-    setHelp(false);
-    const target = helpReturn?.isConnected ? helpReturn : closeButton;
-    helpReturn = undefined;
-    focusQuietly(target);
-  };
+  // Closing the ? card hands focus back to the control that had it, or to
+  // Close when that control has gone.
+  const help = createPeekHelp({
+    dialog: () => dialog,
+    fallback: () => closeButton,
+  });
   // Leaves once: marks the Peek closing, runs this way out's motion, then
   // hands the keyboard back. False when it is already leaving.
   const leave = (motion?: () => void) => {
@@ -388,7 +376,13 @@ export function Lightbox(props: {
       return;
     }
     leave(() => {
-      const duration = reduced() ? (dismiss ? 0 : 90) : dismiss ? 200 : 140;
+      const duration = reduced()
+        ? dismiss
+          ? 0
+          : 90
+        : dismiss
+          ? 200
+          : PEEK_CLOSE_MS;
       const destination = origin.getBoundingClientRect();
       const visible = frame.getBoundingClientRect();
       const startTransform = `translate(${visible.left - rect().left}px, ${visible.top - rect().top}px) scale(${visible.width / rect().width}, ${visible.height / rect().height})`;
@@ -498,11 +492,11 @@ export function Lightbox(props: {
   // The current image and one neighbour on each side load; the rest wait,
   // lazy, until the Peek reaches them (#216).
   createEffect(() => {
-    for (const member of props.images.slice(
+    for (const image of props.images.slice(
       Math.max(0, index() - 1),
       index() + 2,
     ))
-      if (member.element.loading !== "eager") member.element.loading = "eager";
+      if (image.element.loading !== "eager") image.element.loading = "eager";
   });
   createEffect(() => {
     const member = current();
@@ -559,30 +553,40 @@ export function Lightbox(props: {
       setLoading(false);
       // An element without a source, as a grid image with loading off, has
       // nothing to decode: the shown image reports its own load.
+      const element = member.element;
       if (
         !naturalWidth &&
-        (member.element.currentSrc || member.element.getAttribute("src"))
+        (element.currentSrc || element.getAttribute("src"))
       ) {
-        void member.element.decode().then(
-          () => {
-            if (!cancelled) {
-              // Detached grid images may initially have only fallback geometry.
-              if (
-                !member.element.isConnected &&
-                !(member.width && member.height)
-              )
-                setRect(fitImage(member));
-              setNativeFrom(member.element);
-              prefetch();
-            }
-          },
-          () => {
-            if (!cancelled) {
-              setFailed(true);
-              prefetch();
-            }
-          },
-        );
+        // A lazy body image made eager above starts loading only now, and
+        // its decode rejects until it has: wait for its load (#216).
+        const loaded = new Promise<void>((resolve, reject) => {
+          if (element.complete) return resolve();
+          element.addEventListener("load", () => resolve(), { once: true });
+          element.addEventListener("error", () => reject(), { once: true });
+        });
+        void loaded
+          .then(() => element.decode())
+          .then(
+            () => {
+              if (!cancelled) {
+                // Detached grid images may initially have only fallback geometry.
+                if (
+                  !member.element.isConnected &&
+                  !(member.width && member.height)
+                )
+                  setRect(fitImage(member));
+                setNativeFrom(member.element);
+                prefetch();
+              }
+            },
+            () => {
+              if (!cancelled) {
+                setFailed(true);
+                prefetch();
+              }
+            },
+          );
       } else prefetch();
     }
     onCleanup(() => {
@@ -627,7 +631,7 @@ export function Lightbox(props: {
     switch (command) {
       case "close":
         // The ? card is part of the Peek, so Escape closes it first.
-        if (help() && event.key === "Escape") showHelp(false);
+        if (help.open() && event.key === "Escape") help.show(false);
         else close();
         break;
       case "next":
@@ -652,7 +656,7 @@ export function Lightbox(props: {
         openOriginal();
         break;
       case "help":
-        showHelp(!help());
+        help.show(!help.open());
         break;
       case "tab": {
         const controls = Array.from(
@@ -907,8 +911,12 @@ export function Lightbox(props: {
       const drag = beginSheetDrag("touch", previous.y, previous.time, 0);
       if (
         drag &&
-        (shouldDismissLightbox(drag, event.clientY, performance.now()) ||
-          previous.base.down + event.clientY - previous.y >= 120)
+        shouldDismissLightbox(
+          drag,
+          event.clientY,
+          performance.now(),
+          previous.base.down,
+        )
       ) {
         close(true);
         return;
@@ -1045,7 +1053,7 @@ export function Lightbox(props: {
               </div>
             }
           >
-            {/* One image per Member: a reused one keeps drawing the previous
+            {/* One <img> per image: a reused one keeps drawing the previous
                 image until the next loads (#216). */}
             <Show when={current()} keyed>
               {(member) => (
@@ -1059,12 +1067,10 @@ export function Lightbox(props: {
                   onLoad={(event) => {
                     const image = event.currentTarget;
                     if (!sharp()) setNativeFrom(image);
-                    void image.decode().then(
-                      () => {
-                        setDecodedMember(member);
-                      },
-                      () => {},
-                    );
+                    // A decode that rejects after the load still draws
+                    // what loaded, so either way the image is shown.
+                    const decoded = () => setDecodedImage(member);
+                    void image.decode().then(decoded, decoded);
                   }}
                   onError={() => setShownBroken(true)}
                 />
@@ -1143,11 +1149,15 @@ export function Lightbox(props: {
               </span>
             </Show>
             <Show when={zoom() > 1 && (!phone() || props.images.length === 1)}>
-              <span
-                class="lb-ratio"
-                aria-hidden={props.images.length > 1 || undefined}
-              >
+              <span class="lb-ratio" aria-hidden="true">
                 {ratio()}
+              </span>
+            </Show>
+            <Show when={props.images.length === 1}>
+              {/* A single image has no counter, so its zoom speaks here, in
+                  the counter's words (#218). */}
+              <span class="sr-only" aria-live="polite" aria-atomic="true">
+                {zoom() > 1 ? ratio() : ""}
               </span>
             </Show>
           </div>
@@ -1339,47 +1349,20 @@ export function Lightbox(props: {
             />
           </div>
         </Show>
-        <Show when={help()}>
-          <section class="lb-help" aria-label="Image keyboard help">
-            <header>
-              {/* An empty set is still loading, so it has no count yet (#131). */}
-              <span>
-                {props.images.length
-                  ? `IMAGE · ${index() + 1} OF ${props.images.length}`
-                  : "IMAGE · LOADING"}
-              </span>
-              <button
-                ref={helpClose}
-                type="button"
-                class="lb-control has-tooltip"
-                aria-label="Close image keyboard help"
-                onClick={() => showHelp(false)}
-              >
-                <Icon name="close" />
-                <TooltipBubble name="Close" shortcut="Esc" visualOnly />
-              </button>
-            </header>
-            {/* A description list, so each key is read with its action (#218). */}
-            <dl>
-              <For
-                each={
-                  props.onOpenReader
-                    ? [...lightboxBindings, peekFlipBinding]
-                    : lightboxBindings
-                }
-              >
-                {([key, label]) => (
-                  <div>
-                    <dt>
-                      <kbd>{key}</kbd>
-                    </dt>
-                    <dd>{label}</dd>
-                  </div>
-                )}
-              </For>
-            </dl>
-          </section>
-        </Show>
+        <help.Card
+          label="Image keyboard help"
+          heading={
+            // An empty set is still loading, so it has no count yet (#131).
+            props.images.length
+              ? `IMAGE · ${index() + 1} OF ${props.images.length}`
+              : "IMAGE · LOADING"
+          }
+          bindings={
+            props.onOpenReader
+              ? [...lightboxBindings, peekFlipBinding]
+              : lightboxBindings
+          }
+        />
       </div>
     </Portal>
   );

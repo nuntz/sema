@@ -1,9 +1,48 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+
+/** A colour's WCAG relative luminance, from its 0–255 red, green and blue. */
+export function luminance(rgb: number[]) {
+  const [r, g, b] = rgb.map((channel) => {
+    const c = channel / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** The WCAG contrast ratio between two colours, from their 0–255 channels. */
+export function contrast(first: number[], second: number[]) {
+  const [light, dark] = [luminance(first), luminance(second)].sort(
+    (a, b) => b - a,
+  );
+  return (light + 0.05) / (dark + 0.05);
+}
+
+/** The RGBA bytes of each PNG, as page.screenshot gives them, decoded in the
+ * page, which has a PNG decoder. */
+export function screenshotPixels(page: Page, ...pngs: Buffer[]) {
+  return page.evaluate(
+    (all) =>
+      Promise.all(
+        all.map(async (data) => {
+          const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+          const bitmap = await createImageBitmap(new Blob([bytes]));
+          const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+          const context = canvas.getContext("2d");
+          context?.drawImage(bitmap, 0, 0);
+          return (
+            context?.getImageData(0, 0, bitmap.width, bitmap.height).data ??
+            new Uint8ClampedArray()
+          );
+        }),
+      ),
+    pngs.map((png) => png.toString("base64")),
+  );
+}
 
 /** How far an element's text stands off the nearest opaque surface behind
  * it, as a WCAG contrast ratio, with every ancestor's opacity applied. */
-export function textContrast(locator: Locator) {
-  return locator.evaluate((element) => {
+export async function textContrast(locator: Locator) {
+  const { text, surface } = await locator.evaluate((element) => {
     const rgb = (value: string) => (value.match(/[\d.]+/g) ?? []).map(Number);
     let alpha = 1;
     for (let node: Element | null = element; node; node = node.parentElement)
@@ -20,18 +59,9 @@ export function textContrast(locator: Locator) {
     const text = [r, g, b].map(
       (channel, index) => channel * alpha + surface[index] * (1 - alpha),
     );
-    const luminance = (color: number[]) => {
-      const [lr, lg, lb] = color.map((channel) => {
-        const c = channel / 255;
-        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-      });
-      return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
-    };
-    const [light, dark] = [luminance(text), luminance(surface)].sort(
-      (a, b) => b - a,
-    );
-    return (light + 0.05) / (dark + 0.05);
+    return { text, surface };
   });
+  return contrast(text, surface);
 }
 
 /** The worst WCAG contrast of an element's text over what composites behind
@@ -67,36 +97,15 @@ export async function paintedTextContrast(locator: Locator) {
   await locator.evaluate((element) =>
     (element as HTMLElement).style.removeProperty("color"),
   );
-  return page.evaluate(
-    async ({ data, color, alpha }) => {
-      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-      const bitmap = await createImageBitmap(new Blob([bytes]));
-      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-      const context = canvas.getContext("2d");
-      context?.drawImage(bitmap, 0, 0);
-      const pixels =
-        context?.getImageData(0, 0, bitmap.width, bitmap.height).data ?? [];
-      const text = (color.match(/[\d.]+/g) ?? []).map(Number);
-      const luminance = (rgb: number[]) => {
-        const [lr, lg, lb] = rgb.map((channel) => {
-          const c = channel / 255;
-          return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-        });
-        return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
-      };
-      let worst = Infinity;
-      for (let i = 0; i < pixels.length; i += 4) {
-        const surface = [pixels[i], pixels[i + 1], pixels[i + 2]];
-        const ink = surface.map(
-          (channel, c) => text[c] * alpha + channel * (1 - alpha),
-        );
-        const [light, dark] = [luminance(ink), luminance(surface)].sort(
-          (a, b) => b - a,
-        );
-        worst = Math.min(worst, (light + 0.05) / (dark + 0.05));
-      }
-      return worst;
-    },
-    { data: png.toString("base64"), color, alpha },
-  );
+  const [pixels] = await screenshotPixels(page, png);
+  const text = (color.match(/[\d.]+/g) ?? []).map(Number);
+  let worst = Infinity;
+  for (let i = 0; i < pixels.length; i += 4) {
+    const surface = [pixels[i], pixels[i + 1], pixels[i + 2]];
+    const ink = surface.map(
+      (channel, c) => text[c] * alpha + channel * (1 - alpha),
+    );
+    worst = Math.min(worst, contrast(ink, surface));
+  }
+  return worst;
 }
