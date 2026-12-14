@@ -1,4 +1,4 @@
-export const lightboxBindings = [
+export const lightboxBindings: readonly (readonly [string, string])[] = [
   ["← / k · → / j", "Previous / next image"],
   ["Escape / i", "Close Peek"],
   ["z", "Toggle fit / 1:1"],

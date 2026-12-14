@@ -34,6 +34,7 @@ import {
   panAbout,
 } from "./lightbox-set";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
+import { createPeekHelp } from "./peek-help";
 import { PEEK_CLOSE_MS, PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
 import {
   beginSheetDrag,
@@ -109,7 +110,6 @@ export function Lightbox(props: {
   const [down, setDown] = createSignal(0);
   const [idle, setIdle] = createSignal(false);
   const [mapVisible, setMapVisible] = createSignal(true);
-  const [help, setHelp] = createSignal(false);
   // A clamped caption opens in full on a tap or click (#130).
   const [captionOpen, setCaptionOpen] = createSignal(false);
   const [previousCaption, setPreviousCaption] = createSignal("");
@@ -353,27 +353,12 @@ export function Lightbox(props: {
     const member = current();
     if (member) window.open(member.src, "_blank", "noopener,noreferrer");
   };
-  // Opening the ? card focuses its close button; closing it hands focus back
-  // to the control that had it, or to Close when that control has gone.
-  let helpReturn: HTMLElement | undefined;
-  let helpClose: HTMLButtonElement | undefined;
-  const showHelp = (open: boolean) => {
-    if (open === help()) return;
-    if (open) {
-      const active = document.activeElement;
-      helpReturn =
-        active instanceof HTMLElement && dialog.contains(active)
-          ? active
-          : undefined;
-      setHelp(true);
-      if (helpClose) focusQuietly(helpClose);
-      return;
-    }
-    setHelp(false);
-    const target = helpReturn?.isConnected ? helpReturn : closeButton;
-    helpReturn = undefined;
-    focusQuietly(target);
-  };
+  // Closing the ? card hands focus back to the control that had it, or to
+  // Close when that control has gone.
+  const help = createPeekHelp({
+    dialog: () => dialog,
+    fallback: () => closeButton,
+  });
   // Leaves once: marks the Peek closing, runs this way out's motion, then
   // hands the keyboard back. False when it is already leaving.
   const leave = (motion?: () => void) => {
@@ -646,7 +631,7 @@ export function Lightbox(props: {
     switch (command) {
       case "close":
         // The ? card is part of the Peek, so Escape closes it first.
-        if (help() && event.key === "Escape") showHelp(false);
+        if (help.open() && event.key === "Escape") help.show(false);
         else close();
         break;
       case "next":
@@ -671,7 +656,7 @@ export function Lightbox(props: {
         openOriginal();
         break;
       case "help":
-        showHelp(!help());
+        help.show(!help.open());
         break;
       case "tab": {
         const controls = Array.from(
@@ -1364,47 +1349,20 @@ export function Lightbox(props: {
             />
           </div>
         </Show>
-        <Show when={help()}>
-          <section class="lb-help" aria-label="Image keyboard help">
-            <header>
-              {/* An empty set is still loading, so it has no count yet (#131). */}
-              <span>
-                {props.images.length
-                  ? `IMAGE · ${index() + 1} OF ${props.images.length}`
-                  : "IMAGE · LOADING"}
-              </span>
-              <button
-                ref={helpClose}
-                type="button"
-                class="lb-control has-tooltip"
-                aria-label="Close image keyboard help"
-                onClick={() => showHelp(false)}
-              >
-                <Icon name="close" />
-                <TooltipBubble name="Close" shortcut="Esc" visualOnly />
-              </button>
-            </header>
-            {/* A description list, so each key is read with its action (#218). */}
-            <dl>
-              <For
-                each={
-                  props.onOpenReader
-                    ? [...lightboxBindings, peekFlipBinding]
-                    : lightboxBindings
-                }
-              >
-                {([key, label]) => (
-                  <div>
-                    <dt>
-                      <kbd>{key}</kbd>
-                    </dt>
-                    <dd>{label}</dd>
-                  </div>
-                )}
-              </For>
-            </dl>
-          </section>
-        </Show>
+        <help.Card
+          label="Image keyboard help"
+          heading={
+            // An empty set is still loading, so it has no count yet (#131).
+            props.images.length
+              ? `IMAGE · ${index() + 1} OF ${props.images.length}`
+              : "IMAGE · LOADING"
+          }
+          bindings={
+            props.onOpenReader
+              ? [...lightboxBindings, peekFlipBinding]
+              : lightboxBindings
+          }
+        />
       </div>
     </Portal>
   );
