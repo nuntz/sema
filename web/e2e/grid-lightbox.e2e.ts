@@ -431,6 +431,35 @@ test("a key opens the reader's Peek in place", async ({ page }) => {
   await hold(false);
 });
 
+// A closing Peek hands the page back whole: as it goes live, the Peek stops
+// holding focus, so a Tab during the fly-back stays where it lands and is
+// never pulled back to Close (#212).
+test("a Tab out of the image Peek during its fly-back stays out, and the close returns focus to the cell", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  const { cell } = await openGrid(page);
+  await cell.getByRole("button", { name: "View images", exact: true }).click();
+  const overlay = page.locator(".lb-overlay");
+  await animationsFinished(page.locator(".lb-frame"));
+  const hold = await animationTimeline(page);
+  await hold(true);
+  await page.getByRole("button", { name: "Close Peek", exact: true }).click();
+  await expect(overlay).toBeVisible();
+  // Shift+Tab from the Peek's first control leaves it for the page.
+  await page
+    .getByRole("button", { name: "Previous image", exact: true })
+    .focus();
+  await page.keyboard.press("Shift+Tab");
+  const focusInPeek = () =>
+    page.evaluate(() => !!document.activeElement?.closest(".lb-overlay"));
+  await expect.poll(focusInPeek).toBe(false);
+  await expect(overlay).toBeVisible();
+  await hold(false);
+  await expect(overlay).toHaveCount(0);
+  await expect(cell.locator(".cell-main")).toBeFocused();
+});
+
 // `z` zooms in place for a key, and a pointer's zoom keeps its transition
 // (#135). The timeline is held, so a transition a key started would hold the
 // frame at its fitted size, and stay listed, for as long as the polls run.
