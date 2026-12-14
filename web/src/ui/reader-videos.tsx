@@ -56,6 +56,7 @@ export function mountReaderVideos(
           >
             <VideoPlayer
               videoID={videoID}
+              title={link.title || "YouTube video"}
               start={0}
               tabbable={false}
               onOriginal={callbacks.onPlay}

@@ -15,6 +15,8 @@ const failureMessage: Record<VideoFailure, string> = {
 
 export function VideoPlayer(props: {
   videoID: string;
+  /** Names the player: see `PlayerOptions.title`. */
+  title: string;
   start: number;
   tabbable?: boolean;
   onReady?(player: Player): void;
@@ -26,6 +28,7 @@ export function VideoPlayer(props: {
   onMount(() => {
     const player = createVideoPlayer(host, {
       videoID: props.videoID,
+      title: props.title,
       start: props.start,
       tabbable: props.tabbable,
       onState: (state) => props.onState?.(state),

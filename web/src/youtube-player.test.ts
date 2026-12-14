@@ -41,6 +41,7 @@ function setup(start = 0, tabbable?: boolean) {
   const host = { append: vi.fn() } as unknown as HTMLElement;
   const player = createVideoPlayer(host, {
     videoID: "dQw4w9WgXcQ",
+    title: "Item title",
     start,
     tabbable,
     onFailure,
@@ -215,6 +216,7 @@ it("fails as offline without loading when it starts offline", async () => {
   });
   createVideoPlayer({ append } as unknown as HTMLElement, {
     videoID: "dQw4w9WgXcQ",
+    title: "Item title",
     start: 0,
     onFailure,
     onState: vi.fn(),
