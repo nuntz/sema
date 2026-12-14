@@ -325,3 +325,49 @@ for (const width of [390, 1280]) {
     await expect(player).toHaveAttribute("data-state-log", /^3,1(,|$)/);
   });
 }
+
+// On touch a tap's mousedown, mouseup and click run in one task, so a tap on
+// a cell beside an empty Search closes Search before the cell opens its
+// reader: the reader is the only Overlay, with the keys and Back (#212).
+test.describe("at 390px by touch", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("a tap on a cell's title beside an empty Search closes Search before the reader opens", async ({
+    page,
+  }) => {
+    await openGrid(page, "image", false, "M", { second: "article" });
+    await page.keyboard.press("/");
+    await expect(searchInput(page)).toBeFocused();
+    const cell = page.locator('[data-item-id="other"]');
+    const [mainBox, titleBox] = await Promise.all([
+      cell.locator(".cell-main").boundingBox(),
+      cell.locator(".cell-copy h2").boundingBox(),
+    ]);
+    if (!mainBox || !titleBox) throw new Error("Missing cell bounds");
+    await cell.locator(".cell-main").tap({
+      position: {
+        x: titleBox.x - mainBox.x + 4,
+        y: titleBox.y - mainBox.y + 4,
+      },
+    });
+    const reader = openReader(page);
+    await expect(reader).toHaveAttribute("aria-label", "Other article");
+    await expect(page.locator(".search-field")).toHaveCount(0);
+    await expect
+      .poll(() => page.evaluate(() => history.state?.sema ?? "none"))
+      .toBe("reader");
+    // The reader's keys act: ? opens the keyboard help over it.
+    await page.keyboard.press("?");
+    const help = page.getByRole("dialog", { name: "Keyboard", exact: true });
+    await expect(help).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(help).toHaveCount(0);
+    // One Back closes the reader, and Search stays closed.
+    await page.goBack();
+    await expect(page.locator(".reader")).toHaveCount(0);
+    await expect(page.locator(".search-field")).toHaveCount(0);
+    await expect
+      .poll(() => page.evaluate(() => history.state?.sema ?? "none"))
+      .toBe("none");
+  });
+});

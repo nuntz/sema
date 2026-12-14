@@ -158,7 +158,8 @@ export function Lightbox(props: {
   // A pointer's fly-back to the cell, which ends the Peek when it lands.
   let flight: Animation | undefined;
   // Lifted as the Peek leaves, so what it hands the page to, a Flip's
-  // reader, never mounts inert (#218).
+  // reader, never mounts inert (#218), and with the inert goes the hold on
+  // focus, or a Tab into the live page would be pulled back to Close (#212).
   let liftInert = () => {};
   let swipeTimer = 0;
   let captionTimer = 0;
@@ -563,9 +564,11 @@ export function Lightbox(props: {
         (element.currentSrc || element.getAttribute("src"))
       ) {
         // A lazy body image made eager above starts loading only now, and
-        // its decode rejects until it has: wait for its load (#216).
+        // its decode rejects until it has: wait for its load (#216). One
+        // already complete with no size has failed to load (#212).
         const loaded = new Promise<void>((resolve, reject) => {
-          if (element.complete) return resolve();
+          if (element.complete)
+            return element.naturalWidth ? resolve() : reject();
           element.addEventListener("load", () => resolve(), { once: true });
           element.addEventListener("error", () => reject(), { once: true });
         });
@@ -687,7 +690,7 @@ export function Lightbox(props: {
   onMount(() => {
     opened = true;
     // The notice stack stays live, so a toast shows and is spoken (#218).
-    liftInert = inertOutside(dialog);
+    const liftPageInert = inertOutside(dialog);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     pushOverlay("lightbox", () => close());
@@ -697,6 +700,10 @@ export function Lightbox(props: {
       if (!dialog.contains(event.target as Node)) focusQuietly(closeButton);
     };
     document.addEventListener("focusin", keepFocus);
+    liftInert = () => {
+      document.removeEventListener("focusin", keepFocus);
+      liftPageInert();
+    };
     focusQuietly(closeButton);
     wake();
     const measure = () => {
@@ -749,7 +756,6 @@ export function Lightbox(props: {
     onCleanup(() => {
       resize?.disconnect();
       window.removeEventListener("keydown", onKey, true);
-      document.removeEventListener("focusin", keepFocus);
       closeOverlay("lightbox");
       clearTimeout(idleTimer);
       clearTimeout(mapTimer);
