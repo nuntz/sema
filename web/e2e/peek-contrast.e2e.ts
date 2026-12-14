@@ -118,7 +118,9 @@ for (const [name, content] of Object.entries(images)) {
     await expect(page.locator(".lb-image[data-decoded]")).toBeVisible();
     await page.keyboard.press("z");
     await expect(overlay).toHaveAttribute("data-zoom", "");
-    await animationsFinished(overlay, { subtree: true });
+    // The image and both bars have landed; the minimap's fade is not theirs.
+    for (const part of [".lb-frame", ".lb-top", ".lb-caption"])
+      await animationsFinished(page.locator(part), { subtree: true });
     // The image fills the view, so it lies behind both bars.
     await expect
       .poll(async () => {
@@ -128,10 +130,12 @@ for (const [name, content] of Object.entries(images)) {
         );
       })
       .toBe(true);
-    // Awake: a pointer moving keeps the bars from idling away.
+    // Awake: a pointer moving brings the bars back for 3s, and they land
+    // within that even at a tenth of their speed.
     await page.mouse.move(640, 400);
     await page.mouse.move(650, 410);
     await expect(overlay).not.toHaveAttribute("data-idle", "");
+    await animationsFinished(page.locator(".lb-top"));
     const caption = await paintedTextContrast(page.locator("#lb-caption"));
     const ratio = await paintedTextContrast(page.locator(".lb-ratio"));
     await expect(overlay).not.toHaveAttribute("data-idle", "");
