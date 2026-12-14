@@ -1534,10 +1534,12 @@ export function App(props: {
 
   // The Docked player hands the keys back as the pointer leaves it; beside
   // Feeds, or a Search kept open by its query, that Overlay takes them again
-  // (#221, #212).
-  const returnFocusToOverlay = () => {
+  // (#221, #212). Only a mouse gives Search's field focus back: a finger
+  // lifting would raise the on-screen keyboard unasked.
+  const returnFocusToOverlay = (pointerType: string) => {
     const owner = keyboard().owner;
-    if (owner === "search" || owner === "feeds") returnFocusToKeys();
+    if (owner === "feeds" || (owner === "search" && pointerType === "mouse"))
+      returnFocusToKeys();
   };
 
   // Overlays cover the Dock, except those that act as pages beside it; so

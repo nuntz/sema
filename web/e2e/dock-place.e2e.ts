@@ -312,6 +312,33 @@ test("beside a Search holding a query, once the pointer leaves the Docked player
 test.describe("touch", () => {
   test.use({ hasTouch: true });
 
+  test("at 1280 beside Settings & Feeds, a tap on the Dock's strip after one in the player gives Feeds the keys again", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await stubYouTube(page, { controls: true });
+    await openGrid(page, "youtube");
+    await dockFromPeek(page);
+    await page.getByRole("button", { name: "Feeds & settings" }).click();
+    const feeds = page.locator(".feeds-view");
+    await expect(feeds).toBeVisible();
+    await page
+      .frameLocator(".video-stage iframe")
+      .getByRole("button", { name: "Mute" })
+      .tap();
+    await expect(player(page)).toBeFocused();
+    await docked(page)
+      .locator(".video-dock-strip")
+      .tap({
+        position: { x: 8, y: 8 },
+      });
+    await expect
+      .poll(() =>
+        feeds.evaluate((element) => element.contains(document.activeElement)),
+      )
+      .toBe(true);
+  });
+
   test("at 1280 beside a Search holding a query, a tap on the Dock's strip after one in the player blurs the player and leaves Search's field unfocused", async ({
     page,
   }) => {

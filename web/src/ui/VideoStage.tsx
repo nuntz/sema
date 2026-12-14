@@ -51,7 +51,7 @@ export function VideoStage(props: {
   /** The stage has gone and dropped focus to the page (#134). */
   onLeave(): void;
   /** The Docked player has handed the keys back to the page (#221). */
-  onRelease(): void;
+  onRelease(pointerType: string): void;
   onFlip(item: Item): void;
   onOriginal(item: Item): void;
 }) {
@@ -89,7 +89,7 @@ function Stage(props: {
   origin(): HTMLElement | undefined;
   onExpand(): void;
   onLeave(): void;
-  onRelease(): void;
+  onRelease(pointerType: string): void;
   onFlip(): void;
   onOriginal(): void;
 }) {
@@ -289,9 +289,7 @@ function Stage(props: {
     const visibility = () =>
       props.dock.setVisible(document.visibilityState !== "hidden");
     // YouTube's controls keep every key once used; leaving the Dock hands
-    // the keyboard back to the grid, reader or Overlay beside it. Only a
-    // mouse hands focus on: a finger lifting would raise the keyboard of a
-    // Search field it never asked for (#212).
+    // the keyboard back to the grid, reader or Overlay beside it.
     const release = (event: PointerEvent) => {
       const active = document.activeElement;
       if (
@@ -301,7 +299,7 @@ function Stage(props: {
         stage.contains(active)
       ) {
         active.blur();
-        if (event.pointerType === "mouse") props.onRelease();
+        props.onRelease(event.pointerType);
       }
     };
     visibility();
