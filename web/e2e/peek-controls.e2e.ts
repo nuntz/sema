@@ -137,6 +137,38 @@ test("z at phone width takes a panorama to fill the height, as a double-tap does
     .toBe(Math.round(view));
 });
 
+// The decoded size follows the fit: once a resize refits the image, z stops
+// at its new 1:1, where the frame paints the image's own 3000px (#212).
+test("at 1280 z zooms a body image to 1:1 at its decoded size after the viewport narrows", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await routeSizedImages(page);
+  await openGrid(page, "body", false, "M", {
+    body: '<p>Article body</p><img src="/media/e2e/peek/3000x1500.svg" width="3000" height="1500" alt="Wide">',
+  });
+  await page.keyboard.press("i");
+  await expect
+    .poll(() =>
+      page
+        .locator(".lb-image")
+        .first()
+        .evaluate((image) => (image as HTMLImageElement).naturalWidth),
+    )
+    .toBe(3000);
+  const wide = (await frameBox(page)).width;
+  await page.setViewportSize({ width: 900, height: 844 });
+  await expect
+    .poll(async () => (await frameBox(page)).width)
+    .toBeLessThan(wide - 100);
+  await page.keyboard.press("z");
+  await expect(page.locator(".lb-overlay")).toHaveAttribute("data-zoom", "");
+  await expect
+    .poll(async () => Math.round((await frameBox(page)).width))
+    .toBe(3000);
+  await expect(page.locator(".lb-ratio")).toHaveText("1:1");
+});
+
 /** Hovers `control` and finds its Tooltip naming it and its key, drawn whole
  * inside the viewport and inside `within` when given. */
 async function expectTooltip(

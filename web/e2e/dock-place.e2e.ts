@@ -255,6 +255,57 @@ test("beside an empty Search, a click in the Docked player closes Search, and a 
     .toBe("none");
 });
 
+// The pointer leaving the Docked player blurs it, as YouTube's controls keep
+// every key once used; beside an Overlay that stays open, that Overlay takes
+// the keys back: Feeds' view, or a Search's field with a query (#221, #212).
+test("beside Settings & Feeds, once the pointer leaves the Docked player after a click in it, the arrow keys scroll Feeds again", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await stubYouTube(page, { controls: true });
+  await openGrid(page, "youtube");
+  await dockFromPeek(page);
+  await page.getByRole("button", { name: "Feeds & settings" }).click();
+  const feeds = page.locator(".feeds-view");
+  await expect(feeds).toBeVisible();
+  await page
+    .frameLocator(".video-stage iframe")
+    .getByRole("button", { name: "Mute" })
+    .click();
+  await expect(player(page)).toBeFocused();
+  await page.mouse.move(400, 400);
+  await expect
+    .poll(() =>
+      feeds.evaluate((element) => element.contains(document.activeElement)),
+    )
+    .toBe(true);
+  await page.keyboard.press("ArrowDown");
+  await expect
+    .poll(() => feeds.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0);
+});
+
+test("beside a Search holding a query, once the pointer leaves the Docked player after a click in it, Search's field has focus again", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await stubYouTube(page, { controls: true });
+  await openGrid(page, "youtube");
+  await dockFromPeek(page);
+  await page.keyboard.press("/");
+  await page.keyboard.type("rust");
+  await expect(searchField(page)).toBeFocused();
+  await page
+    .frameLocator(".video-stage iframe")
+    .getByRole("button", { name: "Mute" })
+    .click();
+  await expect(player(page)).toBeFocused();
+  await expect(page.locator(".search-field")).toBeVisible();
+  await page.mouse.move(400, 400);
+  await expect(searchField(page)).toBeFocused();
+  await expect(searchField(page)).toHaveValue("rust");
+});
+
 // The grid's end clears the Dock while Docked, so the finish card's action,
 // which sits at the grid's end, scrolls clear of the Dock even with the
 // notice stack lifting it, on short touch screens too (PD2-7).

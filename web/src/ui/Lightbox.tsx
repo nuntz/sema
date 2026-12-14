@@ -8,7 +8,6 @@ import {
   onCleanup,
   onMount,
   Show,
-  untrack,
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { Icon } from "../components/Icon";
@@ -43,6 +42,15 @@ import {
   lightboxDragStyle,
   shouldDismissLightbox,
 } from "./sheet-drag";
+
+/** Whether an image is an SVG, by its path or its data URL's type. */
+function isSvg(image: HTMLImageElement) {
+  const source = image.currentSrc || image.src;
+  return (
+    /^data:image\/svg\+xml[;,]/i.test(source) ||
+    new URL(source, location.href).pathname.toLowerCase().endsWith(".svg")
+  );
+}
 
 export function Lightbox(props: {
   /** Empty while an Item's set loads: the Peek shows its progress on an empty
@@ -96,10 +104,12 @@ export function Lightbox(props: {
   // A key zooms in place; a pointer's zoom, pan or swipe keeps the frame's
   // transition (#135).
   const [zoomInPlace, setZoomInPlace] = createSignal(false);
-  const [native, setNative] = createSignal(1);
-  // The zoom at which the shown image reaches its decoded size, at least 1.
+  // The shown image's decoded width, and the zoom at which it reaches it, at
+  // least 1, which follows the fit as a resize or the bars change it.
+  const [decodedWidth, setDecodedWidth] = createSignal(0);
+  const native = () => Math.max(1, decodedWidth() / rect().width);
   const setNativeFrom = (image: HTMLImageElement) =>
-    setNative(Math.max(1, image.naturalWidth / rect().width));
+    setDecodedWidth(image.naturalWidth);
   // The zoom as the bars name it: the phone gives the scale, the desktop
   // "1:1" at the decoded size.
   const ratio = () =>
@@ -487,8 +497,8 @@ export function Lightbox(props: {
       { defer: true },
     ),
   );
-  // A resize refits and reloads the member, but only a new member clears what
-  // its images did: the shown one stays broken, as its element doesn't reload.
+  // A resize only refits the member; a new member clears what its images
+  // did, while the shown one stays broken, as its element doesn't reload.
   createEffect(
     on(current, () => {
       setShownBroken(false);
@@ -515,9 +525,7 @@ export function Lightbox(props: {
       return;
     }
     const naturalWidth = member.element.naturalWidth;
-    // Untracked: an image with no natural size sets the rectangle once it
-    // loads, and a rerun for that would wait for it again, without end.
-    untrack(() => setNativeFrom(member.element));
+    setNativeFrom(member.element);
     const prefetch = () => {
       for (const neighbour of [
         props.images[index() - 1],
@@ -568,15 +576,14 @@ export function Lightbox(props: {
       ) {
         // A lazy body image made eager above starts loading only now, and
         // its decode rejects until it has: wait for its load (#216). One
-        // already complete with no size has failed to load if it won't
-        // decode; an SVG with only a viewBox has no size but decodes (#212).
+        // already complete with no size has failed to load, unless it is an
+        // SVG, which may have only a viewBox, and whose decode WebKit may
+        // reject: a broken one fails through the shown image's error (#212).
         const loaded = new Promise<void>((resolve, reject) => {
           if (element.complete)
-            return void element
-              .decode()
-              .then(resolve, () =>
-                element.naturalWidth ? resolve() : reject(),
-              );
+            return element.naturalWidth || isSvg(element)
+              ? resolve()
+              : reject();
           element.addEventListener("load", () => resolve(), { once: true });
           element.addEventListener("error", () => reject(), { once: true });
         });
