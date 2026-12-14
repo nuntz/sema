@@ -325,6 +325,86 @@ test("a paused Peek closes without a Dock", async ({ page }) => {
   await expect(stage(page)).toHaveCount(0);
 });
 
+// A paused video Peek closed by a pointer or a finger flies back to its cell
+// in 140ms, as the image Peek does, where it once vanished at once; a key
+// closes it in place (#220). A playing one still Docks, as the tests above
+// show. With the timeline held, the fly-back stays listed, and a key's close
+// that moved anything would still be on screen.
+async function closePausedPeek(page: Page, input: "mouse" | "key" | "touch") {
+  const { cell } = await openGrid(page, "youtube");
+  const layer = page.locator(".video-layer");
+  const hold = await animationTimeline(page);
+  // The stage's painted box against the cell's image it flies back to.
+  const offCell = () =>
+    page.evaluate(() => {
+      const stage = document.querySelector(".video-stage");
+      const origin = document.querySelector('[data-item-id="peek"] img');
+      if (!stage || !origin) return "missing the stage or the cell's image";
+      const box = stage.getBoundingClientRect();
+      const to = origin.getBoundingClientRect();
+      return [
+        box.left - to.left,
+        box.top - to.top,
+        box.width - to.width,
+        box.height - to.height,
+      ].map((value) => Math.abs(Math.round(value)) <= 2);
+    });
+  await page.keyboard.press("i");
+  await expect(player(page)).toHaveAttribute("data-state", "1");
+  await page.keyboard.press(" ");
+  await expect(player(page)).toHaveAttribute("data-state", "2");
+  await animationsFinished(stage(page));
+
+  await hold(true);
+  const close = page.getByRole("button", { name: "Close Peek" });
+  if (input === "key") {
+    await page.keyboard.press("Escape");
+    await expect(stage(page)).toHaveCount(0);
+  } else {
+    if (input === "touch") await close.tap();
+    else await close.click();
+    await expect
+      .poll(() =>
+        // A pointer on Close shows its Tooltip, which moves nothing (#219).
+        startedAnimations(layer, {
+          durations: true,
+          except: [".tooltip-bubble"],
+        }),
+      )
+      .toEqual([
+        "animate() on .video-scrim for 140ms",
+        "animate() on .video-stage for 140ms",
+      ]);
+    await expect(docked(page)).toHaveCount(0);
+    await seekAnimations(layer, 0.99);
+    await expect.poll(offCell).toEqual([true, true, true, true]);
+    await hold(false);
+    await expect(stage(page)).toHaveCount(0);
+  }
+  await hold(false);
+  await expect(cell.locator(".cell-main")).toBeFocused();
+}
+
+for (const input of ["mouse", "key"] as const)
+  test(`a paused video Peek closed by ${input === "key" ? "a key goes in place" : "a pointer flies back to its cell"}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 844 });
+    await stubYouTube(page);
+    await closePausedPeek(page, input);
+  });
+
+test.describe("on a phone's touch screen", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("a paused video Peek closed by a finger flies back to its cell", async ({
+    page,
+  }) => {
+    await stubYouTube(page);
+    await closePausedPeek(page, "touch");
+  });
+});
+
 test("Peeking or Expanding the Docked Item reuses its player without another Play", async ({
   page,
 }) => {
