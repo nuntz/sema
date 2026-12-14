@@ -1,5 +1,5 @@
 import { animationsFinished } from "./animations";
-import { openGrid } from "./grid-fixture";
+import { clickCellTitle, openGrid } from "./grid-fixture";
 import { itemCounts, stubGridAPI } from "./grid-header";
 import { simulateSafeArea } from "./standalone";
 import { expect, type Page, test } from "./test";
@@ -178,6 +178,43 @@ test("with no Overlay open, a press on the Dock's Close focuses it", async ({
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await expect(close).toBeFocused();
+  await page.mouse.up();
+  await expect(docked(page)).toHaveCount(0);
+});
+
+// A press on the strip outside its buttons never takes focus, Overlay or not,
+// so beside the reader its keys still scroll (PD2-23).
+test("beside a reader, a press on the Dock's title leaves the reader focused", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await stubYouTube(page);
+  await openGrid(page, "youtube", false, "M", { second: "article" });
+  await dockFromPeek(page);
+  await clickCellTitle(page.locator('[data-item-id="other"]'));
+  await expect(page.locator(".reader")).toHaveAttribute(
+    "aria-label",
+    "Other article",
+  );
+  const scroll = page.locator(".reader-scroll");
+  await expect(scroll).toBeFocused();
+  await docked(page).locator(".video-dock-title").click();
+  await expect(scroll).toBeFocused();
+});
+
+test("with no Overlay open, a press on the Dock's Expand focuses it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await stubYouTube(page);
+  await openGrid(page, "youtube");
+  await dockFromPeek(page);
+  const expand = docked(page).getByRole("button", { name: "Expand the Dock" });
+  const box = await expand.boundingBox();
+  if (!box) throw new Error("Expand is not laid out");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(expand).toBeFocused();
   await page.mouse.up();
   await expect(docked(page)).toHaveCount(0);
 });
