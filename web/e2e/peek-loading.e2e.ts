@@ -214,6 +214,33 @@ for (const viewport of [
   });
 }
 
+// A tile far from the open image moves to a body image still waiting, lazy,
+// which loads once the Peek reaches it rather than failing (#216).
+test("at 1280 a filmstrip tile far from the open image shows that image", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await page.route("**/media/e2e-many/*.svg", (route) =>
+    route.fulfill({ contentType: "image/svg+xml", body: flat("#406080") }),
+  );
+  await openGrid(page, "body", false, "M", {
+    body: Array.from(
+      { length: 20 },
+      (_, i) =>
+        `<img src="/media/e2e-many/${i + 1}.svg" width="1600" height="1000" alt="">`,
+    ).join(""),
+  });
+  await page.keyboard.press("i");
+  await expect(page.locator(".lb-counter")).toHaveText("1 / 20");
+  await page.getByRole("button", { name: "Image 9", exact: true }).click();
+  await expect(page.locator(".lb-counter")).toHaveText("9 / 20");
+  await expect(page.locator(".lb-failure")).toHaveCount(0);
+  await expect(page.locator(".lb-frame .lb-image")).toHaveAttribute(
+    "data-decoded",
+    "",
+  );
+});
+
 /** A 400×250 PNG, transparent but for one dark line across its middle. */
 function transparentPng() {
   const [width, height] = [400, 250];

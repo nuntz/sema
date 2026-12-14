@@ -562,30 +562,40 @@ export function Lightbox(props: {
       setLoading(false);
       // An element without a source, as a grid image with loading off, has
       // nothing to decode: the shown image reports its own load.
+      const element = member.element;
       if (
         !naturalWidth &&
-        (member.element.currentSrc || member.element.getAttribute("src"))
+        (element.currentSrc || element.getAttribute("src"))
       ) {
-        void member.element.decode().then(
-          () => {
-            if (!cancelled) {
-              // Detached grid images may initially have only fallback geometry.
-              if (
-                !member.element.isConnected &&
-                !(member.width && member.height)
-              )
-                setRect(fitImage(member));
-              setNativeFrom(member.element);
-              prefetch();
-            }
-          },
-          () => {
-            if (!cancelled) {
-              setFailed(true);
-              prefetch();
-            }
-          },
-        );
+        // A lazy body image made eager above starts loading only now, and
+        // its decode rejects until it has: wait for its load (#216).
+        const loaded = new Promise<void>((resolve, reject) => {
+          if (element.complete) return resolve();
+          element.addEventListener("load", () => resolve(), { once: true });
+          element.addEventListener("error", () => reject(), { once: true });
+        });
+        void loaded
+          .then(() => element.decode())
+          .then(
+            () => {
+              if (!cancelled) {
+                // Detached grid images may initially have only fallback geometry.
+                if (
+                  !member.element.isConnected &&
+                  !(member.width && member.height)
+                )
+                  setRect(fitImage(member));
+                setNativeFrom(member.element);
+                prefetch();
+              }
+            },
+            () => {
+              if (!cancelled) {
+                setFailed(true);
+                prefetch();
+              }
+            },
+          );
       } else prefetch();
     }
     onCleanup(() => {
