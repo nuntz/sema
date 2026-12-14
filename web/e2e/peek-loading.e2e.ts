@@ -466,6 +466,67 @@ test("at 1280 a body image that 404ed before the Peek reaches it shows the failu
   await expect(failure).toBeVisible();
 });
 
+// A diagram SVG with only a viewBox has no intrinsic size, so it can load
+// with a natural width of 0: once loaded, the Peek shows it, never the
+// failure card a broken image gets (#212). Chromium gives such an SVG a
+// default 240×150, so the step reports 0, as engines that follow the
+// spec's "no natural dimensions" do.
+test("at 1280 a body SVG with only a viewBox, already loaded, shows in the Peek with no failure card", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  const diagram = "/media/e2e-peek/diagram.svg";
+  await page.route(`**${first}`, (route) =>
+    route.fulfill({ contentType: "image/svg+xml", body: flat("#d02020") }),
+  );
+  await page.route(`**${diagram}`, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect width="160" height="100" fill="#20a040"/></svg>`,
+    }),
+  );
+  await page.addInitScript((diagram) => {
+    for (const name of ["naturalWidth", "naturalHeight"] as const) {
+      const own = Object.getOwnPropertyDescriptor(
+        HTMLImageElement.prototype,
+        name,
+      );
+      Object.defineProperty(HTMLImageElement.prototype, name, {
+        configurable: true,
+        get(this: HTMLImageElement) {
+          return this.currentSrc.endsWith(diagram) ? 0 : own?.get?.call(this);
+        },
+      });
+    }
+  }, diagram);
+  await openGrid(page, "image", false, "M", {
+    lead: { media_url: first },
+    body: `<p>Article body</p><img src="${diagram}" alt="Diagram">`,
+  });
+  await page.keyboard.press("i");
+  await expect(page.locator(".lb-counter")).toHaveText("1 / 2");
+  // The body's images start loading as it is parsed, the diagram too.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (diagram) =>
+          performance
+            .getEntriesByType("resource")
+            .some(
+              (entry) =>
+                entry.name.endsWith(diagram) &&
+                (entry as PerformanceResourceTiming).responseEnd > 0,
+            ),
+        diagram,
+      ),
+    )
+    .toBe(true);
+  await page.keyboard.press("j");
+  await expect(page.locator(".lb-counter")).toHaveText("2 / 2");
+  await expect(page.locator(".lb-frame .lb-image")).toBeVisible();
+  await expect(page.locator(".lb-frame .lb-failure")).toHaveCount(0);
+});
+
 // A caption that is one long URL wraps inside the caption, rather than being
 // cut off with no way to open it (PD2-20).
 for (const width of [390, 1280]) {

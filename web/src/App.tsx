@@ -142,7 +142,7 @@ import {
   updateToolbarCollapse,
 } from "./ui/toolbar-collapse";
 import { watchTouchPress } from "./ui/touch-press";
-import { dockedPlayer, VideoStage } from "./ui/VideoStage";
+import { VideoStage } from "./ui/VideoStage";
 import { createUnkeepHold } from "./unkeep-hold";
 import { createUnreadCounts } from "./unread-counts";
 import { createUpdateNotice, type UpdateState } from "./update-notice";
@@ -750,60 +750,6 @@ export function App(props: {
     setSearchFocusedID("");
     setSearchFocused(false);
     searchInput?.blur();
-  };
-
-  // Focus that leaves Search's field for the Docked player stays inside the
-  // Dock, never an outside click (GLOSSARY, Dock; #221), so Search stays open
-  // for it; any other blur closes Search at once, before the press behind it
-  // acts, or a tap's click would open a reader over Search (#212). A press in
-  // this document is down from its pointerdown, or a tap's later mousedown,
-  // to its pointerup, mouseup or pointercancel, and a blur during it is that
-  // press's; a press in the player reaches the page as no event at all.
-  let pressDown = false;
-  const pressStarts = () => {
-    pressDown = true;
-  };
-  const pressEnds = () => {
-    pressDown = false;
-  };
-  // Search's field kept open for focus in the player waits for the first
-  // sign that focus has left the player: a focus anywhere but the field, a
-  // press outside the Dock's buttons, or the Docked player going.
-  const [searchBesidePlayer, setSearchBesidePlayer] = createSignal(false);
-  const leaveSearchBesidePlayer = (event: Event) => {
-    if (!searchBesidePlayer()) return;
-    const target = event.target as Element;
-    if (target === searchInput || target === dockedPlayer()) return;
-    if (event.type === "pointerdown" && target.closest?.(".video-stage button"))
-      return;
-    setSearchBesidePlayer(false);
-    setSearchFocused(false);
-  };
-  const searchBlurListeners: [string, (event: Event) => void][] = [
-    ["pointerdown", pressStarts],
-    ["mousedown", pressStarts],
-    ["pointerup", pressEnds],
-    ["mouseup", pressEnds],
-    ["pointercancel", pressEnds],
-    ["focusin", leaveSearchBesidePlayer],
-    ["pointerdown", leaveSearchBesidePlayer],
-  ];
-  for (const [type, listener] of searchBlurListeners)
-    document.addEventListener(type, listener, true);
-  onCleanup(() => {
-    for (const [type, listener] of searchBlurListeners)
-      document.removeEventListener(type, listener, true);
-  });
-  // A blur Search itself made, as leaving it does, is no move to the player.
-  const settleSearchBlur = (event: FocusEvent): void => {
-    if (!searchFocused()) return;
-    const player = dockedPlayer();
-    const intoPlayer =
-      !!player &&
-      !pressDown &&
-      (!event.relatedTarget || event.relatedTarget === player);
-    if (intoPlayer) setSearchBesidePlayer(true);
-    else setSearchFocused(false);
   };
 
   // Escape and Back leave Search for the grid's Cursor, where the keys act
@@ -1494,15 +1440,6 @@ export function App(props: {
     dwellMS?: number;
   }>();
   const dock = createVideoDock();
-  // Search kept open for focus in the Docked player closes as that player
-  // goes, by its Close or by leaving the Dock, since focus then falls to the
-  // page with no event to tell (#212).
-  createEffect(() => {
-    if (searchBesidePlayer() && !(dock.current() && dock.mode() === "dock")) {
-      setSearchBesidePlayer(false);
-      setSearchFocused(false);
-    }
-  });
   dock.setReporter((itemID, dwellMS) =>
     queueEvent(itemID, { dwell_ms: dwellMS }),
   );
@@ -1593,13 +1530,6 @@ export function App(props: {
     else if (owner === "grid") setCursorFocusVersion((value) => value + 1);
     else if (owner === "search") searchInput?.focus({ preventScroll: true });
     else if (owner === "feeds") setFeedsFocusVersion((value) => value + 1);
-  };
-
-  // The Docked player hands the keys back as the pointer leaves it; beside
-  // an Overlay, that Overlay takes them again (#221).
-  const returnFocusToOverlay = () => {
-    const owner = keyboard().owner;
-    if (owner === "search" || owner === "feeds") returnFocusToKeys();
   };
 
   // Overlays cover the Dock, except those that act as pages beside it; so
@@ -2397,11 +2327,8 @@ export function App(props: {
                       value={searchQuery()}
                       placeholder="Search or describe a topic"
                       aria-label="Search live and Kept Items"
-                      onFocus={() => {
-                        setSearchBesidePlayer(false);
-                        setSearchFocused(true);
-                      }}
-                      onBlur={settleSearchBlur}
+                      onFocus={() => setSearchFocused(true)}
+                      onBlur={() => setSearchFocused(false)}
                       onInput={(event) =>
                         setSearchQuery(event.currentTarget.value)
                       }
@@ -2947,7 +2874,6 @@ export function App(props: {
         origin={() => videoOrigin}
         onExpand={expandDock}
         onLeave={returnFocusToKeys}
-        onRelease={returnFocusToOverlay}
         onFlip={flipVideo}
         onOriginal={recordClickThrough}
       />
