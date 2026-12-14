@@ -3289,7 +3289,8 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 /* Peeked, the 16:9 frame and the strip above it fit the viewport together. */
 .video-stage[data-mode="peek"] { --peek-w: min(100vw, calc((100dvh - var(--dock-strip-h)) * 16 / 9)); z-index: 101; inset: 0; width: var(--peek-w); height: calc(var(--peek-w) * 9 / 16 + var(--dock-strip-h)); margin: auto; }
 .video-stage[data-mode="dock"] {
-  right: max(var(--dock-gap), env(safe-area-inset-right));
+  /* Its right edge adds the gap to the inset, as its bottom does (#221). */
+  right: calc(var(--dock-gap) + env(safe-area-inset-right));
   bottom: calc(var(--dock-bottom) - var(--viewport-gap));
   width: var(--dock-w);
   overflow: hidden;
