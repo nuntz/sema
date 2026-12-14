@@ -219,8 +219,8 @@ function Stage(props: {
           ? props.origin()?.getBoundingClientRect()
           : undefined
         : stage.getBoundingClientRect();
-      // Measured where the stage paints, a move it reverses goes, so the
-      // stage's new box is read without it (#220).
+      // With its painted box read, the move it reverses goes, so the
+      // stage's new box is measured without it (#220).
       move?.cancel();
       move = undefined;
       const mayAnimate = followInput();
