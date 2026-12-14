@@ -51,6 +51,8 @@ export function VideoStage(props: {
   dock: VideoDock;
   /** Another Overlay covers the Dock, which then waits dimmed and inert. */
   covered: boolean;
+  /** An Overlay is open beside the Dock, such as Search (#221). */
+  besideOverlay: boolean;
   /** Whether a Peek opening, Docking or Expanding now may move (input-modality.ts). */
   mayAnimate(): boolean;
   /** Where a new Peek grows from for a pointer: its cell's image (#135). */
@@ -72,6 +74,7 @@ export function VideoStage(props: {
           videoKey={video().key}
           start={video().start}
           covered={props.covered}
+          besideOverlay={props.besideOverlay}
           mayAnimate={props.mayAnimate}
           origin={props.origin}
           onExpand={props.onExpand}
@@ -91,6 +94,7 @@ function Stage(props: {
   videoKey: number;
   start: number;
   covered: boolean;
+  besideOverlay: boolean;
   mayAnimate(): boolean;
   origin(): HTMLElement | undefined;
   onExpand(): void;
@@ -364,13 +368,13 @@ function Stage(props: {
               iframe host never moves (ADR 0003): Flip and Close Peeked,
               Expand and Close Docked. Grid and reader treat Enter as a
               command; these buttons keep it. */}
-          {/* Docked, a press on the strip leaves focus where the keys act,
-              so the Dock is never an outside click for the Overlay beside it
-              (GLOSSARY, Dock; #221). */}
+          {/* Docked beside an Overlay, a press on the strip leaves focus
+              where the keys act, so the Dock is never an outside click for
+              that Overlay (GLOSSARY, Dock; #221). */}
           <div
             class="video-dock-strip"
             on:mousedown={(event) => {
-              if (docked()) event.preventDefault();
+              if (docked() && props.besideOverlay) event.preventDefault();
             }}
             on:keydown={(event) => {
               if (event.key === "Enter" || event.key === " ")

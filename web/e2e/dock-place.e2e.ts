@@ -163,6 +163,25 @@ for (const overlay of ["Settings & Feeds", "Search"] as const)
       .toBe(true);
   });
 
+// With no Overlay open, the Dock's buttons take focus from a press as any
+// button does; only beside an Overlay does the strip keep it (PD2-23).
+test("with no Overlay open, a press on the Dock's Close focuses it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await stubYouTube(page);
+  await openGrid(page, "youtube");
+  await dockFromPeek(page);
+  const close = docked(page).getByRole("button", { name: "Close video" });
+  const box = await close.boundingBox();
+  if (!box) throw new Error("Close is not laid out");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(close).toBeFocused();
+  await page.mouse.up();
+  await expect(docked(page)).toHaveCount(0);
+});
+
 // A click inside the Docked player is a click inside the Dock, so it never
 // closes an empty Search either, and once the pointer leaves the player,
 // Search's field has the keys again (PD2-23).

@@ -1551,6 +1551,11 @@ export function App(props: {
         !(overlay === "lightbox" && dock.mode() === "peek"),
     );
 
+  // Open and not covering it, an Overlay sits beside the Dock: the reader
+  // is not an Overlay (GLOSSARY).
+  const dockBesideOverlay = () =>
+    keyboard().overlays.some((overlay) => overlay !== "reader");
+
   const openOriginal = (item: Item) => {
     if (!item.archived) queueEvent(item.item_id, { clicked_through: true });
     window.open(item.url, "_blank", "noopener,noreferrer");
@@ -2877,6 +2882,7 @@ export function App(props: {
       <VideoStage
         dock={dock}
         covered={dockCovered()}
+        besideOverlay={dockBesideOverlay()}
         mayAnimate={inputModality.movesOccasionalSurface}
         origin={() => videoOrigin}
         onExpand={expandDock}
