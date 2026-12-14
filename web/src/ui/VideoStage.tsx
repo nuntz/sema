@@ -8,6 +8,7 @@ import {
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { Icon } from "../components/Icon";
+import { TooltipBubble } from "../components/Tooltip";
 import type { Item } from "../types";
 import type { StageState, VideoDock } from "../video-dock";
 import { videoItemID } from "../video-item";
@@ -283,32 +284,43 @@ function Stage(props: {
               fallback={
                 <button
                   type="button"
-                  class="video-dock-action"
+                  class="video-dock-action has-tooltip"
                   aria-label="Flip to reader"
                   onClick={() => leavePeek?.({ flip: true })}
                 >
                   <Icon name="newspaper" size={15} />
+                  <TooltipBubble
+                    name="Flip to reader"
+                    shortcut="o"
+                    visualOnly
+                  />
                 </button>
               }
             >
               <button
                 type="button"
-                class="video-dock-action"
+                class="video-dock-action has-tooltip"
                 aria-label="Expand video"
                 onClick={props.onExpand}
               >
-                <Icon name="expand" size={15} />
+                <Icon name="shrink" size={15} />
+                <TooltipBubble name="Expand" shortcut="d" visualOnly />
               </button>
             </Show>
             <button
               type="button"
-              class="video-dock-action"
+              class="video-dock-action has-tooltip"
               aria-label={docked() ? "Close video" : "Close Peek"}
               onClick={() =>
                 docked() ? closeDock() : leavePeek?.({ flip: false })
               }
             >
               <Icon name="close" size={15} />
+              <TooltipBubble
+                name={docked() ? "Close the Dock" : "Close"}
+                shortcut={docked() ? "Shift+D" : "Esc"}
+                visualOnly
+              />
             </button>
           </div>
           <Show when={props.videoKey} keyed>

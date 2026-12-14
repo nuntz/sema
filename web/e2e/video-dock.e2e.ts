@@ -487,7 +487,11 @@ test("Close fades the Dock out for a pointer, and a key closes it at once", asyn
   await close.click();
   await expect
     .poll(() =>
-      startedAnimations(page.locator(".video-layer"), { durations: true }),
+      // The pointer on Close shows its Tooltip, which moves nothing (#219).
+      startedAnimations(page.locator(".video-layer"), {
+        durations: true,
+        except: [".tooltip-bubble"],
+      }),
     )
     .toEqual(["animate() on .video-stage for 140ms"]);
   await expect(docked(page)).toBeVisible();

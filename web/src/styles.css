@@ -871,6 +871,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
    hovering pointer shows its bubble; the media query can't join the list. */
 .tooltip-wrap:is(:hover, :focus-within) > .tooltip-bubble, .has-tooltip:focus-visible > .tooltip-bubble { opacity: 1; visibility: visible; transition-delay: 450ms, 450ms; }
 @media (hover: hover) { .has-tooltip:hover > .tooltip-bubble { opacity: 1; visibility: visible; transition-delay: 450ms, 450ms; } }
+/* Focus the user didn't move, as a Peek's Close on opening, shows no Tooltip (`focusQuietly`). */
+.has-tooltip[data-quiet-tooltip]:focus-visible:not(:hover) > .tooltip-bubble { opacity: 0; visibility: hidden; transition: none; }
 .tooltip-start > .tooltip-bubble { left: 0; transform: none; }
 .tooltip-end > .tooltip-bubble { right: 0; left: auto; transform: none; }
 .header-display-controls { min-width: 0; margin-left: var(--brand-to-next); flex: none; }
@@ -1562,6 +1564,14 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .lb-nav { position: absolute; top: 50%; margin-top: -22px; z-index: 1; }
 .lb-zone-prev .lb-nav { left: 20px; }
 .lb-zone-next .lb-nav { right: 20px; }
+/* Peek and Dock Tooltips (#219) open toward the middle: Previous image's from
+   its left edge, and the rest at the right from their right edges, so none
+   leaves the screen or the Dock, which clips. */
+.lb-zone-prev .lb-nav > .tooltip-bubble { left: 0; transform: none; }
+:is(.lb-zone-next .lb-nav, .lb-actions > :last-child, .lb-help header .lb-control, .video-dock-action) > .tooltip-bubble { right: 0; left: auto; transform: none; }
+/* A Peek opened by key focuses Close, whose Tooltip then shows; hovering a
+   neighbour hands the row's one Tooltip to it rather than stacking two. */
+@media (hover: hover) { :is(.lb-actions, .video-dock-strip):has(> .has-tooltip:hover) > .has-tooltip:focus-visible:not(:hover) > .tooltip-bubble { opacity: 0; visibility: hidden; transition-delay: 0s; } }
 .lb-progress { position: absolute; top: 0; left: 0; right: 0; height: 2px; background: rgba(244,242,238,.16); }
 .lb-progress i { display: block; width: 35%; height: 2px; background: #c7ccd3; animation: lb-progress 1.5s ease-in-out infinite alternate; }
 .lb-failure { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #101113; box-shadow: inset 0 0 0 1px rgba(244,242,238,.1); color: #c7ccd3; font: 400 14px/1.5 "Instrument Sans", sans-serif; }
@@ -3312,6 +3322,8 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 .video-scrim { position: fixed; inset: 0; z-index: 64; background: var(--lb-scrim); opacity: 0; pointer-events: none; transition: opacity 180ms cubic-bezier(.2,.8,.25,1); }
 .video-peek > .video-scrim { z-index: auto; opacity: 1; pointer-events: auto; }
 @starting-style { .video-peek > .video-scrim { opacity: 0; } }
+/* The video Peek's `?` card is the image Peek's, drawn over the stage (#219). */
+.video-peek > .lb-help { z-index: 102; }
 .video-layer[data-instant] > .video-scrim { transition: none; }
 .video-dock-strip { height: var(--dock-strip-h); padding-left: 10px; display: flex; align-items: center; gap: 2px; color: var(--media-fg-secondary); font: var(--chrome-font); }
 /* The title is content, not bookkeeping, so it takes the title face (#133). */

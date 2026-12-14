@@ -11,12 +11,18 @@ import {
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { Icon } from "../components/Icon";
+import { focusQuietly, TooltipBubble } from "../components/Tooltip";
 import { coarsePointerQuery } from "../input-modality";
 import { responsiveMediaSource } from "../media-image";
 import { createMediaQuery } from "../media-query";
 import { phoneViewportQuery } from "../viewport";
 import { inertOutside } from "./inert-behind";
-import { imageIndex, lightboxBindings, lightboxCommand } from "./lightbox-keys";
+import {
+  imageIndex,
+  lightboxBindings,
+  lightboxCommand,
+  peekFlipBinding,
+} from "./lightbox-keys";
 import { lightboxTap } from "./lightbox-pointer";
 import {
   clampPan,
@@ -326,11 +332,18 @@ export function Lightbox(props: {
   // a double-tap goes there when that is more than 2× (#130).
   const fillZoom = () =>
     Math.max(viewWidth() / rect().width, viewHeight() / rect().height);
+  // Where zooming in goes: under the gestures a double-tap's fill or 2×, else
+  // the decoded size. Zoom is offered only when that is at least 1.1× (#219).
+  const zoomTarget = () =>
+    native() > 1
+      ? clampZoom(gestures() ? Math.max(2, fillZoom()) : native())
+      : 1;
+  const zoomable = () => zoomTarget() >= 1.1;
+  // A key zooms as a double-tap does, about the image's centre.
   const toggleZoom = () => {
-    if (native() > 1)
-      setScale(zoom() > 1 ? 1 : gestures() ? 2 : native(), {
-        inPlace: !props.mayAnimate(),
-      });
+    if (zoom() > 1) setScale(1, { inPlace: !props.mayAnimate() });
+    else if (zoomable())
+      setScale(zoomTarget(), { inPlace: !props.mayAnimate() });
   };
   const openOriginal = () => {
     const member = current();
@@ -349,13 +362,13 @@ export function Lightbox(props: {
           ? active
           : undefined;
       setHelp(true);
-      helpClose?.focus();
+      if (helpClose) focusQuietly(helpClose);
       return;
     }
     setHelp(false);
     const target = helpReturn?.isConnected ? helpReturn : closeButton;
     helpReturn = undefined;
-    target.focus();
+    focusQuietly(target);
   };
   // Leaves once: marks the Peek closing, runs this way out's motion, then
   // hands the keyboard back. False when it is already leaving.
@@ -668,10 +681,10 @@ export function Lightbox(props: {
     // Own modal keys before background controls (including tag filters).
     window.addEventListener("keydown", onKey, true);
     const keepFocus = (event: FocusEvent) => {
-      if (!dialog.contains(event.target as Node)) closeButton.focus();
+      if (!dialog.contains(event.target as Node)) focusQuietly(closeButton);
     };
     document.addEventListener("focusin", keepFocus);
-    closeButton.focus();
+    focusQuietly(closeButton);
     wake();
     const measure = () => {
       const box = dialog.getBoundingClientRect();
@@ -920,7 +933,7 @@ export function Lightbox(props: {
     } else if (tap && gestures()) {
       const now = performance.now();
       if (now - lastTap < 300)
-        setScale(zoom() > 1 ? 1 : Math.max(2, fillZoom()), {
+        setScale(zoom() > 1 ? 1 : zoomTarget(), {
           x: event.clientX,
           y: event.clientY,
         });
@@ -1077,7 +1090,7 @@ export function Lightbox(props: {
               >
                 <button
                   type="button"
-                  class="lb-control lb-nav"
+                  class="lb-control lb-nav has-tooltip"
                   aria-label={
                     direction === -1 ? "Previous image" : "Next image"
                   }
@@ -1090,6 +1103,11 @@ export function Lightbox(props: {
                   <Icon
                     name={direction === -1 ? "previous-item" : "next-item"}
                     size={20}
+                  />
+                  <TooltipBubble
+                    name={direction === -1 ? "Previous image" : "Next image"}
+                    shortcut={direction === -1 ? "←" : "→"}
+                    visualOnly
                   />
                 </button>
                 {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: A pointer-only hit area beside the named Previous and Next image buttons: out of the Tab order, and a press never focuses it. */}
@@ -1130,44 +1148,52 @@ export function Lightbox(props: {
             </Show>
           </div>
           <div class="lb-actions">
-            <Show when={native() > 1}>
+            <Show when={zoom() > 1 || zoomable()}>
               <button
                 type="button"
-                class="lb-control"
+                class="lb-control has-tooltip"
                 aria-label={zoom() > 1 ? "Zoom out" : "Zoom in"}
                 onClick={toggleZoom}
               >
                 <Icon name={zoom() > 1 ? "zoom-out" : "zoom-in"} size={20} />
+                <TooltipBubble
+                  name={zoom() > 1 ? "Zoom out" : "Zoom in"}
+                  shortcut="z"
+                  visualOnly
+                />
               </button>
             </Show>
             <Show when={!pending()}>
               <button
                 type="button"
-                class="lb-control"
-                aria-label="Open original image"
+                class="lb-control has-tooltip"
+                aria-label="Open original"
                 onClick={openOriginal}
               >
                 <Icon name="open-original" size={20} />
+                <TooltipBubble name="Open original" shortcut="v" visualOnly />
               </button>
             </Show>
             <Show when={props.onOpenReader}>
               <button
                 type="button"
-                class="lb-control"
+                class="lb-control has-tooltip"
                 aria-label="Flip to reader"
                 onClick={openReader}
               >
                 <Icon name="newspaper" size={20} />
+                <TooltipBubble name="Flip to reader" shortcut="o" visualOnly />
               </button>
             </Show>
             <button
               ref={closeButton}
               type="button"
-              class="lb-control lb-close"
+              class="lb-control lb-close has-tooltip"
               aria-label="Close Peek"
               onClick={() => close()}
             >
               <Icon name="close" size={20} />
+              <TooltipBubble name="Close" shortcut="Esc" visualOnly />
             </button>
           </div>
         </header>
@@ -1313,17 +1339,20 @@ export function Lightbox(props: {
           <section class="lb-help" aria-label="Image keyboard help">
             <header>
               {/* An empty set is still loading, so it has no count yet (#131). */}
-              {props.images.length
-                ? `IMAGE · ${index() + 1} OF ${props.images.length}`
-                : "IMAGE · LOADING"}
+              <span>
+                {props.images.length
+                  ? `IMAGE · ${index() + 1} OF ${props.images.length}`
+                  : "IMAGE · LOADING"}
+              </span>
               <button
                 ref={helpClose}
                 type="button"
-                class="lb-control"
+                class="lb-control has-tooltip"
                 aria-label="Close image keyboard help"
                 onClick={() => showHelp(false)}
               >
                 <Icon name="close" />
+                <TooltipBubble name="Close" shortcut="Esc" visualOnly />
               </button>
             </header>
             {/* A description list, so each key is read with its action (#218). */}
@@ -1331,7 +1360,7 @@ export function Lightbox(props: {
               <For
                 each={
                   props.onOpenReader
-                    ? [...lightboxBindings, ["o", "Flip to reader"]]
+                    ? [...lightboxBindings, peekFlipBinding]
                     : lightboxBindings
                 }
               >

@@ -55,7 +55,11 @@ for (const width of [1280, 390]) {
         page.evaluate(() => !!document.activeElement?.closest(".lb-overlay")),
       )
       .toBe(true);
-    await animationsFinished(lightbox, { subtree: true });
+    // The image and the bars settle for the screenshot; the Tabbed-to
+    // control's Tooltip (#219) fades in after a delay that animation stress
+    // stretches past the poll.
+    await animationsFinished(page.locator(".lb-frame"));
+    await animationsFinished(page.locator(".lb-top"));
     await page.screenshot({ path: `/tmp/sema-lightbox-${width}.png` });
     await page.keyboard.press("Escape");
     await expect(lightbox).toHaveCount(0);
@@ -208,7 +212,7 @@ test("the reader's Peek's accessible names", async ({ page }) => {
       - button "Next image"
       - banner:
         - text: 1 / 2
-        - button "Open original image"
+        - button "Open original"
         - button "Close Peek"
   `);
   await expect(dialog.getByRole("button", { name: /zone|reader/ })).toHaveCount(

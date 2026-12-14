@@ -1,7 +1,18 @@
-import { createEffect, on, onCleanup, onMount } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  For,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+} from "solid-js";
+import { Icon } from "../components/Icon";
+import { focusQuietly, TooltipBubble } from "../components/Tooltip";
 import type { Item } from "../types";
 import { inertOutside } from "./inert-behind";
 import { isVideoToggleKey } from "./keyboard";
+import { videoPeekBindings } from "./lightbox-keys";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
 
 /**
@@ -24,6 +35,30 @@ export function VideoPeek(props: {
 }) {
   let dialog!: HTMLElement;
   let closing = false;
+  // The `?` card, as the image Peek's: opening it focuses its close button,
+  // and closing it hands focus back to what had it, or to the dialog (#219).
+  const [help, setHelp] = createSignal(false);
+  let helpClose: HTMLButtonElement | undefined;
+  let helpReturn: HTMLElement | undefined;
+  const showHelp = (open: boolean) => {
+    if (open === help()) return;
+    if (open) {
+      const active = document.activeElement;
+      helpReturn =
+        active instanceof HTMLElement &&
+        dialog.contains(active) &&
+        !(active instanceof HTMLIFrameElement)
+          ? active
+          : undefined;
+      setHelp(true);
+      if (helpClose) focusQuietly(helpClose);
+      return;
+    }
+    setHelp(false);
+    const target = helpReturn?.isConnected ? helpReturn : dialog;
+    helpReturn = undefined;
+    focusQuietly(target, { preventScroll: true });
+  };
   const returnFocus = () => {
     // YouTube's cross-origin controls cannot forward Escape. Once playback
     // settles (or the pointer leaves), return its keyboard to the Peek.
@@ -85,6 +120,18 @@ export function VideoPeek(props: {
         event.altKey
       )
         return;
+      if (event.key === "?") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        showHelp(!help());
+      }
+      // The ? card is part of the Peek, so Escape closes it first.
+      if (event.key === "Escape" && help()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        showHelp(false);
+        return;
+      }
       if (["Escape", "i", "o"].includes(event.key)) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -101,6 +148,7 @@ export function VideoPeek(props: {
           ...stage.querySelectorAll<HTMLElement>(
             ".video-dock-strip button, .video-embed :is(iframe, a)",
           ),
+          ...(helpClose?.isConnected ? [helpClose] : []),
         ];
         const index = controls.indexOf(document.activeElement as HTMLElement);
         event.preventDefault();
@@ -130,5 +178,36 @@ export function VideoPeek(props: {
         previous.focus({ preventScroll: true });
     });
   });
-  return null;
+  return (
+    <Show when={help()}>
+      <section class="lb-help" aria-label="Video keyboard help">
+        <header>
+          <span>VIDEO</span>
+          <button
+            ref={helpClose}
+            type="button"
+            class="lb-control has-tooltip"
+            aria-label="Close video keyboard help"
+            onClick={() => showHelp(false)}
+          >
+            <Icon name="close" />
+            <TooltipBubble name="Close" shortcut="Esc" visualOnly />
+          </button>
+        </header>
+        {/* A description list, so each key is read with its action (#218). */}
+        <dl>
+          <For each={videoPeekBindings}>
+            {([key, label]) => (
+              <div>
+                <dt>
+                  <kbd>{key}</kbd>
+                </dt>
+                <dd>{label}</dd>
+              </div>
+            )}
+          </For>
+        </dl>
+      </section>
+    </Show>
+  );
 }

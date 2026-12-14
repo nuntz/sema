@@ -165,7 +165,7 @@ test("Escape closes the ? card first and leaves the Peek on its image", async ({
   await page.keyboard.press("j");
   await expect(page.locator(".lb-counter")).toHaveText("2 / 3");
   const original = page.getByRole("button", {
-    name: "Open original image",
+    name: "Open original",
     exact: true,
   });
   await tabTo(page, original);
@@ -460,7 +460,7 @@ test("the grid Peek's accessible names", async ({ page }) => {
       - button "Next image"
       - banner:
         - text: 1 / 3
-        - button "Open original image"
+        - button "Open original"
         - button "Flip to reader"
         - button "Close Peek"
   `);
@@ -642,9 +642,9 @@ test("an Item with only a body shows the Peek before its body arrives", async ({
   // The ? card counts no images until the set arrives.
   await page.keyboard.press("?");
   const card = page.getByRole("region", { name: "Image keyboard help" });
-  await expect(card.locator("header")).toHaveText("IMAGE · LOADING");
+  await expect(card.locator("header > span")).toHaveText("IMAGE · LOADING");
   release();
-  await expect(card.locator("header")).toHaveText("IMAGE · 1 OF 2");
+  await expect(card.locator("header > span")).toHaveText("IMAGE · 1 OF 2");
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
   await expect(page.locator(".lb-counter")).toHaveText("1 / 2");
