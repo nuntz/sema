@@ -26,6 +26,9 @@ export function VideoPeek(props: {
 }) {
   let dialog!: HTMLElement;
   let closing = false;
+  // Lifted as the Peek leaves, so what it hands the page to, a Flip's
+  // reader, never mounts inert (#218).
+  let liftInert = () => {};
   // The `?` card, as the image Peek's: closing it hands focus back to what
   // had it, the player aside, or to the dialog (#219).
   const help = createPeekHelp({
@@ -52,6 +55,7 @@ export function VideoPeek(props: {
     if (closing) return;
     closing = true;
     closeOverlay("lightbox");
+    liftInert();
     if (flip) props.onFlip();
     else props.onDismiss();
   };
@@ -78,7 +82,7 @@ export function VideoPeek(props: {
     dialog.setAttribute("aria-label", props.item.title);
     dialog.tabIndex = 0;
     // The notice stack stays live, so a toast shows and is spoken (#218).
-    const liftInert = inertOutside(dialog, stage);
+    liftInert = inertOutside(dialog, stage);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     pushOverlay("lightbox", () => leave({ flip: false }));

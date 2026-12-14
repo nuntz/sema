@@ -228,3 +228,62 @@ for (const kind of ["image", "youtube"] as const)
     await expect(banner).toBeVisible();
     await expect.poll(() => live(banner)).toBe(false);
   });
+
+// What the page mounts behind a Peek goes inert, except a region that stays
+// live: a notice stack mounted while the Peek is open, as one remounted with
+// the view, still shows its toasts and speaks them (#218).
+for (const kind of ["image", "youtube"] as const)
+  test(`a notice region mounted while ${kind === "image" ? "an image" : "a video"} Peek is open stays live`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 844 });
+    if (kind === "youtube") await stubYouTube(page);
+    await openGrid(page, kind);
+    await page.keyboard.press("i");
+    await expect(
+      page.locator(kind === "image" ? ".lb-overlay" : ".video-peek"),
+    ).toBeVisible();
+    await page.locator(".notice-stack").evaluate((stack) => {
+      const region = document.createElement("div");
+      region.className = "e2e-mounted-region";
+      region.dataset.staysLive = "";
+      const holder = document.createElement("div");
+      holder.className = "e2e-mounted-holder";
+      const inner = region.cloneNode() as HTMLElement;
+      inner.className = "e2e-mounted-inner";
+      holder.append(inner, document.createElement("p"));
+      stack.parentElement?.append(region, holder);
+    });
+    await expect
+      .poll(() => live(page.locator(".e2e-mounted-region")))
+      .toBe(true);
+    await expect
+      .poll(() => live(page.locator(".e2e-mounted-inner")))
+      .toBe(true);
+    await expect
+      .poll(() => live(page.locator(".e2e-mounted-holder > p")))
+      .toBe(false);
+  });
+
+// A Flip hands the Peek's place to the reader: the reader it mounts is
+// never left inert, and it takes the keys (#218).
+for (const kind of ["image", "youtube"] as const)
+  test(`a Flip from ${kind === "image" ? "an image" : "a video"} Peek leaves the reader live and focused`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 844 });
+    if (kind === "youtube") await stubYouTube(page);
+    await openGrid(page, kind);
+    await page.keyboard.press("i");
+    await expect(
+      page.locator(kind === "image" ? ".lb-overlay" : ".video-peek"),
+    ).toBeVisible();
+    await page.keyboard.press("o");
+    await expect(page.locator(".video-stage, .lb-overlay")).toHaveCount(0);
+    const scroll = page.locator(".reader-scroll");
+    await expect(scroll).toBeFocused();
+    await expect.poll(() => live(page.locator(".reader"))).toBe(true);
+    await expect
+      .poll(() => live(page.locator(".app-shell, main").first()))
+      .toBe(true);
+  });
