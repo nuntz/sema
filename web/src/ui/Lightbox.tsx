@@ -152,7 +152,8 @@ export function Lightbox(props: {
   let strip: HTMLElement | undefined;
   let idleTimer = 0;
   let mapTimer = 0;
-  let closeTimer = 0;
+  // A pointer's fly-back to the cell, which ends the Peek when it lands.
+  let flight: Animation | undefined;
   let swipeTimer = 0;
   let captionTimer = 0;
   let lastTap = 0;
@@ -391,7 +392,7 @@ export function Lightbox(props: {
       const destination = origin.getBoundingClientRect();
       const visible = frame.getBoundingClientRect();
       const startTransform = `translate(${visible.left - rect().left}px, ${visible.top - rect().top}px) scale(${visible.width / rect().width}, ${visible.height / rect().height})`;
-      frame.animate(
+      flight = frame.animate(
         reduced()
           ? [{ opacity: 1 }, { opacity: 0 }]
           : [
@@ -409,7 +410,9 @@ export function Lightbox(props: {
         [{ opacity: getComputedStyle(scrim).opacity }, { opacity: 0 }],
         { duration, fill: "forwards" },
       );
-      closeTimer = window.setTimeout(props.onClose, duration);
+      // It ends when the fly-back lands, as the Dock's fade does: a timer
+      // cut it short at a slow frame rate or on a busy main thread (#220).
+      flight.finished.then(props.onClose, () => {});
     });
   };
   // A Flip's reader takes the Peek's place at once, so nothing flies back to
@@ -740,7 +743,8 @@ export function Lightbox(props: {
       closeOverlay("lightbox");
       clearTimeout(idleTimer);
       clearTimeout(mapTimer);
-      clearTimeout(closeTimer);
+      // Unmounted another way, the Peek mustn't close again once it lands.
+      flight?.cancel();
       clearTimeout(swipeTimer);
       clearTimeout(captionTimer);
       liftInert();

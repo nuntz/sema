@@ -2,6 +2,7 @@ import { phoneViewportMaxWidth } from "../src/viewport";
 import {
   animationsFinished,
   animationTimeline,
+  seekAnimations,
   startedAnimations,
 } from "./animations";
 import { clickCellTitle, openGrid } from "./grid-fixture";
@@ -231,6 +232,71 @@ test("the Dock's move runs 220ms for a pointer", async ({ page }) => {
   await hold(false);
 });
 
+// Docking and Expanding reverse from where the stage is: halfway through a
+// Dock, Expand starts its move from that frame, and halfway back, Close Docks
+// from there. Each FLIP once measured its end with the move it reversed still
+// applied, so the stage jumped about 90px in one frame (#220). With the
+// timeline held, the stage paints the reversal's first frame while the polls
+// read it.
+for (const width of [390, 1280]) {
+  test(`reversing a Dock or an Expand halfway moves on from where the stage is at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await stubYouTube(page);
+    await openGrid(page, "youtube");
+    const layer = page.locator(".video-layer");
+    const hold = await animationTimeline(page);
+    const painted = () =>
+      stage(page).evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return [box.left, box.top, box.width, box.height];
+      });
+    // How far the stage's painted box sits from its laid-out one.
+    const offFinal = () =>
+      stage(page).evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const laidOut = element as HTMLElement;
+        return [
+          box.left - laidOut.offsetLeft,
+          box.top - laidOut.offsetTop,
+          box.width - laidOut.offsetWidth,
+          box.height - laidOut.offsetHeight,
+        ].map((value) => Math.round(value) || 0);
+      });
+    // Within 10px of where the stage painted before the reversal.
+    const jumpFrom = (before: number[]) => async () =>
+      (await painted()).map(
+        (value, index) => Math.abs(value - before[index]) <= 10,
+      );
+    await page.keyboard.press("i");
+    await expect(player(page)).toHaveAttribute("data-state", "1");
+
+    await hold(true);
+    await page.getByRole("button", { name: "Close Peek" }).click();
+    await expect(docked(page)).toBeVisible();
+    await seekAnimations(layer, 0.5);
+    const midDock = await painted();
+    // Halfway, the stage is neither the Peek nor the Dock.
+    await expect.poll(offFinal).not.toEqual([0, 0, 0, 0]);
+    await docked(page).getByRole("button", { name: "Expand video" }).click();
+    await expect(page.locator(".video-peek")).toBeVisible();
+    await expect.poll(jumpFrom(midDock)).toEqual([true, true, true, true]);
+
+    await seekAnimations(layer, 0.5);
+    const midExpand = await painted();
+    await expect.poll(offFinal).not.toEqual([0, 0, 0, 0]);
+    await page.getByRole("button", { name: "Close Peek" }).click();
+    await expect(docked(page)).toBeVisible();
+    await expect.poll(jumpFrom(midExpand)).toEqual([true, true, true, true]);
+    await hold(false);
+    // The stage alone: Close's Tooltip, under the pointer, fades in for longer
+    // than a poll waits under SEMA_E2E_STRESS=animation.
+    await animationsFinished(stage(page));
+    await expect.poll(offFinal).toEqual([0, 0, 0, 0]);
+  });
+}
+
 test("the Cursor draws no ring under a Peek, and does beside the Dock", async ({
   page,
 }) => {
@@ -257,6 +323,86 @@ test("a paused Peek closes without a Dock", async ({ page }) => {
   await expect(player(page)).toHaveAttribute("data-state", "2");
   await page.keyboard.press("Escape");
   await expect(stage(page)).toHaveCount(0);
+});
+
+// A paused video Peek closed by a pointer or a finger flies back to its cell
+// in 140ms, as the image Peek does, where it once vanished at once; a key
+// closes it in place (#220). A playing one still Docks, as the tests above
+// show. With the timeline held, the fly-back stays listed, and a key's close
+// that moved anything would still be on screen.
+async function closePausedPeek(page: Page, input: "mouse" | "key" | "touch") {
+  const { cell } = await openGrid(page, "youtube");
+  const layer = page.locator(".video-layer");
+  const hold = await animationTimeline(page);
+  // The stage's painted box against the cell's image it flies back to.
+  const offCell = () =>
+    page.evaluate(() => {
+      const stage = document.querySelector(".video-stage");
+      const origin = document.querySelector('[data-item-id="peek"] img');
+      if (!stage || !origin) return "missing the stage or the cell's image";
+      const box = stage.getBoundingClientRect();
+      const to = origin.getBoundingClientRect();
+      return [
+        box.left - to.left,
+        box.top - to.top,
+        box.width - to.width,
+        box.height - to.height,
+      ].map((value) => Math.abs(Math.round(value)) <= 2);
+    });
+  await page.keyboard.press("i");
+  await expect(player(page)).toHaveAttribute("data-state", "1");
+  await page.keyboard.press(" ");
+  await expect(player(page)).toHaveAttribute("data-state", "2");
+  await animationsFinished(stage(page));
+
+  await hold(true);
+  const close = page.getByRole("button", { name: "Close Peek" });
+  if (input === "key") {
+    await page.keyboard.press("Escape");
+    await expect(stage(page)).toHaveCount(0);
+  } else {
+    if (input === "touch") await close.tap();
+    else await close.click();
+    await expect
+      .poll(() =>
+        // A pointer on Close shows its Tooltip, which moves nothing (#219).
+        startedAnimations(layer, {
+          durations: true,
+          except: [".tooltip-bubble"],
+        }),
+      )
+      .toEqual([
+        "animate() on .video-scrim for 140ms",
+        "animate() on .video-stage for 140ms",
+      ]);
+    await expect(docked(page)).toHaveCount(0);
+    await seekAnimations(layer, 0.99);
+    await expect.poll(offCell).toEqual([true, true, true, true]);
+    await hold(false);
+    await expect(stage(page)).toHaveCount(0);
+  }
+  await hold(false);
+  await expect(cell.locator(".cell-main")).toBeFocused();
+}
+
+for (const input of ["mouse", "key"] as const)
+  test(`a paused video Peek closed by ${input === "key" ? "a key goes in place" : "a pointer flies back to its cell"}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 844 });
+    await stubYouTube(page);
+    await closePausedPeek(page, input);
+  });
+
+test.describe("on a phone's touch screen", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("a paused video Peek closed by a finger flies back to its cell", async ({
+    page,
+  }) => {
+    await stubYouTube(page);
+    await closePausedPeek(page, "touch");
+  });
 });
 
 test("Peeking or Expanding the Docked Item reuses its player without another Play", async ({

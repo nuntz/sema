@@ -74,12 +74,15 @@ function Stage(props: {
   onOriginal(): void;
 }) {
   let layer!: HTMLDivElement;
+  let scrim!: HTMLDivElement;
   let stage!: HTMLDivElement;
   // The Peek on top, if any, lends its close or Flip to the scrim and strip.
   let leavePeek: ((how: { flip: boolean }) => void) | undefined;
   let player: VideoPlayerHandle | undefined;
   // A pointer's Close fades the Dock out before it ends.
   let fade: Animation | undefined;
+  // The stage's grow or FLIP, which a change of mode reverses from where it is.
+  let move: Animation | undefined;
   const [state, setState] = createSignal<StageState>("loading");
   const mode = () => props.dock.mode();
   const docked = () => mode() === "dock";
@@ -142,8 +145,68 @@ function Stage(props: {
     fade?.cancel();
     fade = undefined;
   };
-  createEffect(on(() => props.videoKey, cancelFade, { defer: true }));
-  onCleanup(cancelFade);
+  // A Peek that won't Dock, paused, failed or ended, flies back to its cell
+  // for a pointer in 140ms from wherever it is, as the image Peek does, and
+  // ends once it lands; a key ends it at once (#220).
+  let flight: Animation[] = [];
+  const flyBack = () => {
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    if (props.dock.docksOnDismiss() || !props.mayAnimate() || reduced) {
+      props.dock.dismissPeek();
+      return;
+    }
+    const visible = stage.getBoundingClientRect();
+    move?.cancel();
+    move = undefined;
+    const last = stage.getBoundingClientRect();
+    const to = props.origin()?.getBoundingClientRect();
+    const toward = (box: DOMRect) => ({
+      transformOrigin: "top left",
+      transform: `translate(${box.left - last.left}px, ${box.top - last.top}px) scale(${box.width / last.width}, ${box.height / last.height})`,
+    });
+    const key = props.videoKey;
+    // An origin with no box, as a cell scrolled away, has nowhere to land.
+    const back = stage.animate(
+      to?.width && visible.width && last.width && last.height
+        ? [toward(visible), toward(to)]
+        : [{ opacity: 1 }, { opacity: 0 }],
+      { duration: CLOSE_MS, easing: PEEK_EASING, fill: "forwards" },
+    );
+    flight = [
+      back,
+      scrim.animate(
+        [{ opacity: getComputedStyle(scrim).opacity }, { opacity: 0 }],
+        { duration: CLOSE_MS, fill: "forwards" },
+      ),
+    ];
+    back.finished.then(
+      () => {
+        if (props.videoKey === key) props.dock.close();
+      },
+      () => {},
+    );
+  };
+  // Another video landing mid-flight takes the stage as it is.
+  const cancelFlight = () => {
+    for (const animation of flight) animation.cancel();
+    flight = [];
+  };
+  createEffect(
+    on(
+      () => props.videoKey,
+      () => {
+        cancelFade();
+        cancelFlight();
+      },
+      { defer: true },
+    ),
+  );
+  onCleanup(() => {
+    cancelFade();
+    cancelFlight();
+  });
   createEffect(
     on(mode, (next) => {
       cancelFade();
@@ -156,6 +219,10 @@ function Stage(props: {
           ? props.origin()?.getBoundingClientRect()
           : undefined
         : stage.getBoundingClientRect();
+      // With its painted box read, the move it reverses goes, so the
+      // stage's new box is measured without it (#220).
+      move?.cancel();
+      move = undefined;
       const mayAnimate = followInput();
       // The Dock's `bottom` transition rides the reader's toolbar; the switch
       // itself lands at once, then moves only by the FLIP below.
@@ -172,7 +239,7 @@ function Stage(props: {
         return;
       const last = stage.getBoundingClientRect();
       if (!last.width || !last.height) return;
-      stage.animate(
+      move = stage.animate(
         [
           {
             transformOrigin: "top left",
@@ -231,28 +298,33 @@ function Stage(props: {
         {/* The scrim outlives its Peek, so it can fade out under the stage
             as the stage moves to the Dock. */}
         <div
+          ref={scrim}
           class="video-scrim"
           aria-hidden="true"
           onClick={() => leavePeek?.({ flip: false })}
         />
-        <Show when={!docked()}>
-          <VideoPeek
-            item={props.item}
-            layer={() => layer}
-            provideLeave={(leave) => {
-              leavePeek = leave;
-            }}
-            stage={() => stage}
-            state={state}
-            onDismiss={() => {
-              // Before the Peek unmounts: its cleanup's focus flushes styles,
-              // and would land its scrim under a key open's policy (#135).
-              followInput();
-              props.dock.dismissPeek();
-            }}
-            onFlip={props.onFlip}
-            onToggle={() => player?.toggle()}
-          />
+        {/* Keyed by the video, so one Played while the last flies back
+            gets a Peek of its own. */}
+        <Show when={docked() ? undefined : props.videoKey} keyed>
+          {(_key) => (
+            <VideoPeek
+              item={props.item}
+              layer={() => layer}
+              provideLeave={(leave) => {
+                leavePeek = leave;
+              }}
+              stage={() => stage}
+              state={state}
+              onDismiss={() => {
+                // Before the Peek unmounts: its cleanup's focus flushes styles,
+                // and would land its scrim under a key open's policy (#135).
+                followInput();
+                flyBack();
+              }}
+              onFlip={props.onFlip}
+              onToggle={() => player?.toggle()}
+            />
+          )}
         </Show>
         <div
           ref={stage}
