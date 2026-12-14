@@ -174,7 +174,7 @@ test("Escape closes the ? card first and leaves the Peek on its image", async ({
   await expect(card).toBeVisible();
   await expect(card).not.toContainText("Reader keys");
   await expect(
-    card.locator("div", { hasText: "Open image original" }).locator("kbd"),
+    card.locator("div", { hasText: "Open original" }).locator("kbd"),
   ).toHaveText("v");
   await expect(
     card.getByRole("button", {
@@ -533,7 +533,7 @@ test("the grid Peek's accessible names", async ({ page }) => {
       - term: Home / End
       - definition: First / last image
       - term: v
-      - definition: Open image original
+      - definition: Open original
       - term: Tab / Shift+Tab
       - definition: Cycle Peek controls
       - term: "?"

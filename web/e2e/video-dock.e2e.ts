@@ -122,7 +122,7 @@ test("the video Peek's scrim and stage move for a pointer, not a key", async ({
   await expect.poll(opacity).toBe("0");
   await expect.poll(rightGap).toBe(20);
 
-  await docked(page).getByRole("button", { name: "Expand video" }).click();
+  await docked(page).getByRole("button", { name: "Expand the Dock" }).click();
   await expect(page.locator(".video-peek")).toBeVisible();
   await expect.poll(opacity).toBe("0");
   await expect.poll(rightGap).toBe(20);
@@ -222,7 +222,7 @@ test("the Dock's move runs 220ms for a pointer", async ({ page }) => {
   await animationsFinished(layer, { subtree: true });
 
   await hold(true);
-  await docked(page).getByRole("button", { name: "Expand video" }).click();
+  await docked(page).getByRole("button", { name: "Expand the Dock" }).click();
   await expect(page.locator(".video-peek")).toBeVisible();
   await expect
     .poll(started)
@@ -280,7 +280,7 @@ for (const width of [390, 1280]) {
     const midDock = await painted();
     // Halfway, the stage is neither the Peek nor the Dock.
     await expect.poll(offFinal).not.toEqual([0, 0, 0, 0]);
-    await docked(page).getByRole("button", { name: "Expand video" }).click();
+    await docked(page).getByRole("button", { name: "Expand the Dock" }).click();
     await expect(page.locator(".video-peek")).toBeVisible();
     await expect.poll(jumpFrom(midDock)).toEqual([true, true, true, true]);
 
@@ -504,7 +504,7 @@ test("Peeking or Expanding the Docked Item reuses its player without another Pla
   await openGrid(page, "youtube");
   await dockFromPeek(page);
   const original = await player(page).elementHandle();
-  await page.getByRole("button", { name: "Expand video" }).click();
+  await page.getByRole("button", { name: "Expand the Dock" }).click();
   await expect(page.locator(".video-peek")).toBeFocused();
   await expect(stage(page)).toHaveAttribute("data-mode", "peek");
   await page.keyboard.press("Escape");
@@ -608,7 +608,7 @@ test("Close ends the Dock, and focus goes to the Cursor's cell", async ({
   await page.keyboard.press("l");
   const other = page.locator('[data-item-id="other"] .cell-main');
   await expect(other).toBeFocused();
-  await page.getByRole("button", { name: "Close video" }).click();
+  await page.getByRole("button", { name: "Close the Dock" }).click();
   await expect(stage(page)).toHaveCount(0);
   await expect(other).toBeFocused();
 });
@@ -652,7 +652,7 @@ test("Shift+D ends the Dock, and focus leaves its strip for the Cursor's cell", 
   await stubYouTube(page);
   const { cell } = await openGrid(page, "youtube");
   await dockFromPeek(page);
-  await page.getByRole("button", { name: "Expand video" }).focus();
+  await page.getByRole("button", { name: "Expand the Dock" }).focus();
   await page.keyboard.press("Shift+D");
   await expect(stage(page)).toHaveCount(0);
   await expect(cell.locator(".cell-main")).toBeFocused();
@@ -668,7 +668,7 @@ test("Shift+D beside a reader ends the Dock, and focus goes to the reader", asyn
   const reader = page.locator(".reader");
   await expect(reader).toHaveAttribute("aria-label", "Other image");
   await expect(docked(page)).toBeVisible();
-  await page.getByRole("button", { name: "Close video" }).focus();
+  await page.getByRole("button", { name: "Close the Dock" }).focus();
   await page.keyboard.press("Shift+D");
   await expect(stage(page)).toHaveCount(0);
   await expect(reader).toHaveAttribute("aria-label", "Other image");
@@ -703,7 +703,7 @@ test("Expand beside another Item's reader puts focus in the reader", async ({
   await clickCellTitle(page.locator('[data-item-id="other"]'));
   const reader = page.locator(".reader");
   await expect(reader).toHaveAttribute("aria-label", "Other image");
-  await page.getByRole("button", { name: "Expand video" }).click();
+  await page.getByRole("button", { name: "Expand the Dock" }).click();
   await expect(reader).toHaveAttribute("aria-label", "Image article");
   await expect(stage(page)).toHaveCount(0);
   await expect(page.locator(".reader-scroll")).toBeFocused();
@@ -718,7 +718,7 @@ test("Close fades the Dock out for a pointer, and a key closes it at once", asyn
   await stubYouTube(page);
   const { cell } = await openGrid(page, "youtube");
   const hold = await animationTimeline(page);
-  const close = page.getByRole("button", { name: "Close video" });
+  const close = page.getByRole("button", { name: "Close the Dock" });
   await dockFromPeek(page);
   await hold(true);
   await close.click();
@@ -761,7 +761,7 @@ test("a reader closing on a playing lead Docks it at its position, and Expand re
   await expect(page.locator(".reader")).toHaveCount(0);
   await expect(docked(page)).toBeVisible();
   await expect(player(page)).toHaveAttribute("data-seconds", "87");
-  await page.getByRole("button", { name: "Expand video" }).click();
+  await page.getByRole("button", { name: "Expand the Dock" }).click();
   await expect(stage(page)).toHaveCount(0);
   await expect(page.locator(".reader iframe")).toHaveAttribute(
     "data-seconds",
@@ -827,7 +827,7 @@ test("on a phone the Dock rides above the reader toolbar and Expands into the re
     })
     .toBe(12);
   await page.screenshot({ path: "/tmp/sema-dock-reader-390.png" });
-  await page.getByRole("button", { name: "Expand video" }).click();
+  await page.getByRole("button", { name: "Expand the Dock" }).click();
   await expect(page.locator(".reader")).toHaveAttribute(
     "aria-label",
     "Image article",
@@ -883,7 +883,7 @@ test("on a phone the Dock's buttons take a 44px touch and leave the video its ta
         : "",
     };
   });
-  expect(hits.labels).toEqual(["Expand video", "Close video"]);
+  expect(hits.labels).toEqual(["Expand the Dock", "Close the Dock"]);
   hits.targets.forEach((points, index) => {
     expect(points).toEqual(Array(4).fill(hits.labels[index]));
   });
@@ -986,12 +986,12 @@ test("Enter on the Dock's buttons acts on the Dock, not the grid", async ({
   await stubYouTube(page);
   await openGrid(page, "youtube");
   await dockFromPeek(page);
-  await page.getByRole("button", { name: "Expand video" }).focus();
+  await page.getByRole("button", { name: "Expand the Dock" }).focus();
   await page.keyboard.press("Enter");
   await expect(stage(page)).toHaveAttribute("data-mode", "peek");
   await page.keyboard.press("Escape");
   await expect(docked(page)).toBeVisible();
-  await page.getByRole("button", { name: "Close video" }).focus();
+  await page.getByRole("button", { name: "Close the Dock" }).focus();
   await page.keyboard.press("Enter");
   await expect(stage(page)).toHaveCount(0);
   await expect(page.locator(".reader")).toHaveCount(0);
@@ -1072,7 +1072,7 @@ test("Expand from Settings & Feeds resumes a reader-born Dock in its reader", as
   await expect(docked(page)).toBeVisible();
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("button", { name: "sign out" })).toBeVisible();
-  await page.getByRole("button", { name: "Expand video" }).click();
+  await page.getByRole("button", { name: "Expand the Dock" }).click();
   await expect(page.getByRole("button", { name: "sign out" })).toHaveCount(0);
   await expect(page.locator(".reader iframe")).toHaveAttribute(
     "data-seconds",
@@ -1094,7 +1094,7 @@ test("Expand from Settings & Feeds Peeks over the grid, and Flip opens the reade
   const original = await player(page).elementHandle();
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("button", { name: "sign out" })).toBeVisible();
-  await page.getByRole("button", { name: "Expand video" }).click();
+  await page.getByRole("button", { name: "Expand the Dock" }).click();
   await expect(page.locator(".video-peek")).toBeFocused();
   await expect(page.getByRole("button", { name: "sign out" })).toHaveCount(0);
   await expect
@@ -1141,7 +1141,7 @@ test("Space beside the Dock leaves its video playing", async ({ page }) => {
   await seekPlayer(player(page), 30);
   await expect(player(page)).toHaveAttribute("data-state-log", /^3,1(,|$)/);
   // Settled after the seek, the same player still pauses from its Peek.
-  await page.getByRole("button", { name: "Expand video" }).click();
+  await page.getByRole("button", { name: "Expand the Dock" }).click();
   await expect(page.locator(".video-peek")).toBeFocused();
   await page.keyboard.press(" ");
   await expect(player(page)).toHaveAttribute("data-state", "2");
@@ -1306,7 +1306,7 @@ for (const width of [390, phoneViewportMaxWidth - 1]) {
     await expect(region).toBeVisible();
     await expect(region.locator(".video-dock-title")).toBeHidden();
     await expect(
-      region.getByRole("button", { name: "Expand video" }),
+      region.getByRole("button", { name: "Expand the Dock" }),
     ).toBeVisible();
   });
 }

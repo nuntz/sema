@@ -153,7 +153,7 @@ for (const overlay of ["Settings & Feeds", "Search"] as const)
     else await page.getByRole("button", { name: "Feeds & settings" }).click();
     await expect(surface).toBeVisible();
     await expect(docked(page)).not.toHaveClass(/is-covered/);
-    await page.getByRole("button", { name: "Close video" }).click();
+    await page.getByRole("button", { name: "Close the Dock" }).click();
     await expect(docked(page)).toHaveCount(0);
     await expect(surface).toBeVisible();
     await expect
@@ -172,7 +172,7 @@ test("with no Overlay open, a press on the Dock's Close focuses it", async ({
   await stubYouTube(page);
   await openGrid(page, "youtube");
   await dockFromPeek(page);
-  const close = docked(page).getByRole("button", { name: "Close video" });
+  const close = docked(page).getByRole("button", { name: "Close the Dock" });
   const box = await close.boundingBox();
   if (!box) throw new Error("Close is not laid out");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

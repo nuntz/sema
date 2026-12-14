@@ -405,7 +405,7 @@ function Stage(props: {
               <button
                 type="button"
                 class="video-dock-action has-tooltip"
-                aria-label="Expand video"
+                aria-label="Expand the Dock"
                 onClick={props.onExpand}
               >
                 <Icon name="shrink" size={15} />
@@ -415,7 +415,7 @@ function Stage(props: {
             <button
               type="button"
               class="video-dock-action has-tooltip"
-              aria-label={docked() ? "Close video" : "Close Peek"}
+              aria-label={docked() ? "Close the Dock" : "Close Peek"}
               onClick={() =>
                 docked() ? closeDock() : leavePeek?.({ flip: false })
               }

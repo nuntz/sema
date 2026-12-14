@@ -250,7 +250,7 @@ test("desktop zoom, help, body failure and inline keyboard entry", async ({
   const card = page.getByRole("region", { name: "Image keyboard help" });
   await expect(card).toBeVisible();
   await expect(
-    card.locator("div", { hasText: "Open image original" }).locator("kbd"),
+    card.locator("div", { hasText: "Open original" }).locator("kbd"),
   ).toHaveText("v");
   await expect(card).not.toContainText("Reader keys");
   await page.keyboard.press("Escape");
