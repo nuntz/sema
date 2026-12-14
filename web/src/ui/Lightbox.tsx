@@ -569,8 +569,10 @@ export function Lightbox(props: {
           element.addEventListener("load", () => resolve(), { once: true });
           element.addEventListener("error", () => reject(), { once: true });
         });
+        // Once it has loaded, a decode that rejects still leaves an image
+        // the browser draws: only the load's error fails the Peek.
         void loaded
-          .then(() => element.decode())
+          .then(() => element.decode().catch(() => {}))
           .then(
             () => {
               if (!cancelled) {

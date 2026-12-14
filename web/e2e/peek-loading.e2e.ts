@@ -394,7 +394,7 @@ test("at 1280 a Lead whose soft variant fails shows its sharp copy, with no load
 });
 
 // A decode that rejects on an image that has loaded still ends the loading
-// state: the browser draws what it loaded (#216).
+// state, and fails nothing: the browser draws what it loaded (#216).
 test("at 1280 an image whose decode rejects after it loads leaves the loading state", async ({
   page,
 }) => {
@@ -403,11 +403,11 @@ test("at 1280 an image whose decode rejects after it loads leaves the loading st
   await page.route(`**${path}`, (route) =>
     route.fulfill({ contentType: "image/svg+xml", body: flat("#20a040") }),
   );
-  // The frame's own image only: the Peek's other reads of it decode as usual.
+  // Every read of it, the frame's own image's and the Peek's of the body's.
   await page.addInitScript((path) => {
     const decode = HTMLImageElement.prototype.decode;
     HTMLImageElement.prototype.decode = function () {
-      if (this.closest(".lb-frame") && this.src.endsWith(path))
+      if (this.src.endsWith(path))
         return Promise.reject(new DOMException("", "EncodingError"));
       return decode.call(this);
     };
@@ -422,6 +422,8 @@ test("at 1280 an image whose decode rejects after it loads leaves the loading st
   );
   await expect.poll(() => shown(page)).toBe("second");
   await expect(page.locator(".lb-frame .lb-progress")).toHaveCount(0);
+  await expect(page.locator(".lb-failure")).toHaveCount(0);
+  await expect(page.locator(".lb-frame .lb-image")).toBeVisible();
 });
 
 // A caption that is one long URL wraps inside the caption, rather than being
