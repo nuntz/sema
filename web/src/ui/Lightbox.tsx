@@ -34,7 +34,7 @@ import {
   panAbout,
 } from "./lightbox-set";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
-import { PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
+import { PEEK_CLOSE_MS, PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
 import {
   beginSheetDrag,
   lightboxDragOffset,
@@ -391,7 +391,13 @@ export function Lightbox(props: {
       return;
     }
     leave(() => {
-      const duration = reduced() ? (dismiss ? 0 : 90) : dismiss ? 200 : 140;
+      const duration = reduced()
+        ? dismiss
+          ? 0
+          : 90
+        : dismiss
+          ? 200
+          : PEEK_CLOSE_MS;
       const destination = origin.getBoundingClientRect();
       const visible = frame.getBoundingClientRect();
       const startTransform = `translate(${visible.left - rect().left}px, ${visible.top - rect().top}px) scale(${visible.width / rect().width}, ${visible.height / rect().height})`;

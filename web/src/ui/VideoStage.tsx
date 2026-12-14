@@ -13,13 +13,12 @@ import type { Item } from "../types";
 import type { StageState, VideoDock } from "../video-dock";
 import { videoItemID } from "../video-item";
 import type { VideoPlayer as VideoPlayerHandle } from "../youtube-player";
-import { PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
+import { PEEK_CLOSE_MS, PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
 import { VideoPeek } from "./VideoPeek";
 import { VideoPlayer } from "./VideoPlayer";
 
 const FLIP_MS = 220;
 const FLIP_EASING = "cubic-bezier(.32, .72, 0, 1)";
-const CLOSE_MS = 140;
 
 /** Whether the pointer is on the Docked player, whose presses the page never
  * sees: a press there is inside the Dock, so it is never an outside click for
@@ -149,8 +148,8 @@ function Stage(props: {
     layer.toggleAttribute("data-instant", !mayAnimate);
     return mayAnimate;
   };
-  // Close by pointer fades the Dock out over 140ms; a key, by the last input
-  // rather than by which key, closes it at once (#135).
+  // Close by pointer fades the Dock out over PEEK_CLOSE_MS; a key, by the
+  // last input rather than by which key, closes it at once (#135).
   const closeDock = () => {
     if (fade) return;
     if (!props.mayAnimate()) {
@@ -159,7 +158,7 @@ function Stage(props: {
     }
     const key = props.videoKey;
     fade = stage.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: CLOSE_MS,
+      duration: PEEK_CLOSE_MS,
       easing: PEEK_EASING,
       fill: "forwards",
     });
@@ -176,8 +175,8 @@ function Stage(props: {
     fade = undefined;
   };
   // A Peek that won't Dock, paused, failed or ended, flies back to its cell
-  // for a pointer in 140ms from wherever it is, as the image Peek does, and
-  // ends once it lands; a key ends it at once (#220).
+  // for a pointer in PEEK_CLOSE_MS from wherever it is, as the image Peek
+  // does, and ends once it lands; a key ends it at once (#220).
   let flight: Animation[] = [];
   const flyBack = () => {
     const reduced = window.matchMedia(
@@ -203,13 +202,13 @@ function Stage(props: {
       to?.width && visible.width && last.width && last.height
         ? [toward(visible), toward(to)]
         : [{ opacity: 1 }, { opacity: 0 }],
-      { duration: CLOSE_MS, easing: PEEK_EASING, fill: "forwards" },
+      { duration: PEEK_CLOSE_MS, easing: PEEK_EASING, fill: "forwards" },
     );
     flight = [
       back,
       scrim.animate(
         [{ opacity: getComputedStyle(scrim).opacity }, { opacity: 0 }],
-        { duration: CLOSE_MS, fill: "forwards" },
+        { duration: PEEK_CLOSE_MS, fill: "forwards" },
       ),
     ];
     back.finished.then(
