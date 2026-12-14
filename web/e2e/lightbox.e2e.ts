@@ -55,7 +55,11 @@ for (const width of [1280, 390]) {
         page.evaluate(() => !!document.activeElement?.closest(".lb-overlay")),
       )
       .toBe(true);
-    await animationsFinished(lightbox, { subtree: true });
+    // The image and the bars settle for the screenshot; the Tabbed-to
+    // control's Tooltip (#219) fades in after a delay that animation stress
+    // stretches past the poll.
+    await animationsFinished(page.locator(".lb-frame"));
+    await animationsFinished(page.locator(".lb-top"));
     await page.screenshot({ path: `/tmp/sema-lightbox-${width}.png` });
     await page.keyboard.press("Escape");
     await expect(lightbox).toHaveCount(0);
@@ -208,7 +212,7 @@ test("the reader's Peek's accessible names", async ({ page }) => {
       - button "Next image"
       - banner:
         - text: 1 / 2
-        - button "Open original image"
+        - button "Open original"
         - button "Close Peek"
   `);
   await expect(dialog.getByRole("button", { name: /zone|reader/ })).toHaveCount(
@@ -246,7 +250,7 @@ test("desktop zoom, help, body failure and inline keyboard entry", async ({
   const card = page.getByRole("region", { name: "Image keyboard help" });
   await expect(card).toBeVisible();
   await expect(
-    card.locator("div", { hasText: "Open image original" }).locator("kbd"),
+    card.locator("div", { hasText: "Open original" }).locator("kbd"),
   ).toHaveText("v");
   await expect(card).not.toContainText("Reader keys");
   await page.keyboard.press("Escape");
@@ -781,7 +785,7 @@ for (const width of [390, 1280]) {
         };
       });
     const dark = {
-      scrim: "rgba(6, 7, 8, 0.94)",
+      scrim: "rgb(6, 7, 8)",
       card: "rgb(23, 24, 26)",
       text: "rgb(244, 242, 238)",
       close: "rgba(23, 24, 26, 0.72)",

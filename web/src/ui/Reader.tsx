@@ -220,6 +220,7 @@ export function Reader(props: ReaderProps) {
       renderPlayer={() => (
         <VideoPlayer
           videoID={videoItemID(props.item) || ""}
+          title={props.item.title}
           start={playbackForItem()?.seconds ?? 0}
           tabbable={false}
           onOriginal={props.onOriginal}

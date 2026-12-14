@@ -57,10 +57,13 @@ export async function loadGridLightboxImages(
     container.className = "article-body";
     container.innerHTML = markup;
     const images = buildLightboxSet(container, lead);
-    // Archived images are lazy by default. Detached nodes never intersect the
-    // viewport, but the Peek needs their decoded pixels and natural size.
+    // Detached nodes never intersect the viewport, so a lazy one never loads:
+    // the Peek makes the image it shows and its neighbours eager, and the rest
+    // wait until it reaches them (#216).
     for (const image of images) {
-      if (image.element !== lead?.element) image.element.loading = "eager";
+      if (image.element === lead?.element) continue;
+      image.element.loading = "lazy";
+      image.element.decoding = "async";
     }
     if (!lead) return loaded(images);
     // Grid thumbnails can render below the reader's 200px cutoff. Keep the

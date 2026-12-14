@@ -25,7 +25,10 @@
   --scope-title-max: 620px;
   --scope-title-max-sm: 250px;
   --scope-count-ink: var(--accent-loud);
-  --lb-scrim: rgba(6, 7, 8, 0.94);
+  /* The image and video Peek's opaque Darkroom Base (`darkroom-base`): nothing of
+     the page shows through, so the Peek composites the same in both themes (the
+     Dark Frame Rule, #217). */
+  --lb-scrim: #060708;
   /* Opaque status-bar tints for the phone Peek: its top bar composited over the scrim,
      and the bare scrim over the grid's chrome header or over the reader's page. The
      scrim and tints are the same in both themes (the Dark Frame Rule, #129). */
@@ -233,6 +236,9 @@
   --media-fg-secondary: #c7ccd3;
   --media-fg-tertiary: #a8aeb6;
   --media-surface-raised: #17181a;
+  /* Proof Paper under a Peek's decoded image, so a transparent one's dark
+     lines stay readable on the dark frame (#216). */
+  --media-image-backing: #edebe6;
   --media-rule: #1c1d1f;
   --media-line-heavy: rgba(255, 255, 255, 0.14);
   --media-control-wash: rgba(255, 255, 255, 0.1);
@@ -866,6 +872,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
    hovering pointer shows its bubble; the media query can't join the list. */
 .tooltip-wrap:is(:hover, :focus-within) > .tooltip-bubble, .has-tooltip:focus-visible > .tooltip-bubble { opacity: 1; visibility: visible; transition-delay: 450ms, 450ms; }
 @media (hover: hover) { .has-tooltip:hover > .tooltip-bubble { opacity: 1; visibility: visible; transition-delay: 450ms, 450ms; } }
+/* Focus the user didn't move, as a Peek's Close on opening, shows no Tooltip (`focusQuietly`). */
+.has-tooltip[data-quiet-tooltip]:focus-visible:not(:hover) > .tooltip-bubble { opacity: 0; visibility: hidden; transition: none; }
 .tooltip-start > .tooltip-bubble { left: 0; transform: none; }
 .tooltip-end > .tooltip-bubble { right: 0; left: auto; transform: none; }
 .header-display-controls { min-width: 0; margin-left: var(--brand-to-next); flex: none; }
@@ -1034,7 +1042,14 @@ body:has(.notice-stack > *) { --notice-stack-top: calc(var(--notice-stack-bottom
   }
   body:has(.reader:not(.closing) .reader-bottom-actions.collapsed) { --dock-floor: calc(28px + var(--reader-bottom-pad) + var(--dock-gap)); }
 }
+/* While Docked, --grid-end-clear is the Dock's top edge above the layout
+   viewport's bottom, read from its own properties: the grid's end clears it,
+   so what sits at the end, such as the finish card, scrolls clear of the Dock
+   (#221), and so does the phone's new-items pill. */
+body:has(.video-stage[data-mode="dock"]) { --grid-end-clear: calc(var(--dock-bottom) + var(--dock-h)); }
 .notice-stack { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: calc(var(--notice-stack-bottom) - var(--viewport-gap)); z-index: 75; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+/* Over a Peek the stack draws above it, as it stays live there (#218). */
+body:has(.lb-overlay) .notice-stack { z-index: 102; }
 /* A member fades and rises in, and fades out with ease-out; a transition, so
    a message arriving mid-exit retargets. Nothing moves for a key
    (data-instant, input-modality.ts). */
@@ -1050,11 +1065,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 }
 /* Below 860px the grid has no Scope cell row to hold the pill, so it rises
    from the bottom edge, never over the first titles, and clears the Dock and
-   the notice stack there (#112). --pill-over-dock is the Dock's top edge above
-   the layout viewport's bottom; the 3px puts the visible pill 12px above. */
+   the notice stack there (#112), the Dock's by --grid-end-clear; the 3px puts
+   the visible pill 12px above. */
 @media (max-width: 859px) {
-  .new-items-pill { position: fixed; top: auto; bottom: calc(3px + max(var(--notice-stack-top), var(--pill-over-dock, 0px)) - var(--viewport-gap)); }
-  body:has(.video-stage[data-mode="dock"]) { --pill-over-dock: calc(var(--dock-bottom) + var(--dock-h)); }
+  .new-items-pill { position: fixed; top: auto; bottom: calc(3px + max(var(--notice-stack-top), var(--grid-end-clear, 0px)) - var(--viewport-gap)); }
 }
 .grid-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior-y: none; overflow-anchor: none; scrollbar-color: var(--scrollbar-thumb) transparent; contain: strict; }
 .grid-scroll.reader-underlay { transform: translate3d(calc((var(--reader-reveal, 0) - 1) * 20vw), 0, 0); filter: brightness(calc(.9 + var(--reader-reveal, 0) * .1)); transition: transform 220ms cubic-bezier(.2, .75, .2, 1), filter 220ms ease-out; }
@@ -1504,8 +1518,13 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .lb-frame[data-pending] { background: var(--media-surface); }
 .lb-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .lb-soft { filter: blur(1.6px); }
+/* Shown only once the image decodes: an opaque image hides it (#216). */
+.lb-image[data-decoded], .lb-sharp { background: var(--media-image-backing); }
 .lb-sharp { animation: lb-fade 120ms linear; }
 .lb-overlay[data-zoom] .lb-frame { cursor: grab; }
+/* Zoomed, the image lies behind the bars, so their backing strengthens until
+   their text reaches 4.5:1 over any image, white included (#217). */
+.lb-overlay[data-zoom] { --lb-control: rgba(23, 24, 26, 0.86); }
 .lb-overlay[data-zoom][data-dragging] .lb-frame { cursor: grabbing; }
 .lb-overlay[data-dragging] :is(.lb-frame, .lb-neighbour, .lb-scrim) { transition: none; }
 .lb-overlay[data-rebasing] :is(.lb-frame, .lb-neighbour) { transition: none; }
@@ -1528,7 +1547,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .lb-overlay[data-instant] :is(.lb-chrome, .lb-nav) { animation: none; }
 .lb-overlay[data-closing] :is(.lb-chrome, .lb-zone, .lb-dots, .lb-strip, .lb-minimap, .lb-help) { opacity: 0; pointer-events: none; }
 .lb-caption { position: absolute; bottom: 0; left: 0; right: 0; padding: 24px calc(20px + env(safe-area-inset-right)) 26px calc(20px + env(safe-area-inset-left)); pointer-events: none; }
-.lb-caption p { max-width: 640px; margin: 0 auto; text-align: center; color: #c7ccd3; font: 400 14px/1.55 "Instrument Sans", sans-serif; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-wrap: pretty; animation: lb-fade 120ms linear; }
+.lb-caption p { max-width: 640px; margin: 0 auto; text-align: center; color: #c7ccd3; font: 400 14px/1.55 "Instrument Sans", sans-serif; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-wrap: pretty; animation: lb-fade 120ms linear; }
 .lb-caption p[data-in-place] { animation: none; }
 /* A clamped caption opens in full on a tap or click, up to 40% of the height
    and scrolling past that (#130). */
@@ -1546,6 +1565,14 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .lb-nav { position: absolute; top: 50%; margin-top: -22px; z-index: 1; }
 .lb-zone-prev .lb-nav { left: 20px; }
 .lb-zone-next .lb-nav { right: 20px; }
+/* Peek and Dock Tooltips (#219) open toward the middle: Previous image's from
+   its left edge, and the rest at the right from their right edges, so none
+   leaves the screen or the Dock, which clips. */
+.lb-zone-prev .lb-nav > .tooltip-bubble { left: 0; transform: none; }
+:is(.lb-zone-next .lb-nav, .lb-actions > :last-child, .lb-help header .lb-control, .video-dock-action) > .tooltip-bubble { right: 0; left: auto; transform: none; }
+/* A Peek opened by key focuses Close, whose Tooltip then shows; hovering a
+   neighbour hands the row's one Tooltip to it rather than stacking two. */
+@media (hover: hover) { :is(.lb-actions, .video-dock-strip):has(> .has-tooltip:hover) > .has-tooltip:focus-visible:not(:hover) > .tooltip-bubble { opacity: 0; visibility: hidden; transition-delay: 0s; } }
 .lb-progress { position: absolute; top: 0; left: 0; right: 0; height: 2px; background: rgba(244,242,238,.16); }
 .lb-progress i { display: block; width: 35%; height: 2px; background: #c7ccd3; animation: lb-progress 1.5s ease-in-out infinite alternate; }
 .lb-failure { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #101113; box-shadow: inset 0 0 0 1px rgba(244,242,238,.1); color: #c7ccd3; font: 400 14px/1.5 "Instrument Sans", sans-serif; }
@@ -1560,8 +1587,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .lb-strip img { width: 100%; height: 100%; object-fit: cover; }
 .lb-strip button[aria-current="true"] { outline: 2px solid #f4f2ee; outline-offset: -2px; }
 .lb-help { position: absolute; color: var(--media-fg-primary); top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100% - 32px)); padding: 20px; border-radius: 8px; background: var(--media-surface-raised); box-shadow: 0 0 0 1px var(--media-line-heavy); font: 13px/1.5 "IBM Plex Mono", monospace; }
-.lb-help header, .lb-help > div { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-.lb-help > div { margin-top: 12px; }
+.lb-help header, .lb-help dl > div { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.lb-help dl { margin: 0; }
+.lb-help dl > div { margin-top: 12px; }
+.lb-help dd { margin: 0; }
 .lb-help kbd { white-space: nowrap; font: inherit; }
 /* Glyphs in the Peek and the Dock take the media tones, not the page's (the
    Dark Frame Rule). :where keeps them as weak as .icon, so .lb-failure's own wins. */
@@ -2216,6 +2245,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .feed-drawer-layer[data-leaving], .add-feed-layer[data-leaving] { pointer-events: none; }
 /* The drawer takes focus on its heading as it opens; the heading draws no ring. */
 .feed-drawer h2:focus { outline: none; }
+.feeds-view:focus { outline: none; }
 .drawer-close { position: absolute; top: calc(15px + var(--safe-top)); right: 15px; width: 30px; height: 30px; display: grid; place-items: center; background: transparent; color: var(--fg-quaternary); }
 .feed-drawer > header { padding: 2px 34px 20px 0; display: flex; gap: 12px; border-bottom: 1px solid var(--line); }
 .feed-drawer > header .feed-icon { width: 24px; height: 24px; }
@@ -3259,6 +3289,8 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 .video-player-host, .video-player-host iframe { display: block; width: 100%; height: 100%; border: 0; }
 .video-failure { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: #fff; font: 400 13px/1.5 "IBM Plex Mono", monospace; }
 .video-failure a { display: inline-flex; align-items: center; gap: 8px; color: inherit; }
+/* A touch reaches the link across a 44px band, in the Dock too (#218). */
+@media (pointer: coarse) { .video-failure a { min-height: 44px; } }
 .article-body .reader-video { margin: 30px 0; }
 .article-body .video-media-band > img { height: 100%; border-radius: 0; }
 
@@ -3273,7 +3305,8 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 /* Peeked, the 16:9 frame and the strip above it fit the viewport together. */
 .video-stage[data-mode="peek"] { --peek-w: min(100vw, calc((100dvh - var(--dock-strip-h)) * 16 / 9)); z-index: 101; inset: 0; width: var(--peek-w); height: calc(var(--peek-w) * 9 / 16 + var(--dock-strip-h)); margin: auto; }
 .video-stage[data-mode="dock"] {
-  right: max(var(--dock-gap), env(safe-area-inset-right));
+  /* Its right edge adds the gap to the inset, as its bottom does (#221). */
+  right: calc(var(--dock-gap) + env(safe-area-inset-right));
   bottom: calc(var(--dock-bottom) - var(--viewport-gap));
   width: var(--dock-w);
   overflow: hidden;
@@ -3290,6 +3323,8 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 .video-scrim { position: fixed; inset: 0; z-index: 64; background: var(--lb-scrim); opacity: 0; pointer-events: none; transition: opacity 180ms cubic-bezier(.2,.8,.25,1); }
 .video-peek > .video-scrim { z-index: auto; opacity: 1; pointer-events: auto; }
 @starting-style { .video-peek > .video-scrim { opacity: 0; } }
+/* The video Peek's `?` card is the image Peek's, drawn over the stage (#219). */
+.video-peek > .lb-help { z-index: 102; }
 .video-layer[data-instant] > .video-scrim { transition: none; }
 .video-dock-strip { height: var(--dock-strip-h); padding-left: 10px; display: flex; align-items: center; gap: 2px; color: var(--media-fg-secondary); font: var(--chrome-font); }
 /* The title is content, not bookkeeping, so it takes the title face (#133). */

@@ -82,6 +82,9 @@ export function Feeds(props: {
   itemCounts: FeedItemCounts | undefined;
   onRefreshCounts(): Promise<void>;
   focusSearch?: boolean;
+  /** A change moves focus to the view itself, as when the Dock beside it
+   * goes and takes focus with it (#221). */
+  focusKey: number;
   heartCount: number;
   onBack(): void;
   onKeys(): void;
@@ -138,6 +141,22 @@ export function Feeds(props: {
     if (props.itemCounts === undefined) void props.onRefreshCounts();
     if (props.focusSearch) searchInput.focus();
   });
+  // The view takes focus only when asked, so a click on its blank space
+  // still leaves focus on the page, as a Safari opener needs (#156).
+  let view!: HTMLElement;
+  createEffect(
+    on(
+      () => props.focusKey,
+      () => {
+        view.tabIndex = -1;
+        view.addEventListener("blur", () => view.removeAttribute("tabindex"), {
+          once: true,
+        });
+        view.focus({ preventScroll: true });
+      },
+      { defer: true },
+    ),
+  );
 
   // The drawer lives as long as its Feed is selected, so a refetch updates it
   // in place (#157); a Feed just removed keeps its drawer while it closes.
@@ -398,6 +417,7 @@ export function Feeds(props: {
 
   return (
     <main
+      ref={view}
       class="feeds-view"
       onKeyDown={(event) => {
         if (

@@ -105,7 +105,12 @@ import {
   scopeShortcuts,
 } from "./ui/keyboard";
 import { MoreMenu } from "./ui/MoreMenu";
-import { NoticeMember, NoticeStack, pauseWhileHeld } from "./ui/NoticeStack";
+import {
+  NoticeAnnouncement,
+  NoticeMember,
+  NoticeStack,
+  pauseWhileHeld,
+} from "./ui/NoticeStack";
 import {
   clearOverlays,
   closeOverlay,
@@ -222,6 +227,7 @@ export function App(props: {
     createSignal(0);
   // Bumped to hand focus to the open reader's article.
   const [readerFocusVersion, setReaderFocusVersion] = createSignal(0);
+  const [feedsFocusVersion, setFeedsFocusVersion] = createSignal(0);
   // How the reader came in and how it leaves, each settled once at its
   // moment (input-modality.ts holds the policy). Entering in place holds
   // for the reader's whole visit, or a swipe would restart its slide-in.
@@ -1497,6 +1503,15 @@ export function App(props: {
     flipToReader(item);
   };
 
+  // Docking is spoken; Expand and Close say nothing more, since focus moving
+  // tells the user (#218).
+  const dockedNotice = createMemo(() => {
+    const video = dock.current();
+    return video && dock.mode() === "dock"
+      ? `Docked: ${video.item.title}`
+      : undefined;
+  });
+
   const expandDock = () => {
     const video = dock.current();
     if (!video) return;
@@ -1507,15 +1522,30 @@ export function App(props: {
   };
 
   // When the Dock or a notice goes and takes focus with it, focus returns to
-  // where the keys act: the open reader, else the Cursor's cell (#134).
+  // where the keys act: the open reader, else the Cursor's cell (#134), or
+  // the Overlay the Dock sat beside, Search or Settings & Feeds (#221).
   const returnFocusToKeys = () => {
     const owner = keyboard().owner;
     if (owner === "reader") setReaderFocusVersion((value) => value + 1);
     else if (owner === "grid") setCursorFocusVersion((value) => value + 1);
+    else if (owner === "search") searchInput?.focus({ preventScroll: true });
+    else if (owner === "feeds") setFeedsFocusVersion((value) => value + 1);
   };
 
-  // Overlays cover the Dock, except those that act as pages beside it.
+  // The Docked player hands the keys back as the pointer leaves it; beside
+  // Feeds, or a Search kept open by its query, that Overlay takes them again
+  // (#221, #212). Only a mouse gives Search's field focus back: a finger
+  // lifting would raise the on-screen keyboard unasked.
+  const returnFocusToOverlay = (pointerType: string) => {
+    const owner = keyboard().owner;
+    if (owner === "feeds" || (owner === "search" && pointerType === "mouse"))
+      returnFocusToKeys();
+  };
+
+  // Overlays cover the Dock, except those that act as pages beside it; so
+  // does the phone's More sheet, which is not an Overlay (#221).
   const dockCovered = () =>
+    (headerMenu() === "overflow" && phoneViewport()) ||
     keyboard().overlays.some(
       (overlay) =>
         overlay !== "reader" &&
@@ -1523,6 +1553,11 @@ export function App(props: {
         overlay !== "feeds" &&
         !(overlay === "lightbox" && dock.mode() === "peek"),
     );
+
+  // Open and not covering it, an Overlay sits beside the Dock: the reader
+  // is not an Overlay (GLOSSARY).
+  const dockBesideOverlay = () =>
+    keyboard().overlays.some((overlay) => overlay !== "reader");
 
   const openOriginal = (item: Item) => {
     if (!item.archived) queueEvent(item.item_id, { clicked_through: true });
@@ -2021,6 +2056,7 @@ export function App(props: {
               itemCounts={unreadCounts.feedsScreenCounts()}
               onRefreshCounts={unreadCounts.refresh}
               focusSearch={focusFeedSearch()}
+              focusKey={feedsFocusVersion()}
               heartCount={heartCount()}
               onBack={() => void closeFeedsAndSettings()}
               onKeys={openKeys}
@@ -2034,6 +2070,7 @@ export function App(props: {
               onRemovalUndo={setFeedUndo}
             />
             <NoticeStack mayAnimate={inputModality.movesOccasionalSurface}>
+              <NoticeAnnouncement text={dockedNotice()} />
               <ToastMember toasts={toasts} onDismiss={dismissToast} />
               <NoticeMember
                 name="undo"
@@ -2777,6 +2814,7 @@ export function App(props: {
             />
           </Show>
           <NoticeStack mayAnimate={inputModality.movesOccasionalSurface}>
+            <NoticeAnnouncement text={dockedNotice()} />
             <NoticeMember
               name="hint"
               value={
@@ -2841,10 +2879,12 @@ export function App(props: {
       <VideoStage
         dock={dock}
         covered={dockCovered()}
+        besideOverlay={dockBesideOverlay()}
         mayAnimate={inputModality.movesOccasionalSurface}
         origin={() => videoOrigin}
         onExpand={expandDock}
         onLeave={returnFocusToKeys}
+        onRelease={returnFocusToOverlay}
         onFlip={flipVideo}
         onOriginal={recordClickThrough}
       />

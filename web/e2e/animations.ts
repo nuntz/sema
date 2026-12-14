@@ -104,15 +104,35 @@ export function startedAnimations(
  * so a check reads the first frame of whatever a step starts, and a value an
  * animation would still be moving is final: a slide that ran would sit at its
  * start for as long as the check polls. Releasing restores the playback rate
- * SEMA_E2E_STRESS=animation sets (./test.ts). Chromium only. Detaching any
- * CDP session lets the timeline run again, so a step that holds it touches
- * through ./touch, whose session stays attached. */
+ * SEMA_E2E_STRESS=animation sets (./test.ts), or plays at `rate`, such as
+ * that leg's 0.1 for a step that checks an exit outlasts its animation in
+ * every leg. Chromium only. Detaching any CDP session lets the timeline run
+ * again, so a step that holds it touches through ./touch, whose session stays
+ * attached. */
 export async function animationTimeline(page: Page) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Animation.enable");
   const running = process.env.SEMA_E2E_STRESS === "animation" ? 0.1 : 1;
-  return (held: boolean) =>
+  return (held: boolean, { rate = running } = {}) =>
     cdp.send("Animation.setPlaybackRate", {
-      playbackRate: held ? 0 : running,
+      playbackRate: held ? 0 : rate,
     });
+}
+
+/** Moves every finite animation on `locator` and its descendants to
+ * `fraction` of its duration, so a step can act mid-animation, such as
+ * reversing a move halfway. Hold the timeline first (`animationTimeline`),
+ * or the animations run on from there. */
+export function seekAnimations(locator: Locator, fraction: number) {
+  return locator.evaluate((element, fraction) => {
+    // biome-ignore lint/plugin: specs reach animations only through this file.
+    for (const animation of element.getAnimations({ subtree: true })) {
+      const timing = animation.effect?.getTiming();
+      if (
+        timing?.iterations !== Infinity &&
+        typeof timing?.duration === "number"
+      )
+        animation.currentTime = timing.duration * fraction;
+    }
+  }, fraction);
 }
