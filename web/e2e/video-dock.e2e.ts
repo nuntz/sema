@@ -331,9 +331,9 @@ test("the video Peek's scrim and the Dock stay dark in the light theme", async (
   const scrim = () => colour(".video-scrim", "backgroundColor");
   await page.keyboard.press("i");
   await expect(player(page)).toHaveAttribute("data-state", "1");
-  expect(await scrim()).toBe("rgba(6, 7, 8, 0.94)");
+  expect(await scrim()).toBe("rgb(6, 7, 8)");
   await page.emulateMedia({ colorScheme: "dark" });
-  expect(await scrim()).toBe("rgba(6, 7, 8, 0.94)");
+  expect(await scrim()).toBe("rgb(6, 7, 8)");
 
   await page.emulateMedia({ colorScheme: "light" });
   await page.keyboard.press("Escape");
