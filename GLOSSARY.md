@@ -240,7 +240,7 @@ The user action that starts a Video Item's video inside Sema in place of its Pos
 _Avoid_: Watch, embed, autoplay, open
 
 **Dock**:
-The small corner frame where a Video Item keeps playing after its Peek or reader goes away. At most one Video Item is Docked at a time, a Dock is not an Overlay, and Docking never changes whether the Item is Read.
+The small corner frame where a Video Item keeps playing after its Peek or reader goes away. At most one Video Item is Docked at a time, a Dock is not an Overlay, and Docking never changes whether the Item is Read. While an Overlay is open, the Dock answers only to its own buttons, and using them never closes that Overlay.
 _Avoid_: Mini player, picture-in-picture, PiP, float, popover, corner player
 
 **Expand**:
