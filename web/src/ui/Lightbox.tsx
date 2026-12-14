@@ -118,15 +118,18 @@ export function Lightbox(props: {
   // element already had, as a grid lead has: until then the frame shows its
   // loading state, never the previous Member's image (#216).
   const [decodedMember, setDecodedMember] = createSignal<LightboxImage>();
+  const [sharp, setSharp] = createSignal("");
+  // A loaded sharper copy stands in for the shown image, which may have
+  // failed (#216).
   const shownReady = () => {
     const member = current();
     return Boolean(
       member &&
         (decodedMember() === member ||
+          sharp() ||
           (member.element.complete && member.element.naturalWidth)),
     );
   };
-  const [sharp, setSharp] = createSignal("");
   const [failed, setFailed] = createSignal(false);
   // The shown image failed to load: the Peek fails with it unless a sharper
   // copy is still loading or has loaded (#131).
@@ -1059,12 +1062,10 @@ export function Lightbox(props: {
                   onLoad={(event) => {
                     const image = event.currentTarget;
                     if (!sharp()) setNativeFrom(image);
-                    void image.decode().then(
-                      () => {
-                        setDecodedMember(member);
-                      },
-                      () => {},
-                    );
+                    // A decode that rejects after the load still draws
+                    // what loaded, so either way the image is shown.
+                    const decoded = () => setDecodedMember(member);
+                    void image.decode().then(decoded, decoded);
                   }}
                   onError={() => setShownBroken(true)}
                 />

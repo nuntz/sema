@@ -1,5 +1,6 @@
 import { deflateSync } from "node:zlib";
 import { openGrid } from "./grid-fixture";
+import { proofPaper } from "./palette";
 import { expect, type Page, test } from "./test";
 import { line, touchGesture } from "./touch";
 
@@ -277,7 +278,7 @@ test("at 1280 a transparent PNG's backing is Proof Paper once decoded, and none 
     polls++;
   }
   expect(polls).toBeGreaterThan(3);
-  await expect.poll(backing).toBe("rgb(237, 235, 230)");
+  await expect.poll(backing).toBe(proofPaper);
   // The backing is the image's own rectangle, the frame's.
   await expect
     .poll(() =>
@@ -293,6 +294,72 @@ test("at 1280 a transparent PNG's backing is Proof Paper once decoded, and none 
       }),
     )
     .toEqual([400, 250, 400, 250]);
+});
+
+// The sharper copy stands in for a soft image that fails: once it loads, the
+// frame leaves its loading state and the image sits on Proof Paper (#216).
+test("at 1280 a Lead whose soft variant fails shows its sharp copy, with no loading state", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await page.route("**/media/e2e-soft/*.svg", (route) =>
+    new URL(route.request().url()).pathname.endsWith("lead-1600.svg")
+      ? route.fulfill({ contentType: "image/svg+xml", body: flat("#20a040") })
+      : route.fulfill({ status: 404, body: "" }),
+  );
+  const variant = (width: number) => ({
+    url: `/media/e2e-soft/lead-${width}.svg`,
+    width,
+    height: (width * 5) / 8,
+  });
+  await openGrid(page, "image", false, "M", {
+    lead: {
+      media_url: "/media/e2e-soft/lead-1600.svg",
+      media_variants: [variant(320), variant(640), variant(1600)],
+    },
+  });
+  await page.keyboard.press("i");
+  const sharp = page.locator(".lb-frame .lb-sharp");
+  await expect(sharp).toHaveJSProperty("complete", true);
+  await expect.poll(() => shown(page)).toBe("second");
+  await expect(page.locator(".lb-frame .lb-progress")).toHaveCount(0);
+  await expect(page.locator(".lb-failure")).toHaveCount(0);
+  await expect
+    .poll(() =>
+      sharp.evaluate((element) => getComputedStyle(element).backgroundColor),
+    )
+    .toBe(proofPaper);
+});
+
+// A decode that rejects on an image that has loaded still ends the loading
+// state: the browser draws what it loaded (#216).
+test("at 1280 an image whose decode rejects after it loads leaves the loading state", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  const path = "/media/e2e-peek/undecodable.svg";
+  await page.route(`**${path}`, (route) =>
+    route.fulfill({ contentType: "image/svg+xml", body: flat("#20a040") }),
+  );
+  // The frame's own image only: the Peek's other reads of it decode as usual.
+  await page.addInitScript((path) => {
+    const decode = HTMLImageElement.prototype.decode;
+    HTMLImageElement.prototype.decode = function () {
+      if (this.closest(".lb-frame") && this.src.endsWith(path))
+        return Promise.reject(new DOMException("", "EncodingError"));
+      return decode.call(this);
+    };
+  }, path);
+  await openGrid(page, "body", false, "M", {
+    body: `<p>Article body</p><img src="${path}" width="1600" height="1000" alt="Undecodable">`,
+  });
+  await page.keyboard.press("i");
+  await expect(page.locator(".lb-frame .lb-image")).toHaveJSProperty(
+    "complete",
+    true,
+  );
+  await expect.poll(() => shown(page)).toBe("second");
+  await expect(page.locator(".lb-frame .lb-progress")).toHaveCount(0);
 });
 
 // A caption that is one long URL wraps inside the caption, rather than being
