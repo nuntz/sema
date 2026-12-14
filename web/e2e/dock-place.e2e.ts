@@ -219,119 +219,40 @@ test("with no Overlay open, a press on the Dock's Expand focuses it", async ({
   await expect(docked(page)).toHaveCount(0);
 });
 
-// A click inside the Docked player is a click inside the Dock, so it never
-// closes an empty Search either; once the pointer leaves the player, Search's
-// field has the keys again, and a click outside closes it (PD2-23).
+// The Docked player is a cross-origin iframe, not one of the Dock's buttons:
+// a click inside it is an outside click, so an empty Search closes, while a
+// click on the Dock's Close leaves Search open with its field focused (#212).
 const searchField = (page: Page) =>
   page.getByRole("searchbox", { name: "Search live and Kept Items" });
-const muteInPlayer = (page: Page) =>
-  page
-    .frameLocator(".video-stage iframe")
-    .getByRole("button", { name: "Mute" });
 
-async function dockBesideEmptySearch(page: Page) {
+test("beside an empty Search, a click in the Docked player closes Search, and a click on the Dock's Close does not", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await stubYouTube(page, { controls: true });
-  await openGrid(page, "youtube", false, "M", { second: "article" });
+  await openGrid(page, "youtube");
   await dockFromPeek(page);
   await page.keyboard.press("/");
   await expect(searchField(page)).toBeFocused();
-}
-
-test("beside an empty Search, a click in the Docked player leaves Search open, its field takes the keys back, and a click on a cell closes it", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await dockBesideEmptySearch(page);
-  await muteInPlayer(page).click();
-  await expect(player(page)).toBeFocused();
-  await expect(page.locator(".search-field")).toBeVisible();
-  await page.mouse.move(400, 400);
-  await expect(searchField(page)).toBeFocused();
-  await expect(page.locator(".search-field")).toBeVisible();
-  await page.locator('[data-item-id="other"] .cell-main').click();
-  await expect(page.locator(".search-field")).toHaveCount(0);
-});
-
-// Search kept open for focus in the player closes once that focus has gone:
-// the Dock's Close takes the player, and with it the focus, away (#212).
-test("beside an empty Search, a click in the Docked player and then on the Dock's Close closes Search", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await dockBesideEmptySearch(page);
-  await muteInPlayer(page).click();
-  await expect(player(page)).toBeFocused();
-  await expect(page.locator(".search-field")).toBeVisible();
   await page.getByRole("button", { name: "Close the Dock" }).click();
   await expect(docked(page)).toHaveCount(0);
+  await expect(page.locator(".search-field")).toBeVisible();
+  await expect(searchField(page)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".search-field")).toHaveCount(0);
+
+  await dockFromPeek(page);
+  await page.keyboard.press("/");
+  await expect(searchField(page)).toBeFocused();
+  await page
+    .frameLocator(".video-stage iframe")
+    .getByRole("button", { name: "Mute" })
+    .click();
+  await expect(player(page)).toBeFocused();
   await expect(page.locator(".search-field")).toHaveCount(0);
   await expect
     .poll(() => page.evaluate(() => history.state?.sema ?? "none"))
     .toBe("none");
-});
-
-// A press outside the Dock's buttons is outside the player too, even on the
-// Dock's title, which takes no focus (#212).
-test("beside an empty Search, a click in the Docked player and then on the Dock's title closes Search", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await dockBesideEmptySearch(page);
-  await muteInPlayer(page).click();
-  await expect(player(page)).toBeFocused();
-  await expect(page.locator(".search-field")).toBeVisible();
-  await page.locator(".video-dock-title").click();
-  await expect(page.locator(".search-field")).toHaveCount(0);
-  await expect(docked(page)).toBeVisible();
-});
-
-// Where focus went decides, whichever target the blur names: an engine that
-// names the iframe as the blur's relatedTarget keeps Search open too.
-test("beside an empty Search, focus moving to the Docked player with the iframe as the blur's relatedTarget leaves Search open", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await dockBesideEmptySearch(page);
-  const relatedTarget = await searchField(page).evaluate(
-    (field: HTMLElement) => {
-      const iframe = document.querySelector<HTMLIFrameElement>(
-        ".video-stage iframe",
-      );
-      let named = "";
-      field.addEventListener(
-        "blur",
-        (event: FocusEvent) => {
-          named =
-            event.relatedTarget === iframe
-              ? "iframe"
-              : String(event.relatedTarget);
-        },
-        { once: true },
-      );
-      iframe?.focus();
-      return named;
-    },
-  );
-  expect(relatedTarget).toBe("iframe");
-  await expect(player(page)).toBeFocused();
-  await expect(page.locator(".search-field")).toBeVisible();
-});
-
-// A touch sends the page no pointerleave from inside the player and leaves
-// :hover on it, so only where focus goes next closes Search.
-test.describe("on a phone", () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
-
-  test("beside an empty Search, a tap in the Docked player and then on a cell closes Search", async ({
-    page,
-  }) => {
-    await dockBesideEmptySearch(page);
-    await muteInPlayer(page).tap();
-    await expect(player(page)).toBeFocused();
-    await expect(page.locator(".search-field")).toBeVisible();
-    await page.locator('[data-item-id="other"] .cell-main').tap();
-    await expect(page.locator(".search-field")).toHaveCount(0);
-  });
 });
 
 // The grid's end clears the Dock while Docked, so the finish card's action,

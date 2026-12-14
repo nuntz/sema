@@ -20,15 +20,6 @@ import { VideoPlayer } from "./VideoPlayer";
 const FLIP_MS = 220;
 const FLIP_EASING = "cubic-bezier(.32, .72, 0, 1)";
 
-/** The Docked player's iframe, whose presses the page never sees: focus that
- * went there stayed inside the Dock, so it is never an outside click for an
- * Overlay (GLOSSARY, Dock; #221). */
-export function dockedPlayer() {
-  return document.querySelector<HTMLIFrameElement>(
-    '.video-stage[data-mode="dock"] iframe',
-  );
-}
-
 /** Where a Peek flies back to: its origin's box, while it is in view. */
 function landing(origin: HTMLElement | undefined) {
   if (!origin?.isConnected) return undefined;
@@ -59,8 +50,6 @@ export function VideoStage(props: {
   onExpand(): void;
   /** The stage has gone and dropped focus to the page (#134). */
   onLeave(): void;
-  /** The Docked player has handed the keys back to the page (#221). */
-  onRelease(): void;
   onFlip(item: Item): void;
   onOriginal(item: Item): void;
 }) {
@@ -78,7 +67,6 @@ export function VideoStage(props: {
           origin={props.origin}
           onExpand={props.onExpand}
           onLeave={props.onLeave}
-          onRelease={props.onRelease}
           onFlip={() => props.onFlip(video().item)}
           onOriginal={() => props.onOriginal(video().item)}
         />
@@ -98,7 +86,6 @@ function Stage(props: {
   origin(): HTMLElement | undefined;
   onExpand(): void;
   onLeave(): void;
-  onRelease(): void;
   onFlip(): void;
   onOriginal(): void;
 }) {
@@ -298,7 +285,7 @@ function Stage(props: {
     const visibility = () =>
       props.dock.setVisible(document.visibilityState !== "hidden");
     // YouTube's controls keep every key once used; leaving the Dock hands
-    // the keyboard back to the grid, reader or Overlay beside it.
+    // the keyboard back to the page beside it.
     const release = () => {
       const active = document.activeElement;
       if (
@@ -306,10 +293,8 @@ function Stage(props: {
         !document.fullscreenElement &&
         active instanceof HTMLIFrameElement &&
         stage.contains(active)
-      ) {
+      )
         active.blur();
-        props.onRelease();
-      }
     };
     visibility();
     const ticker = window.setInterval(() => props.dock.tick(), 1_000);
