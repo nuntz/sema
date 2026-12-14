@@ -88,6 +88,7 @@ export function NoticeStack(props: {
       <div
         ref={element}
         class="notice-stack"
+        data-stays-live=""
         style={{ "--notice-exit": `${EXIT_MS}ms` }}
         data-instant={instant() ? "" : undefined}
       >
@@ -102,10 +103,19 @@ export function NoticeStack(props: {
           {props.children}
         </Stack.Provider>
       </div>
-      <div class="notice-stack-live sr-only" role="status" aria-live="polite">
+      <div
+        class="notice-stack-live sr-only"
+        role="status"
+        aria-live="polite"
+        data-stays-live=""
+      >
         {polite()}
       </div>
-      <div class="notice-stack-live sr-only" aria-live="assertive">
+      <div
+        class="notice-stack-live sr-only"
+        aria-live="assertive"
+        data-stays-live=""
+      >
         {assertive()}
       </div>
     </>
@@ -173,6 +183,24 @@ export function NoticeMember<T>(props: {
       )}
     </Show>
   );
+}
+
+/** Speaks `text` from the stack's polite region each time it changes to a
+ * message, and shows nothing, for a change drawn elsewhere, as Docking is
+ * (#218). A stack that mounts with `text` already set says nothing. */
+export function NoticeAnnouncement(props: { text: string | undefined }) {
+  const stack = useContext(Stack);
+  if (!stack) throw new Error("NoticeAnnouncement outside a NoticeStack");
+  createEffect(
+    on(
+      () => props.text,
+      (text) => {
+        if (text) stack.announce(text, false);
+      },
+      { defer: true },
+    ),
+  );
+  return null;
 }
 
 /** A notice's handlers that pause its countdown (`countdown.ts`) while the

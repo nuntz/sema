@@ -1,5 +1,6 @@
 import { createEffect, on, onCleanup, onMount } from "solid-js";
 import type { Item } from "../types";
+import { inertOutside } from "./inert-behind";
 import { isVideoToggleKey } from "./keyboard";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
 
@@ -67,16 +68,8 @@ export function VideoPeek(props: {
     dialog.setAttribute("aria-modal", "true");
     dialog.setAttribute("aria-label", props.item.title);
     dialog.tabIndex = 0;
-    const siblings = Array.from(document.body.children).filter(
-      (el): el is HTMLElement =>
-        el instanceof HTMLElement &&
-        !el.contains(dialog) &&
-        !el.contains(stage),
-    );
-    const inert = siblings.map((el) => el.inert);
-    siblings.forEach((el) => {
-      el.inert = true;
-    });
+    // The notice stack stays live, so a toast shows and is spoken (#218).
+    const liftInert = inertOutside(dialog, stage);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     pushOverlay("lightbox", () => leave({ flip: false }));
@@ -131,9 +124,7 @@ export function VideoPeek(props: {
       dialog.classList.remove("lb-overlay", "video-peek");
       for (const name of ["role", "aria-modal", "aria-label", "tabindex"])
         dialog.removeAttribute(name);
-      siblings.forEach((el, i) => {
-        el.inert = inert[i];
-      });
+      liftInert();
       document.body.style.overflow = overflow;
       if (previous instanceof HTMLElement && previous.isConnected)
         previous.focus({ preventScroll: true });

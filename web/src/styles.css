@@ -1043,6 +1043,8 @@ body:has(.notice-stack > *) { --notice-stack-top: calc(var(--notice-stack-bottom
 /* A member fades and rises in, and fades out with ease-out; a transition, so
    a message arriving mid-exit retargets. Nothing moves for a key
    (data-instant, input-modality.ts). */
+/* Over a Peek the stack draws above it, as it stays live there (#218). */
+body:has(.lb-overlay) .notice-stack { z-index: 102; }
 .notice-stack__member { max-width: 100%; pointer-events: auto; transition: opacity 140ms ease-out, transform 140ms ease-out; }
 @starting-style { .notice-stack__member { opacity: 0; transform: translateY(6px); } }
 .notice-stack__member[data-leaving] { opacity: 0; transition: opacity var(--notice-exit) ease-out; }
@@ -1570,8 +1572,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .lb-strip img { width: 100%; height: 100%; object-fit: cover; }
 .lb-strip button[aria-current="true"] { outline: 2px solid #f4f2ee; outline-offset: -2px; }
 .lb-help { position: absolute; color: var(--media-fg-primary); top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100% - 32px)); padding: 20px; border-radius: 8px; background: var(--media-surface-raised); box-shadow: 0 0 0 1px var(--media-line-heavy); font: 13px/1.5 "IBM Plex Mono", monospace; }
-.lb-help header, .lb-help > div { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-.lb-help > div { margin-top: 12px; }
+.lb-help header, .lb-help dl > div { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.lb-help dl { margin: 0; }
+.lb-help dl > div { margin-top: 12px; }
+.lb-help dd { margin: 0; }
 .lb-help kbd { white-space: nowrap; font: inherit; }
 /* Glyphs in the Peek and the Dock take the media tones, not the page's (the
    Dark Frame Rule). :where keeps them as weak as .icon, so .lb-failure's own wins. */
@@ -3269,6 +3273,8 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 .video-player-host, .video-player-host iframe { display: block; width: 100%; height: 100%; border: 0; }
 .video-failure { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: #fff; font: 400 13px/1.5 "IBM Plex Mono", monospace; }
 .video-failure a { display: inline-flex; align-items: center; gap: 8px; color: inherit; }
+/* A touch reaches the link across a 44px band, in the Dock too (#218). */
+@media (pointer: coarse) { .video-failure a { min-height: 44px; } }
 .article-body .reader-video { margin: 30px 0; }
 .article-body .video-media-band > img { height: 100%; border-radius: 0; }
 

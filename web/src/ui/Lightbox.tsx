@@ -15,6 +15,7 @@ import { coarsePointerQuery } from "../input-modality";
 import { responsiveMediaSource } from "../media-image";
 import { createMediaQuery } from "../media-query";
 import { phoneViewportQuery } from "../viewport";
+import { inertOutside } from "./inert-behind";
 import { imageIndex, lightboxBindings, lightboxCommand } from "./lightbox-keys";
 import { lightboxTap } from "./lightbox-pointer";
 import {
@@ -91,6 +92,12 @@ export function Lightbox(props: {
   // The zoom at which the shown image reaches its decoded size, at least 1.
   const setNativeFrom = (image: HTMLImageElement) =>
     setNative(Math.max(1, image.naturalWidth / rect().width));
+  // The zoom as the bars name it: the phone gives the scale, the desktop
+  // "1:1" at the decoded size.
+  const ratio = () =>
+    !phone() && Math.abs(zoom() - native()) < 0.01
+      ? "1:1"
+      : `${zoom().toFixed(1)}×`;
   const [pan, setPan] = createSignal({ x: 0, y: 0 });
   const [travel, setTravel] = createSignal(0);
   const [down, setDown] = createSignal(0);
@@ -653,14 +660,8 @@ export function Lightbox(props: {
   };
   onMount(() => {
     opened = true;
-    const siblings = Array.from(document.body.children).filter(
-      (element): element is HTMLElement =>
-        element instanceof HTMLElement && !element.contains(dialog),
-    );
-    const inert = siblings.map((element) => element.inert);
-    siblings.forEach((element) => {
-      element.inert = true;
-    });
+    // The notice stack stays live, so a toast shows and is spoken (#218).
+    const liftInert = inertOutside(dialog);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     pushOverlay("lightbox", () => close());
@@ -729,9 +730,7 @@ export function Lightbox(props: {
       clearTimeout(closeTimer);
       clearTimeout(swipeTimer);
       clearTimeout(captionTimer);
-      siblings.forEach((element, i) => {
-        element.inert = inert[i];
-      });
+      liftInert();
       document.body.style.overflow = overflow;
       if (origin.isConnected) origin.focus({ preventScroll: true });
     });
@@ -1020,7 +1019,7 @@ export function Lightbox(props: {
           <Show
             when={!unavailable()}
             fallback={
-              <div class="lb-failure">
+              <div class="lb-failure" role="status">
                 <Icon name="status-broken" size={24} />
                 <span>Image could not be loaded.</span>
                 <button type="button" onClick={openOriginal}>
@@ -1111,19 +1110,22 @@ export function Lightbox(props: {
             <Show when={props.images.length > 1}>
               <span class="lb-counter" aria-live="polite" aria-atomic="true">
                 {shownIndex() + 1} / {props.images.length}
-                <Show when={phone() && zoom() > 1}>
-                  {" "}
-                  · {zoom().toFixed(1)}×
+                <Show when={zoom() > 1}>
+                  {/* The desktop draws its ratio beside the counter, so the
+                      counter only speaks it, as the phone's says it (#218). */}
+                  <span class={phone() ? undefined : "sr-only"}>
+                    {" "}
+                    · {ratio()}
+                  </span>
                 </Show>
               </span>
             </Show>
             <Show when={zoom() > 1 && (!phone() || props.images.length === 1)}>
-              <span class="lb-ratio">
-                {phone()
-                  ? `${zoom().toFixed(1)}×`
-                  : Math.abs(zoom() - native()) < 0.01
-                    ? "1:1"
-                    : `${zoom().toFixed(1)}×`}
+              <span
+                class="lb-ratio"
+                aria-hidden={props.images.length > 1 || undefined}
+              >
+                {ratio()}
               </span>
             </Show>
           </div>
@@ -1324,20 +1326,25 @@ export function Lightbox(props: {
                 <Icon name="close" />
               </button>
             </header>
-            <For
-              each={
-                props.onOpenReader
-                  ? [...lightboxBindings, ["o", "Flip to reader"]]
-                  : lightboxBindings
-              }
-            >
-              {([key, label]) => (
-                <div>
-                  <kbd>{key}</kbd>
-                  <span>{label}</span>
-                </div>
-              )}
-            </For>
+            {/* A description list, so each key is read with its action (#218). */}
+            <dl>
+              <For
+                each={
+                  props.onOpenReader
+                    ? [...lightboxBindings, ["o", "Flip to reader"]]
+                    : lightboxBindings
+                }
+              >
+                {([key, label]) => (
+                  <div>
+                    <dt>
+                      <kbd>{key}</kbd>
+                    </dt>
+                    <dd>{label}</dd>
+                  </div>
+                )}
+              </For>
+            </dl>
           </section>
         </Show>
       </div>

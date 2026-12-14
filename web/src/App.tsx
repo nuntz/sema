@@ -105,7 +105,12 @@ import {
   scopeShortcuts,
 } from "./ui/keyboard";
 import { MoreMenu } from "./ui/MoreMenu";
-import { NoticeMember, NoticeStack, pauseWhileHeld } from "./ui/NoticeStack";
+import {
+  NoticeAnnouncement,
+  NoticeMember,
+  NoticeStack,
+  pauseWhileHeld,
+} from "./ui/NoticeStack";
 import {
   clearOverlays,
   closeOverlay,
@@ -1497,6 +1502,15 @@ export function App(props: {
     flipToReader(item);
   };
 
+  // Docking is spoken; Expand and Close say nothing more, since focus moving
+  // tells the user (#218).
+  const dockedNotice = createMemo(() => {
+    const video = dock.current();
+    return video && dock.mode() === "dock"
+      ? `Docked: ${video.item.title}`
+      : undefined;
+  });
+
   const expandDock = () => {
     const video = dock.current();
     if (!video) return;
@@ -2034,6 +2048,7 @@ export function App(props: {
               onRemovalUndo={setFeedUndo}
             />
             <NoticeStack mayAnimate={inputModality.movesOccasionalSurface}>
+              <NoticeAnnouncement text={dockedNotice()} />
               <ToastMember toasts={toasts} onDismiss={dismissToast} />
               <NoticeMember
                 name="undo"
@@ -2777,6 +2792,7 @@ export function App(props: {
             />
           </Show>
           <NoticeStack mayAnimate={inputModality.movesOccasionalSurface}>
+            <NoticeAnnouncement text={dockedNotice()} />
             <NoticeMember
               name="hint"
               value={
