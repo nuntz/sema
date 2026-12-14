@@ -114,20 +114,20 @@ export function Lightbox(props: {
   const [captionOpen, setCaptionOpen] = createSignal(false);
   const [previousCaption, setPreviousCaption] = createSignal("");
   const [loading, setLoading] = createSignal(false);
-  // Whether the frame's image for the current Member has decoded, or its own
+  // Whether the frame's copy of the current image has decoded, or its own
   // element already had, as a grid lead has: until then the frame shows its
-  // loading state, never the previous Member's image (#216).
-  const [decodedMember, setDecodedMember] = createSignal<LightboxImage>();
+  // loading state, never the previous image (#216).
+  const [decodedImage, setDecodedImage] = createSignal<LightboxImage>();
   const [sharp, setSharp] = createSignal("");
   // A loaded sharper copy stands in for the shown image, which may have
   // failed (#216).
   const shownReady = () => {
-    const member = current();
+    const shown = current();
     return Boolean(
-      member &&
-        (decodedMember() === member ||
+      shown &&
+        (decodedImage() === shown ||
           sharp() ||
-          (member.element.complete && member.element.naturalWidth)),
+          (shown.element.complete && shown.element.naturalWidth)),
     );
   };
   const [failed, setFailed] = createSignal(false);
@@ -205,13 +205,13 @@ export function Lightbox(props: {
   };
   // A filmstrip tile draws the Lead's smallest variant; body images have none
   // (#216).
-  const tileSource = (member: LightboxImage) =>
+  const tileSource = (image: LightboxImage) =>
     responsiveMediaSource(
-      { media_url: member.src, media_variants: member.variants },
+      { media_url: image.src, media_variants: image.variants },
       44,
       undefined,
       devicePixelRatio,
-    ).src ?? member.src;
+    ).src ?? image.src;
   // A tile gets its source once it scrolls into the strip's view: a lazy
   // image's own margin would fetch a long strip whole (#216).
   let tileObserver: IntersectionObserver | undefined;
@@ -501,11 +501,11 @@ export function Lightbox(props: {
   // The current image and one neighbour on each side load; the rest wait,
   // lazy, until the Peek reaches them (#216).
   createEffect(() => {
-    for (const member of props.images.slice(
+    for (const image of props.images.slice(
       Math.max(0, index() - 1),
       index() + 2,
     ))
-      if (member.element.loading !== "eager") member.element.loading = "eager";
+      if (image.element.loading !== "eager") image.element.loading = "eager";
   });
   createEffect(() => {
     const member = current();
@@ -1048,7 +1048,7 @@ export function Lightbox(props: {
               </div>
             }
           >
-            {/* One image per Member: a reused one keeps drawing the previous
+            {/* One <img> per image: a reused one keeps drawing the previous
                 image until the next loads (#216). */}
             <Show when={current()} keyed>
               {(member) => (
@@ -1064,7 +1064,7 @@ export function Lightbox(props: {
                     if (!sharp()) setNativeFrom(image);
                     // A decode that rejects after the load still draws
                     // what loaded, so either way the image is shown.
-                    const decoded = () => setDecodedMember(member);
+                    const decoded = () => setDecodedImage(member);
                     void image.decode().then(decoded, decoded);
                   }}
                   onError={() => setShownBroken(true)}
