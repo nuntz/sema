@@ -183,29 +183,85 @@ test("with no Overlay open, a press on the Dock's Close focuses it", async ({
 });
 
 // A click inside the Docked player is a click inside the Dock, so it never
-// closes an empty Search either, and once the pointer leaves the player,
-// Search's field has the keys again (PD2-23).
-test("beside an empty Search, a click in the Docked player leaves Search open, and its field takes the keys back", async ({
+// closes an empty Search either; once the pointer leaves the player, Search's
+// field has the keys again, and a click outside closes it (PD2-23).
+const searchField = (page: Page) =>
+  page.getByRole("searchbox", { name: "Search live and Kept Items" });
+const muteInPlayer = (page: Page) =>
+  page
+    .frameLocator(".video-stage iframe")
+    .getByRole("button", { name: "Mute" });
+
+async function dockBesideEmptySearch(page: Page) {
+  await stubYouTube(page, { controls: true });
+  await openGrid(page, "youtube", false, "M", { second: "article" });
+  await dockFromPeek(page);
+  await page.keyboard.press("/");
+  await expect(searchField(page)).toBeFocused();
+}
+
+test("beside an empty Search, a click in the Docked player leaves Search open, its field takes the keys back, and a click on a cell closes it", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await stubYouTube(page, { controls: true });
-  await openGrid(page, "youtube");
-  await dockFromPeek(page);
-  await page.keyboard.press("/");
-  const field = page.getByRole("searchbox", {
-    name: "Search live and Kept Items",
-  });
-  await expect(field).toBeFocused();
-  await page
-    .frameLocator(".video-stage iframe")
-    .getByRole("button", { name: "Mute" })
-    .click();
+  await dockBesideEmptySearch(page);
+  await muteInPlayer(page).click();
   await expect(player(page)).toBeFocused();
   await expect(page.locator(".search-field")).toBeVisible();
   await page.mouse.move(400, 400);
-  await expect(field).toBeFocused();
+  await expect(searchField(page)).toBeFocused();
   await expect(page.locator(".search-field")).toBeVisible();
+  await page.locator('[data-item-id="other"] .cell-main').click();
+  await expect(page.locator(".search-field")).toHaveCount(0);
+});
+
+// Where focus went decides, whichever target the blur names: an engine that
+// names the iframe as the blur's relatedTarget keeps Search open too.
+test("beside an empty Search, focus moving to the Docked player with the iframe as the blur's relatedTarget leaves Search open", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await dockBesideEmptySearch(page);
+  const relatedTarget = await searchField(page).evaluate(
+    (field: HTMLElement) => {
+      const iframe = document.querySelector<HTMLIFrameElement>(
+        ".video-stage iframe",
+      );
+      let named = "";
+      field.addEventListener(
+        "blur",
+        (event: FocusEvent) => {
+          named =
+            event.relatedTarget === iframe
+              ? "iframe"
+              : String(event.relatedTarget);
+        },
+        { once: true },
+      );
+      iframe?.focus();
+      return named;
+    },
+  );
+  expect(relatedTarget).toBe("iframe");
+  await expect(player(page)).toBeFocused();
+  await expect(page.locator(".search-field")).toBeVisible();
+});
+
+// A touch sends the page no pointerleave from inside the player and leaves
+// :hover on it, so only where focus goes next closes Search.
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("beside an empty Search, a tap in the Docked player and then on a cell closes Search", async ({
+    page,
+  }) => {
+    await dockBesideEmptySearch(page);
+    await muteInPlayer(page).tap();
+    await expect(player(page)).toBeFocused();
+    await expect(page.locator(".search-field")).toBeVisible();
+    await page.locator('[data-item-id="other"] .cell-main').tap();
+    await expect(page.locator(".search-field")).toHaveCount(0);
+  });
 });
 
 // The grid's end clears the Dock while Docked, so the finish card's action,

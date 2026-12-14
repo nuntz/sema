@@ -20,12 +20,14 @@ import { VideoPlayer } from "./VideoPlayer";
 const FLIP_MS = 220;
 const FLIP_EASING = "cubic-bezier(.32, .72, 0, 1)";
 
-/** Whether the pointer is on the Docked player, whose presses the page never
- * sees: a press there is inside the Dock, so it is never an outside click for
- * an Overlay (GLOSSARY, Dock; #221). */
-export function pointerOnDockedPlayer() {
-  return Boolean(
-    document.querySelector('.video-stage[data-mode="dock"] iframe:hover'),
+/** Whether focus is in the Docked player, whose presses the page never sees:
+ * focus that went there stayed inside the Dock, so it is never an outside
+ * click for an Overlay (GLOSSARY, Dock; #221). */
+export function focusInDockedPlayer() {
+  const active = document.activeElement;
+  return (
+    active instanceof HTMLIFrameElement &&
+    Boolean(active.closest('.video-stage[data-mode="dock"]'))
   );
 }
 

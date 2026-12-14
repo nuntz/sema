@@ -142,7 +142,7 @@ import {
   updateToolbarCollapse,
 } from "./ui/toolbar-collapse";
 import { watchTouchPress } from "./ui/touch-press";
-import { pointerOnDockedPlayer, VideoStage } from "./ui/VideoStage";
+import { focusInDockedPlayer, VideoStage } from "./ui/VideoStage";
 import { createUnkeepHold } from "./unkeep-hold";
 import { createUnreadCounts } from "./unread-counts";
 import { createUpdateNotice, type UpdateState } from "./update-notice";
@@ -750,6 +750,23 @@ export function App(props: {
     setSearchFocusedID("");
     setSearchFocused(false);
     searchInput?.blur();
+  };
+
+  // Focus that leaves Search's field for the Docked player stays inside the
+  // Dock, never an outside click (GLOSSARY, Dock; #221), so Search stays open
+  // until focus lands anywhere but the field. Only where focus went decides:
+  // engines differ on the blur's relatedTarget, and a touch in the player
+  // leaves the page no pointer events.
+  const settleSearchBlur = (): void => {
+    setTimeout(() => {
+      if (document.activeElement === searchInput && document.hasFocus()) return;
+      if (!focusInDockedPlayer()) setSearchFocused(false);
+      else
+        window.addEventListener("focus", settleSearchBlur, {
+          capture: true,
+          once: true,
+        });
+    });
   };
 
   // Escape and Back leave Search for the grid's Cursor, where the keys act
@@ -2335,13 +2352,7 @@ export function App(props: {
                       placeholder="Search or describe a topic"
                       aria-label="Search live and Kept Items"
                       onFocus={() => setSearchFocused(true)}
-                      onBlur={(event) => {
-                        // A press in the Docked player is inside the Dock,
-                        // never an outside click (GLOSSARY, Dock; #221).
-                        if (!event.relatedTarget && pointerOnDockedPlayer())
-                          return;
-                        setSearchFocused(false);
-                      }}
+                      onBlur={settleSearchBlur}
                       onInput={(event) =>
                         setSearchQuery(event.currentTarget.value)
                       }
