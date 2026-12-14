@@ -8,7 +8,6 @@ import {
   onCleanup,
   onMount,
   Show,
-  untrack,
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { Icon } from "../components/Icon";
@@ -96,10 +95,12 @@ export function Lightbox(props: {
   // A key zooms in place; a pointer's zoom, pan or swipe keeps the frame's
   // transition (#135).
   const [zoomInPlace, setZoomInPlace] = createSignal(false);
-  const [native, setNative] = createSignal(1);
-  // The zoom at which the shown image reaches its decoded size, at least 1.
+  // The shown image's decoded width, and the zoom at which it reaches it, at
+  // least 1, which follows the fit as a resize or the bars change it.
+  const [decodedWidth, setDecodedWidth] = createSignal(0);
+  const native = () => Math.max(1, decodedWidth() / rect().width);
   const setNativeFrom = (image: HTMLImageElement) =>
-    setNative(Math.max(1, image.naturalWidth / rect().width));
+    setDecodedWidth(image.naturalWidth);
   // The zoom as the bars name it: the phone gives the scale, the desktop
   // "1:1" at the decoded size.
   const ratio = () =>
@@ -487,8 +488,8 @@ export function Lightbox(props: {
       { defer: true },
     ),
   );
-  // A resize refits and reloads the member, but only a new member clears what
-  // its images did: the shown one stays broken, as its element doesn't reload.
+  // A resize only refits the member; a new member clears what its images
+  // did, while the shown one stays broken, as its element doesn't reload.
   createEffect(
     on(current, () => {
       setShownBroken(false);
@@ -515,9 +516,7 @@ export function Lightbox(props: {
       return;
     }
     const naturalWidth = member.element.naturalWidth;
-    // Untracked: an image with no natural size sets the rectangle once it
-    // loads, and a rerun for that would wait for it again, without end.
-    untrack(() => setNativeFrom(member.element));
+    setNativeFrom(member.element);
     const prefetch = () => {
       for (const neighbour of [
         props.images[index() - 1],
