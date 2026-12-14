@@ -1042,9 +1042,10 @@ body:has(.notice-stack > *) { --notice-stack-top: calc(var(--notice-stack-bottom
   }
   body:has(.reader:not(.closing) .reader-bottom-actions.collapsed) { --dock-floor: calc(28px + var(--reader-bottom-pad) + var(--dock-gap)); }
 }
-/* While Docked, the grid's end clears the Dock's top edge above the layout
-   viewport's bottom, read from its own properties, so what sits at the end,
-   such as the finish card, scrolls clear of it (#221). */
+/* While Docked, --grid-end-clear is the Dock's top edge above the layout
+   viewport's bottom, read from its own properties: the grid's end clears it,
+   so what sits at the end, such as the finish card, scrolls clear of the Dock
+   (#221), and so does the phone's new-items pill. */
 body:has(.video-stage[data-mode="dock"]) { --grid-end-clear: calc(var(--dock-bottom) + var(--dock-h)); }
 .notice-stack { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: calc(var(--notice-stack-bottom) - var(--viewport-gap)); z-index: 75; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 /* Over a Peek the stack draws above it, as it stays live there (#218). */
@@ -1064,11 +1065,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 }
 /* Below 860px the grid has no Scope cell row to hold the pill, so it rises
    from the bottom edge, never over the first titles, and clears the Dock and
-   the notice stack there (#112). --pill-over-dock is the Dock's top edge above
-   the layout viewport's bottom; the 3px puts the visible pill 12px above. */
+   the notice stack there (#112), the Dock's by --grid-end-clear; the 3px puts
+   the visible pill 12px above. */
 @media (max-width: 859px) {
-  .new-items-pill { position: fixed; top: auto; bottom: calc(3px + max(var(--notice-stack-top), var(--pill-over-dock, 0px)) - var(--viewport-gap)); }
-  body:has(.video-stage[data-mode="dock"]) { --pill-over-dock: calc(var(--dock-bottom) + var(--dock-h)); }
+  .new-items-pill { position: fixed; top: auto; bottom: calc(3px + max(var(--notice-stack-top), var(--grid-end-clear, 0px)) - var(--viewport-gap)); }
 }
 .grid-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior-y: none; overflow-anchor: none; scrollbar-color: var(--scrollbar-thumb) transparent; contain: strict; }
 .grid-scroll.reader-underlay { transform: translate3d(calc((var(--reader-reveal, 0) - 1) * 20vw), 0, 0); filter: brightness(calc(.9 + var(--reader-reveal, 0) * .1)); transition: transform 220ms cubic-bezier(.2, .75, .2, 1), filter 220ms ease-out; }
