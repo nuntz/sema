@@ -477,12 +477,20 @@ for (const missing of [
 // default 240×150, so the step reports 0, as engines that follow the
 // spec's "no natural dimensions" do. WebKit has rejected such an SVG's
 // decode too, so the Peek never relies on decode for an SVG.
-for (const decode of ["decodes", "rejects its decode"] as const)
+// An SVG served from a URL with no .svg, as an image proxy's, is told by its
+// decode alone.
+for (const { decode, diagram } of [
+  { decode: "decodes", diagram: "/media/e2e-peek/diagram.svg" },
+  { decode: "rejects its decode", diagram: "/media/e2e-peek/diagram.svg" },
+  {
+    decode: "decodes at a URL with no .svg",
+    diagram: "/media/e2e-peek/diagram",
+  },
+] as const)
   test(`at 1280 a body SVG with only a viewBox, already loaded, that ${decode} shows in the Peek with no failure card`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 844 });
-    const diagram = "/media/e2e-peek/diagram.svg";
     await page.route(`**${first}`, (route) =>
       route.fulfill({ contentType: "image/svg+xml", body: flat("#d02020") }),
     );

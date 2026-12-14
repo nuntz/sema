@@ -306,6 +306,38 @@ test("beside a Search holding a query, once the pointer leaves the Docked player
   await expect(searchField(page)).toHaveValue("rust");
 });
 
+// A finger lifting off the stage leaves it at once, but only a mouse hands
+// focus on: a tap would otherwise focus Search's field and raise the
+// on-screen keyboard unasked (#212).
+test.describe("touch", () => {
+  test.use({ hasTouch: true });
+
+  test("at 1280 beside a Search holding a query, a tap on the Dock's strip after one in the player blurs the player and leaves Search's field unfocused", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await stubYouTube(page, { controls: true });
+    await openGrid(page, "youtube");
+    await dockFromPeek(page);
+    await page.keyboard.press("/");
+    await page.keyboard.type("rust");
+    await expect(searchField(page)).toBeFocused();
+    await page
+      .frameLocator(".video-stage iframe")
+      .getByRole("button", { name: "Mute" })
+      .tap();
+    await expect(player(page)).toBeFocused();
+    await docked(page)
+      .locator(".video-dock-strip")
+      .tap({
+        position: { x: 8, y: 8 },
+      });
+    await expect(player(page)).not.toBeFocused();
+    await expect(searchField(page)).not.toBeFocused();
+    await expect(searchField(page)).toHaveValue("rust");
+  });
+});
+
 // The grid's end clears the Dock while Docked, so the finish card's action,
 // which sits at the grid's end, scrolls clear of the Dock even with the
 // notice stack lifting it, on short touch screens too (PD2-7).

@@ -576,14 +576,17 @@ export function Lightbox(props: {
       ) {
         // A lazy body image made eager above starts loading only now, and
         // its decode rejects until it has: wait for its load (#216). One
-        // already complete with no size has failed to load, unless it is an
-        // SVG, which may have only a viewBox, and whose decode WebKit may
-        // reject: a broken one fails through the shown image's error (#212).
+        // already complete with no size has loaded if it decodes, as an SVG
+        // with only a viewBox does under any URL; else it has failed, unless
+        // it is an SVG whose decode WebKit may reject: a broken one fails
+        // through the shown image's error (#212).
         const loaded = new Promise<void>((resolve, reject) => {
-          if (element.complete)
-            return element.naturalWidth || isSvg(element)
-              ? resolve()
-              : reject();
+          if (element.complete) {
+            if (element.naturalWidth) return resolve();
+            return void element
+              .decode()
+              .then(resolve, () => (isSvg(element) ? resolve() : reject()));
+          }
           element.addEventListener("load", () => resolve(), { once: true });
           element.addEventListener("error", () => reject(), { once: true });
         });

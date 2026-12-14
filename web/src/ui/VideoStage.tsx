@@ -289,8 +289,10 @@ function Stage(props: {
     const visibility = () =>
       props.dock.setVisible(document.visibilityState !== "hidden");
     // YouTube's controls keep every key once used; leaving the Dock hands
-    // the keyboard back to the grid, reader or Overlay beside it.
-    const release = () => {
+    // the keyboard back to the grid, reader or Overlay beside it. Only a
+    // mouse hands focus on: a finger lifting would raise the keyboard of a
+    // Search field it never asked for (#212).
+    const release = (event: PointerEvent) => {
       const active = document.activeElement;
       if (
         docked() &&
@@ -299,7 +301,7 @@ function Stage(props: {
         stage.contains(active)
       ) {
         active.blur();
-        props.onRelease();
+        if (event.pointerType === "mouse") props.onRelease();
       }
     };
     visibility();
