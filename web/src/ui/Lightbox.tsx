@@ -157,6 +157,9 @@ export function Lightbox(props: {
   let mapTimer = 0;
   // A pointer's fly-back to the cell, which ends the Peek when it lands.
   let flight: Animation | undefined;
+  // Lifted as the Peek leaves, so what it hands the page to, a Flip's
+  // reader, never mounts inert (#218).
+  let liftInert = () => {};
   let swipeTimer = 0;
   let captionTimer = 0;
   let lastTap = 0;
@@ -366,6 +369,7 @@ export function Lightbox(props: {
     setClosing(true);
     motion?.();
     closeOverlay("lightbox");
+    liftInert();
     return true;
   };
   // A key closes in place and hands over at once, as the reader's in-place
@@ -565,8 +569,10 @@ export function Lightbox(props: {
           element.addEventListener("load", () => resolve(), { once: true });
           element.addEventListener("error", () => reject(), { once: true });
         });
+        // Once it has loaded, a decode that rejects still leaves an image
+        // the browser draws: only the load's error fails the Peek.
         void loaded
-          .then(() => element.decode())
+          .then(() => element.decode().catch(() => {}))
           .then(
             () => {
               if (!cancelled) {
@@ -681,7 +687,7 @@ export function Lightbox(props: {
   onMount(() => {
     opened = true;
     // The notice stack stays live, so a toast shows and is spoken (#218).
-    const liftInert = inertOutside(dialog);
+    liftInert = inertOutside(dialog);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     pushOverlay("lightbox", () => close());

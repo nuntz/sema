@@ -25,13 +25,11 @@ export function inertBehind(shell: HTMLElement, cover: Element): () => void {
  * what is marked `data-stays-live` (the notice stack and its live regions, so
  * a toast that arrives over a Peek is seen and spoken, #218): an ancestor of
  * one is left live and its other children go inert instead, those it mounts
- * later, such as an error banner, included. The returned function gives each
- * element back the inert it had. */
+ * later, such as an error banner, included, unless they stay live too. The
+ * returned function gives each element back the inert it had, once; a
+ * surface handed the page, such as a Flip's reader, mounts after it. */
 export function inertOutside(...keep: Element[]): () => void {
-  const kept = [
-    ...keep,
-    ...document.body.querySelectorAll("[data-stays-live]"),
-  ];
+  const live = "[data-stays-live]";
   const previous = new Map<HTMLElement, boolean>();
   const observer = new MutationObserver((records) => {
     for (const record of records)
@@ -41,11 +39,15 @@ export function inertOutside(...keep: Element[]): () => void {
   const cover = (child: Element) => {
     if (
       !(child instanceof HTMLElement) ||
-      kept.includes(child) ||
+      keep.includes(child) ||
+      child.matches(live) ||
       previous.has(child)
     )
       return;
-    if (kept.some((element) => child.contains(element))) {
+    if (
+      keep.some((element) => child.contains(element)) ||
+      child.querySelector(live)
+    ) {
       walk(child);
       return;
     }
@@ -60,5 +62,6 @@ export function inertOutside(...keep: Element[]): () => void {
   return () => {
     observer.disconnect();
     for (const [element, inert] of previous) element.inert = inert;
+    previous.clear();
   };
 }
