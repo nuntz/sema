@@ -1,4 +1,5 @@
 import { animationsFinished } from "./animations";
+import { paintedTextContrast } from "./contrast";
 import { openGrid } from "./grid-fixture";
 import { expect, type Page, test } from "./test";
 import { stubYouTube } from "./youtube-stub";
@@ -85,5 +86,56 @@ for (const width of [390, 1280]) {
         colours: 1,
       });
     });
+  });
+}
+
+// PD2-6: over a zoomed white image the caption and the zoom ratio dropped to
+// 4.40:1. While zoomed, the bars' backing strengthens so their text reaches
+// 4.5:1 over any image (WCAG 1.4.3); idle dimming counts as hidden.
+const images = {
+  white: '<rect width="4000" height="2500" fill="#ffffff"/>',
+  black: '<rect width="4000" height="2500" fill="#000000"/>',
+  // Hard black and white stripes and squares, at the scale of a letter.
+  busy: '<defs><pattern id="p" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#fff"/><rect width="12" height="12" fill="#000"/><rect x="12" y="12" width="12" height="12" fill="#000"/><rect x="0" y="16" width="24" height="3" fill="#d02020"/></pattern></defs><rect width="4000" height="2500" fill="url(#p)"/>',
+};
+for (const [name, content] of Object.entries(images)) {
+  test(`at 1280 zoomed over a ${name} image, the caption and zoom ratio reach 4.5:1`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 844 });
+    const src = `/media/e2e-contrast/${name}.svg`;
+    await page.route(`**${src}`, (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="2500">${content}</svg>`,
+      }),
+    );
+    await openGrid(page, "body", false, "M", {
+      body: `<figure><img src="${src}" width="4000" height="2500" alt=""><figcaption>A ridge over the valley at dusk</figcaption></figure>`,
+    });
+    await page.keyboard.press("i");
+    const overlay = page.locator(".lb-overlay");
+    await expect(page.locator(".lb-image[data-decoded]")).toBeVisible();
+    await page.keyboard.press("z");
+    await expect(overlay).toHaveAttribute("data-zoom", "");
+    await animationsFinished(overlay, { subtree: true });
+    // The image fills the view, so it lies behind both bars.
+    await expect
+      .poll(async () => {
+        const frame = await page.locator(".lb-frame").boundingBox();
+        return (
+          (frame?.y ?? 0) < 0 && (frame?.y ?? 0) + (frame?.height ?? 0) > 844
+        );
+      })
+      .toBe(true);
+    // Awake: a pointer moving keeps the bars from idling away.
+    await page.mouse.move(640, 400);
+    await page.mouse.move(650, 410);
+    await expect(overlay).not.toHaveAttribute("data-idle", "");
+    const caption = await paintedTextContrast(page.locator("#lb-caption"));
+    const ratio = await paintedTextContrast(page.locator(".lb-ratio"));
+    await expect(overlay).not.toHaveAttribute("data-idle", "");
+    expect(caption, "caption").toBeGreaterThanOrEqual(4.5);
+    expect(ratio, "zoom ratio").toBeGreaterThanOrEqual(4.5);
   });
 }

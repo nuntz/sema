@@ -1513,6 +1513,9 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .lb-image[data-decoded], .lb-sharp { background: var(--media-image-backing); }
 .lb-sharp { animation: lb-fade 120ms linear; }
 .lb-overlay[data-zoom] .lb-frame { cursor: grab; }
+/* Zoomed, the image lies behind the bars, so their backing strengthens until
+   their text reaches 4.5:1 over any image, white included (#217). */
+.lb-overlay[data-zoom] { --lb-control: rgba(23, 24, 26, 0.86); }
 .lb-overlay[data-zoom][data-dragging] .lb-frame { cursor: grabbing; }
 .lb-overlay[data-dragging] :is(.lb-frame, .lb-neighbour, .lb-scrim) { transition: none; }
 .lb-overlay[data-rebasing] :is(.lb-frame, .lb-neighbour) { transition: none; }
