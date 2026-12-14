@@ -312,6 +312,32 @@ test("beside a Search holding a query, once the pointer leaves the Docked player
 test.describe("touch", () => {
   test.use({ hasTouch: true });
 
+  // The finger lifting off Expand hands Feeds the keys before Expand's click
+  // runs; the Peek it opens still takes focus (#212).
+  test("at 1280 beside Settings & Feeds, a tap on Expand after one in the player opens the video Peek with focus inside it", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await stubYouTube(page, { controls: true });
+    await openGrid(page, "youtube");
+    await dockFromPeek(page);
+    await page.getByRole("button", { name: "Feeds & settings" }).click();
+    await expect(page.locator(".feeds-view")).toBeVisible();
+    await page
+      .frameLocator(".video-stage iframe")
+      .getByRole("button", { name: "Mute" })
+      .tap();
+    await expect(player(page)).toBeFocused();
+    await docked(page).getByRole("button", { name: "Expand the Dock" }).tap();
+    const peek = page.locator(".video-peek");
+    await expect(peek).toBeVisible();
+    await expect
+      .poll(() =>
+        peek.evaluate((element) => element.contains(document.activeElement)),
+      )
+      .toBe(true);
+  });
+
   test("at 1280 beside Settings & Feeds, a tap on the Dock's strip after one in the player gives Feeds the keys again", async ({
     page,
   }) => {
