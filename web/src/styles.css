@@ -1040,11 +1040,11 @@ body:has(.notice-stack > *) { --notice-stack-top: calc(var(--notice-stack-bottom
   body:has(.reader:not(.closing) .reader-bottom-actions.collapsed) { --dock-floor: calc(28px + var(--reader-bottom-pad) + var(--dock-gap)); }
 }
 .notice-stack { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: calc(var(--notice-stack-bottom) - var(--viewport-gap)); z-index: 75; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+/* Over a Peek the stack draws above it, as it stays live there (#218). */
+body:has(.lb-overlay) .notice-stack { z-index: 102; }
 /* A member fades and rises in, and fades out with ease-out; a transition, so
    a message arriving mid-exit retargets. Nothing moves for a key
    (data-instant, input-modality.ts). */
-/* Over a Peek the stack draws above it, as it stays live there (#218). */
-body:has(.lb-overlay) .notice-stack { z-index: 102; }
 .notice-stack__member { max-width: 100%; pointer-events: auto; transition: opacity 140ms ease-out, transform 140ms ease-out; }
 @starting-style { .notice-stack__member { opacity: 0; transform: translateY(6px); } }
 .notice-stack__member[data-leaving] { opacity: 0; transition: opacity var(--notice-exit) ease-out; }
