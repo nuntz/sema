@@ -794,11 +794,15 @@ export function App(props: {
     for (const [type, listener] of searchBlurListeners)
       document.removeEventListener(type, listener, true);
   });
+  // A blur Search itself made, as leaving it does, is no move to the player.
   const settleSearchBlur = (event: FocusEvent): void => {
+    if (!searchFocused()) return;
     const player = dockedPlayer();
-    const towardPlayer =
-      !event.relatedTarget || event.relatedTarget === player;
-    if (player && towardPlayer && !pressDown) setSearchBesidePlayer(true);
+    const intoPlayer =
+      !!player &&
+      !pressDown &&
+      (!event.relatedTarget || event.relatedTarget === player);
+    if (intoPlayer) setSearchBesidePlayer(true);
     else setSearchFocused(false);
   };
 
