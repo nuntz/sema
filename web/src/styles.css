@@ -3306,6 +3306,8 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 .video-scrim { position: fixed; inset: 0; z-index: 64; background: var(--lb-scrim); opacity: 0; pointer-events: none; transition: opacity 180ms cubic-bezier(.2,.8,.25,1); }
 .video-peek > .video-scrim { z-index: auto; opacity: 1; pointer-events: auto; }
 @starting-style { .video-peek > .video-scrim { opacity: 0; } }
+/* The video Peek's `?` card is the image Peek's, drawn over the stage (#219). */
+.video-peek > .lb-help { z-index: 102; }
 .video-layer[data-instant] > .video-scrim { transition: none; }
 .video-dock-strip { height: var(--dock-strip-h); padding-left: 10px; display: flex; align-items: center; gap: 2px; color: var(--media-fg-secondary); font: var(--chrome-font); }
 /* The title is content, not bookkeeping, so it takes the title face (#133). */

@@ -1,12 +1,12 @@
 import { For, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
-import { lightboxBindings } from "./lightbox-keys";
+import { lightboxBindings, peekFlipBinding } from "./lightbox-keys";
 import { keepTabInside } from "./sheet-focus";
 
 const groups = [
   {
     title: "Peek",
-    bindings: lightboxBindings,
+    bindings: [...lightboxBindings, peekFlipBinding],
   },
   {
     title: "Video",

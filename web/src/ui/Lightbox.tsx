@@ -16,7 +16,12 @@ import { responsiveMediaSource } from "../media-image";
 import { createMediaQuery } from "../media-query";
 import { phoneViewportQuery } from "../viewport";
 import { inertOutside } from "./inert-behind";
-import { imageIndex, lightboxBindings, lightboxCommand } from "./lightbox-keys";
+import {
+  imageIndex,
+  lightboxBindings,
+  lightboxCommand,
+  peekFlipBinding,
+} from "./lightbox-keys";
 import { lightboxTap } from "./lightbox-pointer";
 import {
   clampPan,
@@ -1331,7 +1336,7 @@ export function Lightbox(props: {
               <For
                 each={
                   props.onOpenReader
-                    ? [...lightboxBindings, ["o", "Flip to reader"]]
+                    ? [...lightboxBindings, peekFlipBinding]
                     : lightboxBindings
                 }
               >
