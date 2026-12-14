@@ -354,6 +354,52 @@ test("the image Peek moves for a pointer, not a key", async ({ page }) => {
   await expect(overlay).toHaveCount(0);
 });
 
+// A pointer's close ends when its fly-back does, not on a timer: at a tenth
+// of the speed, as under SEMA_E2E_STRESS=animation, a 140ms timer once took
+// the Peek away 14% of the way back, and a busy main thread does the same
+// (#220). Each frame records where the Peek paints, so the last one before it
+// unmounts shows how far back it got.
+test("the image Peek's pointer close lasts until it reaches its cell", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await openGrid(page);
+  const overlay = page.locator(".lb-overlay");
+  const timeline = await animationTimeline(page);
+  await page.keyboard.press("i");
+  await expect(overlay).toBeVisible();
+  await animationsFinished(page.locator(".lb-frame"));
+  await page.evaluate(() => {
+    const record = window as Window & { lastPeekBox?: number[] };
+    record.lastPeekBox = undefined;
+    const frame = () => {
+      const box = document.querySelector(".lb-frame")?.getBoundingClientRect();
+      if (!box) return;
+      record.lastPeekBox = [box.left, box.top, box.width, box.height];
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+  await timeline(false, { rate: 0.1 });
+  await page.getByRole("button", { name: "Close Peek", exact: true }).click();
+  await expect(overlay).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const last = (window as Window & { lastPeekBox?: number[] })
+          .lastPeekBox;
+        const cell = document
+          .querySelector('[data-item-id="peek"] img')
+          ?.getBoundingClientRect();
+        if (!last || !cell) return "missing the Peek's last box or the cell";
+        return [cell.left, cell.top, cell.width, cell.height].map(
+          (value, index) => Math.abs(Math.round(last[index] - value)) <= 2,
+        );
+      }),
+    )
+    .toEqual([true, true, true, true]);
+});
+
 // Whether the reader's Peek moves depends on the input App reads: App hands
 // Reader `lightboxMayAnimate`, and the fixture spec in lightbox.e2e.ts builds
 // its own input modality, so this step reaches the reader's Peek through the
