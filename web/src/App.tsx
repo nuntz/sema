@@ -1528,8 +1528,10 @@ export function App(props: {
     else if (owner === "grid") setCursorFocusVersion((value) => value + 1);
   };
 
-  // Overlays cover the Dock, except those that act as pages beside it.
+  // Overlays cover the Dock, except those that act as pages beside it; so
+  // does the phone's More sheet, which is not an Overlay (#221).
   const dockCovered = () =>
+    (headerMenu() === "overflow" && phoneViewport()) ||
     keyboard().overlays.some(
       (overlay) =>
         overlay !== "reader" &&

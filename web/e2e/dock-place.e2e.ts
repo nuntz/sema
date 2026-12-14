@@ -1,5 +1,6 @@
 import { animationsFinished } from "./animations";
 import { openGrid } from "./grid-fixture";
+import { itemCounts, stubGridAPI } from "./grid-header";
 import { simulateSafeArea } from "./standalone";
 import { expect, type Page, test } from "./test";
 import { landscapePhone } from "./touch";
@@ -49,3 +50,86 @@ test.describe("on a phone on its side", () => {
       .toBe(inset + gap);
   });
 });
+
+// A Feed Scope's chip takes the header's room, so from 431px to the phone
+// edge More holds the theme toggle, Archive and Feeds & settings.
+const longTag = "infrastructure-and-observability";
+async function openScopedGrid(page: Page) {
+  const feeds = [
+    {
+      feed_id: "daily",
+      title: "The Verge — Technology",
+      url: "https://example.com/feed",
+      connector: "rss",
+      tags: [longTag],
+      item_count: 1,
+    },
+  ];
+  await stubGridAPI(page, {
+    profile: { feed_pref: "daily" },
+    feeds: () => feeds,
+    counts: () => itemCounts(feeds),
+    items: () => [
+      {
+        item_id: "peek",
+        feed_id: "daily",
+        feed_title: "The Verge — Technology",
+        connector: "rss",
+        url: "https://youtu.be/dQw4w9WgXcQ",
+        title: "Image article",
+        summary: "A video",
+        published_ts: "2026-09-07T12:00:00Z",
+        fetched_ts: "2026-09-07T12:00:00Z",
+        has_body: false,
+        media_url: "/media/e2e/lightbox-images/1.svg",
+        media_type: "image",
+        media_w: 1600,
+        media_h: 1000,
+        extract_quality: 0.8,
+        score: 0.5,
+        size: "M",
+        read: false,
+        signal: 0,
+        hearted: false,
+      },
+    ],
+  });
+  await page.goto("/");
+  const cell = page.locator('[data-item-id="peek"]');
+  await expect(cell).toBeVisible();
+  await cell.locator(".cell-main").focus();
+}
+
+// The phone's More and Filter sheets cover the Dock as the action sheet does,
+// so it waits inert while one is open (PD2-24). At 723px nothing has moved
+// into More, which shows only once the row runs out (header-fit.e2e.ts), so
+// its rows take 431px and the small phone's 390px.
+for (const [width, sheet] of [
+  [390, "More options"],
+  [431, "More options"],
+  [431, "Filter"],
+  [723, "Filter"],
+] as const)
+  test(`at ${width}px the phone ${sheet} sheet makes the Dock inert`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 780 });
+    await stubYouTube(page);
+    await openScopedGrid(page);
+    await dockFromPeek(page);
+    const inert = () =>
+      docked(page).evaluate((element) => (element as HTMLElement).inert);
+    await expect.poll(inert).toBe(false);
+    await page
+      .locator(".app-header")
+      .getByRole("button", {
+        name: sheet === "Filter" ? /^Filter: / : "More",
+      })
+      .click();
+    const dialog = page.getByRole("dialog", { name: sheet, exact: true });
+    await expect(dialog).toBeVisible();
+    await expect.poll(inert).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(inert).toBe(false);
+  });
