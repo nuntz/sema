@@ -50,6 +50,8 @@ export function VideoStage(props: {
   onExpand(): void;
   /** The stage has gone and dropped focus to the page (#134). */
   onLeave(): void;
+  /** The Docked player has handed the keys back to the page (#221). */
+  onRelease(): void;
   onFlip(item: Item): void;
   onOriginal(item: Item): void;
 }) {
@@ -67,6 +69,7 @@ export function VideoStage(props: {
           origin={props.origin}
           onExpand={props.onExpand}
           onLeave={props.onLeave}
+          onRelease={props.onRelease}
           onFlip={() => props.onFlip(video().item)}
           onOriginal={() => props.onOriginal(video().item)}
         />
@@ -86,6 +89,7 @@ function Stage(props: {
   origin(): HTMLElement | undefined;
   onExpand(): void;
   onLeave(): void;
+  onRelease(): void;
   onFlip(): void;
   onOriginal(): void;
 }) {
@@ -285,7 +289,7 @@ function Stage(props: {
     const visibility = () =>
       props.dock.setVisible(document.visibilityState !== "hidden");
     // YouTube's controls keep every key once used; leaving the Dock hands
-    // the keyboard back to the page beside it.
+    // the keyboard back to the grid, reader or Overlay beside it.
     const release = () => {
       const active = document.activeElement;
       if (
@@ -293,8 +297,10 @@ function Stage(props: {
         !document.fullscreenElement &&
         active instanceof HTMLIFrameElement &&
         stage.contains(active)
-      )
+      ) {
         active.blur();
+        props.onRelease();
+      }
     };
     visibility();
     const ticker = window.setInterval(() => props.dock.tick(), 1_000);

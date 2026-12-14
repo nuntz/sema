@@ -1532,6 +1532,14 @@ export function App(props: {
     else if (owner === "feeds") setFeedsFocusVersion((value) => value + 1);
   };
 
+  // The Docked player hands the keys back as the pointer leaves it; beside
+  // Feeds, or a Search kept open by its query, that Overlay takes them again
+  // (#221, #212).
+  const returnFocusToOverlay = () => {
+    const owner = keyboard().owner;
+    if (owner === "search" || owner === "feeds") returnFocusToKeys();
+  };
+
   // Overlays cover the Dock, except those that act as pages beside it; so
   // does the phone's More sheet, which is not an Overlay (#221).
   const dockCovered = () =>
@@ -2874,6 +2882,7 @@ export function App(props: {
         origin={() => videoOrigin}
         onExpand={expandDock}
         onLeave={returnFocusToKeys}
+        onRelease={returnFocusToOverlay}
         onFlip={flipVideo}
         onOriginal={recordClickThrough}
       />
