@@ -133,3 +133,32 @@ for (const [width, sheet] of [
     await expect(dialog).toHaveCount(0);
     await expect.poll(inert).toBe(false);
   });
+
+// Beside an Overlay the Dock answers only to its own buttons, and using them
+// never closes that Overlay: a click on Close is not an outside click for
+// Search, and once the Dock goes, focus is back in the Overlay (PD2-23).
+for (const overlay of ["Settings & Feeds", "Search"] as const)
+  test(`beside ${overlay}, a click on the Dock's Close leaves focus in it, and it stays open`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await stubYouTube(page);
+    await openGrid(page, "youtube");
+    await dockFromPeek(page);
+    const surface =
+      overlay === "Search"
+        ? page.locator(".search-field")
+        : page.locator(".feeds-view");
+    if (overlay === "Search") await page.keyboard.press("/");
+    else await page.getByRole("button", { name: "Feeds & settings" }).click();
+    await expect(surface).toBeVisible();
+    await expect(docked(page)).not.toHaveClass(/is-covered/);
+    await page.getByRole("button", { name: "Close video" }).click();
+    await expect(docked(page)).toHaveCount(0);
+    await expect(surface).toBeVisible();
+    await expect
+      .poll(() =>
+        surface.evaluate((element) => element.contains(document.activeElement)),
+      )
+      .toBe(true);
+  });

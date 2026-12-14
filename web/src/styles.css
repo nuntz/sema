@@ -2230,6 +2230,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .feed-drawer-layer[data-leaving], .add-feed-layer[data-leaving] { pointer-events: none; }
 /* The drawer takes focus on its heading as it opens; the heading draws no ring. */
 .feed-drawer h2:focus { outline: none; }
+.feeds-view:focus { outline: none; }
 .drawer-close { position: absolute; top: calc(15px + var(--safe-top)); right: 15px; width: 30px; height: 30px; display: grid; place-items: center; background: transparent; color: var(--fg-quaternary); }
 .feed-drawer > header { padding: 2px 34px 20px 0; display: flex; gap: 12px; border-bottom: 1px solid var(--line); }
 .feed-drawer > header .feed-icon { width: 24px; height: 24px; }

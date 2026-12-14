@@ -262,8 +262,14 @@ function Stage(props: {
               iframe host never moves (ADR 0003): Flip and Close Peeked,
               Expand and Close Docked. Grid and reader treat Enter as a
               command; these buttons keep it. */}
+          {/* Docked, a press on the strip leaves focus where the keys act,
+              so the Dock is never an outside click for the Overlay beside it
+              (GLOSSARY, Dock; #221). */}
           <div
             class="video-dock-strip"
+            on:mousedown={(event) => {
+              if (docked()) event.preventDefault();
+            }}
             on:keydown={(event) => {
               if (event.key === "Enter" || event.key === " ")
                 event.stopPropagation();
