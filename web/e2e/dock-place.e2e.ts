@@ -162,3 +162,80 @@ for (const overlay of ["Settings & Feeds", "Search"] as const)
       )
       .toBe(true);
   });
+
+// The grid's end clears the Dock while Docked, so the finish card's action,
+// which sits at the grid's end, scrolls clear of the Dock even with the
+// notice stack lifting it, on short touch screens too (PD2-7).
+for (const { width, height, touch } of [
+  { width: 667, height: 375, touch: true },
+  { ...landscapePhone, touch: true },
+  { width: 390, height: 844, touch: false },
+  { width: 1280, height: 800, touch: false },
+])
+  test.describe(`${touch ? "touch" : "mouse"} at ${width}×${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch });
+
+    test("the finish card's button is not under the Dock", async ({
+      page,
+      context,
+    }) => {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.clock.install();
+      await stubYouTube(page);
+      await openGrid(page, "youtube");
+      await dockFromPeek(page);
+      // Frozen from here, so no member's timer ends it mid-check.
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+      await page.locator('[data-item-id="peek"] .cell-main').focus();
+      await page.keyboard.press("+");
+      await expect(page.locator(".signal-hint")).toBeVisible();
+      await page.keyboard.press("c");
+      await expect(page.locator(".link-toast")).toHaveText("Link copied");
+      await animationsFinished(docked(page));
+      await expect(
+        page.getByRole("button", {
+          name: "Mark the rest read & clear",
+          exact: true,
+        }),
+      ).toBeAttached();
+      // Scrolls the grid so the button centres between the grid's top and the
+      // Dock's, as far as the grid's end allows, and reports where it lands.
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const scroller =
+              document.querySelector<HTMLElement>(".grid-scroll");
+            const target = [...document.querySelectorAll("button")].find(
+              (element) =>
+                element.textContent?.trim() === "Mark the rest read & clear",
+            );
+            const dock = document.querySelector(
+              '.video-stage[data-mode="dock"]',
+            );
+            if (!scroller || !target || !dock) return "missing";
+            const docked = dock.getBoundingClientRect();
+            const view = scroller.getBoundingClientRect();
+            const before = target.getBoundingClientRect();
+            scroller.scrollTop +=
+              (before.top + before.bottom) / 2 - (view.top + docked.top) / 2;
+            const box = target.getBoundingClientRect();
+            const problems: string[] = [];
+            if (box.top < view.top || box.bottom > view.bottom)
+              problems.push(
+                `button ${Math.round(box.top)}–${Math.round(box.bottom)} outside the grid's ${Math.round(view.top)}–${Math.round(view.bottom)}`,
+              );
+            if (
+              box.left < docked.right &&
+              docked.left < box.right &&
+              box.top < docked.bottom &&
+              docked.top < box.bottom
+            )
+              problems.push(
+                `button ${Math.round(box.top)}–${Math.round(box.bottom)} under the Dock from ${Math.round(docked.top)}`,
+              );
+            return problems.join("; ") || "clear";
+          }),
+        )
+        .toBe("clear");
+    });
+  });

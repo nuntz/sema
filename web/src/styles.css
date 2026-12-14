@@ -1039,6 +1039,10 @@ body:has(.notice-stack > *) { --notice-stack-top: calc(var(--notice-stack-bottom
   }
   body:has(.reader:not(.closing) .reader-bottom-actions.collapsed) { --dock-floor: calc(28px + var(--reader-bottom-pad) + var(--dock-gap)); }
 }
+/* While Docked, the grid's end clears the Dock's top edge above the layout
+   viewport's bottom, read from its own properties, so what sits at the end,
+   such as the finish card, scrolls clear of it (#221). */
+body:has(.video-stage[data-mode="dock"]) { --grid-end-clear: calc(var(--dock-bottom) + var(--dock-h)); }
 .notice-stack { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: calc(var(--notice-stack-bottom) - var(--viewport-gap)); z-index: 75; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 /* Over a Peek the stack draws above it, as it stays live there (#218). */
 body:has(.lb-overlay) .notice-stack { z-index: 102; }
