@@ -43,6 +43,15 @@ import {
   shouldDismissLightbox,
 } from "./sheet-drag";
 
+/** Whether an image is an SVG, by its path or its data URL's type. */
+function isSvg(image: HTMLImageElement) {
+  const source = image.currentSrc || image.src;
+  return (
+    /^data:image\/svg\+xml[;,]/i.test(source) ||
+    new URL(source, location.href).pathname.toLowerCase().endsWith(".svg")
+  );
+}
+
 export function Lightbox(props: {
   /** Empty while an Item's set loads: the Peek shows its progress on an empty
    * frame until the set arrives (#131). */
@@ -567,15 +576,14 @@ export function Lightbox(props: {
       ) {
         // A lazy body image made eager above starts loading only now, and
         // its decode rejects until it has: wait for its load (#216). One
-        // already complete with no size has failed to load if it won't
-        // decode; an SVG with only a viewBox has no size but decodes (#212).
+        // already complete with no size has failed to load, unless it is an
+        // SVG, which may have only a viewBox, and whose decode WebKit may
+        // reject: a broken one fails through the shown image's error (#212).
         const loaded = new Promise<void>((resolve, reject) => {
           if (element.complete)
-            return void element
-              .decode()
-              .then(resolve, () =>
-                element.naturalWidth ? resolve() : reject(),
-              );
+            return element.naturalWidth || isSvg(element)
+              ? resolve()
+              : reject();
           element.addEventListener("load", () => resolve(), { once: true });
           element.addEventListener("error", () => reject(), { once: true });
         });

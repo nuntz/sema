@@ -428,104 +428,123 @@ test("at 1280 an image whose decode rejects after it loads leaves the loading st
 
 // A body image whose request has already failed when the Peek reaches it is
 // complete with no size: the Peek shows the failure card, as for one that
-// fails while shown, rather than sizing itself by a 0×0 image (#212).
-test("at 1280 a body image that 404ed before the Peek reaches it shows the failure card", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 844 });
-  const missing = "/media/e2e-peek/missing.svg";
-  await page.route(`**${first}`, (route) =>
-    route.fulfill({ contentType: "image/svg+xml", body: flat("#d02020") }),
-  );
-  await page.route(`**${missing}`, (route) =>
-    route.fulfill({ status: 404, body: "" }),
-  );
-  await openGrid(page, "image", false, "M", {
-    lead: { media_url: first },
-    body: `<p>Article body</p><img src="${missing}" alt="Missing">`,
+// fails while shown, rather than sizing itself by a 0×0 image (#212). An SVG
+// with no size may have only a viewBox, so a broken one fails through the
+// shown image's own error.
+for (const missing of [
+  "/media/e2e-peek/missing.jpg",
+  "/media/e2e-peek/missing.svg",
+])
+  test(`at 1280 a body image that 404ed before the Peek reaches it shows the failure card, at ${missing.slice(-3)}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 844 });
+    await page.route(`**${first}`, (route) =>
+      route.fulfill({ contentType: "image/svg+xml", body: flat("#d02020") }),
+    );
+    await page.route(`**${missing}`, (route) =>
+      route.fulfill({ status: 404, body: "" }),
+    );
+    await openGrid(page, "image", false, "M", {
+      lead: { media_url: first },
+      body: `<p>Article body</p><img src="${missing}" alt="Missing">`,
+    });
+    await page.keyboard.press("i");
+    await expect(page.locator(".lb-counter")).toHaveText("1 / 2");
+    // The body's images start loading as it is parsed, the second one too.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (missing) =>
+            performance
+              .getEntriesByType("resource")
+              .some((entry) => entry.name.endsWith(missing)),
+          missing,
+        ),
+      )
+      .toBe(true);
+    await page.keyboard.press("j");
+    await expect(page.locator(".lb-counter")).toHaveText("2 / 2");
+    const failure = page.locator(".lb-frame .lb-failure");
+    await expect(failure).toContainText("Image could not be loaded.");
+    await expect(failure).toHaveRole("status");
+    await expect(failure).toBeVisible();
   });
-  await page.keyboard.press("i");
-  await expect(page.locator(".lb-counter")).toHaveText("1 / 2");
-  // The body's images start loading as it is parsed, the second one too.
-  await expect
-    .poll(() =>
-      page.evaluate(
-        (missing) =>
-          performance
-            .getEntriesByType("resource")
-            .some((entry) => entry.name.endsWith(missing)),
-        missing,
-      ),
-    )
-    .toBe(true);
-  await page.keyboard.press("j");
-  await expect(page.locator(".lb-counter")).toHaveText("2 / 2");
-  const failure = page.locator(".lb-frame .lb-failure");
-  await expect(failure).toContainText("Image could not be loaded.");
-  await expect(failure).toHaveRole("status");
-  await expect(failure).toBeVisible();
-});
 
 // A diagram SVG with only a viewBox has no intrinsic size, so it can load
 // with a natural width of 0: once loaded, the Peek shows it, never the
 // failure card a broken image gets (#212). Chromium gives such an SVG a
 // default 240×150, so the step reports 0, as engines that follow the
-// spec's "no natural dimensions" do.
-test("at 1280 a body SVG with only a viewBox, already loaded, shows in the Peek with no failure card", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 844 });
-  const diagram = "/media/e2e-peek/diagram.svg";
-  await page.route(`**${first}`, (route) =>
-    route.fulfill({ contentType: "image/svg+xml", body: flat("#d02020") }),
-  );
-  await page.route(`**${diagram}`, (route) =>
-    route.fulfill({
-      contentType: "image/svg+xml",
-      body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect width="160" height="100" fill="#20a040"/></svg>`,
-    }),
-  );
-  await page.addInitScript((diagram) => {
-    for (const name of ["naturalWidth", "naturalHeight"] as const) {
-      const own = Object.getOwnPropertyDescriptor(
-        HTMLImageElement.prototype,
-        name,
-      );
-      Object.defineProperty(HTMLImageElement.prototype, name, {
-        configurable: true,
-        get(this: HTMLImageElement) {
-          return this.currentSrc.endsWith(diagram) ? 0 : own?.get?.call(this);
-        },
-      });
-    }
-  }, diagram);
-  await openGrid(page, "image", false, "M", {
-    lead: { media_url: first },
-    body: `<p>Article body</p><img src="${diagram}" alt="Diagram">`,
+// spec's "no natural dimensions" do. WebKit has rejected such an SVG's
+// decode too, so the Peek never relies on decode for an SVG.
+for (const decode of ["decodes", "rejects its decode"] as const)
+  test(`at 1280 a body SVG with only a viewBox, already loaded, that ${decode} shows in the Peek with no failure card`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 844 });
+    const diagram = "/media/e2e-peek/diagram.svg";
+    await page.route(`**${first}`, (route) =>
+      route.fulfill({ contentType: "image/svg+xml", body: flat("#d02020") }),
+    );
+    await page.route(`**${diagram}`, (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect width="160" height="100" fill="#20a040"/></svg>`,
+      }),
+    );
+    await page.addInitScript(
+      ({ diagram, rejects }) => {
+        for (const name of ["naturalWidth", "naturalHeight"] as const) {
+          const own = Object.getOwnPropertyDescriptor(
+            HTMLImageElement.prototype,
+            name,
+          );
+          Object.defineProperty(HTMLImageElement.prototype, name, {
+            configurable: true,
+            get(this: HTMLImageElement) {
+              return this.currentSrc.endsWith(diagram)
+                ? 0
+                : own?.get?.call(this);
+            },
+          });
+        }
+        if (!rejects) return;
+        const decode = HTMLImageElement.prototype.decode;
+        HTMLImageElement.prototype.decode = function () {
+          if (this.src.endsWith(diagram))
+            return Promise.reject(new DOMException("", "EncodingError"));
+          return decode.call(this);
+        };
+      },
+      { diagram, rejects: decode === "rejects its decode" },
+    );
+    await openGrid(page, "image", false, "M", {
+      lead: { media_url: first },
+      body: `<p>Article body</p><img src="${diagram}" alt="Diagram">`,
+    });
+    await page.keyboard.press("i");
+    await expect(page.locator(".lb-counter")).toHaveText("1 / 2");
+    // The body's images start loading as it is parsed, the diagram too.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (diagram) =>
+            performance
+              .getEntriesByType("resource")
+              .some(
+                (entry) =>
+                  entry.name.endsWith(diagram) &&
+                  (entry as PerformanceResourceTiming).responseEnd > 0,
+              ),
+          diagram,
+        ),
+      )
+      .toBe(true);
+    await page.keyboard.press("j");
+    await expect(page.locator(".lb-counter")).toHaveText("2 / 2");
+    await expect(page.locator(".lb-frame .lb-image")).toBeVisible();
+    await expect(page.locator(".lb-frame .lb-failure")).toHaveCount(0);
   });
-  await page.keyboard.press("i");
-  await expect(page.locator(".lb-counter")).toHaveText("1 / 2");
-  // The body's images start loading as it is parsed, the diagram too.
-  await expect
-    .poll(() =>
-      page.evaluate(
-        (diagram) =>
-          performance
-            .getEntriesByType("resource")
-            .some(
-              (entry) =>
-                entry.name.endsWith(diagram) &&
-                (entry as PerformanceResourceTiming).responseEnd > 0,
-            ),
-        diagram,
-      ),
-    )
-    .toBe(true);
-  await page.keyboard.press("j");
-  await expect(page.locator(".lb-counter")).toHaveText("2 / 2");
-  await expect(page.locator(".lb-frame .lb-image")).toBeVisible();
-  await expect(page.locator(".lb-frame .lb-failure")).toHaveCount(0);
-});
 
 // A caption that is one long URL wraps inside the caption, rather than being
 // cut off with no way to open it (PD2-20).
