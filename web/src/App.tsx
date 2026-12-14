@@ -142,7 +142,7 @@ import {
   updateToolbarCollapse,
 } from "./ui/toolbar-collapse";
 import { watchTouchPress } from "./ui/touch-press";
-import { focusInDockedPlayer, VideoStage } from "./ui/VideoStage";
+import { dockedPlayer, VideoStage } from "./ui/VideoStage";
 import { createUnkeepHold } from "./unkeep-hold";
 import { createUnreadCounts } from "./unread-counts";
 import { createUpdateNotice, type UpdateState } from "./update-notice";
@@ -754,19 +754,52 @@ export function App(props: {
 
   // Focus that leaves Search's field for the Docked player stays inside the
   // Dock, never an outside click (GLOSSARY, Dock; #221), so Search stays open
-  // until focus lands anywhere but the field. Only where focus went decides:
-  // engines differ on the blur's relatedTarget, and a touch in the player
-  // leaves the page no pointer events.
-  const settleSearchBlur = (): void => {
-    setTimeout(() => {
-      if (document.activeElement === searchInput && document.hasFocus()) return;
-      if (!focusInDockedPlayer()) setSearchFocused(false);
-      else
-        window.addEventListener("focus", settleSearchBlur, {
-          capture: true,
-          once: true,
-        });
-    });
+  // for it; any other blur closes Search at once, before the press behind it
+  // acts, or a tap's click would open a reader over Search (#212). A press in
+  // this document is down from its pointerdown, or a tap's later mousedown,
+  // to its pointerup, mouseup or pointercancel, and a blur during it is that
+  // press's; a press in the player reaches the page as no event at all.
+  let pressDown = false;
+  const pressStarts = () => {
+    pressDown = true;
+  };
+  const pressEnds = () => {
+    pressDown = false;
+  };
+  // Search's field kept open for focus in the player waits for the first
+  // sign that focus has left the player: a focus anywhere but the field, a
+  // press outside the Dock's buttons, or the Docked player going.
+  const [searchBesidePlayer, setSearchBesidePlayer] = createSignal(false);
+  const leaveSearchBesidePlayer = (event: Event) => {
+    if (!searchBesidePlayer()) return;
+    const target = event.target as Element;
+    if (target === searchInput || target === dockedPlayer()) return;
+    if (event.type === "pointerdown" && target.closest?.(".video-stage button"))
+      return;
+    setSearchBesidePlayer(false);
+    setSearchFocused(false);
+  };
+  const searchBlurListeners: [string, (event: Event) => void][] = [
+    ["pointerdown", pressStarts],
+    ["mousedown", pressStarts],
+    ["pointerup", pressEnds],
+    ["mouseup", pressEnds],
+    ["pointercancel", pressEnds],
+    ["focusin", leaveSearchBesidePlayer],
+    ["pointerdown", leaveSearchBesidePlayer],
+  ];
+  for (const [type, listener] of searchBlurListeners)
+    document.addEventListener(type, listener, true);
+  onCleanup(() => {
+    for (const [type, listener] of searchBlurListeners)
+      document.removeEventListener(type, listener, true);
+  });
+  const settleSearchBlur = (event: FocusEvent): void => {
+    const player = dockedPlayer();
+    const towardPlayer =
+      !event.relatedTarget || event.relatedTarget === player;
+    if (player && towardPlayer && !pressDown) setSearchBesidePlayer(true);
+    else setSearchFocused(false);
   };
 
   // Escape and Back leave Search for the grid's Cursor, where the keys act
@@ -1457,6 +1490,15 @@ export function App(props: {
     dwellMS?: number;
   }>();
   const dock = createVideoDock();
+  // Search kept open for focus in the Docked player closes as that player
+  // goes, by its Close or by leaving the Dock, since focus then falls to the
+  // page with no event to tell (#212).
+  createEffect(() => {
+    if (searchBesidePlayer() && !(dock.current() && dock.mode() === "dock")) {
+      setSearchBesidePlayer(false);
+      setSearchFocused(false);
+    }
+  });
   dock.setReporter((itemID, dwellMS) =>
     queueEvent(itemID, { dwell_ms: dwellMS }),
   );
@@ -2351,7 +2393,10 @@ export function App(props: {
                       value={searchQuery()}
                       placeholder="Search or describe a topic"
                       aria-label="Search live and Kept Items"
-                      onFocus={() => setSearchFocused(true)}
+                      onFocus={() => {
+                        setSearchBesidePlayer(false);
+                        setSearchFocused(true);
+                      }}
                       onBlur={settleSearchBlur}
                       onInput={(event) =>
                         setSearchQuery(event.currentTarget.value)
