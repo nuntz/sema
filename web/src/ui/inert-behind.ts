@@ -24,27 +24,41 @@ export function inertBehind(shell: HTMLElement, cover: Element): () => void {
 /** Makes every element in the page inert except `keep`, what holds them, and
  * what is marked `data-stays-live` (the notice stack and its live regions, so
  * a toast that arrives over a Peek is seen and spoken, #218): an ancestor of
- * one is left live and its other children go inert instead. The returned
- * function gives each element back the inert it had. */
+ * one is left live and its other children go inert instead, those it mounts
+ * later, such as an error banner, included. The returned function gives each
+ * element back the inert it had. */
 export function inertOutside(...keep: Element[]): () => void {
   const kept = [
     ...keep,
     ...document.body.querySelectorAll("[data-stays-live]"),
   ];
   const previous = new Map<HTMLElement, boolean>();
-  const walk = (parent: Element) => {
-    for (const child of parent.children) {
-      if (!(child instanceof HTMLElement) || kept.includes(child)) continue;
-      if (kept.some((element) => child.contains(element))) {
-        walk(child);
-        continue;
-      }
-      previous.set(child, child.inert);
-      child.inert = true;
+  const observer = new MutationObserver((records) => {
+    for (const record of records)
+      for (const node of record.addedNodes)
+        if (node instanceof Element) cover(node);
+  });
+  const cover = (child: Element) => {
+    if (
+      !(child instanceof HTMLElement) ||
+      kept.includes(child) ||
+      previous.has(child)
+    )
+      return;
+    if (kept.some((element) => child.contains(element))) {
+      walk(child);
+      return;
     }
+    previous.set(child, child.inert);
+    child.inert = true;
+  };
+  const walk = (parent: Element) => {
+    observer.observe(parent, { childList: true });
+    for (const child of parent.children) cover(child);
   };
   walk(document.body);
   return () => {
+    observer.disconnect();
     for (const [element, inert] of previous) element.inert = inert;
   };
 }

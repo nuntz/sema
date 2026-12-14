@@ -174,3 +174,33 @@ for (const viewport of [{ width: 390, height: 844 }, landscapePhone])
         .toBeGreaterThanOrEqual(44);
     });
   });
+
+// The page behind a modal Peek stays inert as it changes: a banner that
+// mounts while the Peek is open, as a failed request's, is out of reach too
+// (#218).
+for (const kind of ["image", "youtube"] as const)
+  test(`an error banner raised over ${kind === "image" ? "an image" : "a video"} Peek is inert`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 844 });
+    if (kind === "youtube") await stubYouTube(page);
+    await openGrid(page, kind);
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/items/peek/signal", async (route) => {
+      await released;
+      await route.fulfill({ status: 500, json: { error: "Signal failed" } });
+    });
+    await page.keyboard.press("+");
+    await page.keyboard.press("i");
+    await expect(
+      page.locator(kind === "image" ? ".lb-overlay" : ".video-peek"),
+    ).toBeVisible();
+
+    release();
+    const banner = page.locator(".error-banner");
+    await expect(banner).toBeVisible();
+    await expect.poll(() => live(banner)).toBe(false);
+  });
