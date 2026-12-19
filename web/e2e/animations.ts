@@ -136,3 +136,16 @@ export function seekAnimations(locator: Locator, fraction: number) {
     }
   }, fraction);
 }
+
+/** Moves every finite animation on `locator` and its descendants on by `ms`,
+ * as that much time passing would, so animations that started at different
+ * moments keep their distance, which `seekAnimations` would close. Hold the
+ * timeline first (`animationTimeline`). */
+export function advanceAnimations(locator: Locator, ms: number) {
+  return locator.evaluate((element, ms) => {
+    // biome-ignore lint/plugin: specs reach animations only through this file.
+    for (const animation of element.getAnimations({ subtree: true }))
+      if (animation.effect?.getTiming().iterations !== Infinity)
+        animation.currentTime = Number(animation.currentTime ?? 0) + ms;
+  }, ms);
+}

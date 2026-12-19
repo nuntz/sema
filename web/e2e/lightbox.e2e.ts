@@ -5,6 +5,7 @@ import {
   startedAnimations,
 } from "./animations";
 import { tabTo } from "./focus";
+import { offOrigin } from "./peek-frame";
 import { openReader } from "./reader";
 import { activateStandalone, rootTint, simulateStatusBar } from "./standalone";
 import { expect, type Page, test } from "./test";
@@ -115,22 +116,6 @@ test("the reader's Peek moves for a pointer, not a key", async ({ page }) => {
         box.height - laidOut.offsetHeight,
       ].map((value) => Math.round(value) || 0);
     });
-  // The frame's painted box against the article's image, which a growing
-  // open starts from.
-  const offOrigin = () =>
-    page.evaluate(() => {
-      const frame = document.querySelector(".lb-frame");
-      const from = document.querySelector(".article-body img.lb-openable");
-      if (!frame || !from) return "missing the frame or the article's image";
-      const box = frame.getBoundingClientRect();
-      const image = from.getBoundingClientRect();
-      return [
-        box.left - image.left,
-        box.top - image.top,
-        box.width - image.width,
-        box.height - image.height,
-      ].map((value) => Math.round(value) || 0);
-    });
   const watchClose = () =>
     page.evaluate(() => {
       const record = window as Window & { lightboxLingered?: boolean };
@@ -176,7 +161,9 @@ test("the reader's Peek moves for a pointer, not a key", async ({ page }) => {
 
   await origin.click();
   await expect(overlay).toBeVisible();
-  await expect.poll(offOrigin).toEqual([0, 0, 0, 0]);
+  await expect
+    .poll(() => offOrigin(page, ".article-body img.lb-openable"))
+    .toEqual([0, 0, 0, 0]);
   await expect.poll(opacity).toBe("0");
   await expect.poll(chromeOpacity).toBe("0");
   await hold(false);

@@ -8,6 +8,7 @@ import {
   onCleanup,
   onMount,
   Show,
+  untrack,
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { Icon } from "../components/Icon";
@@ -34,8 +35,22 @@ import {
   panAbout,
 } from "./lightbox-set";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
+import {
+  coverCell,
+  type Placement,
+  placementTransform,
+  rebase,
+  redirect,
+  wholeImage,
+} from "./peek-flight";
 import { createPeekHelp } from "./peek-help";
-import { PEEK_CLOSE_MS, PEEK_EASING, PEEK_GROW_MS } from "./peek-motion";
+import {
+  PEEK_CHROME_DELAY_MS,
+  PEEK_CLOSE_MS,
+  PEEK_EASING,
+  PEEK_GROW_MS,
+  PEEK_REFIT_EASING,
+} from "./peek-motion";
 import {
   beginSheetDrag,
   lightboxDragOffset,
@@ -63,8 +78,8 @@ export function Lightbox(props: {
    * pointer grows a Peek from its cell (DESIGN), so every caller states it. */
   origin: HTMLElement | undefined;
   /** Whether the Peek may move now (input-modality.ts): a key opens, zooms
-   * and closes it in place, scrim included, and a filmstrip that arrives
-   * after one refits the image in place (#226). */
+   * and closes it in place, scrim included, and a set that arrives after one
+   * refits the image and shows its controls in place (#226). */
   mayAnimate(): boolean;
   onClose(): void;
   onOpenReader?(): void;
@@ -77,10 +92,19 @@ export function Lightbox(props: {
   const coarse = createMediaQuery(coarsePointerQuery);
   const gestures = () => coarse() || phone();
   const reduced = createMediaQuery("(prefers-reduced-motion: reduce)");
+  // The image on the page, else its cell: a set that is in by the open can
+  // start with a body image, which the page never drew.
+  const opener = props.images[props.initialIndex]?.element;
   const origin: HTMLElement =
-    props.images[props.initialIndex]?.element ??
-    props.origin ??
+    (opener?.isConnected ? opener : props.origin) ??
+    opener ??
     document.createElement("div");
+  // The origin's corners, which a grid cell rounds for the image it clips.
+  const originRadius = () =>
+    Number.parseFloat(
+      getComputedStyle(origin.closest(".grid-cell") ?? origin)
+        .borderTopLeftRadius,
+    ) || 0;
   const [index, setIndex] = createSignal(props.initialIndex);
   // The member, not the set: the set arriving around an open lead keeps it.
   const current = createMemo(
@@ -156,6 +180,10 @@ export function Lightbox(props: {
   // A pointer grows the image from its cell, the chrome landing with it; a
   // key opens it all in place.
   const opensInPlace = !props.mayAnimate();
+  // What a set brings, the counter, Previous and Next and the filmstrip, comes
+  // in together as the image lands, or at once after a key: asked as each
+  // mounts, since a set can arrive well after the Peek opens (#226).
+  const inPlace = () => (untrack(props.mayAnimate) ? undefined : "");
   // Set once the Lightbox mounts, so only the caption it opens on is in place.
   let opened = false;
   let swipeTarget: number | undefined;
@@ -211,15 +239,44 @@ export function Lightbox(props: {
     pan: { x: 0, y: 0 },
     offset: { x: 0, y: 0 },
   };
-  // The frame's open motion, or its move above a filmstrip that has just
-  // arrived, which a touch doesn't catch.
+  // The frame's flight from its cell, or its move above a filmstrip that has
+  // just arrived, which a touch doesn't catch.
   let grow: Animation | undefined;
-  // Where the frame is drawn now, mid-transition included, from where it rests.
-  const drawnOffset = () => {
+  // Where a bent flight is bound, as its keyframes state it.
+  let bound: Placement | undefined;
+  // What the open does besides fly: uncover the rest of the image from its
+  // cell's crop, or only fade it in. Apart from the flight, so a strip that
+  // arrives redirects that alone, and it can run off the main thread.
+  let reveal: Animation | undefined;
+  const land = () => {
+    grow?.cancel();
+    reveal?.cancel();
+  };
+  // Where the frame is drawn now, mid-animation included, against its rest.
+  const drawn = (): Placement => {
     const transform = getComputedStyle(frame).transform;
-    if (!transform || transform === "none") return { x: 0, y: 0 };
+    if (!transform || transform === "none") return { x: 0, y: 0, scale: 1 };
     const matrix = new DOMMatrixReadOnly(transform);
-    return { x: matrix.e, y: matrix.f };
+    return { x: matrix.e, y: matrix.f, scale: matrix.a };
+  };
+  // Where the frame's own style puts it, zoomed, panned or dragged.
+  const resting = (): Placement => ({
+    x: pan().x + travel(),
+    y: pan().y + down(),
+    scale: zoom() * lightboxDragStyle(down()).scale,
+  });
+  // How far a flight moves in its next millisecond.
+  const speedOf = (moving: Animation): Placement => {
+    const now = Number(moving.currentTime ?? 0);
+    const here = drawn();
+    moving.currentTime = now + 1;
+    const next = drawn();
+    moving.currentTime = now;
+    return {
+      x: next.x - here.x,
+      y: next.y - here.y,
+      scale: next.scale - here.scale,
+    };
   };
   // A filmstrip tile draws the Lead's smallest variant; body images have none
   // (#216).
@@ -290,34 +347,85 @@ export function Lightbox(props: {
     constrainPan(pan().x, pan().y);
   };
   // Runs a refit, then moves the image on to its new place from where it is
-  // drawn, or for a key lands it there at once (#226).
+  // drawn, or for a key lands it there at once (#226). A flight still running
+  // bends to the new place at the speed and on the clock it has, so the slow
+  // frame that builds the filmstrip never holds it still; an image at rest
+  // eases into its move and out of it.
   const moveToFit = (refit: () => void) => {
     const before = rect();
-    const from = frame.getBoundingClientRect();
-    const { borderRadius, opacity } = getComputedStyle(frame);
     const moves = props.mayAnimate();
     // The refit can pull a panned image back, past the frame's transition.
     if (!moves) setZoomInPlace(true);
+    const from = drawn();
     refit();
     const to = rect();
-    // Reduced motion's grow only fades, so it runs on.
+    // Reduced motion's open only fades, so it runs on.
     if (to === before || reduced()) return;
-    // A grow still running aims at the old place, so this takes over from it.
-    grow?.cancel();
-    if (!moves) return;
-    // With no end keyframe it lands wherever the frame's own style has it,
-    // zoomed or dragged included.
-    grow = frame.animate(
-      [
-        {
-          offset: 0,
-          transform: `translate(${from.left + from.width / 2 - to.left - to.width / 2}px, ${from.top + from.height / 2 - to.top - to.height / 2}px) scale(${from.width / to.width}, ${from.height / to.height})`,
-          borderRadius,
-          opacity,
-        },
-      ],
-      { duration: PEEK_GROW_MS, easing: PEEK_EASING },
-    );
+    if (!moves) return land();
+    const start = rebase(from, before, to);
+    if (grow?.playState !== "running") {
+      bound = undefined;
+      grow = frame.animate(
+        [{ offset: 0, transform: placementTransform(start) }],
+        { duration: PEEK_GROW_MS, easing: PEEK_REFIT_EASING },
+      );
+      return;
+    }
+    const speed = speedOf(grow);
+    bound = resting();
+    speed.scale *= before.width / to.width;
+    // One yet to draw its first frame starts with that frame, as it would have.
+    const waiting = grow.pending;
+    grow.cancel();
+    grow = frame.animate(redirect(start, speed, bound, PEEK_GROW_MS), {
+      duration: PEEK_GROW_MS,
+    });
+    if (!waiting) grow.startTime = document.timeline.currentTime;
+  };
+  // A bent flight states where it ends, so a zoom, pan or drag that moves the
+  // image's rest hands the time left to one that ends on the frame's own style.
+  createEffect(
+    on(resting, (rest) => {
+      if (
+        !bound ||
+        grow?.playState !== "running" ||
+        (rest.x === bound.x && rest.y === bound.y && rest.scale === bound.scale)
+      )
+        return;
+      bound = undefined;
+      const from = drawn();
+      const left = PEEK_GROW_MS - Number(grow.currentTime ?? 0);
+      grow.cancel();
+      grow = frame.animate(
+        [{ offset: 0, transform: placementTransform(from) }],
+        { duration: left, easing: PEEK_EASING },
+      );
+    }),
+  );
+  // What a set brings, the counter, Previous and Next and the filmstrip, comes
+  // in on the clock of the flight it joins, so it lands with the image, but
+  // never partway through its fade; with no flight it needs no wait. A flight
+  // only now starting starts with it (#226).
+  const landWithImage = () => {
+    const fading = Number(document.timeline.currentTime) - PEEK_CHROME_DELAY_MS;
+    const start =
+      grow?.playState === "running" ? Number(grow.startTime ?? fading) : fading;
+    const clock = Math.max(fading, start);
+    // The counter sits in the top bar, so while the bar is still coming in on
+    // the same clock, the counter comes in with it and needs no fade.
+    const onTheBarsClock =
+      grow?.pending ||
+      (!bound && grow?.playState === "running" && start === clock);
+    const counter = dialog.querySelector<HTMLElement>(".lb-counter");
+    if (counter && onTheBarsClock && getComputedStyle(topBar).opacity !== "1")
+      counter.dataset.inPlace = "";
+    if (grow?.pending) return;
+    for (const part of dialog.querySelectorAll(
+      ".lb-counter, .lb-nav, .lb-strip",
+    )) {
+      // biome-ignore lint/plugin: this sets when the entrance started, where the rule is about how a spec waits for one.
+      for (const entrance of part.getAnimations()) entrance.startTime = clock;
+    }
   };
   const trackCaptionHeight = (element: HTMLElement) => {
     footer = element;
@@ -421,10 +529,25 @@ export function Lightbox(props: {
   // A key closes in place and hands over at once, as the reader's in-place
   // close skips READER_EXIT_MS.
   const close = (dismiss = false) => {
+    if (closing()) return;
     if (!props.mayAnimate()) {
       if (leave()) props.onClose();
       return;
     }
+    // Read before the Peek is marked closing, which hides the chrome: a close
+    // while it is still coming in takes each part from where it is.
+    // A part inside another, as the counter in the top bar, fades with it, and
+    // only holds its own.
+    const parts =
+      ".lb-chrome, .lb-counter, .lb-zone, .lb-nav, .lb-dots, .lb-strip, .lb-minimap, .lb-help";
+    const chrome = Array.from(
+      dialog.querySelectorAll<HTMLElement>(parts),
+      (part) => {
+        const { opacity } = getComputedStyle(part);
+        const inside = part.parentElement?.closest(parts);
+        return { part, opacity, end: inside ? opacity : 0 };
+      },
+    );
     leave(() => {
       const duration = reduced()
         ? dismiss
@@ -433,27 +556,42 @@ export function Lightbox(props: {
         : dismiss
           ? 200
           : PEEK_CLOSE_MS;
+      const timing = {
+        duration,
+        easing: PEEK_EASING,
+        fill: "forwards",
+      } as const;
       const destination = origin.getBoundingClientRect();
-      const visible = frame.getBoundingClientRect();
-      const startTransform = `translate(${visible.left - rect().left}px, ${visible.top - rect().top}px) scale(${visible.width / rect().width}, ${visible.height / rect().height})`;
-      flight = frame.animate(
-        reduced()
-          ? [{ opacity: 1 }, { opacity: 0 }]
-          : [
-              { transform: startTransform, transformOrigin: "0 0", opacity: 1 },
-              {
-                transform: `translate(${destination.left - rect().left}px, ${destination.top - rect().top}px) scale(${destination.width / rect().width}, ${destination.height / rect().height})`,
-                transformOrigin: "0 0",
-                borderRadius: "4px",
-                opacity: destination.width && visible.width ? 1 : 0,
-              },
-            ],
-        { duration, easing: PEEK_EASING, fill: "forwards" },
-      );
+      // An origin with no box has nowhere to fly back to.
+      if (reduced() || !destination.width)
+        flight = frame.animate(
+          [{ opacity: getComputedStyle(frame).opacity }, { opacity: 0 }],
+          timing,
+        );
+      else {
+        const cell = coverCell(destination, originRadius(), rect());
+        const { clipPath } = getComputedStyle(frame);
+        flight = frame.animate(
+          [
+            { transform: placementTransform(drawn()) },
+            { transform: placementTransform(cell.placement) },
+          ],
+          timing,
+        );
+        frame.animate(
+          [
+            { clipPath: clipPath === "none" ? wholeImage : clipPath },
+            { clipPath: cell.crop },
+          ],
+          timing,
+        );
+      }
       scrim.animate(
         [{ opacity: getComputedStyle(scrim).opacity }, { opacity: 0 }],
-        { duration, fill: "forwards" },
+        timing,
       );
+      for (const { part, opacity, end } of chrome)
+        part.animate([{ opacity }, { opacity: end }], timing);
       // It ends when the fly-back lands, as the Dock's fade does: a timer
       // cut it short at a slow frame rate or on a busy main thread (#220).
       flight.finished.then(props.onClose, () => {});
@@ -487,8 +625,8 @@ export function Lightbox(props: {
     captionTimer = window.setTimeout(() => setPreviousCaption(""), 120);
     gesture = undefined;
     pointers.clear();
-    // A grow or move still running belongs to the outgoing image.
-    grow?.cancel();
+    // A flight still running belongs to the outgoing image.
+    land();
     // The neighbour has already slid into place. Reuse the main frame there
     // without animating it back from the outgoing image's position.
     batch(() => {
@@ -515,12 +653,6 @@ export function Lightbox(props: {
     if (target !== index()) navigate(target);
     wake();
   };
-  // The set arriving replaces the empty frame with its first image's.
-  createEffect(
-    on(pending, (now, before) => {
-      if (before && !now) setRect(fitImage(current()));
-    }),
-  );
   // A new caption arrives folded, and the chrome the image clears may change
   // with it, with the strip, or with the layout.
   let count = props.images.length;
@@ -528,12 +660,21 @@ export function Lightbox(props: {
     on(
       () => [caption(), props.images.length, phone()],
       () => {
-        // The body's images reach a Peek already open on its lead.
-        const joined = count > 0 && props.images.length !== count;
+        // The body's images reach a Peek already open, on its lead or empty.
+        const arrived = props.images.length !== count;
+        // The first image's rectangle replaces the empty frame's, which shows
+        // nothing to move unless it is still flying in.
+        const filled = arrived && !count;
         count = props.images.length;
         setCaptionOpen(false);
-        if (joined) moveToFit(measureChrome);
-        else measureChrome();
+        const refit = () => {
+          if (filled) setRect(fitImage(current()));
+          measureChrome();
+        };
+        if (arrived && !(filled && grow?.playState !== "running"))
+          moveToFit(refit);
+        else refit();
+        if (arrived) landWithImage();
       },
       { defer: true },
     ),
@@ -787,30 +928,27 @@ export function Lightbox(props: {
             constrainPan(pan().x, pan().y);
           });
     resize?.observe(dialog);
-    const from = origin.getBoundingClientRect();
-    const to = rect();
     if (!opensInPlace) {
-      // An origin with no box, as a cell's missing image, has nothing to grow from.
-      grow = frame.animate(
-        reduced() || !from.width
-          ? [{ opacity: 0 }, { opacity: 1 }]
-          : [
-              {
-                transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`,
-                transformOrigin: "0 0",
-                borderRadius: "4px",
-              },
-              {
-                transform: "none",
-                transformOrigin: "0 0",
-                borderRadius: "0px",
-              },
-            ],
-        { duration: reduced() ? 90 : PEEK_GROW_MS, easing: PEEK_EASING },
-      );
-      scrim.animate([{ opacity: 0 }, { opacity: 1 }], {
+      const from = origin.getBoundingClientRect();
+      const timing = {
         duration: reduced() ? 90 : PEEK_GROW_MS,
-      });
+        easing: PEEK_EASING,
+      };
+      const fadeIn = [{ opacity: 0 }, { opacity: 1 }];
+      // An origin with no box, as a cell's missing image, has nothing to grow from.
+      if (reduced() || !from.width) reveal = frame.animate(fadeIn, timing);
+      else {
+        const cell = coverCell(from, originRadius(), rect());
+        grow = frame.animate(
+          [{ offset: 0, transform: placementTransform(cell.placement) }],
+          timing,
+        );
+        reveal = frame.animate(
+          [{ clipPath: cell.crop }, { clipPath: wholeImage }],
+          timing,
+        );
+      }
+      scrim.animate(fadeIn, timing);
     }
     onCleanup(() => {
       resize?.disconnect();
@@ -852,11 +990,11 @@ export function Lightbox(props: {
       grow?.playState !== "running"
     ) {
       const from = index();
-      const drawn = drawnOffset();
+      const caught = drawn();
       finishSwipe();
       base = {
-        travel: drawn.x + (index() - from) * (viewWidth() + 24),
-        down: Math.max(0, drawn.y),
+        travel: caught.x + (index() - from) * (viewWidth() + 24),
+        down: Math.max(0, caught.y),
       };
     }
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -1164,50 +1302,62 @@ export function Lightbox(props: {
         </div>
         <Show when={!phone() && props.images.length > 1 && zoom() === 1}>
           <For each={[-1, 1]}>
-            {(direction) => (
-              <div
-                class={`lb-zone lb-zone-${direction === -1 ? "prev" : "next"}`}
-                data-direction={direction}
-              >
-                <button
-                  type="button"
-                  class="lb-control lb-nav has-tooltip"
-                  aria-label={
-                    direction === -1 ? "Previous image" : "Next image"
-                  }
-                  aria-disabled={
-                    imageIndex(index(), direction, props.images.length) ===
-                    index()
-                  }
-                  onClick={() => zoneClick(direction)}
+            {(direction) => {
+              // Read once: with it read in the markup, each page would ask
+              // again, and an entrance removed and put back restarts.
+              const mountedInPlace = inPlace();
+              return (
+                <div
+                  class={`lb-zone lb-zone-${direction === -1 ? "prev" : "next"}`}
+                  data-direction={direction}
                 >
-                  <Icon
-                    name={direction === -1 ? "previous-item" : "next-item"}
-                    size={20}
+                  <button
+                    type="button"
+                    class="lb-control lb-nav has-tooltip"
+                    data-in-place={mountedInPlace}
+                    aria-label={
+                      direction === -1 ? "Previous image" : "Next image"
+                    }
+                    aria-disabled={
+                      imageIndex(index(), direction, props.images.length) ===
+                      index()
+                    }
+                    onClick={() => zoneClick(direction)}
+                  >
+                    <Icon
+                      name={direction === -1 ? "previous-item" : "next-item"}
+                      size={20}
+                    />
+                    <TooltipBubble
+                      name={direction === -1 ? "Previous image" : "Next image"}
+                      shortcut={direction === -1 ? "←" : "→"}
+                      visualOnly
+                    />
+                  </button>
+                  {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: A pointer-only hit area beside the named Previous and Next image buttons: out of the Tab order, and a press never focuses it. */}
+                  <button
+                    type="button"
+                    class="lb-zone-hit"
+                    tabindex="-1"
+                    aria-hidden="true"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => zoneClick(direction)}
                   />
-                  <TooltipBubble
-                    name={direction === -1 ? "Previous image" : "Next image"}
-                    shortcut={direction === -1 ? "←" : "→"}
-                    visualOnly
-                  />
-                </button>
-                {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: A pointer-only hit area beside the named Previous and Next image buttons: out of the Tab order, and a press never focuses it. */}
-                <button
-                  type="button"
-                  class="lb-zone-hit"
-                  tabindex="-1"
-                  aria-hidden="true"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => zoneClick(direction)}
-                />
-              </div>
-            )}
+                </div>
+              );
+            }}
           </For>
         </Show>
         <header class="lb-top lb-chrome" ref={topBar}>
           <div class="lb-identity">
             <Show when={props.images.length > 1}>
-              <span class="lb-counter" aria-live="polite" aria-atomic="true">
+              <span
+                class="lb-counter"
+                // One there from the start comes in with the top bar.
+                data-in-place={opened ? inPlace() : ""}
+                aria-live="polite"
+                aria-atomic="true"
+              >
                 {shownIndex() + 1} / {props.images.length}
                 <Show when={zoom() > 1}>
                   {/* The desktop draws its ratio beside the counter, so the
@@ -1359,6 +1509,7 @@ export function Lightbox(props: {
         <Show when={props.images.length >= 9}>
           <div
             class="lb-strip"
+            data-in-place={inPlace()}
             ref={(element) => {
               strip = element;
               onCleanup(() => {

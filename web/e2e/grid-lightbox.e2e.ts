@@ -6,6 +6,7 @@ import {
 } from "./animations";
 import { tabTo } from "./focus";
 import { clickCellTitle, openGrid } from "./grid-fixture";
+import { offOrigin, provideShownFrame, type ShownWindow } from "./peek-frame";
 import { openReader } from "./reader";
 import {
   activateStandalone,
@@ -286,22 +287,6 @@ test("the image Peek moves for a pointer, not a key", async ({ page }) => {
         box.height - laidOut.offsetHeight,
       ].map((value) => Math.round(value) || 0);
     });
-  // The frame's painted box against the cell's image, which a growing open
-  // starts from.
-  const offCell = () =>
-    page.evaluate(() => {
-      const frame = document.querySelector(".lb-frame");
-      const origin = document.querySelector('[data-item-id="peek"] img');
-      if (!frame || !origin) return "missing the frame or the cell's image";
-      const box = frame.getBoundingClientRect();
-      const from = origin.getBoundingClientRect();
-      return [
-        box.left - from.left,
-        box.top - from.top,
-        box.width - from.width,
-        box.height - from.height,
-      ].map((value) => Math.round(value) || 0);
-    });
   const watchClose = () =>
     page.evaluate(() => {
       const record = window as Window & { peekLingered?: boolean };
@@ -338,7 +323,9 @@ test("the image Peek moves for a pointer, not a key", async ({ page }) => {
   await cell.hover();
   await cell.locator(".peek-pill").click();
   await expect(overlay).toBeVisible();
-  await expect.poll(offCell).toEqual([0, 0, 0, 0]);
+  await expect
+    .poll(() => offOrigin(page, '[data-item-id="peek"] img'))
+    .toEqual([0, 0, 0, 0]);
   await expect.poll(opacity).toBe("0");
   await expect.poll(chromeOpacity).toBe("0");
   await hold(false);
@@ -369,13 +356,14 @@ test("the image Peek's pointer close lasts until it reaches its cell", async ({
   await page.keyboard.press("i");
   await expect(overlay).toBeVisible();
   await animationsFinished(page.locator(".lb-frame"));
+  await provideShownFrame(page);
   await page.evaluate(() => {
-    const record = window as Window & { lastPeekBox?: number[] };
+    const record = window as ShownWindow & { lastPeekBox?: number[] };
     record.lastPeekBox = undefined;
     const frame = () => {
-      const box = document.querySelector(".lb-frame")?.getBoundingClientRect();
+      const box = record.shownPeekFrame?.();
       if (!box) return;
-      record.lastPeekBox = [box.left, box.top, box.width, box.height];
+      record.lastPeekBox = box;
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -622,6 +610,14 @@ test("a lead without variants opens with no progress and no soft copy", async ({
   await openGrid(page, "image", false, "M", {
     lead: { media_url: "/media/e2e/lightbox-images/1.svg", media_variants: [] },
   });
+  // A lead still loading in its cell does open under a progress bar (#216).
+  await expect
+    .poll(() =>
+      page
+        .locator('[data-item-id="peek"] img')
+        .evaluate((element) => (element as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
   await page.evaluate(() => {
     const seen: string[] = [];
     (window as unknown as { seen: string[] }).seen = seen;

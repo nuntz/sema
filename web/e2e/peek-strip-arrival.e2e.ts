@@ -4,8 +4,7 @@ import {
   seekAnimations,
   startedAnimations,
 } from "./animations";
-import { openGrid } from "./grid-fixture";
-import { routeSizedImages } from "./peek-images";
+import { openHeldGrid, tiles } from "./peek-held-body";
 import { expect, type Page, test } from "./test";
 
 // A grid Peek opens on its Lead Image while the body loads, and the body's
@@ -13,49 +12,6 @@ import { expect, type Page, test } from "./test";
 // goes on to its smaller place from where it is drawn (#226). Each step holds
 // the timeline as the strip arrives, so it reads the first frame of whatever
 // the arrival starts, and an image that snapped already sits at its new place.
-
-const tiles = 15;
-
-/** Opens the grid on an Item whose body holds enough images for a filmstrip,
- * and holds that body until `release`. */
-async function openHeldGrid(page: Page) {
-  await page.setViewportSize({ width: 960, height: 720 });
-  await routeSizedImages(page);
-  const { cell } = await openGrid(page, "image", false, "M", {
-    lead: {
-      media_url: "/media/e2e/peek/1500x1000.svg",
-      media_variants: [],
-      media_w: 1500,
-      media_h: 1000,
-    },
-    body: Array.from(
-      { length: tiles - 1 },
-      (_, index) =>
-        `<img src="/media/e2e/peek/${1600 + index}x1000.svg" width="${1600 + index}" height="1000" alt="">`,
-    ).join(""),
-  });
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route("**/archive/peek.html", async (route) => {
-    await held;
-    await route.fallback();
-  });
-  return {
-    openByPointer: async () => {
-      await cell.hover();
-      await cell.locator(".peek-pill").click();
-      await expect(page.locator(".lb-overlay")).toBeVisible();
-    },
-    /** Lets the body go and waits for the strip it brings. */
-    strip: async () => {
-      await expect(page.locator(".lb-strip")).toHaveCount(0);
-      release();
-      await expect(page.locator(".lb-strip button")).toHaveCount(tiles);
-    },
-  };
-}
 
 /** Where the image is drawn, mid-animation included: left, top, width and
  * height, to the pixel. */
@@ -156,13 +112,10 @@ test("a filmstrip that arrives under reduced motion refits the image with no mov
   await hold(true);
   await strip();
   await expect.poll(() => restsAboveStrip(page)).toEqual(rested);
-  // Only the new Previous and Next fade in, which moves nothing.
+  // What the set brings shows at once too.
   await expect
     .poll(() =>
-      startedAnimations(page.locator(".lb-overlay"), {
-        except: [".lb-nav"],
-        undeclared: false,
-      }),
+      startedAnimations(page.locator(".lb-overlay"), { undeclared: false }),
     )
     .toEqual([]);
 });

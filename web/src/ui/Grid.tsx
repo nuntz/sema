@@ -62,9 +62,12 @@ import { compactExpiry, ExpiryPill } from "./ExpiryPill";
 import { emptyState } from "./empty-state";
 import { frontPageSequence } from "./front-page";
 import {
+  createEarlyPeekBody,
   gridLightboxLead,
+  gridPeekImages,
   hasPeekBody,
   loadGridLightboxImages,
+  type PeekImages,
 } from "./grid-lightbox";
 import { ItemSheet } from "./ItemSheet";
 import {
@@ -227,7 +230,15 @@ function GridContent(props: GridProps) {
     setLightbox();
     if (restoreFocus) imageOrigin?.focus({ preventScroll: true });
   };
-  onCleanup(() => imageRequest?.abort());
+  const earlyBody = createEarlyPeekBody();
+  // A Video Item's pill plays it, so its body has nothing to show.
+  const preparePeek = (item: Item) => {
+    if (!isVideoItem(item)) earlyBody.prepare(item);
+  };
+  onCleanup(() => {
+    imageRequest?.abort();
+    earlyBody.dispose();
+  });
   const overlayOnTop = () =>
     keyOwnership().overlays.some((overlay) => overlay !== "reader");
   // Yield Grid shortcuts while its Peek owns the keyboard.
@@ -263,17 +274,21 @@ function GridContent(props: GridProps) {
       item,
       cell?.querySelector("img") ?? new Image(),
     );
-    // An Item with only a body opens the Peek at once, loading, rather than
-    // waiting for the body (#131).
-    if (lead || hasPeekBody(item))
-      setLightbox({ item, images: lead ? [lead] : [], index: 0 });
-    const { images, failed } = await loadGridLightboxImages(
-      item,
-      lead,
-      request.signal,
-    );
-    if (request.signal.aborted || imageRequest !== request || !peekActive())
-      return;
+    const early = earlyBody.for(item);
+    let loaded: PeekImages;
+    if (early?.markup !== undefined) {
+      // The body beat the click, so the Peek opens on its whole set.
+      loaded = { images: gridPeekImages(early.markup, lead), failed: false };
+    } else {
+      // An Item with only a body opens the Peek at once, loading, rather than
+      // waiting for the body (#131).
+      if (lead || hasPeekBody(item))
+        setLightbox({ item, images: lead ? [lead] : [], index: 0 });
+      loaded = await loadGridLightboxImages(item, lead, request.signal, early);
+      if (request.signal.aborted || imageRequest !== request || !peekActive())
+        return;
+    }
+    const { images, failed } = loaded;
     if (images.length) {
       setLightbox({ item, images, index: 0 });
       return;
@@ -1342,6 +1357,10 @@ function GridContent(props: GridProps) {
                             if (!pageFocus) props.actions.onFocus(id);
                           }}
                           onOpenLead={openStoryLead}
+                          onPreparePeekLead={(story) => {
+                            const lead = story.items[0];
+                            if (lead) preparePeek(lead);
+                          }}
                           onPeekLead={(story) => {
                             const lead = story.items[0];
                             if (!lead) return;
@@ -1633,6 +1652,7 @@ function GridContent(props: GridProps) {
                           <PeekPill
                             item={item()}
                             size={cell().effectiveSize}
+                            onPrepare={() => preparePeek(item())}
                             onPeek={() => {
                               props.actions.onFocus(item().item_id);
                               void openPeek(item());

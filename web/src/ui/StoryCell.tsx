@@ -57,6 +57,8 @@ interface StoryCellProps {
   onLeadHeight(storyID: string, height: number): void;
   onFocus(id: string): void;
   onOpenLead(story: Story): void;
+  /** A pointer has reached the Lead's Peek pill. */
+  onPreparePeekLead(story: Story): void;
   onPeekLead(story: Story): void;
   onOpen(item: Item): void;
   onExternalOpen(item: Item): void;
@@ -316,6 +318,7 @@ export function StoryCell(props: StoryCellProps) {
                   <PeekPill
                     item={item}
                     size={props.story.size}
+                    onPrepare={() => props.onPreparePeekLead(props.story)}
                     onPeek={() => props.onPeekLead(props.story)}
                   />
                   <SignalActions
@@ -370,6 +373,7 @@ export function StoryCell(props: StoryCellProps) {
                 <PeekPill
                   item={item}
                   size={props.story.size}
+                  onPrepare={() => props.onPreparePeekLead(props.story)}
                   onPeek={() => props.onPeekLead(props.story)}
                 />
                 <SignalActions
