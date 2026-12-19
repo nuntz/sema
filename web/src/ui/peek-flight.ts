@@ -1,7 +1,7 @@
 import type { PeekRect } from "./lightbox-set";
 
-// The geometry of the image Peek's flights: from its cell, above a filmstrip
-// that arrives, and back.
+// The geometry of the image Peek's flights: from its cell, on to the first
+// image of a set that arrives on the way, and back.
 
 /** Where the image is drawn against the rectangle it rests in: how far its
  * centre is off, and its scale, the same on both axes so it never squashes. */

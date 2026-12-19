@@ -199,16 +199,64 @@ test("a body that failed as the pill was hovered is fetched again on opening", a
   await expect(page.locator(".lb-strip button")).toHaveCount(tiles);
 });
 
-test("a set that arrives mid-flight bends the flight without reversing it at once", async ({
+// What the body brings can't be known before it loads, so a Peek that opens
+// without it leaves a filmstrip its room from the first frame: once it shows,
+// its image never changes size or place, whenever the set arrives.
+for (const [set, count] of [
+  ["a filmstrip", tiles],
+  ["too few images for a filmstrip", 5],
+] as const)
+  for (const when of ["as the image grows", "once it has landed"])
+    test(`an image keeps its size when ${set} arrives ${when}`, async ({
+      page,
+    }) => {
+      const { openByPointer, release } = await openHeldGrid(page, { count });
+      const hold = await animationTimeline(page);
+      const overlay = page.locator(".lb-overlay");
+      const rest = () =>
+        page.locator(".lb-frame").evaluate((element) => {
+          const { offsetLeft, offsetTop, offsetWidth, offsetHeight } =
+            element as HTMLElement;
+          return [offsetLeft, offsetTop, offsetWidth, offsetHeight];
+        });
+      await hold(true);
+      await openByPointer();
+      if (when === "as the image grows") await seekAnimations(overlay, 0.4);
+      else {
+        await hold(false);
+        await animationsFinished(overlay, { subtree: true });
+        await hold(true);
+      }
+      const before = { rest: await rest(), width: (await shown(page)).width };
+      release();
+      await expect(page.locator(".lb-counter")).toHaveText(`1 / ${count}`);
+      // The refit, if any, follows the set by a frame.
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+      );
+      expect({ rest: await rest(), width: (await shown(page)).width }).toEqual(
+        before,
+      );
+      await hold(false);
+      await animationsFinished(overlay, { subtree: true });
+      expect(await rest()).toEqual(before.rest);
+    });
+
+// With no Lead Image the Peek opens on an empty frame, which has its first
+// image's shape to take once the set arrives.
+test("a first image that arrives mid-flight bends the flight without reversing it at once", async ({
   page,
 }) => {
-  const { openByPointer, strip } = await openHeldGrid(page);
+  const { openByPointer, strip } = await openHeldGrid(page, { video: true });
   const hold = await animationTimeline(page);
   const frame = page.locator(".lb-frame");
   await hold(true);
   await openByPointer();
-  // Already wider than the place above the strip, and still growing.
-  await seekAnimations(frame, 0.3);
+  // Already wider than the image's own place, and still growing.
+  await seekAnimations(frame, 0.4);
   const arrival = await shown(page);
   await strip();
   await expect
@@ -223,7 +271,7 @@ test("a set that arrives mid-flight bends the flight without reversing it at onc
 });
 
 for (const when of ["mid-flight", "after it lands"])
-  test(`a set that arrives ${when} comes in together, into space the image has left`, async ({
+  test(`a set that arrives ${when} comes in together, clear of the image`, async ({
     page,
   }) => {
     const { openByPointer, strip } = await openHeldGrid(page);
@@ -368,13 +416,15 @@ test("a click after a key pages with Previous and Next in place", async ({
 test("a zoom while the flight bends is followed, not jumped to at the end", async ({
   page,
 }) => {
-  const { openByPointer, strip } = await openHeldGrid(page);
+  const { openByPointer, strip } = await openHeldGrid(page, { video: true });
   const hold = await animationTimeline(page);
   const overlay = page.locator(".lb-overlay");
   await hold(true);
   await openByPointer();
   await advanceAnimations(overlay, 70);
   await strip();
+  // It zooms once it has loaded.
+  await expect(page.locator(".lb-image")).toHaveAttribute("data-decoded", "");
   await page.locator(".lb-frame").hover();
   await page.mouse.wheel(0, -400);
   await expect

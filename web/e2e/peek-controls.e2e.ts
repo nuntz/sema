@@ -99,12 +99,12 @@ test("Zoom in is absent where zooming would scale the image under 1.1×", async 
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await peekLead(page, 1200, 800);
+  await peekLead(page, 1080, 720);
   const overlay = page.locator(".lb-overlay");
   // The image fits all but a few pixels of its natural width.
   const fitted = await frameBox(page);
-  expect(1200 / fitted.width).toBeGreaterThan(1);
-  expect(1200 / fitted.width).toBeLessThan(1.1);
+  expect(1080 / fitted.width).toBeGreaterThan(1);
+  expect(1080 / fitted.width).toBeLessThan(1.1);
   await expect(page.getByRole("button", { name: "Close Peek" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Zoom in" })).toHaveCount(0);
   await page.keyboard.press("z");

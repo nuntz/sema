@@ -221,6 +221,8 @@ function GridContent(props: GridProps) {
     item: Item;
     images: LightboxImage[];
     index: number;
+    /** Opened before the Item's body was in. */
+    setArriving?: boolean;
   }>();
   let imageRequest: AbortController | undefined;
   let imageOrigin: HTMLElement | undefined;
@@ -283,7 +285,12 @@ function GridContent(props: GridProps) {
       // An Item with only a body opens the Peek at once, loading, rather than
       // waiting for the body (#131).
       if (lead || hasPeekBody(item))
-        setLightbox({ item, images: lead ? [lead] : [], index: 0 });
+        setLightbox({
+          item,
+          images: lead ? [lead] : [],
+          index: 0,
+          setArriving: hasPeekBody(item),
+        });
       loaded = await loadGridLightboxImages(item, lead, request.signal, early);
       if (request.signal.aborted || imageRequest !== request || !peekActive())
         return;
@@ -1842,6 +1849,7 @@ function GridContent(props: GridProps) {
           <Lightbox
             images={state().images}
             initialIndex={state().index}
+            setArriving={state().setArriving}
             title={state().item.title}
             origin={imageOrigin}
             mayAnimate={props.peekMayAnimate}

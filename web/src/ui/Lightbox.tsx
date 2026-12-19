@@ -49,7 +49,6 @@ import {
   PEEK_CLOSE_MS,
   PEEK_EASING,
   PEEK_GROW_MS,
-  PEEK_REFIT_EASING,
 } from "./peek-motion";
 import {
   beginSheetDrag,
@@ -72,6 +71,10 @@ export function Lightbox(props: {
    * frame until the set arrives (#131). */
   images: LightboxImage[];
   initialIndex: number;
+  /** Whether the Peek opens before its whole set is known, so a filmstrip may
+   * still arrive: it keeps a strip's room while it is open, so the set never
+   * resizes an image already shown (#226). */
+  setArriving?: boolean;
   /** The Item's title, which names the Peek with the image it shows. */
   title: string;
   /** Where the Peek grows from and returns to while its set is empty; a
@@ -79,7 +82,7 @@ export function Lightbox(props: {
   origin: HTMLElement | undefined;
   /** Whether the Peek may move now (input-modality.ts): a key opens, zooms
    * and closes it in place, scrim included, and a set that arrives after one
-   * refits the image and shows its controls in place (#226). */
+   * shows its controls in place (#226). */
   mayAnimate(): boolean;
   onClose(): void;
   onOpenReader?(): void;
@@ -126,9 +129,8 @@ export function Lightbox(props: {
     fittedRect(member, viewWidth(), viewHeight(), bars());
   const [rect, setRect] = createSignal(fitImage(current()));
   const [zoom, setZoom] = createSignal(1);
-  // A key zooms in place, and a filmstrip that arrives after one refits in
-  // place (#226); a pointer's zoom, pan or swipe keeps the frame's transition
-  // (#135).
+  // A key zooms in place; a pointer's zoom, pan or swipe keeps the frame's
+  // transition (#135).
   const [zoomInPlace, setZoomInPlace] = createSignal(false);
   // The shown image's decoded width, and the zoom at which it reaches it, at
   // least 1, which follows the fit as a resize or the bars change it.
@@ -180,6 +182,9 @@ export function Lightbox(props: {
   // A pointer grows the image from its cell, the chrome landing with it; a
   // key opens it all in place.
   const opensInPlace = !props.mayAnimate();
+  // Decided as the Peek opens: giving the room back once the set is in, or on
+  // paging, would resize the image too.
+  const keepsStripRoom = untrack(() => Boolean(props.setArriving));
   // What a set brings, the counter, Previous and Next and the filmstrip, comes
   // in together as the image lands, or at once after a key: asked as each
   // mounts, since a set can arrive well after the Peek opens (#226).
@@ -194,6 +199,8 @@ export function Lightbox(props: {
   let topBar!: HTMLElement;
   let footer: HTMLElement | undefined;
   let strip: HTMLElement | undefined;
+  // Where a filmstrip would sit, for a set that hasn't arrived.
+  let stripRoom: HTMLElement | undefined;
   let idleTimer = 0;
   let mapTimer = 0;
   // A pointer's fly-back to the cell, which ends the Peek when it lands.
@@ -239,14 +246,14 @@ export function Lightbox(props: {
     pan: { x: 0, y: 0 },
     offset: { x: 0, y: 0 },
   };
-  // The frame's flight from its cell, or its move above a filmstrip that has
-  // just arrived, which a touch doesn't catch.
+  // The frame's flight from its cell, which a touch doesn't catch.
   let grow: Animation | undefined;
   // Where a bent flight is bound, as its keyframes state it.
   let bound: Placement | undefined;
   // What the open does besides fly: uncover the rest of the image from its
-  // cell's crop, or only fade it in. Apart from the flight, so a strip that
-  // arrives redirects that alone, and it can run off the main thread.
+  // cell's crop, or only fade it in. Apart from the flight, so a set that
+  // fills an empty frame redirects that alone, and it can run off the main
+  // thread.
   let reveal: Animation | undefined;
   const land = () => {
     grow?.cancel();
@@ -332,7 +339,7 @@ export function Lightbox(props: {
     let next = { top: 0, bottom: 0 };
     if (!phone()) {
       const box = dialog.getBoundingClientRect();
-      const edges = [strip, caption() ? footer : undefined]
+      const edges = [strip, stripRoom, caption() ? footer : undefined]
         .filter((element) => element?.isConnected)
         .map((element) => element?.getBoundingClientRect().top ?? box.bottom);
       next = {
@@ -346,37 +353,23 @@ export function Lightbox(props: {
     setRect(fitImage(current()));
     constrainPan(pan().x, pan().y);
   };
-  // Runs a refit, then moves the image on to its new place from where it is
-  // drawn, or for a key lands it there at once (#226). A flight still running
-  // bends to the new place at the speed and on the clock it has, so the slow
-  // frame that builds the filmstrip never holds it still; an image at rest
-  // eases into its move and out of it.
-  const moveToFit = (refit: () => void) => {
+  // Runs the refit that gives an empty frame still flying in its first image's
+  // rectangle, then bends the flight to that place from where it is drawn, at
+  // the speed and on the clock it has, or for a key lands it there at once
+  // (#226).
+  const bendToFit = (flying: Animation, refit: () => void) => {
     const before = rect();
-    const moves = props.mayAnimate();
-    // The refit can pull a panned image back, past the frame's transition.
-    if (!moves) setZoomInPlace(true);
     const from = drawn();
     refit();
     const to = rect();
-    // Reduced motion's open only fades, so it runs on.
-    if (to === before || reduced()) return;
-    if (!moves) return land();
+    if (!props.mayAnimate()) return land();
     const start = rebase(from, before, to);
-    if (grow?.playState !== "running") {
-      bound = undefined;
-      grow = frame.animate(
-        [{ offset: 0, transform: placementTransform(start) }],
-        { duration: PEEK_GROW_MS, easing: PEEK_REFIT_EASING },
-      );
-      return;
-    }
-    const speed = speedOf(grow);
+    const speed = speedOf(flying);
     bound = resting();
     speed.scale *= before.width / to.width;
     // One yet to draw its first frame starts with that frame, as it would have.
-    const waiting = grow.pending;
-    grow.cancel();
+    const waiting = flying.pending;
+    flying.cancel();
     grow = frame.animate(redirect(start, speed, bound, PEEK_GROW_MS), {
       duration: PEEK_GROW_MS,
     });
@@ -671,8 +664,7 @@ export function Lightbox(props: {
           if (filled) setRect(fitImage(current()));
           measureChrome();
         };
-        if (arrived && !(filled && grow?.playState !== "running"))
-          moveToFit(refit);
+        if (filled && grow?.playState === "running") bendToFit(grow, refit);
         else refit();
         if (arrived) landWithImage();
       },
@@ -1505,6 +1497,14 @@ export function Lightbox(props: {
               )}
             </For>
           </div>
+        </Show>
+        <Show when={keepsStripRoom}>
+          <div
+            class="lb-strip-room"
+            ref={(element) => {
+              stripRoom = element;
+            }}
+          />
         </Show>
         <Show when={props.images.length >= 9}>
           <div

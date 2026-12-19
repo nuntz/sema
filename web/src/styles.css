@@ -1585,8 +1585,11 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .lb-minimap { position: absolute; bottom: 16px; right: calc(16px + env(safe-area-inset-right)); width: 132px; height: 99px; border-radius: 4px; background: rgba(6,7,8,.6); box-shadow: inset 0 0 0 1px rgba(244,242,238,.16); transition: opacity 160ms; pointer-events: none; }
 .lb-minimap img { width: 100%; height: 100%; object-fit: fill; opacity: .6; }
 .lb-minimap i { position: absolute; box-shadow: inset 0 0 0 1.5px #f4f2ee; border-radius: 2px; }
-/* The strip sits above a caption, however many lines it shows. */
-.lb-strip { position: absolute; bottom: max(78px, calc(var(--lb-caption-h, 0px) + 30px)); left: calc(14px + env(safe-area-inset-left)); right: calc(14px + env(safe-area-inset-right)); display: flex; gap: 4px; overflow: auto; scrollbar-width: none; }
+/* The strip sits above a caption, however many lines it shows. Its room, for a
+   set still to arrive, is measured where the strip would be and draws nothing. */
+.lb-strip, .lb-strip-room { position: absolute; bottom: max(78px, calc(var(--lb-caption-h, 0px) + 30px)); }
+.lb-strip-room { height: 44px; pointer-events: none; }
+.lb-strip { left: calc(14px + env(safe-area-inset-left)); right: calc(14px + env(safe-area-inset-right)); display: flex; gap: 4px; overflow: auto; scrollbar-width: none; }
 .lb-strip button { width: 44px; height: 44px; flex: none; border: 0; padding: 0; border-radius: 3px; overflow: hidden; background: var(--lb-control); }
 .lb-strip img { width: 100%; height: 100%; object-fit: cover; }
 .lb-strip button[aria-current="true"] { outline: 2px solid #f4f2ee; outline-offset: -2px; }

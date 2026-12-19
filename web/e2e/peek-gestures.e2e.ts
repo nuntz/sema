@@ -66,7 +66,9 @@ test.describe("pan and zoom measure from where the image rests", () => {
     const rest = await drawn(frame);
     const point = offCentre(rest);
     await page.mouse.move(point.x, point.y);
-    await page.mouse.wheel(0, -200);
+    // Far enough to overflow the view both ways: an image that fits it on one
+    // axis stays at its rest there, whatever the pointer is over.
+    await page.mouse.wheel(0, -400);
     await expect(page.locator(".lb-overlay")).toHaveAttribute("data-zoom", "");
     await animationsFinished(frame);
     await expect.poll(() => drift(frame, rest, point)).toBeLessThanOrEqual(2);

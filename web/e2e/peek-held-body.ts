@@ -16,6 +16,7 @@ export async function openHeldGrid(
     height = 720,
     lead = [1500, 1000],
     video = false,
+    count = tiles,
   }: {
     width?: number;
     height?: number;
@@ -23,6 +24,8 @@ export async function openHeldGrid(
     /** A video post without a player: its photo is a poster, so its Peek shows
      * only the body's images, and opens empty without them. */
     video?: boolean;
+    /** How many images the Item holds, its Lead Image included. */
+    count?: number;
   } = {},
 ) {
   await page.setViewportSize({ width, height });
@@ -36,7 +39,7 @@ export async function openHeldGrid(
       ...(video ? { post_type: "video" } : {}),
     },
     body: Array.from(
-      { length: tiles - 1 },
+      { length: count - 1 },
       (_, index) =>
         `<img src="/media/e2e/peek/${1600 + index}x1000.svg" width="${1600 + index}" height="1000" alt="">`,
     ).join(""),
@@ -69,7 +72,9 @@ export async function openHeldGrid(
     strip: async () => {
       await expect(page.locator(".lb-strip")).toHaveCount(0);
       release();
-      await expect(page.locator(".lb-strip button")).toHaveCount(tiles);
+      await expect(page.locator(".lb-strip button")).toHaveCount(
+        video ? count - 1 : count,
+      );
     },
   };
 }

@@ -83,9 +83,9 @@ export interface EarlyPeekBody {
 }
 
 /** Fetches an Item's body as a pointer reaches its Peek pill, so the Peek can
- * open on its whole set, with the filmstrip's room already taken, rather than
- * make that room once open. It holds the last body asked for, and forgets one
- * that failed, so opening the Peek fetches it again. */
+ * open on its whole set, at the size that set leaves its image, rather than
+ * keep a filmstrip's room in case one arrives. It holds the last body asked
+ * for, and forgets one that failed, so opening the Peek fetches it again. */
 export function createEarlyPeekBody() {
   let held: (EarlyPeekBody & { url: string }) | undefined;
   let request: AbortController | undefined;
