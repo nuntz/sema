@@ -62,8 +62,9 @@ export function Lightbox(props: {
   /** Where the Peek grows from and returns to while its set is empty; a
    * pointer grows a Peek from its cell (DESIGN), so every caller states it. */
   origin: HTMLElement | undefined;
-  /** Whether opening or closing now may move (input-modality.ts): a key
-   * opens and closes it in place, scrim included. */
+  /** Whether the Peek may move now (input-modality.ts): a key opens, zooms
+   * and closes it in place, scrim included, and a filmstrip that arrives
+   * after one refits the image in place (#226). */
   mayAnimate(): boolean;
   onClose(): void;
   onOpenReader?(): void;
@@ -101,8 +102,9 @@ export function Lightbox(props: {
     fittedRect(member, viewWidth(), viewHeight(), bars());
   const [rect, setRect] = createSignal(fitImage(current()));
   const [zoom, setZoom] = createSignal(1);
-  // A key zooms in place; a pointer's zoom, pan or swipe keeps the frame's
-  // transition (#135).
+  // A key zooms in place, and a filmstrip that arrives after one refits in
+  // place (#226); a pointer's zoom, pan or swipe keeps the frame's transition
+  // (#135).
   const [zoomInPlace, setZoomInPlace] = createSignal(false);
   // The shown image's decoded width, and the zoom at which it reaches it, at
   // least 1, which follows the fit as a resize or the bars change it.
@@ -209,7 +211,8 @@ export function Lightbox(props: {
     pan: { x: 0, y: 0 },
     offset: { x: 0, y: 0 },
   };
-  // The frame's open motion, which a touch doesn't catch.
+  // The frame's open motion, or its move above a filmstrip that has just
+  // arrived, which a touch doesn't catch.
   let grow: Animation | undefined;
   // Where the frame is drawn now, mid-transition included, from where it rests.
   const drawnOffset = () => {
@@ -262,8 +265,9 @@ export function Lightbox(props: {
   // The filmstrip sits above the caption, whose height follows its text, and
   // on a desktop the image fits between the top bar and the strip or caption.
   // An open caption lies over the image, so the fit keeps the folded one's.
+  // A closing Peek flies back from the rectangle it left, so that holds still.
   const measureChrome = () => {
-    if (!dialog.isConnected) return;
+    if (!dialog.isConnected || closing()) return;
     if (footer?.isConnected)
       dialog.style.setProperty("--lb-caption-h", `${footer.offsetHeight}px`);
     else dialog.style.removeProperty("--lb-caption-h");
@@ -284,6 +288,36 @@ export function Lightbox(props: {
     setBars(next);
     setRect(fitImage(current()));
     constrainPan(pan().x, pan().y);
+  };
+  // Runs a refit, then moves the image on to its new place from where it is
+  // drawn, or for a key lands it there at once (#226).
+  const moveToFit = (refit: () => void) => {
+    const before = rect();
+    const from = frame.getBoundingClientRect();
+    const { borderRadius, opacity } = getComputedStyle(frame);
+    const moves = props.mayAnimate();
+    // The refit can pull a panned image back, past the frame's transition.
+    if (!moves) setZoomInPlace(true);
+    refit();
+    const to = rect();
+    // Reduced motion's grow only fades, so it runs on.
+    if (to === before || reduced()) return;
+    // A grow still running aims at the old place, so this takes over from it.
+    grow?.cancel();
+    if (!moves) return;
+    // With no end keyframe it lands wherever the frame's own style has it,
+    // zoomed or dragged included.
+    grow = frame.animate(
+      [
+        {
+          offset: 0,
+          transform: `translate(${from.left + from.width / 2 - to.left - to.width / 2}px, ${from.top + from.height / 2 - to.top - to.height / 2}px) scale(${from.width / to.width}, ${from.height / to.height})`,
+          borderRadius,
+          opacity,
+        },
+      ],
+      { duration: PEEK_GROW_MS, easing: PEEK_EASING },
+    );
   };
   const trackCaptionHeight = (element: HTMLElement) => {
     footer = element;
@@ -453,6 +487,8 @@ export function Lightbox(props: {
     captionTimer = window.setTimeout(() => setPreviousCaption(""), 120);
     gesture = undefined;
     pointers.clear();
+    // A grow or move still running belongs to the outgoing image.
+    grow?.cancel();
     // The neighbour has already slid into place. Reuse the main frame there
     // without animating it back from the outgoing image's position.
     batch(() => {
@@ -487,12 +523,17 @@ export function Lightbox(props: {
   );
   // A new caption arrives folded, and the chrome the image clears may change
   // with it, with the strip, or with the layout.
+  let count = props.images.length;
   createEffect(
     on(
       () => [caption(), props.images.length, phone()],
       () => {
+        // The body's images reach a Peek already open on its lead.
+        const joined = count > 0 && props.images.length !== count;
+        count = props.images.length;
         setCaptionOpen(false);
-        measureChrome();
+        if (joined) moveToFit(measureChrome);
+        else measureChrome();
       },
       { defer: true },
     ),
