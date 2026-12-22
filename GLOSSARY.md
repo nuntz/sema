@@ -139,8 +139,8 @@ The visual weight of a cell on the grid: small, medium, or large, cut at the 60t
 _Avoid_: Tier, rank, priority
 
 **Cluster**:
-A group of live Items that cover the same thing, joined by embedding similarity or a shared URL. An Item joins a Cluster when it is close enough to any existing Member published within 72 hours of it, so a Cluster can outlive that window by chaining.
-_Avoid_: Story (until it has two Sources), group, thread, dedupe set
+A group of live Items that cover the same thing, joined by embedding similarity or a shared URL. An Item joins a Cluster when it is close enough to any existing Member published within 72 hours of it, so a Cluster can outlive that window by chaining. It brings in every other Item it is close enough to, and when those belong to several Clusters, they **merge** into the oldest.
+_Avoid_: Story (until it has two Sources), group, thread, dedupe set; consolidate, combine (for merge)
 
 **Story**:
 A Cluster with two or more Sources. Only Stories appear on the Front Page; a single-Source Cluster shows as separate Items.

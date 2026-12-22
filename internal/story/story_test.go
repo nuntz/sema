@@ -54,17 +54,17 @@ func TestFromEnvDefaultsAndOverrides(t *testing.T) {
 	}
 }
 
-func TestChoosePrefersHighestSimilarityExistingStory(t *testing.T) {
-	storyID, found := Choose([]Candidate{
-		{Item: domain.Item{ItemID: "a", StoryID: "low"}, Similarity: 82},
-		{Item: domain.Item{ItemID: "b"}, Similarity: 99},
-		{Item: domain.Item{ItemID: "c", StoryID: "high"}, Similarity: 91},
+func TestRankedPutsTheMostSimilarFirst(t *testing.T) {
+	ranked := Ranked([]Candidate{
+		{Item: domain.Item{ItemID: "low"}, Similarity: 82},
+		{Item: domain.Item{ItemID: "tied-b"}, Similarity: 91},
+		{Item: domain.Item{ItemID: "high"}, Similarity: 99},
+		{Item: domain.Item{ItemID: "tied-a"}, Similarity: 91},
 	})
-	if !found || storyID != "high" {
-		t.Fatalf("Choose = %q, %t", storyID, found)
-	}
-	if _, found := Choose([]Candidate{{Item: domain.Item{ItemID: "b"}, Similarity: 99}}); found {
-		t.Fatal("unclustered candidates should not report a story")
+	for index, want := range []string{"high", "tied-a", "tied-b", "low"} {
+		if ranked[index].Item.ItemID != want {
+			t.Fatalf("Ranked = %v, want %s at %d", ranked, want, index)
+		}
 	}
 }
 

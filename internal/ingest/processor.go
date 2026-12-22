@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -113,8 +112,8 @@ type itemStore interface {
 	Signals(context.Context, string) ([]domain.Signal, error)
 	ResolveItemIDsConsistent(context.Context, string, []string, map[string]bool) ([]domain.Item, error)
 	CreateCluster(context.Context, domain.Cluster) (bool, error)
-	AddClusterMember(context.Context, string, string, string, int64) error
-	SetItemCluster(context.Context, domain.Item, string) error
+	AddClusterMember(context.Context, string, string, string, int64) (string, error)
+	MergeMatches(context.Context, string, string, []domain.Item) (string, int, error)
 }
 
 func (h *Processor) Run(ctx context.Context, event Batch) (BatchResult, error) {
@@ -557,7 +556,7 @@ func (h *Processor) process(ctx context.Context, body string) (*processedVectors
 	if message.Reprocess && existing.StoryID != "" {
 		item.StoryID = existing.StoryID
 	} else if h.Vectors != nil {
-		if assignmentMetrics, storyErr := h.assignCluster(ctx, message.User, vector, &item); storyErr != nil {
+		if assignmentMetrics, storyErr := h.assignCluster(ctx, message.User, vector, &item, message.Reprocess); storyErr != nil {
 			item.StoryID = ""
 			storyMetrics["StoryAssignmentFailed"] = 1
 			slog.WarnContext(ctx, "story assignment failed", "user", message.User, "feed_id", message.FeedID, "item_id", message.ItemID, "error", storyErr)
@@ -653,7 +652,10 @@ func (h *Processor) emitMetrics(metrics map[string]float64, dimensions map[strin
 	observability.Emit(metrics, dimensions)
 }
 
-func (h *Processor) assignCluster(ctx context.Context, userID string, vector []float32, item *domain.Item) (map[string]float64, error) {
+// assignCluster puts item in the Cluster of the Items it matches, merging
+// those they are in. stored says a replay already has item in the table,
+// where another worker can place it too.
+func (h *Processor) assignCluster(ctx context.Context, userID string, vector []float32, item *domain.Item, stored bool) (map[string]float64, error) {
 	metrics := map[string]float64{}
 	matches, err := h.Vectors.Query(ctx, userID, vector, 20, time.Now().Unix())
 	if err != nil {
@@ -688,46 +690,61 @@ func (h *Processor) assignCluster(ctx context.Context, userID string, vector []f
 	if len(candidates) == 0 {
 		return metrics, nil
 	}
-	if clusterID, found := storycluster.Choose(candidates); found {
-		if err := h.Store.AddClusterMember(ctx, userID, clusterID, item.ItemID, item.TTL); err != nil {
-			return metrics, err
-		}
-		item.StoryID = clusterID
-		metrics["StoryJoined"] = 1
-		return metrics, nil
-	}
-	sort.SliceStable(candidates, func(i, j int) bool {
-		if candidates[i].Similarity != candidates[j].Similarity {
-			return candidates[i].Similarity > candidates[j].Similarity
-		}
-		return candidates[i].Item.ItemID < candidates[j].Item.ItemID
-	})
-	founder := candidates[0].Item
-	clusterID := founder.ItemID
-	created := domain.Timestamp(time.Now())
-	row := domain.Cluster{
-		PK: domain.UserPK(userID), SK: domain.ClusterSK(clusterID), StoryID: clusterID,
-		MemberIDs: []string{clusterID, item.ItemID}, CreatedAt: created, UpdatedAt: created, TTL: max(founder.TTL, item.TTL),
-	}
-	createdCluster, err := h.Store.CreateCluster(ctx, row)
+	candidates = storycluster.Ranked(candidates)
+	joined, err := h.joinBestCluster(ctx, userID, *item, candidates, metrics)
 	if err != nil {
 		return metrics, err
 	}
-	if !createdCluster {
-		if err := h.Store.AddClusterMember(ctx, userID, clusterID, item.ItemID, item.TTL); err != nil {
-			return metrics, err
-		}
+	matched := make([]domain.Item, 0, len(candidates)+1)
+	if stored {
+		matched = append(matched, *item)
 	}
-	if err := h.Store.SetItemCluster(ctx, founder, clusterID); err != nil {
-		return metrics, err
+	for _, candidate := range candidates {
+		matched = append(matched, candidate.Item)
 	}
-	item.StoryID = clusterID
-	if createdCluster {
-		metrics["StoryCreated"] = 1
-	} else {
-		metrics["StoryJoined"] = 1
+	survivor, absorbed, err := h.Store.MergeMatches(ctx, userID, joined, matched)
+	item.StoryID = survivor
+	if absorbed > 0 {
+		metrics["ClustersMerged"] = float64(absorbed)
+	}
+	if err != nil {
+		// The Item keeps the Cluster it joined; a later match can merge the rest.
+		metrics["ClusterMergeFailed"] = 1
+		slog.WarnContext(ctx, "cluster merge failed", "user", userID, "feed_id", item.FeedID, "item_id", item.ItemID, "cluster_id", survivor, "error", err)
 	}
 	return metrics, nil
+}
+
+// joinBestCluster puts item in the Cluster of its most similar clustered
+// match, or in a new one with its most similar match, and returns the
+// Cluster's ID. ranked is in order of similarity.
+func (h *Processor) joinBestCluster(ctx context.Context, userID string, item domain.Item, ranked []storycluster.Candidate, metrics map[string]float64) (string, error) {
+	for _, match := range ranked {
+		if match.Item.StoryID == "" {
+			continue
+		}
+		clusterID, err := h.Store.AddClusterMember(ctx, userID, match.Item.StoryID, item.ItemID, item.TTL)
+		if errors.Is(err, store.ErrNotFound) {
+			continue // The match still names a Cluster that is gone.
+		}
+		metrics["StoryJoined"] = 1
+		return clusterID, err
+	}
+	founder := ranked[0].Item
+	created := domain.Timestamp(time.Now())
+	createdCluster, err := h.Store.CreateCluster(ctx, domain.Cluster{
+		PK: domain.UserPK(userID), SK: domain.ClusterSK(founder.ItemID), StoryID: founder.ItemID,
+		MemberIDs: []string{founder.ItemID, item.ItemID}, CreatedAt: created, UpdatedAt: created, TTL: max(founder.TTL, item.TTL),
+	})
+	if err != nil {
+		return "", err
+	}
+	if createdCluster {
+		metrics["StoryCreated"] = 1
+		return founder.ItemID, nil
+	}
+	metrics["StoryJoined"] = 1
+	return h.Store.AddClusterMember(ctx, userID, founder.ItemID, item.ItemID, item.TTL)
 }
 
 func emitItemMetrics(metrics map[string]float64, feedID string, hasBody, hasMedia, skipExtraction bool, emit func(map[string]float64, map[string]string)) {

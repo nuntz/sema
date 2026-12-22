@@ -68,7 +68,8 @@ func URLsMatch(a, b domain.Item) bool {
 	return false
 }
 
-func Choose(matches []Candidate) (string, bool) {
+// Ranked returns matches from most to least similar.
+func Ranked(matches []Candidate) []Candidate {
 	ordered := append([]Candidate(nil), matches...)
 	sort.SliceStable(ordered, func(i, j int) bool {
 		if ordered[i].Similarity != ordered[j].Similarity {
@@ -76,12 +77,7 @@ func Choose(matches []Candidate) (string, bool) {
 		}
 		return ordered[i].Item.ItemID < ordered[j].Item.ItemID
 	})
-	for _, match := range ordered {
-		if match.Item.StoryID != "" {
-			return match.Item.StoryID, true
-		}
-	}
-	return "", false
+	return ordered
 }
 
 func Lead(members []domain.Item) domain.Item {

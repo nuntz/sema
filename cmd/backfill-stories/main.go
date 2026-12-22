@@ -2,12 +2,13 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/nuntz/sema/internal/domain"
@@ -20,29 +21,32 @@ type storyStore interface {
 	UserIDs(context.Context) ([]string, error)
 	LiveItems(context.Context, string) ([]domain.Item, error)
 	LoadItemVectors(context.Context, string, []domain.Item) error
-	Cluster(context.Context, string, string) (domain.Cluster, error)
-	PutCluster(context.Context, domain.Cluster) error
-	SetItemCluster(context.Context, domain.Item, string) error
+	Clusters(context.Context, string) ([]domain.Cluster, error)
+	CreateCluster(context.Context, domain.Cluster) (bool, error)
+	MergeMatches(context.Context, string, string, []domain.Item) (string, int, error)
 }
 
-type cluster struct {
-	StoryID string
-	Members []domain.Item
+// merge is a set of matching Items that aren't all in one Cluster yet.
+type merge struct {
+	// Survivor is the oldest Cluster among them, or zero when all are loose.
+	Survivor domain.Cluster
+	// Members holds each Cluster's Items by Cluster ID, and the loose under "".
+	Members map[string][]domain.Item
 }
 
 func main() {
-	apply := flag.Bool("apply", false, "write story rows and item story IDs")
+	apply := flag.Bool("apply", false, "write the merges; without it they are only listed")
 	flag.Parse()
 	repository, _, err := store.FromEnv(context.Background())
 	if err != nil {
 		panic(err)
 	}
-	if err := run(context.Background(), repository, storycluster.FromEnv(), *apply); err != nil {
+	if err := run(context.Background(), repository, storycluster.FromEnv(), *apply, os.Stdout); err != nil {
 		panic(err)
 	}
 }
 
-func run(ctx context.Context, repository storyStore, config storycluster.Config, apply bool) error {
+func run(ctx context.Context, repository storyStore, config storycluster.Config, apply bool, output io.Writer) error {
 	users, err := repository.UserIDs(ctx)
 	if err != nil {
 		return err
@@ -59,133 +63,175 @@ func run(ctx context.Context, repository storyStore, config storycluster.Config,
 		if err := repository.LoadItemVectors(ctx, userID, items); err != nil {
 			return fmt.Errorf("load vectors for %s: %w", userID, err)
 		}
-		clusters := buildClusters(items, config)
-		members := 0
-		for _, group := range clusters {
-			members += len(group.Members)
-			if !apply {
-				continue
-			}
-			createdAt := domain.Timestamp(time.Now())
-			if existing, storyErr := repository.Cluster(ctx, userID, group.StoryID); storyErr == nil {
-				if existing.CreatedAt != "" {
-					createdAt = existing.CreatedAt
+		clusters, err := repository.Clusters(ctx, userID)
+		if err != nil {
+			return fmt.Errorf("list clusters for %s: %w", userID, err)
+		}
+		merges := planMerges(items, clusters, config)
+		absorbed, loose := 0, 0
+		for _, planned := range merges {
+			loose += len(planned.Members[""])
+			for id := range planned.Members {
+				if id != "" && id != planned.Survivor.StoryID {
+					absorbed++
 				}
-			} else if !errors.Is(storyErr, store.ErrNotFound) {
-				return fmt.Errorf("load story %s/%s: %w", userID, group.StoryID, storyErr)
 			}
-			memberIDs := make([]string, 0, len(group.Members))
-			var ttl int64
-			for _, item := range group.Members {
-				memberIDs = append(memberIDs, item.ItemID)
-				ttl = max(ttl, item.TTL)
-			}
-			now := domain.Timestamp(time.Now())
-			row := domain.Cluster{
-				PK: domain.UserPK(userID), SK: domain.ClusterSK(group.StoryID), StoryID: group.StoryID,
-				MemberIDs: memberIDs, CreatedAt: createdAt, UpdatedAt: now, TTL: ttl,
-			}
-			if err := repository.PutCluster(ctx, row); err != nil {
-				return fmt.Errorf("put story %s/%s: %w", userID, group.StoryID, err)
-			}
-			for _, item := range group.Members {
-				if item.StoryID == group.StoryID {
-					continue
-				}
-				if err := repository.SetItemCluster(ctx, item, group.StoryID); err != nil {
-					return fmt.Errorf("set story for %s/%s: %w", userID, item.ItemID, err)
+			fmt.Fprint(output, planned)
+			if apply {
+				if err := applyMerge(ctx, repository, userID, planned); err != nil {
+					return err
 				}
 			}
 		}
-		fmt.Fprintf(os.Stdout, "mode=%s user=%s live=%d stories=%d members=%d\n", mode, userID, len(items), len(clusters), members)
+		fmt.Fprintf(output, "mode=%s user=%s live=%d merges=%d clusters_absorbed=%d loose_items=%d\n", mode, userID, len(items), len(merges), absorbed, loose)
 	}
 	return nil
 }
 
-func buildClusters(items []domain.Item, config storycluster.Config) []cluster {
-	assigned := make(map[string]string, len(items))
-	processed := make([]domain.Item, 0, len(items))
-	existing := append([]domain.Item(nil), items...)
-	sort.SliceStable(existing, func(i, j int) bool {
-		iAssigned, jAssigned := existing[i].StoryID != "", existing[j].StoryID != ""
-		if iAssigned != jAssigned {
-			return iAssigned
+// applyMerge writes one merge as an arriving Item would, so it can run while
+// Items arrive.
+func applyMerge(ctx context.Context, repository storyStore, userID string, planned merge) error {
+	clusterID := planned.Survivor.StoryID
+	if clusterID == "" {
+		founder, now := planned.Members[""][0], domain.Timestamp(time.Now())
+		clusterID = founder.ItemID
+		if _, err := repository.CreateCluster(ctx, domain.Cluster{
+			PK: domain.UserPK(userID), SK: domain.ClusterSK(clusterID), StoryID: clusterID, MemberIDs: []string{clusterID},
+			CreatedAt: now, UpdatedAt: now, TTL: founder.TTL,
+		}); err != nil {
+			return fmt.Errorf("create cluster %s/%s: %w", userID, clusterID, err)
 		}
-		if existing[i].PublishedTS != existing[j].PublishedTS {
-			return existing[i].PublishedTS < existing[j].PublishedTS
-		}
-		return existing[i].ItemID < existing[j].ItemID
-	})
-	for _, item := range existing {
-		if len(item.Vector) == 0 {
+	}
+	for _, id := range planned.clusterIDs() {
+		if id == planned.Survivor.StoryID && id != "" {
 			continue
 		}
-		if item.StoryID != "" {
-			assigned[item.ItemID] = item.StoryID
-			processed = append(processed, item)
-			continue
+		survivor, _, err := repository.MergeMatches(ctx, userID, clusterID, planned.Members[id])
+		if err != nil {
+			return fmt.Errorf("merge clusters for %s: %w", userID, err)
 		}
-		candidates := qualifyingCandidates(item, processed, config, assigned)
-		if len(candidates) == 0 {
-			processed = append(processed, item)
-			continue
-		}
-		storyID, found := storycluster.Choose(candidates)
-		if !found {
-			sort.SliceStable(candidates, func(i, j int) bool {
-				if candidates[i].Similarity != candidates[j].Similarity {
-					return candidates[i].Similarity > candidates[j].Similarity
-				}
-				return candidates[i].Item.ItemID < candidates[j].Item.ItemID
-			})
-			storyID = candidates[0].Item.ItemID
-			assigned[candidates[0].Item.ItemID] = storyID
-			for index := range processed {
-				if processed[index].ItemID == candidates[0].Item.ItemID {
-					processed[index].StoryID = storyID
-					break
-				}
-			}
-		}
-		assigned[item.ItemID] = storyID
-		item.StoryID = storyID
-		processed = append(processed, item)
+		clusterID = survivor
 	}
-	byStory := make(map[string][]domain.Item)
-	byID := make(map[string]domain.Item, len(items))
-	for _, item := range items {
-		byID[item.ItemID] = item
-	}
-	for itemID, storyID := range assigned {
-		item := byID[itemID]
-		item.StoryID = storyID
-		byStory[storyID] = append(byStory[storyID], item)
-	}
-	clusters := make([]cluster, 0, len(byStory))
-	for storyID, members := range byStory {
-		if len(members) < 2 {
-			continue
-		}
-		sort.Slice(members, func(i, j int) bool { return members[i].ItemID < members[j].ItemID })
-		clusters = append(clusters, cluster{StoryID: storyID, Members: members})
-	}
-	sort.Slice(clusters, func(i, j int) bool { return clusters[i].StoryID < clusters[j].StoryID })
-	return clusters
+	return nil
 }
 
-func qualifyingCandidates(item domain.Item, processed []domain.Item, config storycluster.Config, assigned map[string]string) []storycluster.Candidate {
-	vector := score.DecodeVector(item.Vector)
-	candidates := make([]storycluster.Candidate, 0)
-	for _, other := range processed {
-		otherVector := score.DecodeVector(other.Vector)
-		if len(otherVector) == 0 || len(otherVector) != len(vector) {
-			continue
+// planMerges finds the Items that match, directly or through others, but
+// aren't all in one Cluster.
+func planMerges(items []domain.Item, clusters []domain.Cluster, config storycluster.Config) []merge {
+	items = append([]domain.Item(nil), items...)
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].PublishedTS != items[j].PublishedTS {
+			return items[i].PublishedTS < items[j].PublishedTS
 		}
-		similarity := int(math.Round(score.Dot(vector, otherVector) * 100))
-		other.StoryID = assigned[other.ItemID]
-		if storycluster.Qualifies(other, item, similarity, config) {
-			candidates = append(candidates, storycluster.Candidate{Item: other, Similarity: similarity})
+		return items[i].ItemID < items[j].ItemID
+	})
+	rows := make(map[string]domain.Cluster, len(clusters))
+	clusterOf := make(map[string]string)
+	for _, row := range clusters {
+		rows[row.StoryID] = row
+		for _, id := range row.MemberIDs {
+			clusterOf[id] = row.StoryID
 		}
 	}
-	return candidates
+
+	parent := make([]int, len(items))
+	for index := range parent {
+		parent[index] = index
+	}
+	root := func(index int) int {
+		for parent[index] != index {
+			parent[index] = parent[parent[index]]
+			index = parent[index]
+		}
+		return index
+	}
+	firstOf := make(map[string]int)
+	vectors := make([][]float32, len(items))
+	published := make([]time.Time, len(items))
+	for index, item := range items {
+		// Qualifies rejects an Item whose time doesn't parse.
+		published[index], _ = time.Parse(time.RFC3339Nano, item.PublishedTS)
+		vectors[index] = score.DecodeVector(item.Vector)
+		if id := clusterOf[item.ItemID]; id != "" {
+			if first, ok := firstOf[id]; ok {
+				parent[root(index)] = root(first)
+			} else {
+				firstOf[id] = index
+			}
+		}
+	}
+	for index, item := range items {
+		// In published order, the first Item outside the window ends the search.
+		for earlier := index - 1; earlier >= 0 && published[index].Sub(published[earlier]) <= config.Window; earlier-- {
+			if root(earlier) == root(index) || len(vectors[index]) == 0 || len(vectors[earlier]) != len(vectors[index]) {
+				continue
+			}
+			similarity := int(math.Round(score.Dot(vectors[earlier], vectors[index]) * 100))
+			if storycluster.Qualifies(items[earlier], item, similarity, config) {
+				parent[root(index)] = root(earlier)
+			}
+		}
+	}
+
+	groups := make(map[int]*merge)
+	order := []int{}
+	for index, item := range items {
+		group := root(index)
+		if groups[group] == nil {
+			groups[group] = &merge{Members: map[string][]domain.Item{}}
+			order = append(order, group)
+		}
+		planned, id := groups[group], clusterOf[item.ItemID]
+		if id != "" {
+			item.StoryID = id // The row decides; the Item's copy can lag a merge.
+		}
+		planned.Members[id] = append(planned.Members[id], item)
+		if row := rows[id]; id != "" && (planned.Survivor.StoryID == "" || row.Older(planned.Survivor)) {
+			planned.Survivor = row
+		}
+	}
+	merges := []merge{}
+	for _, group := range order {
+		if planned := groups[group]; len(planned.Members) > 1 || len(planned.Members[""]) > 1 {
+			merges = append(merges, *planned)
+		}
+	}
+	return merges
+}
+
+// clusterIDs lists the Clusters in m by ID, the loose Items' "" first.
+func (m merge) clusterIDs() []string {
+	ids := make([]string, 0, len(m.Members))
+	for id := range m.Members {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+// String lists the Items a merge brings together, for judging a dry run.
+func (m merge) String() string {
+	var text strings.Builder
+	if m.Survivor.StoryID == "" {
+		text.WriteString("into a new Cluster:\n")
+	} else {
+		fmt.Fprintf(&text, "into %s: %s\n", m.Survivor.StoryID, titles(m.Members[m.Survivor.StoryID]))
+	}
+	for _, id := range m.clusterIDs() {
+		if id != "" && id != m.Survivor.StoryID {
+			fmt.Fprintf(&text, "  from %s: %s\n", id, titles(m.Members[id]))
+		}
+	}
+	if loose := m.Members[""]; len(loose) > 0 {
+		fmt.Fprintf(&text, "  loose: %s\n", titles(loose))
+	}
+	return text.String()
+}
+
+func titles(items []domain.Item) string {
+	listed := make([]string, 0, len(items))
+	for _, item := range items {
+		listed = append(listed, fmt.Sprintf("%s (%s)", item.Title, item.FeedTitle))
+	}
+	return strings.Join(listed, " | ")
 }

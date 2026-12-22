@@ -30,8 +30,7 @@ type fakeItemStore struct {
 	putStory     *domain.Cluster
 	addedStoryID string
 	addedItemID  string
-	setStoryItem string
-	setStoryID   string
+	mergedItems  []string
 	item         domain.Item
 	content      map[string][]byte
 	contentReads []string
@@ -144,21 +143,23 @@ func (s *fakeItemStore) CreateCluster(_ context.Context, row domain.Cluster) (bo
 	s.putStory = &row
 	return true, nil
 }
-func (s *fakeItemStore) AddClusterMember(_ context.Context, _ string, storyID, itemID string, _ int64) error {
+func (s *fakeItemStore) AddClusterMember(_ context.Context, _ string, storyID, itemID string, _ int64) (string, error) {
 	s.addedStoryID, s.addedItemID = storyID, itemID
 	if s.putStory != nil && s.putStory.StoryID == storyID {
 		for _, member := range s.putStory.MemberIDs {
 			if member == itemID {
-				return nil
+				return storyID, nil
 			}
 		}
 		s.putStory.MemberIDs = append(s.putStory.MemberIDs, itemID)
 	}
-	return nil
+	return storyID, nil
 }
-func (s *fakeItemStore) SetItemCluster(_ context.Context, item domain.Item, storyID string) error {
-	s.setStoryItem, s.setStoryID = item.ItemID, storyID
-	return nil
+func (s *fakeItemStore) MergeMatches(_ context.Context, _, clusterID string, matches []domain.Item) (string, int, error) {
+	for _, match := range matches {
+		s.mergedItems = append(s.mergedItems, match.ItemID)
+	}
+	return clusterID, 0, nil
 }
 
 type stubSummarizer struct {
@@ -223,7 +224,7 @@ func TestAssignStoryPreservesMembersWithStaleFounder(t *testing.T) {
 	}
 	for index, id := range []string{"first", "second", "first"} {
 		item := domain.Item{ItemID: id, PublishedTS: founder.PublishedTS, TTL: founder.TTL}
-		metrics, err := h.assignCluster(context.Background(), "user", []float32{1, 0}, &item)
+		metrics, err := h.assignCluster(context.Background(), "user", []float32{1, 0}, &item, false)
 		if err != nil || item.StoryID != "founder" {
 			t.Fatalf("assignment %s = %s, %v", id, item.StoryID, err)
 		}
@@ -248,11 +249,11 @@ func TestAssignStoryCreatesAndJoins(t *testing.T) {
 	repository := &fakeItemStore{resolved: []domain.Item{founder}}
 	vectors := &stubVectorBatchStore{matches: []vectorstore.Match{{Key: "new", Similarity: 100}, {Key: "other-user", Similarity: 99}, {Key: "founder", Similarity: 82}}}
 	h := &Processor{Store: repository, Vectors: vectors, StoryConfig: config}
-	metrics, err := h.assignCluster(context.Background(), "user", []float32{1, 0}, &newItem)
+	metrics, err := h.assignCluster(context.Background(), "user", []float32{1, 0}, &newItem, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if newItem.StoryID != "founder" || repository.putStory == nil || repository.putStory.TTL != founder.TTL || repository.setStoryItem != "founder" || metrics["StoryCreated"] != 1 || metrics["StoryCandidates"] != 1 {
+	if newItem.StoryID != "founder" || repository.putStory == nil || repository.putStory.TTL != founder.TTL || !slices.Equal(repository.mergedItems, []string{"founder"}) || metrics["StoryCreated"] != 1 || metrics["StoryCandidates"] != 1 {
 		t.Fatalf("item = %#v, story = %#v, metrics = %#v", newItem, repository.putStory, metrics)
 	}
 
@@ -261,7 +262,7 @@ func TestAssignStoryCreatesAndJoins(t *testing.T) {
 	repository = &fakeItemStore{resolved: []domain.Item{joined}}
 	newItem.StoryID = ""
 	h.Store = repository
-	metrics, err = h.assignCluster(context.Background(), "user", []float32{1, 0}, &newItem)
+	metrics, err = h.assignCluster(context.Background(), "user", []float32{1, 0}, &newItem, false)
 	if err != nil {
 		t.Fatal(err)
 	}

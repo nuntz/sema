@@ -82,7 +82,7 @@ Sema is a cloud feed reader built for triage first. A fast, keyboard-driven grid
   EventBridge, daily 09:00 UTC ---> rescore
       rebuild each user's taste from Signals, Behaviour, and text and
       image vectors; re-rank live Items; recompute Size cutoffs;
-      consolidate Stories
+      prune Clusters
 
   EventBridge, Sundays -----------> vector-cleanup
       delete vectors of Items past their Live Window

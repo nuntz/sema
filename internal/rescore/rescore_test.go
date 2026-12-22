@@ -67,19 +67,19 @@ func (f *fakeRepository) UpdateItemRankings(_ context.Context, items []domain.It
 func (f *fakeRepository) Clusters(context.Context, string) ([]domain.Cluster, error) {
 	return append([]domain.Cluster(nil), f.stories...), nil
 }
-func (f *fakeRepository) PutCluster(_ context.Context, row domain.Cluster) error {
+func (f *fakeRepository) ReplaceCluster(_ context.Context, _, row domain.Cluster) (bool, error) {
 	f.storedStories = append(f.storedStories, row)
-	return nil
+	return true, nil
 }
-func (f *fakeRepository) DeleteCluster(_ context.Context, _ string, storyID string) error {
-	f.deletedStories = append(f.deletedStories, storyID)
-	return nil
+func (f *fakeRepository) DeleteCluster(_ context.Context, row domain.Cluster) (bool, error) {
+	f.deletedStories = append(f.deletedStories, row.StoryID)
+	return true, nil
 }
-func (f *fakeRepository) SetItemCluster(_ context.Context, item domain.Item, storyID string) error {
+func (f *fakeRepository) SetItemCluster(_ context.Context, item domain.Item, storyID string) (bool, error) {
 	if storyID == "" {
 		f.clearedItems = append(f.clearedItems, item.ItemID)
 	}
-	return nil
+	return true, nil
 }
 
 func TestGoldenRescoreUpdatesScoreSizeAndWhy(t *testing.T) {

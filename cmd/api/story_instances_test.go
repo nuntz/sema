@@ -20,7 +20,7 @@ func TestReadStoryDoesNotComeBackOnAnotherInstance(t *testing.T) {
 	now := time.Now().UTC()
 	putTaggedFeedItems(t, repository, now, "news", "news-1")
 	putTaggedFeedItems(t, repository, now, "wire", "wire-1")
-	if err := repository.PutCluster(context.Background(), domain.Cluster{
+	if _, err := repository.CreateCluster(context.Background(), domain.Cluster{
 		PK: domain.UserPK("user"), SK: domain.ClusterSK("story"), StoryID: "story", MemberIDs: []string{"news-1", "wire-1"},
 		CreatedAt: domain.Timestamp(now), UpdatedAt: domain.Timestamp(now), TTL: now.Add(domain.Retention).Unix(),
 	}); err != nil {

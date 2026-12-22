@@ -26,9 +26,9 @@ type Repository interface {
 	LoadItemVectors(context.Context, string, []domain.Item) error
 	UpdateItemRankings(context.Context, []domain.Item) error
 	Clusters(context.Context, string) ([]domain.Cluster, error)
-	PutCluster(context.Context, domain.Cluster) error
-	DeleteCluster(context.Context, string, string) error
-	SetItemCluster(context.Context, domain.Item, string) error
+	ReplaceCluster(ctx context.Context, read, cluster domain.Cluster) (bool, error)
+	DeleteCluster(ctx context.Context, read domain.Cluster) (bool, error)
+	SetItemCluster(context.Context, domain.Item, string) (bool, error)
 }
 
 type Engine struct {
@@ -196,43 +196,108 @@ func (e *Engine) RunUser(ctx context.Context, userID string, onDemand bool) (Res
 	}, nil
 }
 
+// clusterSettle is how long a Cluster goes unchanged before the rescore
+// writes it. An Item joins its Cluster before it is stored, within an item
+// worker's two-minute timeout, and can do so after the rescore listed the live
+// Items; until then the list can't say which Members are gone.
+const clusterSettle = 5 * time.Minute
+
+// consolidateStories drops Members that are no longer live and dissolves
+// Clusters left with fewer than two. A Cluster that changed recently, or
+// since it was read, waits for the next run, so a merge made meanwhile stands
+// (ADR 0010).
 func (e *Engine) consolidateStories(ctx context.Context, userID string, liveItems []domain.Item, now time.Time) (int, int, error) {
 	rows, err := e.Repository.Clusters(ctx, userID)
 	if err != nil {
 		return 0, 0, err
 	}
 	live := make(map[string]domain.Item, len(liveItems))
+	named := make(map[string]string, len(liveItems))
 	for _, item := range liveItems {
 		live[item.ItemID] = item
+		named[item.ItemID] = item.StoryID
 	}
+	pointers := make(map[string]domain.Cluster)
+	for _, row := range rows {
+		if row.MergedInto != "" {
+			pointers[row.StoryID] = row
+		}
+	}
+	survivor := func(clusterID string) string {
+		for pointers[clusterID].MergedInto != "" {
+			clusterID = pointers[clusterID].MergedInto
+		}
+		return clusterID
+	}
+	name := func(item domain.Item, clusterID string) {
+		written, err := e.Repository.SetItemCluster(ctx, item, clusterID)
+		if err != nil {
+			slog.WarnContext(ctx, "correct a Member's Cluster failed", "user", userID, "cluster_id", clusterID, "item_id", item.ItemID, "error", err)
+		}
+		if written {
+			named[item.ItemID] = clusterID
+		}
+	}
+	settled := domain.Timestamp(now.Add(-clusterSettle))
 	consolidated, deleted := 0, 0
 	for _, row := range rows {
+		if row.MergedInto != "" || row.UpdatedAt > settled {
+			continue
+		}
 		plan := storycluster.Reconcile(row, live, now.Unix())
-		memberIDs := plan.Cluster.MemberIDs
 		if plan.Dissolve {
-			if err := e.Repository.DeleteCluster(ctx, userID, row.StoryID); err != nil {
+			written, err := e.Repository.DeleteCluster(ctx, row)
+			if err != nil {
 				return consolidated, deleted, err
 			}
-			for _, itemID := range memberIDs {
-				item := live[itemID]
-				if item.StoryID == row.StoryID {
-					if err := e.Repository.SetItemCluster(ctx, item, ""); err != nil {
-						return consolidated, deleted, err
-					}
+			if !written {
+				continue
+			}
+			for _, item := range plan.Members {
+				if survivor(item.StoryID) == row.StoryID {
+					name(item, "")
 				}
 			}
 			deleted++
 			continue
 		}
-		row = plan.Cluster
-		row.UpdatedAt = domain.Timestamp(now)
-		if err := e.Repository.PutCluster(ctx, row); err != nil {
+		plan.Cluster.UpdatedAt = domain.Timestamp(now)
+		written, err := e.Repository.ReplaceCluster(ctx, row, plan.Cluster)
+		if err != nil {
 			return consolidated, deleted, err
+		}
+		if !written {
+			continue
+		}
+		for _, item := range plan.Members {
+			if item.StoryID != row.StoryID {
+				name(item, row.StoryID)
+			}
 		}
 		consolidated++
 	}
-	// Story merging is intentionally left to a follow-up pass; consolidation only removes stale membership.
-	return consolidated, deleted, nil
+	return consolidated, deleted, e.removePointers(ctx, pointers, named, settled)
+}
+
+// removePointers deletes the pointers that no live Item needs to reach its
+// Cluster, by the Cluster each of them names.
+func (e *Engine) removePointers(ctx context.Context, pointers map[string]domain.Cluster, named map[string]string, settled string) error {
+	needed := make(map[string]bool)
+	for _, clusterID := range named {
+		for pointers[clusterID].MergedInto != "" && !needed[clusterID] {
+			needed[clusterID] = true
+			clusterID = pointers[clusterID].MergedInto
+		}
+	}
+	for id, pointer := range pointers {
+		if needed[id] || pointer.UpdatedAt > settled {
+			continue
+		}
+		if _, err := e.Repository.DeleteCluster(ctx, pointer); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func centroidDrift(old, current []byte) float64 {
