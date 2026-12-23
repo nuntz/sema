@@ -142,6 +142,18 @@ _Avoid_: Tier, rank, priority
 A group of live Items that cover the same thing, joined by embedding similarity or a shared URL. An Item joins a Cluster when it is close enough to any existing Member published within 72 hours of it, so a Cluster can outlive that window by chaining. It brings in every other Item it is close enough to, and when those belong to several Clusters, they **merge** into the oldest.
 _Avoid_: Story (until it has two Sources), group, thread, dedupe set; consolidate, combine (for merge)
 
+**Loose Item**:
+A live Item in no Cluster.
+_Avoid_: Unclustered, orphan, single, stray
+
+**Judge**:
+What decides whether a Loose Item reports the same event as a nearby Cluster, when the two are too far apart for the Item to join by itself.
+_Avoid_: Model, classifier, LLM, matcher
+
+**Verdict**:
+The Judge's answer for one Loose Item and one Cluster.
+_Avoid_: Decision, match, score, rating
+
 **Story**:
 A Cluster with two or more Sources. Only Stories appear on the Front Page; a single-Source Cluster shows as separate Items.
 _Avoid_: Cluster (once it qualifies), topic, event, bundle
