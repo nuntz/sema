@@ -51,7 +51,16 @@ Sema is a cloud feed reader built for triage first. A fast, keyboard-driven grid
   |             |  embed lead image, not video -----> Bedrock Titan Multimodal
   |             |  write vectors, join a Story -----> S3 Vectors: items, images
   |             |  score, write Item ---------------> DynamoDB
-  +-------------+
+  +------+------+
+         | the ID of each new Loose Item, one attempt
+         v
+  [ judge SQS ] --> DLQ
+         |
+         v
+  +--------------+
+  | judge-worker |  read mode and Cluster ----------> DynamoDB, read-only
+  |              |  (off by default, and judges nothing yet: ADR 0011)
+  +--------------+
 
 
                              SERVING AND TRIAGE
@@ -93,7 +102,7 @@ Sema is a cloud feed reader built for triage first. A fast, keyboard-driven grid
                 Archive, which never expires
 ```
 
-The repository has seven Go Lambda functions, shared packages under `internal/`, a SolidJS/TypeScript PWA in `web/`, and a Pulumi Go project in `infra/` that provisions the AWS stack. Everything lives in one DynamoDB table. Each queue has its own dead-letter queue and alarm, and its consumer is safe to retry. DynamoDB TTL and S3 lifecycle rules enforce the Live Window. Kept Items and Signals never expire; Behaviour expires after 90 days.
+The repository has eight Go Lambda functions, shared packages under `internal/`, a SolidJS/TypeScript PWA in `web/`, and a Pulumi Go project in `infra/` that provisions the AWS stack. Everything lives in one DynamoDB table. Each queue has its own dead-letter queue and alarm, and its consumer is safe to retry. DynamoDB TTL and S3 lifecycle rules enforce the Live Window. Kept Items and Signals never expire; Behaviour expires after 90 days.
 
 ## Cadence and refusals
 

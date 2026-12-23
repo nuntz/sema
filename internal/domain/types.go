@@ -451,6 +451,8 @@ const (
 	// FeedbackVersionSK counts a user's Boost, Bury, Keep and Unkeep changes,
 	// so a cached copy of Items that shows them can tell it is stale.
 	FeedbackVersionSK = "FEEDBACK_VERSION"
+	// JudgeModeSK holds whether the Judge is on for a user (ADR 0011).
+	JudgeModeSK = "JUDGE_MODE"
 )
 
 // Destination is where a user Sends Items. It lives in its own row so the

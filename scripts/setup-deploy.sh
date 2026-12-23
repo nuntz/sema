@@ -548,7 +548,7 @@ moved="$(bounded_roles)"
 if all_moved "$moved" && (cd infra && pulumi preview --stack "$PROD_STACK" --expect-no-changes >/dev/null 2>&1); then
   note "Already done: $moved roles are under /sema/ with the boundary, and prod matches this checkout."
 else
-  say "Expect the 7 Lambda roles and their policies to be replaced (create before delete) and every"
+  say "Expect the Lambda roles and their policies to be replaced (create before delete) and every"
   say "Lambda updated; this also deploys any code on master that prod doesn't run yet. Each function"
   say "errors for a few seconds while its role switches, and SQS retries absorb that."
   warn "Nothing protected (the table, the content bucket, the vector bucket) should show as"

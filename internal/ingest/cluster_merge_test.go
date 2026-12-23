@@ -23,6 +23,7 @@ type clusterWorld struct {
 	t       *testing.T
 	store   *store.Store
 	now     time.Time
+	judge   judgeQueue
 	emitted map[string]float64
 }
 
@@ -99,6 +100,16 @@ func (w *clusterWorld) arrivesWith(items itemStore, id, externalURL string, matc
 // process handles a message for id with the extra JSON fields.
 func (w *clusterWorld) process(items itemStore, id, fields string, matches map[string]int) {
 	w.t.Helper()
+	w.run(items, matches, w.message(id, fields))
+}
+
+func (w *clusterWorld) message(id, fields string) Message {
+	return Message{ID: id, Body: `{"user":"user","feed_id":"` + id + `","item_id":"` + id + `","title":"Title","summary_raw":"Useful summary",` + fields + `,"published_ts":"` + domain.Timestamp(w.now) + `"}`}
+}
+
+// run handles one batch of messages, all of which must succeed.
+func (w *clusterWorld) run(items itemStore, matches map[string]int, messages ...Message) {
+	w.t.Helper()
 	found := []vectorstore.Match{}
 	for key, similarity := range matches {
 		found = append(found, vectorstore.Match{Key: key, Similarity: similarity})
@@ -108,16 +119,16 @@ func (w *clusterWorld) process(items itemStore, id, fields string, matches map[s
 		Store: items, Media: media.New(nil), Embedder: stubEmbedder{}, ScoringVersion: "1",
 		Vectors:     &stubVectorBatchStore{matches: found},
 		StoryConfig: storycluster.Config{Threshold: 80, Window: 72 * time.Hour},
+		JudgeQueue:  w.judge,
 		Emit: func(metrics map[string]float64, _ map[string]string) {
 			for name, value := range metrics {
 				w.emitted[name] += value
 			}
 		},
 	}
-	body := `{"user":"user","feed_id":"` + id + `","item_id":"` + id + `","title":"Title","summary_raw":"Useful summary",` + fields + `,"published_ts":"` + domain.Timestamp(w.now) + `"}`
-	response, err := h.Run(context.Background(), Batch{Records: []Message{{ID: id, Body: body}}})
+	response, err := h.Run(context.Background(), Batch{Records: messages})
 	if err != nil || len(response.Failures) != 0 {
-		w.t.Fatalf("%s arriving = %#v, %v", id, response, err)
+		w.t.Fatalf("batch %v = %#v, %v", messages, response, err)
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/nuntz/sema/internal/embed/titanimage"
 	"github.com/nuntz/sema/internal/httpx"
 	"github.com/nuntz/sema/internal/ingest"
+	"github.com/nuntz/sema/internal/judge"
 	"github.com/nuntz/sema/internal/media"
 	"github.com/nuntz/sema/internal/score"
 	"github.com/nuntz/sema/internal/store"
@@ -69,6 +70,12 @@ func main() {
 		h.ImageEmbedder = titanimage.NewWithModel(runtime, imageModelVersion)
 		h.ImageModelVersion = imageModelVersion
 		h.ImageVectors = vectorstore.NewS3(vectorClient, vectorBucket, imageVectorIndex)
+	}
+	if queueURL := strings.TrimSpace(os.Getenv("JUDGE_QUEUE_URL")); queueURL == "" {
+		// Arrival never depends on the Judge, so this isn't fatal (ADR 0011).
+		slog.Warn("Loose Items are not queued for the judge step", "reason", "JUDGE_QUEUE_URL is empty")
+	} else {
+		h.JudgeQueue = judge.NewQueue(config, queueURL)
 	}
 	h.Scoring = ingest.Ranking{
 		Signals: repository, Models: score.NewCache(repository, 5*time.Minute, modelVersion, h.ImageModelVersion),

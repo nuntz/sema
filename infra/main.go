@@ -215,6 +215,11 @@ func program(ctx *pulumi.Context, assets programAssets) error {
 		return err
 	}
 
+	judgeDLQ, judgeQueue, err := queues(ctx, "judge", judgeQueueVisibilitySeconds)
+	if err != nil {
+		return err
+	}
+
 	common := pulumi.StringMap{
 		"TABLE_NAME": table.Name, "CONTENT_BUCKET": contentBucket.Bucket,
 		"MODEL_VERSION": pulumi.String(modelVersion), "SCORING_VERSION": pulumi.String(scoringVersion), "SUMMARIZE_MODEL": pulumi.String(summarizeModel),
@@ -252,6 +257,13 @@ func program(ctx *pulumi.Context, assets programAssets) error {
 	if err := deliveryQueuePolicies(ctx, apiRole, deliveryRole, deliveriesQueue.Arn); err != nil {
 		return err
 	}
+	judgeRole, err := lambdaRole(ctx, "judge-worker", boundaryARN, table.Arn, contentBucket.Arn, feedsQueue.Arn, itemsQueue.Arn, vectorIndex.IndexArn, imageVectorIndex.IndexArn, "")
+	if err != nil {
+		return err
+	}
+	if err := judgeQueuePolicies(ctx, itemRole, judgeRole, judgeQueue.Arn); err != nil {
+		return err
+	}
 	cleanupRole, err := lambdaRole(ctx, "vector-cleanup", boundaryARN, table.Arn, contentBucket.Arn, feedsQueue.Arn, itemsQueue.Arn, vectorIndex.IndexArn, imageVectorIndex.IndexArn, "")
 	if err != nil {
 		return err
@@ -266,7 +278,7 @@ func program(ctx *pulumi.Context, assets programAssets) error {
 		return err
 	}
 	itemWorker, err := function(ctx, "item-worker", itemRole, 1024, itemWorkerTimeoutSeconds, 10, merge(common, storyEnvironment, pulumi.StringMap{
-		"GOMEMLIMIT": pulumi.String("800MiB"),
+		"GOMEMLIMIT": pulumi.String("800MiB"), "JUDGE_QUEUE_URL": judgeQueue.Url,
 	}))
 	if err != nil {
 		return err
@@ -280,6 +292,10 @@ func program(ctx *pulumi.Context, assets programAssets) error {
 		return err
 	}
 	deliveryWorker, err := function(ctx, "delivery-worker", deliveryRole, 128, deliveryWorkerTimeoutSeconds, 0, merge(common, pulumi.StringMap{"DELIVERIES_QUEUE_URL": deliveriesQueue.Url}))
+	if err != nil {
+		return err
+	}
+	judgeWorker, err := function(ctx, "judge-worker", judgeRole, 128, judgeWorkerTimeoutSeconds, 0, common)
 	if err != nil {
 		return err
 	}
@@ -316,6 +332,9 @@ func program(ctx *pulumi.Context, assets programAssets) error {
 		return err
 	}
 	if _, err := awslambda.NewEventSourceMapping(ctx, "delivery-events", queueEventSourceMappingArgs(deliveriesQueue.Arn, deliveryWorker.Arn, deliveryBatchSize)); err != nil {
+		return err
+	}
+	if _, err := awslambda.NewEventSourceMapping(ctx, "judge-events", judgeQueueEventSourceMappingArgs(judgeQueue.Arn, judgeWorker.Arn)); err != nil {
 		return err
 	}
 
@@ -478,7 +497,7 @@ func program(ctx *pulumi.Context, assets programAssets) error {
 	for _, entry := range []struct {
 		name  string
 		queue *sqs.Queue
-	}{{"feeds", feedsDLQ}, {"items", itemsDLQ}, {"deliveries", deliveriesDLQ}} {
+	}{{"feeds", feedsDLQ}, {"items", itemsDLQ}, {"deliveries", deliveriesDLQ}, {"judge", judgeDLQ}} {
 		alarm, alarmErr := cloudwatch.NewMetricAlarm(ctx, entry.name+"-dlq-alarm", &cloudwatch.MetricAlarmArgs{
 			Namespace: pulumi.String("AWS/SQS"), MetricName: pulumi.String("ApproximateNumberOfMessagesVisible"), Statistic: pulumi.String("Maximum"), Period: pulumi.Int(60), EvaluationPeriods: pulumi.Int(1), ComparisonOperator: pulumi.String("GreaterThanThreshold"), Threshold: pulumi.Float64(0),
 			Dimensions: pulumi.StringMap{"QueueName": entry.queue.Name}, AlarmDescription: pulumi.String(entry.name + " dead-letter queue contains messages"),
@@ -537,10 +556,10 @@ func program(ctx *pulumi.Context, assets programAssets) error {
 
 	dashboardName := fmt.Sprintf("sema-%s", stack)
 	dashboardBodyOutput := pulumi.All(
-		scheduler.Name, feedWorker.Name, itemWorker.Name, apiLambda.Name, rescoreLambda.Name, cleanupLambda.Name, deliveryWorker.Name,
-		feedsQueue.Name, feedsDLQ.Name, itemsQueue.Name, itemsDLQ.Name, deliveriesQueue.Name, deliveriesDLQ.Name, table.Name,
+		scheduler.Name, feedWorker.Name, itemWorker.Name, apiLambda.Name, rescoreLambda.Name, cleanupLambda.Name, deliveryWorker.Name, judgeWorker.Name,
+		feedsQueue.Name, feedsDLQ.Name, itemsQueue.Name, itemsDLQ.Name, deliveriesQueue.Name, deliveriesDLQ.Name, judgeQueue.Name, judgeDLQ.Name, table.Name,
 		httpAPI.ID().ToStringOutput(), distribution.ID().ToStringOutput(),
-		pulumi.StringArray{dlqAlarms["feeds"].Arn, dlqAlarms["items"].Arn, dlqAlarms["deliveries"].Arn, schedulerMissedAlarm.Arn, schedulerSilentAlarm.Arn, itemWorkerErrorsAlarm.Arn, summariesAlarm.Arn, storyAssignmentFailedAlarm.Arn, rescoreErrorsAlarm.Arn, connectorsFailingAlarm.Arn},
+		pulumi.StringArray{dlqAlarms["feeds"].Arn, dlqAlarms["items"].Arn, dlqAlarms["deliveries"].Arn, dlqAlarms["judge"].Arn, schedulerMissedAlarm.Arn, schedulerSilentAlarm.Arn, itemWorkerErrorsAlarm.Arn, summariesAlarm.Arn, storyAssignmentFailedAlarm.Arn, rescoreErrorsAlarm.Arn, connectorsFailingAlarm.Arn},
 	).ApplyT(func(values []any) (string, error) {
 		return dashboardBody(dashboardResources{
 			stack:  stack,
@@ -548,14 +567,15 @@ func program(ctx *pulumi.Context, assets programAssets) error {
 			functions: dashboardFunctions{
 				scheduler: values[0].(string), feedWorker: values[1].(string), itemWorker: values[2].(string),
 				api: values[3].(string), rescore: values[4].(string), vectorCleanup: values[5].(string),
-				deliveryWorker: values[6].(string),
+				deliveryWorker: values[6].(string), judgeWorker: values[7].(string),
 			},
-			feedsQueue: values[7].(string), feedsDLQ: values[8].(string),
-			itemsQueue: values[9].(string), itemsDLQ: values[10].(string),
-			deliveriesQueue: values[11].(string), deliveriesDLQ: values[12].(string),
-			table: values[13].(string),
-			apiID: values[14].(string), distributionID: values[15].(string),
-			alarmArns: values[16].([]string),
+			feedsQueue: values[8].(string), feedsDLQ: values[9].(string),
+			itemsQueue: values[10].(string), itemsDLQ: values[11].(string),
+			deliveriesQueue: values[12].(string), deliveriesDLQ: values[13].(string),
+			judgeQueue: values[14].(string), judgeDLQ: values[15].(string),
+			table: values[16].(string),
+			apiID: values[17].(string), distributionID: values[18].(string),
+			alarmArns: values[19].([]string),
 		})
 	}).(pulumi.StringOutput)
 	if _, err := cloudwatch.NewDashboard(ctx, "dashboard", &cloudwatch.DashboardArgs{
@@ -586,6 +606,7 @@ func program(ctx *pulumi.Context, assets programAssets) error {
 	ctx.Export("itemsQueueArn", itemsQueue.Arn)
 	ctx.Export("itemsDlqArn", itemsDLQ.Arn)
 	ctx.Export("deliveriesDlqArn", deliveriesDLQ.Arn)
+	ctx.Export("judgeDlqArn", judgeDLQ.Arn)
 	ctx.Export("rescoreFunction", rescoreLambda.Name)
 	ctx.Export("modelVersion", pulumi.String(modelVersion))
 	ctx.Export("imageModelVersion", pulumi.String(imageModelVersion))
@@ -765,7 +786,18 @@ const (
 	deliveryBatchSize              = 5
 	deliveryWorkerTimeoutSeconds   = 60
 	deliveryQueueVisibilitySeconds = 90
+	judgeWorkerTimeoutSeconds      = 30
+	judgeQueueVisibilitySeconds    = 60
+	// Lambda's minimum for a queue's maximum concurrency.
+	judgeMaximumConcurrency = 2
 )
+
+// judgeQueueEventSourceMappingArgs gives the judge step one Item per invocation.
+func judgeQueueEventSourceMappingArgs(eventSourceArn, functionName pulumi.StringInput) *awslambda.EventSourceMappingArgs {
+	args := queueEventSourceMappingArgs(eventSourceArn, functionName, 1)
+	args.ScalingConfig = &awslambda.EventSourceMappingScalingConfigArgs{MaximumConcurrency: pulumi.Int(judgeMaximumConcurrency)}
+	return args
+}
 
 func itemQueueEventSourceMappingArgs(eventSourceArn, functionName pulumi.StringInput) *awslambda.EventSourceMappingArgs {
 	args := queueEventSourceMappingArgs(eventSourceArn, functionName, itemBatchSize)
@@ -853,6 +885,11 @@ func lambdaRole(ctx *pulumi.Context, name, boundaryARN string, tableArn, bucketA
 			statements = append(statements,
 				map[string]any{"Effect": "Allow", "Action": []string{"dynamodb:GetItem", "dynamodb:UpdateItem"}, "Resource": tableResources},
 			)
+		case "judge-worker":
+			// Reads only: the Judge can't change a Cluster or an Item (ADR 0011).
+			statements = append(statements,
+				map[string]any{"Effect": "Allow", "Action": "dynamodb:GetItem", "Resource": values[0].(string)},
+			)
 		case "vector-cleanup":
 			statements = append(statements,
 				map[string]any{"Effect": "Allow", "Action": []string{"s3vectors:ListVectors", "s3vectors:GetVectors", "s3vectors:DeleteVectors"}, "Resource": []string{values[4].(string), values[5].(string)}},
@@ -886,6 +923,22 @@ func deliveryQueuePolicies(ctx *pulumi.Context, apiRole, workerRole *iam.Role, q
 	_, err := iam.NewRolePolicy(ctx, "delivery-worker-queue", &iam.RolePolicyArgs{
 		Role:   workerRole.ID(),
 		Policy: pulumi.Sprintf(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["sqs:ReceiveMessage","sqs:DeleteMessage","sqs:GetQueueAttributes","sqs:ChangeMessageVisibility","sqs:SendMessage"],"Resource":"%s"}]}`, queueArn),
+	})
+	return err
+}
+
+// judgeQueuePolicies lets the item worker queue Loose Items and nothing more,
+// and the judge step consume them.
+func judgeQueuePolicies(ctx *pulumi.Context, itemRole, judgeRole *iam.Role, queueArn pulumi.StringOutput) error {
+	if _, err := iam.NewRolePolicy(ctx, "item-worker-judge-send", &iam.RolePolicyArgs{
+		Role:   itemRole.ID(),
+		Policy: pulumi.Sprintf(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sqs:SendMessage","Resource":"%s"}]}`, queueArn),
+	}); err != nil {
+		return err
+	}
+	_, err := iam.NewRolePolicy(ctx, "judge-worker-queue", &iam.RolePolicyArgs{
+		Role:   judgeRole.ID(),
+		Policy: pulumi.Sprintf(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["sqs:ReceiveMessage","sqs:DeleteMessage","sqs:GetQueueAttributes","sqs:ChangeMessageVisibility"],"Resource":"%s"}]}`, queueArn),
 	})
 	return err
 }
@@ -1025,10 +1078,11 @@ type dashboardFunctions struct {
 	rescore        string
 	vectorCleanup  string
 	deliveryWorker string
+	judgeWorker    string
 }
 
 func (f dashboardFunctions) all() []string {
-	return []string{f.scheduler, f.feedWorker, f.itemWorker, f.api, f.rescore, f.vectorCleanup, f.deliveryWorker}
+	return []string{f.scheduler, f.feedWorker, f.itemWorker, f.api, f.rescore, f.vectorCleanup, f.deliveryWorker, f.judgeWorker}
 }
 
 // dashboardResources carries the resolved resource identifiers the dashboard body embeds.
@@ -1042,6 +1096,8 @@ type dashboardResources struct {
 	itemsDLQ        string
 	deliveriesQueue string
 	deliveriesDLQ   string
+	judgeQueue      string
+	judgeDLQ        string
 	table           string
 	apiID           string
 	distributionID  string
@@ -1145,6 +1201,7 @@ func dashboardBody(resources dashboardResources) (string, error) {
 		dashboardMetric("AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", resources.feedsDLQ),
 		dashboardMetric("AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", resources.itemsDLQ),
 		dashboardMetric("AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", resources.deliveriesDLQ),
+		dashboardMetric("AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", resources.judgeDLQ),
 	)
 	deadLetters["annotations"] = horizontal(0, "empty")
 	grid.row(6,
@@ -1152,11 +1209,13 @@ func dashboardBody(resources dashboardResources) (string, error) {
 			dashboardMetric("AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", resources.feedsQueue),
 			dashboardMetric("AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", resources.itemsQueue),
 			dashboardMetric("AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", resources.deliveriesQueue),
+			dashboardMetric("AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", resources.judgeQueue),
 		),
 		timeSeries(region, "Oldest message age", "Maximum", 300,
 			dashboardMetric("AWS/SQS", "ApproximateAgeOfOldestMessage", "QueueName", resources.feedsQueue),
 			dashboardMetric("AWS/SQS", "ApproximateAgeOfOldestMessage", "QueueName", resources.itemsQueue),
 			dashboardMetric("AWS/SQS", "ApproximateAgeOfOldestMessage", "QueueName", resources.deliveriesQueue),
+			dashboardMetric("AWS/SQS", "ApproximateAgeOfOldestMessage", "QueueName", resources.judgeQueue),
 		),
 		deadLetters,
 	)
@@ -1236,6 +1295,19 @@ func dashboardBody(resources dashboardResources) (string, error) {
 		logsInsights(region, "Failures by feed", fmt.Sprintf(
 			"SOURCE '/aws/lambda/%s' | filter ispresent(FeedID) | stats sum(ExtractionFailed) as extraction, sum(MediaFailed) as media, sum(BodyImageFailed) as bodyImage by FeedID | sort extraction desc, media desc | limit 20",
 			resources.functions.itemWorker,
+		)),
+	)
+
+	// Judge fields stay out of ExtractedMetrics, which is full, so these charts
+	// read the logs. Every count is of Items.
+	grid.row(6,
+		logsInsights(region, "Items queued for the Judge", fmt.Sprintf(
+			"SOURCE '/aws/lambda/%s' | filter ispresent(JudgeExtraWaitMs) | stats sum(JudgeItemsEnqueued) as queued, sum(JudgeEnqueueFailed) as failed, pct(JudgeExtraWaitMs, 95) as extra_arrival_wait_p95_ms by bin(1h)",
+			resources.functions.itemWorker,
+		)),
+		logsInsights(region, "Items the Judge skipped", fmt.Sprintf(
+			"SOURCE '/aws/lambda/%s' | stats sum(JudgeModeOff) as mode_off, sum(JudgeModeUnreadable) as mode_unreadable, sum(JudgeItemGone) as gone, sum(JudgeItemNotLoose) as no_longer_loose by bin(1h)",
+			resources.functions.judgeWorker,
 		)),
 	)
 

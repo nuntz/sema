@@ -10,12 +10,14 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/nuntz/sema/internal/domain"
 	"github.com/nuntz/sema/internal/embed"
 	"github.com/nuntz/sema/internal/extract"
 	"github.com/nuntz/sema/internal/httpx"
+	"github.com/nuntz/sema/internal/judge"
 	"github.com/nuntz/sema/internal/media"
 	"github.com/nuntz/sema/internal/observability"
 	"github.com/nuntz/sema/internal/score"
@@ -47,6 +49,9 @@ const embedThumbnailsTimeout = 20 * time.Second
 const bodyImagesTimeout = 40 * time.Second
 const completionReserve = 20 * time.Second
 
+// judgeQueueTimeout bounds how long arrival can wait on the judge step's queue.
+const judgeQueueTimeout = 500 * time.Millisecond
+
 // optionalBudget returns how long an optional stage may run: its own cap, or
 // less when the item deadline minus completionReserve is closer.
 func optionalBudget(ctx context.Context, want time.Duration) time.Duration {
@@ -66,6 +71,11 @@ type vectorBatchStore interface {
 	Query(context.Context, string, []float32, int, int64) ([]vectorstore.Match, error)
 }
 
+// judgeQueue takes Loose Items for the judge step.
+type judgeQueue interface {
+	Enqueue(context.Context, judge.Message) error
+}
+
 type Processor struct {
 	Store             itemStore
 	HTTP              httpClient
@@ -82,6 +92,7 @@ type Processor struct {
 	Vectors           vectorBatchStore
 	ImageVectors      vectorBatchStore
 	StoryConfig       storycluster.Config
+	JudgeQueue        judgeQueue
 	Emit              func(map[string]float64, map[string]string)
 }
 
@@ -96,6 +107,8 @@ type processedVectors struct {
 	messageID string
 	text      vectorstore.Record
 	image     *vectorstore.Record
+	// loose is set when this delivery saved a new Item and it is in no Cluster.
+	loose *judge.Message
 }
 
 type itemStore interface {
@@ -151,6 +164,7 @@ func (h *Processor) Run(ctx context.Context, event Batch) (BatchResult, error) {
 	vectorRecords := make([]vectorstore.Record, 0, len(processed))
 	imageRecords := make([]vectorstore.Record, 0, len(processed))
 	indexMessageIDs := []string{}
+	looseItems := []judge.Message{}
 	indexingFailed := false
 	for vectors := range processed {
 		indexMessageIDs = append(indexMessageIDs, vectors.messageID)
@@ -158,7 +172,11 @@ func (h *Processor) Run(ctx context.Context, event Batch) (BatchResult, error) {
 		if vectors.image != nil {
 			imageRecords = append(imageRecords, *vectors.image)
 		}
+		if vectors.loose != nil {
+			looseItems = append(looseItems, *vectors.loose)
+		}
 	}
+	finishQueueing := h.queueForJudge(ctx, looseItems)
 	if h.Vectors != nil && len(vectorRecords) > 0 {
 		metric := "VectorPutSucceeded"
 		if err := h.Vectors.PutBatch(ctx, vectorRecords); err != nil {
@@ -177,12 +195,44 @@ func (h *Processor) Run(ctx context.Context, event Batch) (BatchResult, error) {
 		}
 		h.emitMetrics(map[string]float64{metric: float64(len(imageRecords))}, nil)
 	}
+	finishQueueing()
 	if indexingFailed {
 		for _, id := range indexMessageIDs {
 			response.Failures = append(response.Failures, Failure{ID: id})
 		}
 	}
 	return response, nil
+}
+
+// queueForJudge starts queueing saved Loose Items for the judge step. The
+// caller writes the batch's vectors meanwhile, then calls the returned
+// function, which waits for the queueing to end and records that extra wait.
+// A failure is only counted: that Item is never judged (ADR 0011).
+func (h *Processor) queueForJudge(ctx context.Context, items []judge.Message) func() {
+	if h.JudgeQueue == nil || len(items) == 0 {
+		return func() {}
+	}
+	queueCtx, cancel := context.WithTimeout(ctx, judgeQueueTimeout)
+	var failed atomic.Int64
+	var group sync.WaitGroup
+	for _, item := range items {
+		group.Go(func() {
+			if err := h.JudgeQueue.Enqueue(queueCtx, item); err != nil {
+				failed.Add(1)
+				slog.WarnContext(ctx, "queue for judge step failed", "user", item.User, "item_id", item.ItemID, "error", err)
+			}
+		})
+	}
+	return func() {
+		defer cancel()
+		vectorsWritten := time.Now()
+		group.Wait()
+		h.emitMetrics(map[string]float64{
+			"JudgeItemsEnqueued": float64(len(items)) - float64(failed.Load()),
+			"JudgeEnqueueFailed": float64(failed.Load()),
+			"JudgeExtraWaitMs":   float64(time.Since(vectorsWritten).Microseconds()) / 1000,
+		}, nil)
+	}
 }
 
 func (h *Processor) processWithinDeadline(ctx context.Context, body string, timeout time.Duration) (*processedVectors, error) {
@@ -626,6 +676,9 @@ func (h *Processor) process(ctx context.Context, body string) (*processedVectors
 		vectorRecords = &processedVectors{text: record}
 		if imageRecord, ok := vectorstore.ImageRecordFromItem(item, kind); ok {
 			vectorRecords.image = &imageRecord
+		}
+		if !message.Reprocess && item.StoryID == "" {
+			vectorRecords.loose = &judge.Message{User: message.User, ItemID: item.ItemID}
 		}
 	} else {
 		metrics["ItemsDeduped"] = 1

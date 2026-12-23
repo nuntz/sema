@@ -224,7 +224,7 @@ Its `deployRoleArn` output is the `AWS_DEPLOY_ROLE_ARN` GitHub variable.
 
 Only you apply it, by hand, with your own AWS session: CI's role is denied any change to itself and
 to the boundary, so CI can never widen its own fence. `bash scripts/setup-deploy.sh` applies it the
-first time, then runs the one local `pulumi up` of the main stack that moves the 7 Lambda roles
+first time, then runs the one local `pulumi up` of the main stack that moves the Lambda roles
 under `/sema/` with the boundary, which CI's role can't do. That move replaces each role
 (create before delete), so each function errors for a few seconds and SQS retries absorb it. To
 apply it by hand:
@@ -280,7 +280,8 @@ make redrive
 
 Use credentials for the target stack and review the queues before redriving production messages.
 `make redrive` does not cover the deliveries dead-letter queue, because redriving it is
-outward-facing; use `make redrive-deliveries`, below.
+outward-facing; use `make redrive-deliveries`, below. It doesn't cover the judge step's either: see
+[The Judge](#the-judge).
 
 #### Deliveries
 
@@ -350,6 +351,67 @@ filter ConnectorsFailing > 0 | stats latest(FailingConnectors) by bin(1h)
 
 Then look at that Connector's `feed fetch failed` and `feed refused` lines in the feed worker's log
 group for the error. Per-Feed fetch failures are counted by the `fetch-outcomes` saved query.
+
+### The Judge
+
+Arrival queues the ID of every new Loose Item for the judge step (the `judge-worker` Lambda), which
+reads the user's mode and discards the Item unless the mode is `log`. It judges nothing yet: with the
+mode on, it only checks that the Item is still loose. ADR 0011 says why it runs apart from arrival.
+No deploy turns it on, and nothing in Sema writes the mode.
+
+The mode is one row per user. List the user IDs, then set the one to change; the later commands use
+it:
+
+```sh
+aws dynamodb query --region us-east-1 --table-name sema-prod --index-name by-next-fetch \
+  --key-condition-expression 'gsi1pk = :users' --expression-attribute-values '{":users":{"S":"USER"}}' \
+  --query 'Items[].PK.S' --output text
+user='U#<user id>'
+```
+
+**Check the role** before turning the mode on. The judge step must not be able to write to the
+table:
+
+```sh
+role="$(aws lambda get-function-configuration --region us-east-1 --function-name sema-prod-judge-worker --query Role --output text)"
+role="${role##*/}"
+aws iam list-attached-role-policies --role-name "$role"
+aws iam list-role-policies --role-name "$role" --query PolicyNames --output text | tr '\t' '\n' |
+  while read -r policy; do
+    aws iam get-role-policy --role-name "$role" --policy-name "$policy" --query PolicyDocument --output json
+  done
+```
+
+The first list must be empty. In the policies, `dynamodb:GetItem` must be the only `dynamodb:`
+action, and no action may contain a `*`.
+
+**Turn it on** for that user. It takes effect with the next Item:
+
+```sh
+aws dynamodb put-item --region us-east-1 --table-name sema-prod \
+  --item "{\"PK\":{\"S\":\"$user\"},\"SK\":{\"S\":\"JUDGE_MODE\"},\"mode\":{\"S\":\"log\"}}"
+```
+
+**Turn it off**, which is also the first response to any problem with the judge step:
+
+```sh
+aws dynamodb delete-item --region us-east-1 --table-name sema-prod \
+  --key "{\"PK\":{\"S\":\"$user\"},\"SK\":{\"S\":\"JUDGE_MODE\"}}"
+```
+
+The dashboard's "Items the Judge skipped" shows why Items were skipped: the mode was off, the mode
+couldn't be read (which counts as off), the Item had gone, or it was no longer loose. "Items queued
+for the Judge" shows the Items that failed to queue, which are never judged, and how long
+queueing held up arrival after the vector write.
+
+The `judge-dlq-alarm` means the judge step failed three times on an Item, usually because it
+couldn't read the table; its log says why. Arrival is unaffected. The messages hold only IDs and can
+expire. To retry them instead:
+
+```sh
+aws sqs start-message-move-task --region us-east-1 \
+  --source-arn "$(cd infra && pulumi stack output judgeDlqArn --stack untz/sema/prod)"
+```
 
 ## Updating an existing stack
 

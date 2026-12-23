@@ -127,8 +127,8 @@ func runStack(t *testing.T) *stackMocks {
 func TestEveryLambdaRoleIsFencedUnderTheSemaPath(t *testing.T) {
 	mocks := runStack(t)
 	roles := mocks.of("aws:iam/role:Role")
-	if len(roles) != 7 {
-		t.Fatalf("roles = %d, want one per Lambda (7)", len(roles))
+	if len(roles) != 8 {
+		t.Fatalf("roles = %d, want one per Lambda (8)", len(roles))
 	}
 	for _, role := range roles {
 		if got := role.inputs["path"]; !got.IsString() || got.StringValue() != deployaccess.RolePath {
@@ -181,8 +181,8 @@ func TestDeployRoleCanManageEveryFunctionTheStackDeclares(t *testing.T) {
 	mocks := runStack(t)
 	policy := deployaccess.DeployPolicy(mockAccount, "Z0123456789ABC")
 	functions := mocks.of("aws:lambda/function:Function")
-	if len(functions) != 7 {
-		t.Fatalf("functions = %d, want 7", len(functions))
+	if len(functions) != 8 {
+		t.Fatalf("functions = %d, want 8", len(functions))
 	}
 	for _, function := range functions {
 		arn := "arn:aws:lambda:us-east-1:" + mockAccount + ":function:" + function.inputs["name"].StringValue()
@@ -297,8 +297,8 @@ func TestDashboardChartsEveryLambdaAlarmAndQueue(t *testing.T) {
 	}
 
 	functions := mocks.of("aws:lambda/function:Function")
-	if len(functions) != 7 {
-		t.Fatalf("functions = %d, want 7", len(functions))
+	if len(functions) != 8 {
+		t.Fatalf("functions = %d, want 8", len(functions))
 	}
 	for _, function := range functions {
 		if name := function.inputs["name"].StringValue(); !slices.Contains(charted["Errors"], name) {
@@ -320,6 +320,9 @@ func TestDashboardChartsEveryLambdaAlarmAndQueue(t *testing.T) {
 		{"Queue depth", "deliveries-queue"},
 		{"Oldest message age", "deliveries-queue"},
 		{"Dead letters", "deliveries-dlq"},
+		{"Queue depth", "judge-queue"},
+		{"Oldest message age", "judge-queue"},
+		{"Dead letters", "judge-dlq"},
 	} {
 		if !slices.Contains(charted[want.title], want.queue) {
 			t.Errorf("%s widget charts %v, missing %s", want.title, charted[want.title], want.queue)
