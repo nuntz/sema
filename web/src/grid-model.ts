@@ -3,6 +3,7 @@ import type { ItemWindow } from "./item-view";
 import {
   endMarkActionEnabled,
   gridReadStateContext,
+  type ReadStateContext,
   readVisualState,
 } from "./layout/read-state";
 import type { ScopeCellModel } from "./scope-cell";
@@ -22,24 +23,28 @@ export interface GridData {
   unreadOnly: boolean;
   order: Order;
 }
+export function gridCell(item: Item, context: ReadStateContext) {
+  const archive = context === "archive";
+  return {
+    item,
+    archive: archive || item.archived === true,
+    ...feedbackEligibility(item, archive),
+    ...readVisualState(context, item.read),
+  };
+}
+
 export function createGridModel(data: GridData) {
   const readContext = gridReadStateContext(data.archive, data.unreadOnly);
-  const cell = (item: Item) => ({
-    item,
-    archive: data.archive || item.archived === true,
-    ...feedbackEligibility(item, data.archive),
-    ...readVisualState(readContext, item.read),
-  });
-  const members = new Map(
-    [
-      ...data.items,
-      ...(data.stories ?? []).flatMap((story) => story.items),
-    ].map((item) => [item.item_id, item]),
-  );
-  const unreadCount = [...members.values()].filter((item) => !item.read).length;
+  const cell = (item: Item) => gridCell(item, readContext);
+  const members = new Map<string, Item>();
+  for (const item of data.items) members.set(item.item_id, item);
+  for (const story of data.stories ?? [])
+    for (const item of story.items) members.set(item.item_id, item);
+  let unreadCount = 0;
+  for (const item of members.values()) if (!item.read) unreadCount++;
   const canFinish =
     endMarkActionEnabled(readContext) && data.entries.length > 0;
-  return { ...data, readContext, cell, unreadCount, canFinish };
+  return { ...data, readContext, cell, members, unreadCount, canFinish };
 }
 export type GridModel = ReturnType<typeof createGridModel>;
 export interface GridActions {

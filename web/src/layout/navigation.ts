@@ -144,52 +144,49 @@ export function nearestPageCell(
   return candidates.sort((a, b) => distance(a) - distance(b))[0]?.id;
 }
 
-export function nearestCell(
-  rows: LayoutRow[],
+export function nearestCellRect(
+  rects: LayoutRect[],
   focusedID: string,
   direction: LayoutDirection,
-): string | undefined {
-  const rects = cellRects(rows);
+): LayoutRect | undefined {
   const current = rects.find((rect) => rect.id === focusedID) ?? rects.at(0);
   if (!current) return undefined;
 
-  if (direction === "left" || direction === "right") {
-    const candidates = rects.filter(
-      (rect) =>
-        rect.id !== current.id &&
-        (direction === "left"
-          ? rect.centerX < current.centerX
-          : rect.centerX > current.centerX) &&
-        overlaps(rect.top, rect.bottom, current.top, current.bottom),
-    );
-    candidates.sort((left, right) => {
-      const leftPerpendicular = Math.abs(left.centerY - current.centerY);
-      const rightPerpendicular = Math.abs(right.centerY - current.centerY);
-      if (leftPerpendicular !== rightPerpendicular)
-        return leftPerpendicular - rightPerpendicular;
-      return (
-        Math.abs(left.centerX - current.centerX) -
-        Math.abs(right.centerX - current.centerX)
-      );
-    });
-    return candidates.at(0)?.id ?? current.id;
+  // Keep the first minimum, preserving layout order on a tie.
+  let best = current;
+  let bestScore = Infinity;
+  let bestDistance = Infinity;
+  for (const rect of rects) {
+    if (rect.id === current.id) continue;
+    const dx = rect.centerX - current.centerX;
+    const dy = rect.centerY - current.centerY;
+    if (direction === "left" || direction === "right") {
+      if (direction === "left" ? dx >= 0 : dx <= 0) continue;
+      if (!overlaps(rect.top, rect.bottom, current.top, current.bottom))
+        continue;
+      const score = Math.abs(dy);
+      const distance = Math.abs(dx);
+      if (
+        score < bestScore ||
+        (score === bestScore && distance < bestDistance)
+      ) {
+        bestScore = score;
+        bestDistance = distance;
+        best = rect;
+      }
+    } else {
+      if (
+        direction === "up"
+          ? dy >= 0 || rect.top >= current.top - 1
+          : dy <= 0 || rect.top <= current.top + 1
+      )
+        continue;
+      const score = Math.abs(dy) + Math.abs(dx) * 0.35;
+      if (score < bestScore) {
+        bestScore = score;
+        best = rect;
+      }
+    }
   }
-
-  const candidates = rects.filter(
-    (rect) =>
-      rect.id !== current.id &&
-      (direction === "up"
-        ? rect.centerY < current.centerY && rect.top < current.top - 1
-        : rect.centerY > current.centerY && rect.top > current.top + 1),
-  );
-  candidates.sort((left, right) => {
-    const leftScore =
-      Math.abs(left.centerY - current.centerY) +
-      Math.abs(left.centerX - current.centerX) * 0.35;
-    const rightScore =
-      Math.abs(right.centerY - current.centerY) +
-      Math.abs(right.centerX - current.centerX) * 0.35;
-    return leftScore - rightScore;
-  });
-  return candidates.at(0)?.id ?? current.id;
+  return best;
 }

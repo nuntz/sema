@@ -1060,5 +1060,16 @@ export function visibleRows(
 ): LayoutRow[] {
   const start = Math.max(0, scrollTop - overscan.top);
   const end = scrollTop + viewportHeight + overscan.bottom;
-  return rows.filter((row) => row.top + row.height >= start && row.top <= end);
+  // Justified rows never overlap. Find the first bottom touching the
+  // window, then visit only the mounted rows even deep into a long grid.
+  let first = 0;
+  let high = rows.length;
+  while (first < high) {
+    const mid = Math.floor((first + high) / 2);
+    if (rows[mid].top + rows[mid].height < start) first = mid + 1;
+    else high = mid;
+  }
+  let after = first;
+  while (after < rows.length && rows[after].top <= end) after++;
+  return rows.slice(first, after);
 }

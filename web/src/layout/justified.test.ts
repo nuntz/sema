@@ -1328,6 +1328,25 @@ describe("visibleRows", () => {
     cells: [],
   }));
 
+  it("matches intersection through unequal rows, a top slot and gaps", () => {
+    let top = 57;
+    const mixed = rows.map((row, i) => {
+      const next = { ...row, top, height: [124, 168, 452][i % 3] };
+      top += next.height + next.gap;
+      return next;
+    });
+    const overscan = { top: 70, bottom: 500 };
+    for (let scroll = 0; scroll <= top + 100; scroll += 37) {
+      expect(visibleRows(mixed, scroll, 300, overscan)).toEqual(
+        mixed.filter(
+          (row) =>
+            row.top + row.height >= scroll - overscan.top &&
+            row.top <= scroll + 300 + overscan.bottom,
+        ),
+      );
+    }
+  });
+
   it("mounts a page ahead while retaining only a small buffer above", () => {
     expect(visibleRows(rows, 680, 400, { top: 100, bottom: 500 })).toEqual(
       rows.slice(5, 16),

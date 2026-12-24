@@ -1020,7 +1020,9 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
    --notice-stack-top is its top edge above the layout viewport's bottom (the
    inset alone while it is empty), from the height NoticeStack measures into
    --notice-stack-h; the N new pill and the Dock clear it. These live on
-   body, where the reader's toolbar changes them. */
+   body, where the reader's toolbar changes them. Keep body:has() rules
+   on body itself and inherit their values. A descendant selector there
+   makes Chromium recheck controls across the grid for one Read mark. */
 body {
   --notice-stack-bottom: calc(12px + env(safe-area-inset-bottom));
   --notice-stack-top: env(safe-area-inset-bottom);
@@ -1047,9 +1049,9 @@ body:has(.notice-stack > *) { --notice-stack-top: calc(var(--notice-stack-bottom
    so what sits at the end, such as the finish card, scrolls clear of the Dock
    (#221), and so does the phone's new-items pill. */
 body:has(.video-stage[data-mode="dock"]) { --grid-end-clear: calc(var(--dock-bottom) + var(--dock-h)); }
-.notice-stack { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: calc(var(--notice-stack-bottom) - var(--viewport-gap)); z-index: 75; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.notice-stack { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: calc(var(--notice-stack-bottom) - var(--viewport-gap)); z-index: var(--notice-stack-z, 75); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 /* Over a Peek the stack draws above it, as it stays live there (#218). */
-body:has(.lb-overlay) .notice-stack { z-index: 102; }
+body:has(.lb-overlay) { --notice-stack-z: 102; }
 /* A member fades and rises in, and fades out with ease-out; a transition, so
    a message arriving mid-exit retargets. Nothing moves for a key
    (data-instant, input-modality.ts). */
@@ -1058,7 +1060,7 @@ body:has(.lb-overlay) .notice-stack { z-index: 102; }
 .notice-stack__member[data-leaving] { opacity: 0; transition: opacity var(--notice-exit) ease-out; }
 .notice-stack__member--toast, .notice-stack__member[data-leaving] { pointer-events: none; }
 .notice-stack[data-instant] > .notice-stack__member { transition: none; }
-body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transition: filter 160ms ease-out; }
+body:has(.notice-stack[data-instant]) { --dock-lift-duration: 0ms; }
 @media (max-width: 723px) {
   .notice-stack { align-items: stretch; }
   .notice-stack__member--loader { align-self: center; }
@@ -3323,7 +3325,7 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
   border-radius: 10px;
   background: var(--media-surface-raised);
   box-shadow: var(--shadow-toast);
-  transition: bottom 200ms cubic-bezier(.32, .72, 0, 1), filter 160ms ease-out;
+  transition: bottom var(--dock-lift-duration, 200ms) cubic-bezier(.32, .72, 0, 1), filter 160ms ease-out;
 }
 .video-stage.is-covered { filter: brightness(.45); }
 /* The video Peek's scrim fades in with its Peek and out under the stage as it

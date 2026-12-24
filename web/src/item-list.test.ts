@@ -8,7 +8,7 @@ import {
   visibleItemIDs,
 } from "./item-session";
 import { readVisualState } from "./layout/read-state";
-import { finishAndClearGrid, unreadIDsAfter, updateRead } from "./read-state";
+import { finishAndClearGrid, readChange, unreadIDsAfter } from "./read-state";
 import type { Item } from "./types";
 
 const make = (itemID: string): Item => ({
@@ -86,7 +86,7 @@ describe("item list", () => {
   it("keeps session-read items in the unread-only grid snapshot", () => {
     const items = [make("unread"), { ...make("already-read"), read: true }];
     const visible = visibleItemIDs(items, true);
-    const read = updateRead(items, visible, true);
+    const read = items.map(readChange(visible, true));
 
     expect(visible).toEqual(["unread"]);
     expect(
@@ -107,7 +107,7 @@ describe("item list", () => {
       make("three"),
     ];
     const ids = visibleItemIDs(items, true);
-    const read = updateRead(items, ids, true);
+    const read = items.map(readChange(ids, true));
 
     expect(ids).toEqual(["one", "three"]);
     expect(read.every((item) => item.read)).toBe(true);
@@ -152,9 +152,9 @@ describe("item list", () => {
   it("restores the cleared snapshot and unread flags on undo", () => {
     const originalIDs = ["one", "two", "three"];
     const items = [make("one"), make("two"), make("three")];
-    const read = updateRead(items, ["one", "three"], true);
+    const read = items.map(readChange(["one", "three"], true));
     const { snapshot } = finishAndClearGrid(originalIDs, "three", 300);
-    const restored = updateRead(read, ["one", "three"], false);
+    const restored = read.map(readChange(["one", "three"], false));
 
     expect(snapshot.ids).toEqual(originalIDs);
     expect(restored.map((item) => item.read)).toEqual([false, false, false]);
@@ -169,8 +169,8 @@ describe("item list", () => {
 
   it("undoes an explicit read batch without changing item order", () => {
     const items = [make("one"), make("two"), make("three")];
-    const read = updateRead(items, ["one", "two"], true);
-    const undone = updateRead(read, ["one", "two"], false);
+    const read = items.map(readChange(["one", "two"], true));
+    const undone = read.map(readChange(["one", "two"], false));
 
     expect(read.map((item) => item.read)).toEqual([true, true, false]);
     expect(undone).toEqual(items);
@@ -178,8 +178,8 @@ describe("item list", () => {
 
   it("flips the all-items dot when an item is explicitly toggled", () => {
     const items = [make("focused")];
-    const marked = updateRead(items, ["focused"], true);
-    const restored = updateRead(marked, ["focused"], false);
+    const marked = items.map(readChange(["focused"], true));
+    const restored = marked.map(readChange(["focused"], false));
 
     expect(readVisualState("all-items", items[0].read).unreadDot).toBe(true);
     expect(readVisualState("all-items", marked[0].read).unreadDot).toBe(false);

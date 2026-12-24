@@ -12,6 +12,7 @@ import { excludeRenderedStoryItems, includeReadForGrid } from "./item-session";
 import { type FetchWindow, inWindow } from "./item-view";
 import type { LayoutRow } from "./layout/justified";
 import {
+  automaticReadEnabled,
   gridReadStateContext,
   scrollReadCandidates,
 } from "./layout/read-state";
@@ -46,7 +47,7 @@ export function createReadState(
     scope,
     order,
     cursor,
-    replaceItem,
+    updateItems,
     gridIDs,
     gridStoryIDs,
     focusedID,
@@ -104,17 +105,17 @@ export function createReadState(
     setReadAdjust((current) => {
       const next = { ...current };
       for (const { feed_id, fetched_ts } of keys) {
-        const byFetched = { ...next[feed_id] };
+        // Copy each Feed's counts only on its first change in this batch.
+        if (next[feed_id] === current[feed_id])
+          next[feed_id] = { ...current[feed_id] };
+        const byFetched = next[feed_id];
         byFetched[fetched_ts] = (byFetched[fetched_ts] ?? 0) + delta;
-        next[feed_id] = byFetched;
       }
       return next;
     });
   };
   const patchRead = (ids: Iterable<string>, read: boolean) =>
-    batch(() => {
-      for (const id of ids) replaceItem(id, { read });
-    });
+    updateItems(readChange(ids, read));
   const openStory = (story: Story) => {
     const lead = story.items[0];
     if (!lead) return;
@@ -270,10 +271,10 @@ export function createReadState(
           (item) => changes.get(item.item_id) === token,
         );
         changeReadAdjust(rollback, read ? -1 : 1);
-        batch(() => {
-          for (const item of rollback)
-            replaceItem(item.item_id, { read: item.read });
-        });
+        patchRead(
+          rollback.map((item) => item.item_id),
+          !read,
+        );
         handleError(caught);
       })
       .finally(() => {
@@ -475,13 +476,15 @@ export function createReadState(
       passedVersion = session.version;
       passedScrollVersion = session.scrollTopVersion();
     }
+    const context = gridReadStateContext(mode() === "archive", unreadOnly());
+    if (!geometry.userInitiated || !automaticReadEnabled(context)) return;
     const read = new Set(
       [...items(), ...stories().flatMap((story) => story.items)]
         .filter((item) => item.read)
         .map((item) => item.item_id),
     );
     const ids = scrollReadCandidates(
-      gridReadStateContext(mode() === "archive", unreadOnly()),
+      context,
       geometry.rows,
       geometry.top,
       geometry.clientHeight,
@@ -542,19 +545,10 @@ export function finishAndClearGrid(
   };
 }
 
-export function updateRead(
-  items: Item[],
-  ids: Iterable<string>,
-  read: boolean,
-): Item[] {
+export function readChange(ids: Iterable<string>, read: boolean) {
   const selected = new Set(ids);
-  let changed = false;
-  const updated = items.map((item) => {
-    if (!selected.has(item.item_id) || item.read === read) return item;
-    changed = true;
-    return { ...item, read };
-  });
-  return changed ? updated : items;
+  return (item: Item) =>
+    selected.has(item.item_id) && item.read !== read ? { ...item, read } : item;
 }
 
 export function unreadIDsAfter(items: Item[], focusedID: string): string[] {
@@ -564,26 +558,4 @@ export function unreadIDsAfter(items: Item[], focusedID: string): string[] {
     .slice(focused + 1)
     .filter((item) => !item.read)
     .map((item) => item.item_id);
-}
-
-export function updateStoriesRead(
-  stories: Story[],
-  ids: Iterable<string>,
-  read: boolean,
-): Story[] {
-  const changed = new Set(ids);
-  if (changed.size === 0) return stories;
-  let storiesChanged = false;
-  const updated = stories.map((story) => {
-    let storyChanged = false;
-    const items = story.items.map((item) => {
-      if (!changed.has(item.item_id) || item.read === read) return item;
-      storyChanged = true;
-      return { ...item, read };
-    });
-    if (!storyChanged) return story;
-    storiesChanged = true;
-    return { ...story, items };
-  });
-  return storiesChanged ? updated : stories;
 }

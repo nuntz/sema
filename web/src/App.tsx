@@ -982,9 +982,6 @@ export function App(props: {
       cursor(),
     ),
   );
-  const frontPageFocusSequence = createMemo(() =>
-    frontPageSequence(frontPageEntries(), expandedStoryIDs()),
-  );
   const searchItems = createMemo(() => {
     const result = searchResponse();
     const normalized = normalizeSearchResponse(result);
@@ -999,6 +996,7 @@ export function App(props: {
   });
   const selected = createMemo(() => {
     const id = readerID();
+    if (!id) return undefined;
     return resolveReaderItem(
       id,
       [
@@ -1022,14 +1020,20 @@ export function App(props: {
     return undefined;
   };
   const readerStory = createMemo(() =>
-    readerArchive() ? undefined : gridStoryOf(readerID()),
+    !readerID() || readerArchive() ? undefined : gridStoryOf(readerID()),
   );
   const readerStorySources = createMemo(() => {
     const story = readerStory();
     return story ? otherSources(story, readerID()) : [];
   });
   const readerGridPlace = createMemo(() =>
-    readerPlace(frontPageFocusSequence(), readerID(), readerStory()?.story_id),
+    readerID()
+      ? readerPlace(
+          frontPageSequence(frontPageEntries(), expandedStoryIDs()),
+          readerID(),
+          readerStory()?.story_id,
+        )
+      : {},
   );
 
   // The sources a Similar walk came through, oldest first, each one a step
@@ -2564,9 +2568,9 @@ export function App(props: {
                   peekMayAnimate={inputModality.movesOccasionalSurface}
                   sheetMayAnimate={inputModality.movesOccasionalSurface}
                   pendingNewCount={pendingNew().length}
+                  focusedID={focusedID()}
                   layout={{
                     scrollTarget: scrollTarget(),
-                    focusedID: focusedID(),
                     scrollToTopKey: scrollTopVersion(),
                     cursorFocusKey: cursorFocusVersion(),
                     cursorFocusInPlaceKey: cursorFocusInPlaceVersion(),

@@ -136,6 +136,96 @@ describe("Item-list session", () => {
   });
 });
 describe("Read state", () => {
+  it("applies a batch and Undo to every copy while keeping untouched lists stable", async () => {
+    vi.useFakeTimers();
+    const { api, session, reads } = setup();
+    const first = item("first");
+    const second = { ...item("second"), fetched_ts: "2026-09-18T01:00:00Z" };
+    const third = item("third");
+    const other = item("other");
+    const story: Story = {
+      story_id: "story",
+      size: "L",
+      source_count: 2,
+      order_key: 1,
+      items: [second, other],
+    };
+    const untouched = {
+      ...story,
+      story_id: "untouched",
+      items: [item("a"), item("b")],
+    };
+    session.setItems([first, third, other]);
+    session.setStories([story, untouched]);
+    session.setSimilarItems([other]);
+    const similar = session.similarItems();
+    session.setSimilarSource(first);
+    session.setReaderItem(second);
+    session.setSearchResponse({
+      matches: { window: [first], archive: [second] },
+      related: { window: [second], archive: [third] },
+      semantic_available: true,
+    });
+    const selected = () => [
+      ...session.items().slice(0, 2),
+      session.stories()[0].items[0],
+      session.similarSource(),
+      session.readerItem(),
+      session.searchResponse()?.matches.window[0],
+      session.searchResponse()?.matches.archive[0],
+      session.searchResponse()?.related.window[0],
+      session.searchResponse()?.related.archive[0],
+    ];
+    const today = {
+      from: "2026-09-18T00:00:00Z",
+      before: "2026-09-19T00:00:00Z",
+    };
+    reads.queueRead(["first", "second", "third", "second"]);
+    expect(selected().every((copy) => copy?.read === true)).toBe(true);
+    expect(session.items()[2]).toBe(other);
+    expect(session.stories()[0].items[1]).toBe(other);
+    expect(session.stories()[1]).toBe(untouched);
+    expect(session.similarItems()).toBe(similar);
+    expect(reads.feedReadAdjust()).toEqual({ feed: 3 });
+    expect(reads.feedReadAdjust(today)).toEqual({ feed: 1 });
+    reads.undoLast();
+    expect(selected().every((copy) => copy?.read === false)).toBe(true);
+    expect(reads.feedReadAdjust()).toEqual({ feed: 0 });
+    expect(reads.feedReadAdjust(today)).toEqual({ feed: 0 });
+    await reads.flushRead();
+    expect(api.readBatch).not.toHaveBeenCalled();
+    reads.dispose();
+    session.dispose();
+  });
+
+  it("keeps the grid and Stories intact when a Read affects only Search", async () => {
+    const { session, reads } = setup();
+    const hit = item("hit");
+    session.setItems([item("other")]);
+    session.setStories([
+      {
+        story_id: "story",
+        size: "L",
+        source_count: 2,
+        order_key: 1,
+        items: [item("lead"), item("member")],
+      },
+    ]);
+    session.setSearchResponse({
+      matches: { window: [hit], archive: [] },
+      related: { window: [], archive: [] },
+      semantic_available: true,
+    });
+    const grid = session.items();
+    const stories = session.stories();
+    await reads.toggleRead(hit);
+    expect(session.searchResponse()?.matches.window[0].read).toBe(true);
+    expect(session.items()).toBe(grid);
+    expect(session.stories()).toBe(stories);
+    reads.dispose();
+    session.dispose();
+  });
+
   it("marks restored Items Read when passed again after clear Undo", async () => {
     vi.useFakeTimers();
     const { api, session, reads } = setup();

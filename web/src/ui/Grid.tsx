@@ -2,6 +2,7 @@ import {
   batch,
   createEffect,
   createMemo,
+  createSelector,
   createSignal,
   For,
   type JSX,
@@ -22,7 +23,7 @@ import {
   relatedCoverageHeight,
   repeatsLeadHeadline,
 } from "../grid-display";
-import type { GridActions, GridModel } from "../grid-model";
+import { type GridActions, type GridModel, gridCell } from "../grid-model";
 import {
   gridCanvasPadding,
   gridFrame,
@@ -40,7 +41,7 @@ import {
   cellLandingTop,
   cellRects,
   type LayoutDirection,
-  nearestCell,
+  nearestCellRect,
   nearestPageCell,
   nextGridPageTop,
   previousGridPageTop,
@@ -113,6 +114,7 @@ const CELL_LANDING_WAIT_MS = 1_000;
 interface GridProps {
   model: GridModel;
   pendingNewCount: number;
+  focusedID: string;
   layout: {
     layoutKey: number;
     scrollToTopKey: number;
@@ -123,7 +125,6 @@ interface GridProps {
     cursorFocusInPlaceKey: number;
     scrollTarget: number;
     initialScrollTop?: number;
-    focusedID: string;
   };
   reader: {
     readerOpen: boolean;
@@ -254,7 +255,7 @@ function GridContent(props: GridProps) {
     imageRequest?.abort();
     const request = new AbortController();
     imageRequest = request;
-    const id = props.layout.focusedID || item.item_id;
+    const id = props.focusedID || item.item_id;
     const cell = scroller.querySelector<HTMLElement>(
       `[data-focus-id="${CSS.escape(id)}"], [data-item-id="${CSS.escape(id)}"]`,
     );
@@ -316,16 +317,11 @@ function GridContent(props: GridProps) {
     "idle" | "pulling" | "ready" | "fetching" | "landed" | "up-to-date"
   >("idle");
   const [refreshCount, setRefreshCount] = createSignal(0);
-  const liveItems = createMemo(
-    () =>
-      new Map(
-        [
-          ...props.model.items,
-          ...(props.model.stories ?? []).flatMap((story) => story.items),
-        ].map((item) => [item.item_id, item]),
-      ),
-  );
   const readContext = createMemo(() => props.model.readContext);
+  const archive = createMemo(() => props.model.archive);
+  const order = createMemo(() => props.model.order);
+  const focusedCell = createSelector(() => props.focusedID);
+  const pressedCell = createSelector(pressedID);
   const sizing = createMemo(() => gridFrame(width()));
   const contentWidth = () => sizing().contentWidth;
   const mobile = createMemo(() => sizing().phone);
@@ -334,28 +330,27 @@ function GridContent(props: GridProps) {
     if (width() > 0) props.onPhone?.(mobile());
   });
   const [keyboardFocus, setKeyboardFocus] = createSignal(false);
-  const storyHeadlineHeights = createMemo(
-    () =>
-      new Map(
-        (props.model.stories ?? []).flatMap((story) =>
-          story.items
-            .slice(1)
-            .map(
-              (item) =>
-                [
-                  item.item_id,
-                  relatedCoverageHeight(story.items[0], item),
-                ] as const,
-            ),
-        ),
-      ),
-  );
+  // Only a new layout key changes the entries we pack. Reads and Signals
+  // update live copies, leaving the titles used for Headline heights alone.
+  const layoutKey = createMemo(() => props.layout.layoutKey);
+  const expandedStoryIDs = createMemo(() => props.model.expandedStoryIDs);
   const layoutSnapshot = createMemo(
-    on(
-      () => props.layout.layoutKey,
-      () => ({ entries: props.model.entries, hasMore: props.model.hasMore }),
-    ),
+    on(layoutKey, () => ({
+      entries: props.model.entries,
+      hasMore: props.model.hasMore,
+    })),
   );
+  const storyHeadlineHeights = createMemo(() => {
+    if (mobile()) return undefined;
+    const heights = new Map<string, number>();
+    for (const entry of layoutSnapshot().entries) {
+      if (entry.kind !== "story" || entry.story.size !== "L") continue;
+      const [lead, ...headlines] = entry.story.items;
+      for (const item of headlines)
+        heights.set(item.item_id, relatedCoverageHeight(lead, item));
+    }
+    return heights;
+  });
   let previousLayoutRows: LayoutRow[] = [];
   const stableRows = (next: LayoutRow[]) => {
     const rows = reuseLayoutRows(previousLayoutRows, next);
@@ -366,7 +361,7 @@ function GridContent(props: GridProps) {
     const { entries, hasMore } = layoutSnapshot();
     const rows = stableRows(
       justify(entries, contentWidth(), hasMore, {
-        expandedStoryIDs: props.model.expandedStoryIDs,
+        expandedStoryIDs: expandedStoryIDs(),
         storyLeadHeights: storyLeadHeights(),
         storyHeadlineHeights: storyHeadlineHeights(),
         phone: mobile(),
@@ -405,14 +400,20 @@ function GridContent(props: GridProps) {
         })
       : undefined,
   );
-  const visible = createMemo(() =>
-    // Mount the next page using the same window as image loading.
-    visibleRows(
-      rows(),
-      scrollTop(),
-      viewportHeight(),
-      gridImageLookahead(viewportHeight()),
-    ),
+  // A scroll within the same set of rows doesn't change the mounted grid.
+  const visible = createMemo(
+    () =>
+      visibleRows(
+        rows(),
+        scrollTop(),
+        viewportHeight(),
+        gridImageLookahead(viewportHeight()),
+      ),
+    undefined,
+    {
+      equals: (a, b) =>
+        a.length === b.length && a.every((row, i) => row === b[i]),
+    },
   );
   // The grid mounts rows by their first cell and cells by what they show, not
   // by layout object, so a relayout that moves rows or resizes cells within
@@ -486,9 +487,7 @@ function GridContent(props: GridProps) {
   // The Reason (GLOSSARY): a Front Page Item's in interest order, while it
   // has no Signal, which speaks for it instead (#181).
   const reasonFor = (item: Item) =>
-    !props.model.archive && props.model.order === "interest" && !item.signal
-      ? whyText(item)
-      : "";
+    !archive() && order() === "interest" && !item.signal ? whyText(item) : "";
   const openSheet = (item: Item, story?: Story) => {
     cancelLongPress();
     props.actions.onFocus(cursorID(item, story));
@@ -758,7 +757,7 @@ function GridContent(props: GridProps) {
     const nextKey = props.layout.cursorFocusKey;
     if (nextKey === currentCursorFocusKey) return;
     currentCursorFocusKey = nextKey;
-    const id = untrack(() => props.layout.focusedID);
+    const id = untrack(() => props.focusedID);
     if (id) focusElement(id);
   });
 
@@ -767,7 +766,7 @@ function GridContent(props: GridProps) {
     const nextKey = props.layout.cursorFocusInPlaceKey;
     if (nextKey === currentCursorFocusInPlaceKey) return;
     currentCursorFocusInPlaceKey = nextKey;
-    const id = untrack(() => props.layout.focusedID);
+    const id = untrack(() => props.focusedID);
     if (id)
       requestAnimationFrame(() =>
         focusControl(id)?.focus({ preventScroll: true }),
@@ -810,21 +809,33 @@ function GridContent(props: GridProps) {
   };
 
   createEffect(() => {
-    props.layout.layoutKey;
+    layoutKey();
     props.model.hasMore;
     if (endRequested) requestAnimationFrame(continueToEnd);
   });
 
+  // Build navigation geometry only when needed, once per layout.
+  const navigation = createMemo(() => {
+    const current = rows();
+    let rects: ReturnType<typeof cellRects> | undefined;
+    return {
+      get rects() {
+        rects ??= cellRects(current);
+        return rects;
+      },
+    };
+  });
   const move = (direction: LayoutDirection) => {
-    const allRows = rows();
-    if (allRows.length === 0) return;
-    const id = nearestCell(allRows, props.layout.focusedID, direction);
-    if (!id) return;
-    const rect = cellRects(allRows).find((candidate) => candidate.id === id);
+    const rect = nearestCellRect(
+      navigation().rects,
+      props.focusedID,
+      direction,
+    );
+    if (!rect) return;
+    const id = rect.id;
     endRequested = false;
     props.actions.onFocus(id);
     programmaticScroll(() => {
-      if (!rect) return;
       scroller.scrollTop = cellLandingTop(
         rect,
         scroller.scrollTop,
@@ -902,14 +913,11 @@ function GridContent(props: GridProps) {
     const intentVersion = userScrollIntentVersion;
     const deadline = performance.now() + CELL_LANDING_WAIT_MS;
     const land = () => {
-      if (
-        props.layout.focusedID !== id ||
-        userScrollIntentVersion !== intentVersion
-      )
+      if (props.focusedID !== id || userScrollIntentVersion !== intentVersion)
         return;
       programmaticScroll(() => {
         if (!mountedCell(id)) {
-          const rect = cellRects(rows()).find(
+          const rect = navigation().rects.find(
             (candidate) => candidate.id === id,
           );
           if (rect) {
@@ -935,11 +943,11 @@ function GridContent(props: GridProps) {
   };
 
   const focusedEntry = () =>
-    frontSequence().find((entry) => entry.id === props.layout.focusedID);
+    frontSequence().find((entry) => entry.id === props.focusedID);
 
   const focused = () =>
     focusedEntry()?.item ??
-    props.model.items.find((item) => item.item_id === props.layout.focusedID) ??
+    props.model.items.find((item) => item.item_id === props.focusedID) ??
     props.model.items[0];
 
   const focusedStory = () => {
@@ -1093,7 +1101,7 @@ function GridContent(props: GridProps) {
         if (Math.abs(top - scroller.scrollTop) < 1) break;
         const viewport = scroller.getBoundingClientRect();
         const focusedRect = focusControl(
-          props.layout.focusedID,
+          props.focusedID,
         )?.getBoundingClientRect();
         pageFocus = {
           top,
@@ -1342,18 +1350,20 @@ function GridContent(props: GridProps) {
                     const story = cell().story;
                     if (story) {
                       const storyID = story.story_id;
+                      const liveStory = createMemo(
+                        () =>
+                          liveStories().get(storyID) ?? cell().story ?? story,
+                      );
                       return (
                         <StoryCell
-                          archive={props.model.archive}
+                          archive={archive()}
                           phone={mobile()}
-                          story={
-                            liveStories().get(storyID) ?? cell().story ?? story
-                          }
+                          story={liveStory()}
                           cell={cell()}
                           row={row()}
-                          focusedID={props.layout.focusedID}
+                          focusedCell={focusedCell}
                           readContext={readContext()}
-                          pressed={pressedID() === storyCursorID(storyID)}
+                          pressed={pressedCell(storyCursorID(storyID))}
                           onExpand={(id) => props.actions.onExpandStory?.(id)}
                           leadMeasured={
                             measuredHeight(storyLeadHeights(), storyID) !==
@@ -1395,25 +1405,28 @@ function GridContent(props: GridProps) {
                       );
                     }
                     const item = createMemo(
-                      () => liveItems().get(cell().item.item_id) ?? cell().item,
+                      () => props.model.members.get(cellKey) ?? cell().item,
+                    );
+                    const readVisuals = createMemo(() =>
+                      gridCell(item(), readContext()),
                     );
                     const expiring = () =>
-                      props.model.cell(item()).lifetime &&
+                      readVisuals().lifetime &&
                       itemExpiryState(item(), clockNow()) !== "none";
                     const label = (host?: string) =>
                       openLabel({
                         title: headlineText(item().title),
                         host,
                         signal: cellSignal(),
-                        kept: cellKept(item(), props.model.archive),
+                        kept: cellKept(item(), archive()),
                         unread: readVisuals().unreadDot,
-                        read: item().read && !props.model.archive,
+                        read: item().read && !archive(),
                         expiry: expiring()
                           ? expirySentence(item().published_ts, clockNow())
                           : undefined,
                       });
                     const cellSignal = () =>
-                      props.model.cell(item()).signal ? item().signal : 0;
+                      readVisuals().signal ? item().signal : 0;
                     const compactCorner = () =>
                       compactExpiry(
                         cell().effectiveSize,
@@ -1426,9 +1439,6 @@ function GridContent(props: GridProps) {
                     const reason = createMemo(() =>
                       cell().effectiveSize === "S" ? "" : reasonFor(item()),
                     );
-                    const readVisuals = createMemo(() =>
-                      props.model.cell(item()),
-                    );
                     const primaryRoute = createMemo(() =>
                       redditPrimaryRoute(item()),
                     );
@@ -1436,11 +1446,11 @@ function GridContent(props: GridProps) {
                       <article
                         class="grid-cell"
                         classList={{
-                          focused: item().item_id === props.layout.focusedID,
+                          focused: focusedCell(cellKey),
                           read: readVisuals().dimmed,
                           "is-read": readVisuals().dimmed,
                           "all-items-cell": readContext() === "all-items",
-                          "archive-cell": props.model.archive,
+                          "archive-cell": archive(),
                           "text-cell": !item().media_url,
                           "video-cell":
                             item().media_type === "video" ||
@@ -1456,7 +1466,7 @@ function GridContent(props: GridProps) {
                             row().kind === "span" && cell().span !== 2,
                           "compact-cell": row().kind === "compact",
                           [`size-${cell().effectiveSize.toLowerCase()}`]: true,
-                          pressed: pressedID() === item().item_id,
+                          pressed: pressedCell(cellKey),
                         }}
                         style={{
                           left: `${cell().left}px`,
@@ -1466,7 +1476,7 @@ function GridContent(props: GridProps) {
                         }}
                         data-signal={cellSignal()}
                         data-signal-fresh={
-                          !props.model.archive && signalFresh() ? "" : undefined
+                          !archive() && signalFresh() ? "" : undefined
                         }
                         data-item-id={item().item_id}
                         onMouseEnter={() => {
@@ -1516,8 +1526,7 @@ function GridContent(props: GridProps) {
                         <div class="cell-corner">
                           <Show
                             when={
-                              !props.model.archive &&
-                              !(expiring() && compactCorner())
+                              !archive() && !(expiring() && compactCorner())
                             }
                           >
                             <UnreadDot visible={readVisuals().unreadDot} />
@@ -1526,7 +1535,7 @@ function GridContent(props: GridProps) {
                               marker leads the kept age in one flow; a cell
                               with the compact time-left marker drops the
                               word "kept", which the marker says (#95). */}
-                          <Show when={props.model.archive && item().hearted}>
+                          <Show when={archive() && item().hearted}>
                             <KeptMarker />
                           </Show>
                           <div
@@ -1534,7 +1543,7 @@ function GridContent(props: GridProps) {
                             classList={{ "has-expiry": expiring() }}
                           >
                             <Show
-                              when={props.model.archive}
+                              when={archive()}
                               fallback={
                                 <Show
                                   when={expiring()}
@@ -1567,7 +1576,7 @@ function GridContent(props: GridProps) {
                             </Show>
                           </div>
                         </div>
-                        <Show when={!props.model.archive && item().hearted}>
+                        <Show when={!archive() && item().hearted}>
                           <KeptMarker />
                         </Show>
                         <Show
@@ -1592,7 +1601,7 @@ function GridContent(props: GridProps) {
                               <CellCopy
                                 item={item()}
                                 unreadDot={readVisuals().unreadDot}
-                                archive={props.model.archive}
+                                archive={archive()}
                                 effectiveSize={cell().effectiveSize}
                                 reason={reason()}
                                 dimmed={readVisuals().dimmed}
@@ -1626,7 +1635,7 @@ function GridContent(props: GridProps) {
                             <CellCopy
                               item={item()}
                               unreadDot={readVisuals().unreadDot}
-                              archive={props.model.archive}
+                              archive={archive()}
                               effectiveSize={cell().effectiveSize}
                               reason={reason()}
                               dimmed={readVisuals().dimmed}
@@ -1669,7 +1678,7 @@ function GridContent(props: GridProps) {
                         <SignalActions
                           item={item()}
                           size={cell().effectiveSize}
-                          archive={props.model.archive}
+                          archive={archive()}
                           onSignal={props.actions.onSignal}
                           onHeart={props.actions.onHeart}
                           onMore={() => openSheet(item())}
@@ -1872,7 +1881,7 @@ function GridContent(props: GridProps) {
             item={item}
             eligible={props.model.cell(item)}
             mayAnimate={props.sheetMayAnimate}
-            returnFocus={() => focusControl(props.layout.focusedID)}
+            returnFocus={() => focusControl(props.focusedID)}
             onClose={closeSheet}
             onSignal={(value) => props.actions.onSignal(item, value)}
             onHeart={() => props.actions.onHeart(item)}
@@ -1899,31 +1908,34 @@ function GridContent(props: GridProps) {
                       <Show when={story.items.length > 1}>
                         <div class="sheet-headlines">
                           <For each={headlines.items}>
-                            {(headline) => (
-                              <button
-                                type="button"
-                                class="sheet-headline"
-                                classList={{
-                                  read: props.model.cell(headline).dimmed,
-                                  "related-also": repeatsLeadHeadline(
-                                    story.items[0].title,
-                                    headline.title,
-                                  ),
-                                }}
-                                aria-label={`Open ${headlineText(headline.title)}`}
-                                onClick={() =>
-                                  runSheetAction(() =>
-                                    props.actions.onOpen(headline),
-                                  )
-                                }
-                              >
-                                <RelatedCoverage
-                                  lead={story.items[0]}
-                                  item={headline}
-                                  age={relativeTime(headline.published_ts)}
-                                />
-                              </button>
-                            )}
+                            {(headline) => {
+                              const repeats = repeatsLeadHeadline(
+                                story.items[0].title,
+                                headline.title,
+                              );
+                              return (
+                                <button
+                                  type="button"
+                                  class="sheet-headline"
+                                  classList={{
+                                    read: props.model.cell(headline).dimmed,
+                                    "related-also": repeats,
+                                  }}
+                                  aria-label={`Open ${headlineText(headline.title)}`}
+                                  onClick={() =>
+                                    runSheetAction(() =>
+                                      props.actions.onOpen(headline),
+                                    )
+                                  }
+                                >
+                                  <RelatedCoverage
+                                    repeats={repeats}
+                                    item={headline}
+                                    age={relativeTime(headline.published_ts)}
+                                  />
+                                </button>
+                              );
+                            }}
                           </For>
                           <Show when={headlines.remaining > 0}>
                             <button
@@ -2311,10 +2323,11 @@ export function UnreadDot(props: { visible: boolean }) {
   );
 }
 
+const dateFormatter = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+});
 function publishedDate(value: string): string {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
-    new Date(value),
-  );
+  return dateFormatter.format(new Date(value));
 }
 
 function oldestHeartMonth(items: Item[]): string {

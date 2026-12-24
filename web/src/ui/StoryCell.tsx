@@ -45,7 +45,7 @@ interface StoryCellProps {
   story: Story;
   cell: LayoutCell;
   row: LayoutRow;
-  focusedID: string;
+  focusedCell(id: string): boolean;
   readContext: ReadStateContext;
   archive?: boolean;
   /** The phone layout, where an M Story sits two-up like an M Item. */
@@ -73,9 +73,8 @@ interface StoryCellProps {
 
 export function StoryCell(props: StoryCellProps) {
   useClock();
-  const lead = () => props.story.items[0];
-  const cellSignal = (item = lead()) =>
-    props.archive ? 0 : (item?.signal ?? 0);
+  const lead = createMemo(() => props.story.items[0]);
+  const cellSignal = () => (props.archive ? 0 : (lead()?.signal ?? 0));
   const signalFresh = createSignalFresh(cellSignal);
   const focusID = () => storyCursorID(props.story.story_id);
   const headlines = createMemo(() =>
@@ -186,7 +185,7 @@ export function StoryCell(props: StoryCellProps) {
       class="grid-cell story-cell"
       classList={{
         "story-card": editorial(),
-        focused: props.focusedID === focusID(),
+        focused: props.focusedCell(focusID()),
         read: cellReadVisuals().dimmed,
         "is-read": cellReadVisuals().dimmed,
         pressed: props.pressed,
@@ -225,18 +224,20 @@ export function StoryCell(props: StoryCellProps) {
       onPointerUp={props.onLongPressEnd}
       onPointerCancel={props.onLongPressEnd}
     >
-      <Show when={lead()} keyed>
-        {(item) => {
+      {/* Keep the Lead's image, controls and measurement observer mounted
+          through a Read or Signal. Only a different Lead replaces them. */}
+      <Show when={lead()?.item_id} keyed>
+        {(_leadID) => {
           const leadReadVisuals = createMemo(() =>
-            readVisualState(props.readContext, item.read),
+            readVisualState(props.readContext, lead().read),
           );
-          const expiring = () => itemExpiryState(item, clockNow()) !== "none";
+          const expiring = () => itemExpiryState(lead(), clockNow()) !== "none";
           const marker = () => (
             <ExpiryPill
-              published={item.published_ts}
+              published={lead().published_ts}
               now={clockNow()}
               compact={compactCorner()}
-              unread={!item.read}
+              unread={!lead().read}
             />
           );
           // The age, or the time-left marker near expiry. Hover and the
@@ -250,7 +251,7 @@ export function StoryCell(props: StoryCellProps) {
                 when={expiring()}
                 fallback={
                   <span class="cell-age">
-                    {relativeTime(item.published_ts)}
+                    {relativeTime(lead().published_ts)}
                   </span>
                 }
               >
@@ -263,17 +264,17 @@ export function StoryCell(props: StoryCellProps) {
               when={editorial()}
               fallback={
                 <>
-                  <Show when={item.media_url}>
+                  <Show when={lead().media_url}>
                     <ResponsiveImage
-                      item={item}
+                      item={lead()}
                       sizes={props.cell.width}
                       alt=""
                       loading="eager"
                       deferUntilVisible
                       maxDimension={768}
-                      width={item.media_w}
-                      height={item.media_h}
-                      onError={() => setFailedMedia(item.media_url)}
+                      width={lead().media_w}
+                      height={lead().media_h}
+                      onError={() => setFailedMedia(lead().media_url)}
                     />
                   </Show>
                   <div class="cell-scrim" />
@@ -283,31 +284,31 @@ export function StoryCell(props: StoryCellProps) {
                     </Show>
                     {cornerMeta()}
                   </div>
-                  <Show when={item.hearted}>
+                  <Show when={lead().hearted}>
                     <KeptMarker />
                   </Show>
                   <PrimaryAction
-                    item={item}
-                    signal={cellSignal(item)}
-                    kept={cellKept(item, !!props.archive)}
-                    read={item.read && !props.archive}
+                    item={lead()}
+                    signal={cellSignal()}
+                    kept={cellKept(lead(), !!props.archive)}
+                    read={lead().read && !props.archive}
                     class="cell-main"
                     onFocus={() => props.onFocus(focusID())}
                     onOpen={() => props.onOpenLead(props.story)}
                     onExternalOpen={props.onExternalOpen}
                   />
                   <CellCopy
-                    item={item}
+                    item={lead()}
                     unreadDot={leadReadVisuals().unreadDot}
                     archive={props.archive ?? false}
                     effectiveSize="M"
                     // A Story shows no Reason, for now (#181).
                     reason={undefined}
                     story={true}
-                    onUndo={() => props.onSignal(item, 0)}
+                    onUndo={() => props.onSignal(lead(), 0)}
                     dimmed={leadReadVisuals().dimmed}
                     onApplyFeed={
-                      props.phone ? undefined : () => props.onApplyFeed(item)
+                      props.phone ? undefined : () => props.onApplyFeed(lead())
                     }
                     // An M Story's band has no room for its Source count
                     // beside the Signal markers, the corner and the Peek, on
@@ -316,13 +317,13 @@ export function StoryCell(props: StoryCellProps) {
                     sourceCount={props.story.source_count}
                   />
                   <PeekPill
-                    item={item}
+                    item={lead()}
                     size={props.story.size}
                     onPrepare={() => props.onPreparePeekLead(props.story)}
                     onPeek={() => props.onPeekLead(props.story)}
                   />
                   <SignalActions
-                    item={item}
+                    item={lead()}
                     size={props.story.size}
                     story={editorial()}
                     onSignal={props.onSignal}
@@ -336,11 +337,11 @@ export function StoryCell(props: StoryCellProps) {
                 class="story-lead-shell"
                 style={{ height: `${leadHeight()}px` }}
               >
-                <Show when={item.media_url}>
+                <Show when={lead().media_url}>
                   <PrimaryAction
-                    item={item}
-                    signal={cellSignal(item)}
-                    kept={cellKept(item, !!props.archive)}
+                    item={lead()}
+                    signal={cellSignal()}
+                    kept={cellKept(lead(), !!props.archive)}
                     class="story-media-action"
                     tabIndex={-1}
                     onOpen={() => props.onOpenLead(props.story)}
@@ -348,13 +349,13 @@ export function StoryCell(props: StoryCellProps) {
                   >
                     <div class="story-media">
                       <ResponsiveImage
-                        item={item}
+                        item={lead()}
                         sizes={props.cell.width}
                         alt=""
                         loading="eager"
                         deferUntilVisible
                         maxDimension={768}
-                        onError={() => setFailedMedia(item.media_url)}
+                        onError={() => setFailedMedia(lead().media_url)}
                       />
                     </div>
                   </PrimaryAction>
@@ -371,13 +372,13 @@ export function StoryCell(props: StoryCellProps) {
                   </strong>
                 </div>
                 <PeekPill
-                  item={item}
+                  item={lead()}
                   size={props.story.size}
                   onPrepare={() => props.onPreparePeekLead(props.story)}
                   onPeek={() => props.onPeekLead(props.story)}
                 />
                 <SignalActions
-                  item={item}
+                  item={lead()}
                   size={props.story.size}
                   story={editorial()}
                   onSignal={props.onSignal}
@@ -391,10 +392,10 @@ export function StoryCell(props: StoryCellProps) {
                   {cornerMeta()}
                 </div>
                 <PrimaryAction
-                  item={item}
-                  signal={cellSignal(item)}
-                  kept={cellKept(item, !!props.archive)}
-                  read={item.read && !props.archive}
+                  item={lead()}
+                  signal={cellSignal()}
+                  kept={cellKept(lead(), !!props.archive)}
+                  read={lead().read && !props.archive}
                   class="story-lead"
                   onFocus={() => props.onFocus(focusID())}
                   onOpen={() => props.onOpenLead(props.story)}
@@ -405,12 +406,12 @@ export function StoryCell(props: StoryCellProps) {
                     dir="auto"
                     classList={{ read: leadReadVisuals().dimmed }}
                   >
-                    {headlineText(item.title)}
+                    {headlineText(lead().title)}
                   </h2>
-                  <Show when={item.summary}>
+                  <Show when={lead().summary}>
                     <Show
-                      when={item.media_url}
-                      fallback={<FittedSummary text={item.summary ?? ""} />}
+                      when={lead().media_url}
+                      fallback={<FittedSummary text={lead().summary ?? ""} />}
                     >
                       <p
                         style={{ "--story-summary-lines": summaryLines() }}
@@ -418,7 +419,7 @@ export function StoryCell(props: StoryCellProps) {
                           "story-summary-hidden": summaryLines() === 0,
                         }}
                       >
-                        {item.summary}
+                        {lead().summary}
                       </p>
                     </Show>
                   </Show>
@@ -427,29 +428,27 @@ export function StoryCell(props: StoryCellProps) {
                       <UnreadDot visible={leadReadVisuals().unreadDot} />
                     </Show>
                     <SourceBadge
-                      connector={item.connector}
-                      imageURL={item.favicon_url}
-                      title={item.feed_title}
+                      connector={lead().connector}
+                      imageURL={lead().favicon_url}
+                      title={lead().feed_title}
                       size={16}
                     />
-                    <span class="story-feed">{gridSourceName(item)}</span>
-                    <small>· {relativeTime(item.published_ts)}</small>
-                    <Show when={item.read}>
+                    <span class="story-feed">{gridSourceName(lead())}</span>
+                    <small>· {relativeTime(lead().published_ts)}</small>
+                    <Show when={lead().read}>
                       <ReadMark />
                     </Show>
-                    <Show when={!cellSignal(item) && whyText(item)}>
-                      <em title={whyText(item)}>{whyText(item)}</em>
+                    <Show when={!cellSignal() && whyText(lead())}>
+                      <em title={whyText(lead())}>{whyText(lead())}</em>
                     </Show>
                   </div>
                 </PrimaryAction>
-                <Show
-                  when={cellSignal(item) !== 0 && !cellReadVisuals().dimmed}
-                >
+                <Show when={cellSignal() !== 0 && !cellReadVisuals().dimmed}>
                   <div class="why-hint has-signal story-signal-why">
                     <SignalWhy
-                      value={cellSignal(item)}
+                      value={cellSignal()}
                       story={true}
-                      onUndo={() => props.onSignal(item, 0)}
+                      onUndo={() => props.onSignal(lead(), 0)}
                     />
                   </div>
                 </Show>
@@ -479,6 +478,9 @@ export function StoryCell(props: StoryCellProps) {
         <div class="story-headlines">
           <For each={headlines()}>
             {(item) => {
+              const repeats = createMemo(() =>
+                repeatsLeadHeadline(lead().title, item.title),
+              );
               const readVisuals = createMemo(() =>
                 readVisualState(props.readContext, item.read),
               );
@@ -488,16 +490,10 @@ export function StoryCell(props: StoryCellProps) {
                   kept={cellKept(item, !!props.archive)}
                   class="story-headline"
                   classList={{
-                    focused: props.focusedID === item.item_id,
+                    focused: props.focusedCell(item.item_id),
                     read: readVisuals().dimmed,
-                    "related-also": repeatsLeadHeadline(
-                      lead().title,
-                      item.title,
-                    ),
-                    "related-angle": !repeatsLeadHeadline(
-                      lead().title,
-                      item.title,
-                    ),
+                    "related-also": repeats(),
+                    "related-angle": !repeats(),
                   }}
                   data-focus-id={item.item_id}
                   onFocus={() => props.onFocus(item.item_id)}
@@ -507,7 +503,7 @@ export function StoryCell(props: StoryCellProps) {
                 >
                   <UnreadDot visible={readVisuals().unreadDot} />
                   <RelatedCoverage
-                    lead={lead()}
+                    repeats={repeats()}
                     item={item}
                     age={relativeTime(item.published_ts)}
                   />
