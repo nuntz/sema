@@ -1,11 +1,14 @@
 package store
 
 import (
+	"bytes"
 	"context"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/nuntz/sema/internal/domain"
 )
 
@@ -34,4 +37,14 @@ func (s *Store) ItemCluster(ctx context.Context, userID string, item domain.Item
 	}
 	item.StoryID = item.ItemID
 	return s.listingCluster(ctx, userID, item)
+}
+
+// PutVerdictRecord writes an Item's JSON record to the Verdict log, replacing
+// the one an earlier delivery of its message wrote.
+func (s *Store) PutVerdictRecord(ctx context.Context, userID, itemID string, arrived time.Time, record []byte) error {
+	_, err := s.s3.PutObject(ctx, &s3.PutObjectInput{
+		Bucket: aws.String(s.bucket), Key: aws.String(VerdictKey(userID, itemID, arrived)),
+		Body: bytes.NewReader(record), ContentType: aws.String("application/json"),
+	})
+	return err
 }

@@ -147,12 +147,20 @@ A live Item in no Cluster.
 _Avoid_: Unclustered, orphan, single, stray
 
 **Judge**:
-What decides whether a Loose Item reports the same event as a nearby Cluster, when the two are too far apart for the Item to join by itself.
+What decides whether a Loose Item reports the same event as a Nearby Cluster, when the two are too far apart for the Item to join by itself.
 _Avoid_: Model, classifier, LLM, matcher
+
+**Nearby Cluster**:
+A Cluster the Judge considers for a Loose Item: it has at least two live Members, and one of them is among the Item's 20 most similar Items, was published within 72 hours of it, and has a similarity of 60 or more but too low for the Item to join.
+_Avoid_: Candidate, similar Cluster, match
 
 **Verdict**:
 The Judge's answer for one Loose Item and one Cluster.
 _Avoid_: Decision, match, score, rating
+
+**Verdict log**:
+The records of what the Judge found and answered, one for each Loose Item with a Nearby Cluster, kept for 14 days. Nothing in Sema reads them.
+_Avoid_: Judge log, history, audit log
 
 **Story**:
 A Cluster with two or more Sources. Only Stories appear on the Front Page; a single-Source Cluster shows as separate Items.

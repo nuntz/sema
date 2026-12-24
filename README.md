@@ -58,8 +58,10 @@ Sema is a cloud feed reader built for triage first. A fast, keyboard-driven grid
          |
          v
   +--------------+
-  | judge-worker |  read mode and Cluster ----------> DynamoDB, read-only
-  |              |  (off by default, and judges nothing yet: ADR 0011)
+  | judge-worker |  read mode, Items and Clusters --> DynamoDB, read-only
+  |              |  find the Nearby Clusters -------> S3 Vectors: items
+  |              |  log them -----------------------> S3 content, for 14 days
+  |              |  (off by default, and asks no model yet: ADR 0011)
   +--------------+
 
 

@@ -710,7 +710,7 @@ func (h *Processor) emitMetrics(metrics map[string]float64, dimensions map[strin
 // where another worker can place it too.
 func (h *Processor) assignCluster(ctx context.Context, userID string, vector []float32, item *domain.Item, stored bool) (map[string]float64, error) {
 	metrics := map[string]float64{}
-	matches, err := h.Vectors.Query(ctx, userID, vector, 20, time.Now().Unix())
+	matches, err := h.Vectors.Query(ctx, userID, vector, storycluster.Neighbours, time.Now().Unix())
 	if err != nil {
 		return metrics, err
 	}

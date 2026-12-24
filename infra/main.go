@@ -197,6 +197,8 @@ func program(ctx *pulumi.Context, assets programAssets) error {
 			&s3.BucketLifecycleConfigurationV2RuleArgs{Id: pulumi.String("expire-media"), Status: pulumi.String("Enabled"), Filter: &s3.BucketLifecycleConfigurationV2RuleFilterArgs{Prefix: pulumi.String("media/")}, Expiration: &s3.BucketLifecycleConfigurationV2RuleExpirationArgs{Days: pulumi.Int(7)}},
 			// Send copies are only fetched within the hour their signed URL lives.
 			&s3.BucketLifecycleConfigurationV2RuleArgs{Id: pulumi.String("expire-send-copies"), Status: pulumi.String("Enabled"), Filter: &s3.BucketLifecycleConfigurationV2RuleFilterArgs{Prefix: pulumi.String("send/")}, Expiration: &s3.BucketLifecycleConfigurationV2RuleExpirationArgs{Days: pulumi.Int(1)}},
+			// The Verdict log is only for checking the Judge, and nothing reads it back (ADR 0011).
+			&s3.BucketLifecycleConfigurationV2RuleArgs{Id: pulumi.String("expire-verdicts"), Status: pulumi.String("Enabled"), Filter: &s3.BucketLifecycleConfigurationV2RuleFilterArgs{Prefix: pulumi.String("verdicts/")}, Expiration: &s3.BucketLifecycleConfigurationV2RuleExpirationArgs{Days: pulumi.Int(14)}},
 		},
 	}); err != nil {
 		return err
@@ -295,7 +297,7 @@ func program(ctx *pulumi.Context, assets programAssets) error {
 	if err != nil {
 		return err
 	}
-	judgeWorker, err := function(ctx, "judge-worker", judgeRole, 128, judgeWorkerTimeoutSeconds, 0, common)
+	judgeWorker, err := function(ctx, "judge-worker", judgeRole, 128, judgeWorkerTimeoutSeconds, 0, merge(common, storyEnvironment))
 	if err != nil {
 		return err
 	}
@@ -886,9 +888,12 @@ func lambdaRole(ctx *pulumi.Context, name, boundaryARN string, tableArn, bucketA
 				map[string]any{"Effect": "Allow", "Action": []string{"dynamodb:GetItem", "dynamodb:UpdateItem"}, "Resource": tableResources},
 			)
 		case "judge-worker":
-			// Reads only: the Judge can't change a Cluster or an Item (ADR 0011).
+			// It only reads the table, so the Judge can't change a Cluster or an Item (ADR 0011).
 			statements = append(statements,
-				map[string]any{"Effect": "Allow", "Action": "dynamodb:GetItem", "Resource": values[0].(string)},
+				map[string]any{"Effect": "Allow", "Action": []string{"dynamodb:GetItem", "dynamodb:BatchGetItem"}, "Resource": values[0].(string)},
+				// A search with a metadata filter needs GetVectors too.
+				map[string]any{"Effect": "Allow", "Action": []string{"s3vectors:QueryVectors", "s3vectors:GetVectors"}, "Resource": values[4].(string)},
+				map[string]any{"Effect": "Allow", "Action": "s3:PutObject", "Resource": values[1].(string) + "/verdicts/*"},
 			)
 		case "vector-cleanup":
 			statements = append(statements,
@@ -1306,7 +1311,7 @@ func dashboardBody(resources dashboardResources) (string, error) {
 			resources.functions.itemWorker,
 		)),
 		logsInsights(region, "Items the Judge skipped", fmt.Sprintf(
-			"SOURCE '/aws/lambda/%s' | stats sum(JudgeModeOff) as mode_off, sum(JudgeModeUnreadable) as mode_unreadable, sum(JudgeItemGone) as gone, sum(JudgeItemNotLoose) as no_longer_loose by bin(1h)",
+			"SOURCE '/aws/lambda/%s' | stats sum(JudgeModeOff) as mode_off, sum(JudgeModeUnreadable) as mode_unreadable, sum(JudgeItemGone) as gone, sum(JudgeItemNotLoose) as no_longer_loose, sum(JudgeNoNearbyCluster) as no_nearby_cluster, sum(JudgeCloseEnoughToJoin) as close_enough_to_join by bin(1h)",
 			resources.functions.judgeWorker,
 		)),
 	)

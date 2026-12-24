@@ -16,6 +16,10 @@ const (
 	defaultWindow    = 72 * time.Hour
 )
 
+// Neighbours is how many of an Item's most similar Items can bring it into a
+// Cluster.
+const Neighbours = 20
+
 type Config struct {
 	Threshold int
 	Window    time.Duration
@@ -49,12 +53,15 @@ func Qualifies(candidate, item domain.Item, similarity int, config Config) bool 
 	if candidate.ItemID == "" || item.ItemID == "" || candidate.ItemID == item.ItemID {
 		return false
 	}
-	candidatePublished, candidateErr := time.Parse(time.RFC3339Nano, candidate.PublishedTS)
-	itemPublished, itemErr := time.Parse(time.RFC3339Nano, item.PublishedTS)
-	if candidateErr != nil || itemErr != nil || absDuration(candidatePublished.Sub(itemPublished)) > config.Window {
-		return false
-	}
-	return similarity >= config.Threshold || URLsMatch(candidate, item)
+	return WithinWindow(candidate, item, config) && (similarity >= config.Threshold || URLsMatch(candidate, item))
+}
+
+// WithinWindow reports whether two Items were published close enough together
+// for one to bring the other into its Cluster.
+func WithinWindow(a, b domain.Item, config Config) bool {
+	aPublished, aErr := time.Parse(time.RFC3339Nano, a.PublishedTS)
+	bPublished, bErr := time.Parse(time.RFC3339Nano, b.PublishedTS)
+	return aErr == nil && bErr == nil && absDuration(aPublished.Sub(bPublished)) <= config.Window
 }
 
 func URLsMatch(a, b domain.Item) bool {

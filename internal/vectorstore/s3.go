@@ -176,7 +176,7 @@ func (s *S3) Query(ctx context.Context, userID string, vector []float32, limit i
 		if candidate.Key == nil || candidate.Distance == nil || !strings.HasPrefix(*candidate.Key, Key(userID, "")) {
 			continue
 		}
-		matches = append(matches, Match{Key: strings.TrimPrefix(*candidate.Key, Key(userID, "")), Similarity: Similarity(*candidate.Distance)})
+		matches = append(matches, Match{Key: strings.TrimPrefix(*candidate.Key, Key(userID, "")), Similarity: Similarity(*candidate.Distance), UnroundedSimilarity: unrounded(*candidate.Distance)})
 	}
 	return matches, nil
 }

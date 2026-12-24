@@ -355,9 +355,13 @@ group for the error. Per-Feed fetch failures are counted by the `fetch-outcomes`
 ### The Judge
 
 Arrival queues the ID of every new Loose Item for the judge step (the `judge-worker` Lambda), which
-reads the user's mode and discards the Item unless the mode is `log`. It judges nothing yet: with the
-mode on, it only checks that the Item is still loose. ADR 0011 says why it runs apart from arrival.
-No deploy turns it on, and nothing in Sema writes the mode.
+reads the user's mode and discards the Item unless the mode is `log`. With the mode on, it finds the
+Nearby Clusters of each Item that is still loose and writes what it found to the Verdict log. It asks
+the model nothing yet. ADR 0011 says why it runs apart from arrival. No deploy turns it on, and
+nothing in Sema writes the mode.
+
+The Verdict log is one JSON record per Loose Item with a Nearby Cluster, in the content bucket under
+`verdicts/<user id>/<arrival date>/<item ID>.json`. Records expire after 14 days.
 
 The mode is one row per user. List the user IDs, then set the one to change; the later commands use
 it:
@@ -382,8 +386,9 @@ aws iam list-role-policies --role-name "$role" --query PolicyNames --output text
   done
 ```
 
-The first list must be empty. In the policies, `dynamodb:GetItem` must be the only `dynamodb:`
-action, and no action may contain a `*`.
+The first list must be empty. In the policies, `dynamodb:GetItem` and `dynamodb:BatchGetItem` must be
+the only `dynamodb:` actions, `s3:PutObject` under `verdicts/` the only `s3:` one, and no action may
+contain a `*`.
 
 **Turn it on** for that user. It takes effect with the next Item:
 
@@ -391,6 +396,22 @@ action, and no action may contain a `*`.
 aws dynamodb put-item --region us-east-1 --table-name sema-prod \
   --item "{\"PK\":{\"S\":\"$user\"},\"SK\":{\"S\":\"JUDGE_MODE\"},\"mode\":{\"S\":\"log\"}}"
 ```
+
+**Check that the log is private** once the first record appears, which can take a few hours because
+few Items have a Nearby Cluster. Request its path through the public address without signing in:
+
+```sh
+bucket="$(cd infra && pulumi stack output contentBucket --stack untz/sema/prod)"
+site="$(cd infra && pulumi stack output url --stack untz/sema/prod)"
+record="$(aws s3api list-objects-v2 --region us-east-1 --bucket "$bucket" --prefix verdicts/ --max-items 1 --query 'Contents[0].Key' --output text | head -n 1)"
+echo "$record"
+curl -sS -i "$site/$record"
+```
+
+`$record` must be a path ending in `.json`; `None` means there is no record yet. The answer must be a
+403 with none of the record's text. The path must end in `.json` because the site answers any path
+without a file extension with the app's own page, a 200 that says nothing about the record. If the
+record comes back, turn the mode off.
 
 **Turn it off**, which is also the first response to any problem with the judge step:
 
@@ -400,13 +421,15 @@ aws dynamodb delete-item --region us-east-1 --table-name sema-prod \
 ```
 
 The dashboard's "Items the Judge skipped" shows why Items were skipped: the mode was off, the mode
-couldn't be read (which counts as off), the Item had gone, or it was no longer loose. "Items queued
-for the Judge" shows the Items that failed to queue, which are never judged, and how long
-queueing held up arrival after the vector write.
+couldn't be read (which counts as off), the Item had gone, it was no longer loose, it had no Nearby
+Cluster, or a neighbour was close enough for it to join. The judge step logs both Item IDs of the
+last kind. Either the two arrived too close together to find each other, or arrival logged
+`story assignment failed` for one. "Items queued for the Judge" shows the Items that failed to queue,
+which are never judged, and how long queueing held up arrival after the vector write.
 
 The `judge-dlq-alarm` means the judge step failed three times on an Item, usually because it
-couldn't read the table; its log says why. Arrival is unaffected. The messages hold only IDs and can
-expire. To retry them instead:
+couldn't read the table, search the vectors or write the record; its log says why. Arrival is
+unaffected. The messages hold only IDs and can expire. To retry them instead:
 
 ```sh
 aws sqs start-message-move-task --region us-east-1 \

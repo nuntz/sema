@@ -257,7 +257,7 @@ func TestDashboardBodyStaysWithinMetricBudget(t *testing.T) {
 	}{
 		"Failures by feed":           {"item-worker", []string{"by FeedID"}},
 		"Items queued for the Judge": {"item-worker", []string{"sum(JudgeItemsEnqueued)", "sum(JudgeEnqueueFailed)", "pct(JudgeExtraWaitMs, 95)"}},
-		"Items the Judge skipped":    {"judge-worker", []string{"sum(JudgeModeOff)", "sum(JudgeModeUnreadable)", "sum(JudgeItemGone)", "sum(JudgeItemNotLoose)"}},
+		"Items the Judge skipped":    {"judge-worker", []string{"sum(JudgeModeOff)", "sum(JudgeModeUnreadable)", "sum(JudgeItemGone)", "sum(JudgeItemNotLoose)", "sum(JudgeNoNearbyCluster)", "sum(JudgeCloseEnoughToJoin)"}},
 	}
 	if len(queries) != len(wantQueries) {
 		t.Errorf("dashboard log widgets = %v, want %d", queries, len(wantQueries))

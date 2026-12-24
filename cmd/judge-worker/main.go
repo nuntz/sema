@@ -6,14 +6,18 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
+	"github.com/aws/aws-sdk-go-v2/service/s3vectors"
 	"github.com/nuntz/sema/internal/domain"
 	"github.com/nuntz/sema/internal/judge"
 	"github.com/nuntz/sema/internal/observability"
 	"github.com/nuntz/sema/internal/store"
+	storycluster "github.com/nuntz/sema/internal/story"
+	"github.com/nuntz/sema/internal/vectorstore"
 )
 
 // modeTimeout bounds the mode read well inside the function's 30 seconds. A
@@ -27,15 +31,30 @@ type itemStore interface {
 	JudgeMode(ctx context.Context, userID string) (string, error)
 	Item(ctx context.Context, userID, itemID string) (domain.Item, error)
 	ItemCluster(ctx context.Context, userID string, item domain.Item) (domain.Cluster, error)
+	ResolveItemIDsConsistent(ctx context.Context, userID string, ids []string, read map[string]bool) ([]domain.Item, error)
+}
+
+type vectorIndex interface {
+	Query(ctx context.Context, userID string, vector []float32, limit int, now int64) ([]vectorstore.Match, error)
+}
+
+// verdictLog is the only thing the judge step can write.
+type verdictLog interface {
+	PutVerdictRecord(ctx context.Context, userID, itemID string, arrived time.Time, record []byte) error
 }
 
 type handler struct {
-	store itemStore
-	emit  func(map[string]float64, map[string]string)
+	store   itemStore
+	vectors vectorIndex
+	log     verdictLog
+	stories storycluster.Config
+	now     func() time.Time
+	emit    func(map[string]float64, map[string]string)
 }
 
-// handle returns a message to the queue when reading its Item or Cluster
-// failed. A malformed one can never succeed, so it is dropped.
+// handle returns a message to the queue when reading an Item or a Cluster, the
+// vector search or the log write failed. A malformed one can never succeed, so
+// it is dropped.
 func (h *handler) handle(ctx context.Context, event events.SQSEvent) (events.SQSEventResponse, error) {
 	response := events.SQSEventResponse{}
 	for _, record := range event.Records {
@@ -52,8 +71,8 @@ func (h *handler) handle(ctx context.Context, event events.SQSEvent) (events.SQS
 	return response, nil
 }
 
-// judge checks that the Judge is on for the Item's user and that the Item is
-// still loose, and counts why it skipped one. It judges nothing yet.
+// judge logs the Clusters near an Item, if the Judge is on for its user and the
+// Item is still loose, and otherwise counts why it didn't. It asks nothing yet.
 func (h *handler) judge(ctx context.Context, message judge.Message) error {
 	modeCtx, cancel := context.WithTimeout(ctx, modeTimeout)
 	defer cancel()
@@ -81,18 +100,26 @@ func (h *handler) judge(ctx context.Context, message judge.Message) error {
 	}
 	if cluster.StoryID != "" {
 		h.count("JudgeItemNotLoose")
+		return nil
 	}
-	return nil
+	return h.logNearby(ctx, message.User, item)
 }
 
 func (h *handler) count(name string) { h.emit(map[string]float64{name: 1}, nil) }
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
-	repository, _, err := store.FromEnv(context.Background())
+	repository, config, err := store.FromEnv(context.Background())
 	if err != nil {
 		panic(err)
 	}
-	h := &handler{store: repository, emit: observability.Emit}
+	bucket, index := strings.TrimSpace(os.Getenv("VECTOR_BUCKET")), strings.TrimSpace(os.Getenv("VECTOR_INDEX"))
+	if bucket == "" || index == "" || os.Getenv("CONTENT_BUCKET") == "" {
+		panic("VECTOR_BUCKET, VECTOR_INDEX and CONTENT_BUCKET are required")
+	}
+	h := &handler{
+		store: repository, vectors: vectorstore.NewS3(s3vectors.NewFromConfig(config), bucket, index), log: repository,
+		stories: storycluster.FromEnv(), now: time.Now, emit: observability.Emit,
+	}
 	lambda.Start(h.handle)
 }
