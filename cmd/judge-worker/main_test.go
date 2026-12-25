@@ -28,6 +28,7 @@ import (
 	vectortypes "github.com/aws/aws-sdk-go-v2/service/s3vectors/types"
 	"github.com/nuntz/sema/internal/domain"
 	"github.com/nuntz/sema/internal/dynamotest"
+	"github.com/nuntz/sema/internal/judge"
 	"github.com/nuntz/sema/internal/score"
 	"github.com/nuntz/sema/internal/store"
 	storycluster "github.com/nuntz/sema/internal/story"
@@ -37,14 +38,16 @@ import (
 // arrivedBefore is how long before the judge step runs every Item arrived.
 const arrivedBefore = 90 * time.Second
 
-// judgeWorld runs the judge step against DynamoDB Local, with the vector index
-// and the content bucket faked at their AWS clients.
+// judgeWorld runs the judge step against DynamoDB Local, with the vector
+// index, the model and the content bucket faked at their AWS clients.
 type judgeWorld struct {
 	t      *testing.T
 	db     *dynamodb.Client
 	table  string
 	store  *store.Store
 	index  *fakeIndex
+	model  *fakeModel
+	asks   *judge.Model
 	bucket *fakeBucket
 	now    time.Time
 }
@@ -89,10 +92,14 @@ func (f *fakeBucket) PutObject(_ context.Context, input *s3.PutObjectInput, _ ..
 func newJudgeWorld(t *testing.T) *judgeWorld {
 	t.Helper()
 	db, table := dynamotest.NewTable(t)
-	bucket := &fakeBucket{objects: map[string][]byte{}}
+	return newJudgeWorldOn(t, db, table)
+}
+
+func newJudgeWorldOn(t *testing.T, db *dynamodb.Client, table string) *judgeWorld {
+	bucket, model := &fakeBucket{objects: map[string][]byte{}}, &fakeModel{}
 	return &judgeWorld{
 		t: t, db: db, table: table, store: store.New(db, bucket, table, "content", ""), now: time.Now().UTC(),
-		index: &fakeIndex{distances: map[string]float32{}}, bucket: bucket,
+		index: &fakeIndex{distances: map[string]float32{}}, model: model, asks: judge.NewModel(model.config()), bucket: bucket,
 	}
 }
 
@@ -173,17 +180,28 @@ func (w *judgeWorld) links(id, externalURL string) {
 func (w *judgeWorld) put(id, externalURL string, age time.Duration, clusterID string) {
 	w.t.Helper()
 	published := w.now.Add(-age)
+	w.stores(domain.Item{
+		ItemID: id, FeedID: id, StoryID: clusterID, URL: "https://example.com/" + id, ExternalURL: externalURL, Title: id,
+		PublishedTS: domain.Timestamp(published), FetchedTS: domain.Timestamp(w.now.Add(-arrivedBefore)), TTL: domain.LiveWindowTTL(published),
+	})
+}
+
+// stores puts item in the table under its Feed, with its keys and a vector.
+func (w *judgeWorld) stores(item domain.Item) {
+	w.t.Helper()
+	published, err := time.Parse(time.RFC3339Nano, item.PublishedTS)
+	if err != nil {
+		w.t.Fatal(err)
+	}
 	if err := w.store.PutFeed(context.Background(), domain.Feed{
-		PK: domain.UserPK("user"), SK: domain.FeedSK(id), FeedID: id, URL: "https://example.com/feeds/" + id, NextFetchAt: domain.Timestamp(w.now),
+		PK: domain.UserPK("user"), SK: domain.FeedSK(item.FeedID), FeedID: item.FeedID, URL: "https://example.com/feeds/" + item.FeedID, NextFetchAt: domain.Timestamp(w.now),
 	}); err != nil {
 		w.t.Fatal(err)
 	}
-	if ok, err := w.store.PutItem(context.Background(), domain.Item{
-		PK: domain.UserPK("user"), SK: domain.ItemSK(published, id), FeedPK: domain.FeedSK(id), ItemID: id, FeedID: id, StoryID: clusterID,
-		URL: "https://example.com/" + id, ExternalURL: externalURL, Title: id, PublishedTS: domain.Timestamp(published), FetchedTS: domain.Timestamp(w.now.Add(-arrivedBefore)),
-		TTL: domain.LiveWindowTTL(published), Vector: score.EncodeVector([]float32{0.6, 0.8}),
-	}); err != nil || !ok {
-		w.t.Fatalf("put %s = %v, %v", id, ok, err)
+	item.PK, item.SK, item.FeedPK = domain.UserPK("user"), domain.ItemSK(published, item.ItemID), domain.FeedSK(item.FeedID)
+	item.Vector = score.EncodeVector([]float32{0.6, 0.8})
+	if ok, err := w.store.PutItem(context.Background(), item); err != nil || !ok {
+		w.t.Fatalf("put %s = %v, %v", item.ItemID, ok, err)
 	}
 }
 
@@ -222,27 +240,45 @@ func (w *judgeWorld) rows() map[string]map[string]types.AttributeValue {
 }
 
 // judges handles a message for itemID over items and checks what it counted
-// and whether the message goes back to the queue. Every row in the table must
-// be the same afterwards.
+// and whether the message goes back to the queue.
 func (w *judgeWorld) judges(items itemStore, user, itemID string, wantCounted map[string]float64, wantRetry bool) {
 	w.t.Helper()
-	before := w.rows()
-	counted, retried := w.handles(items, `{"user":"`+user+`","item_id":"`+itemID+`"}`)
+	counted, retried := w.runs(items, user, itemID)
 	if !maps.Equal(counted, wantCounted) {
 		w.t.Errorf("counted = %v, want %v", counted, wantCounted)
 	}
 	if retried != wantRetry {
 		w.t.Errorf("message goes back to the queue = %v, want %v", retried, wantRetry)
 	}
+}
+
+// logs handles a message for "item", which must be judged, and returns what it
+// counted.
+func (w *judgeWorld) logs() map[string]float64 {
+	w.t.Helper()
+	counted, retried := w.runs(w.store, "user", "item")
+	if counted["JudgeItemsJudged"] != 1 || retried {
+		w.t.Fatalf("counted = %v, retried = %v, want one Item judged and no retry", counted, retried)
+	}
+	return counted
+}
+
+// runs handles a message for itemID over items. Every row in the table must be
+// the same afterwards.
+func (w *judgeWorld) runs(items itemStore, user, itemID string) (map[string]float64, bool) {
+	w.t.Helper()
+	before := w.rows()
+	counted, retried := w.handles(items, `{"user":"`+user+`","item_id":"`+itemID+`"}`)
 	if after := w.rows(); !reflect.DeepEqual(after, before) {
 		w.t.Errorf("rows after the run = %v, want them unchanged from %v", after, before)
 	}
+	return counted, retried
 }
 
 func (w *judgeWorld) handles(items itemStore, body string) (map[string]float64, bool) {
 	w.t.Helper()
 	return run(w.t, &handler{
-		store: items, vectors: vectorstore.NewS3(w.index, "vectors", "items"), log: w.store,
+		store: items, vectors: vectorstore.NewS3(w.index, "vectors", "items"), model: w.asks, log: w.store,
 		stories: storycluster.Config{Threshold: 80, Window: 72 * time.Hour}, now: func() time.Time { return w.now },
 	}, body)
 }
@@ -421,12 +457,12 @@ func TestARepeatedMessageReplacesItsRecord(t *testing.T) {
 	w.has("item", 0, "")
 	w.clustered("story", 0, "a", "b")
 	w.scores(map[string]float64{"a": 70})
-	w.judges(w.store, "user", "item", map[string]float64{}, false)
+	w.logs()
 	first, _ := w.logged()
 	w.now = w.now.Add(24 * time.Hour)
 	w.clustered("nearer", 0, "c", "d")
 	w.scores(map[string]float64{"c": 75})
-	w.judges(w.store, "user", "item", map[string]float64{}, false)
+	w.logs()
 	if key, _ := w.logged(); key != first {
 		t.Errorf("key = %s, want the first record's %s", key, first)
 	}
@@ -452,7 +488,7 @@ func TestAnItemNearAClusterIsLogged(t *testing.T) {
 	w.clustered("story", time.Hour, "b", "a")
 	w.has("loose", time.Hour, "")
 	w.scores(map[string]float64{"item": 100, "a": 71.26, "b": 64.5, "loose": 77.7, "gone": 62})
-	w.judges(w.store, "user", "item", map[string]float64{}, false)
+	w.logs()
 
 	key, record := w.logged()
 	arrived := w.now.Add(-arrivedBefore)
@@ -465,16 +501,24 @@ func TestAnItemNearAClusterIsLogged(t *testing.T) {
 			entry["score"] = math.Round(entry["score"].(float64)*1000) / 1000 // The index answers in float32.
 		}
 	}
+	if questions := record["questions"].([]any); len(questions) != 5 {
+		t.Errorf("questions = %v, want 5", questions)
+	}
+	delete(record, "questions") // TestTheModelIsAskedExactlyWhatTheReplayAsked checks what they hold,
+	delete(record, "answer_ms") // and TestAnItemsQuestionsAreAllInFlightAtOnce how long they took.
 	at := domain.Timestamp(arrived)
 	want := map[string]any{
-		"judge_version": "1", "item_id": "item", "arrived_ts": at, "arrival_to_judging_ms": 90000.0,
+		"judge_version": "2", "item_id": "item", "arrived_ts": at, "arrival_to_judging_ms": 90000.0,
 		"neighbours": []any{
 			map[string]any{"item_id": "loose", "score": 77.7, "arrived_ts": at},
 			map[string]any{"item_id": "a", "score": 71.26, "arrived_ts": at},
 			map[string]any{"item_id": "b", "score": 64.5, "arrived_ts": at},
 			map[string]any{"item_id": "gone", "score": 62.0},
 		},
-		"nearby_clusters": []any{map[string]any{"cluster_id": "story", "member_ids": []any{"a", "b"}, "score": 71.26}},
+		"nearby_clusters":  []any{map[string]any{"cluster_id": "story", "member_ids": []any{"a", "b"}, "shown_ids": []any{"a", "b"}, "score": 71.26}},
+		"skipped_clusters": []any{}, "incomplete": false, "new_connection": false,
+		// The frozen prompts' hashes, from #232. If one differs, the prompt was changed: restore it.
+		"model": "amazon.nova-lite-v1:0", "prompt_hashes": map[string]any{"grade": "9751de6a625b", "news": "4e34b55a9cc6", "one_event": "d8a05fb65cc8"},
 	}
 	if !reflect.DeepEqual(record, want) {
 		t.Errorf("record = %v, want %v", record, want)
@@ -499,6 +543,11 @@ func TestWhichClustersAreNearby(t *testing.T) {
 			w.clustered("third", 0, "e", "f")
 			w.scores(map[string]float64{"a": 70.1, "b": 70.2, "c": 61, "d": 70.4, "e": 69.9, "f": 69.8})
 		}, []string{"first", "second", "third"}},
+		"in order of Cluster ID when their scores tie": {func(w *judgeWorld) {
+			w.clustered("second", 0, "a", "b")
+			w.clustered("first", 0, "c", "d")
+			w.scores(map[string]float64{"a": 70, "c": 70})
+		}, []string{"first", "second"}},
 		"within the Story window": {func(w *judgeWorld) {
 			w.clustered("inside", window-time.Minute, "a", "b")
 			w.clustered("outside", window+time.Minute, "c", "d")
@@ -536,7 +585,7 @@ func TestWhichClustersAreNearby(t *testing.T) {
 			w.on()
 			w.has("item", 0, "")
 			test.given(w)
-			w.judges(w.store, "user", "item", map[string]float64{}, false)
+			w.logs()
 			if got := w.nearby(); !slices.Equal(got, test.want) {
 				t.Errorf("nearby Clusters = %v, want %v", got, test.want)
 			}
@@ -559,7 +608,7 @@ func TestOnlyTheTwentyNearestItemsAreLookedAt(t *testing.T) {
 			if indexed {
 				w.scores(map[string]float64{"item": 100})
 			}
-			w.judges(w.store, "user", "item", map[string]float64{}, false)
+			w.logs()
 			if got := w.nearby(); !slices.Equal(got, []string{"20th"}) {
 				t.Errorf("nearby Clusters = %v, want only the one with the 20th nearest Item", got)
 			}
@@ -679,7 +728,7 @@ func TestANeighbourOnlyTheArchiveHoldsCannotBeJoined(t *testing.T) {
 	w.clustered("story", domain.Retention-48*time.Hour, "a", "b")
 	w.archived("kept", domain.Retention+12*time.Hour)
 	w.scores(map[string]float64{"kept": 90, "a": 70})
-	w.judges(w.store, "user", "item", map[string]float64{}, false)
+	w.logs()
 	if got := w.nearby(); !slices.Equal(got, []string{"story"}) {
 		t.Errorf("nearby Clusters = %v, want story", got)
 	}
@@ -715,8 +764,8 @@ func TestClustersThatMergeDuringTheRunAreLoggedOnce(t *testing.T) {
 		w.cluster("absorbed", "survivor")
 		w.cluster("survivor", "", "a", "b", "c", "d")
 	}}, `{"user":"user","item_id":"item"}`)
-	if len(counted) != 0 || retried {
-		t.Fatalf("counted = %v, retried = %v, want neither", counted, retried)
+	if counted["JudgeItemsJudged"] != 1 || retried {
+		t.Fatalf("counted = %v, retried = %v, want one Item judged and no retry", counted, retried)
 	}
 	_, record := w.logged()
 	clusters := record["nearby_clusters"].([]any)

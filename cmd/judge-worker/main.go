@@ -46,6 +46,7 @@ type verdictLog interface {
 type handler struct {
 	store   itemStore
 	vectors vectorIndex
+	model   *judge.Model
 	log     verdictLog
 	stories storycluster.Config
 	now     func() time.Time
@@ -71,8 +72,8 @@ func (h *handler) handle(ctx context.Context, event events.SQSEvent) (events.SQS
 	return response, nil
 }
 
-// judge logs the Clusters near an Item, if the Judge is on for its user and the
-// Item is still loose, and otherwise counts why it didn't. It asks nothing yet.
+// judge logs what the model answers about an Item, if the Judge is on for its user and the Item
+// is still loose, and otherwise counts why it didn't.
 func (h *handler) judge(ctx context.Context, message judge.Message) error {
 	modeCtx, cancel := context.WithTimeout(ctx, modeTimeout)
 	defer cancel()
@@ -102,7 +103,7 @@ func (h *handler) judge(ctx context.Context, message judge.Message) error {
 		h.count("JudgeItemNotLoose")
 		return nil
 	}
-	return h.logNearby(ctx, message.User, item)
+	return h.logAnswers(ctx, message.User, item)
 }
 
 func (h *handler) count(name string) { h.emit(map[string]float64{name: 1}, nil) }
@@ -118,7 +119,7 @@ func main() {
 		panic("VECTOR_BUCKET, VECTOR_INDEX and CONTENT_BUCKET are required")
 	}
 	h := &handler{
-		store: repository, vectors: vectorstore.NewS3(s3vectors.NewFromConfig(config), bucket, index), log: repository,
+		store: repository, vectors: vectorstore.NewS3(s3vectors.NewFromConfig(config), bucket, index), model: judge.NewModel(config), log: repository,
 		stories: storycluster.FromEnv(), now: time.Now, emit: observability.Emit,
 	}
 	lambda.Start(h.handle)

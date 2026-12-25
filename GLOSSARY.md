@@ -154,6 +154,10 @@ _Avoid_: Model, classifier, LLM, matcher
 A Cluster the Judge considers for a Loose Item: it has at least two live Members, and one of them is among the Item's 20 most similar Items, was published within 72 hours of it, and has a similarity of 60 or more but too low for the Item to join.
 _Avoid_: Candidate, similar Cluster, match
 
+**Shown Member**:
+A Member of a Nearby Cluster that the Judge's questions list: every live Member when there are 5 or fewer, and otherwise the oldest and the 4 newest.
+_Avoid_: Sample, representative, displayed Item
+
 **Verdict**:
 The Judge's answer for one Loose Item and one Cluster.
 _Avoid_: Decision, match, score, rating

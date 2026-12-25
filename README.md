@@ -60,8 +60,9 @@ Sema is a cloud feed reader built for triage first. A fast, keyboard-driven grid
   +--------------+
   | judge-worker |  read mode, Items and Clusters --> DynamoDB, read-only
   |              |  find the Nearby Clusters -------> S3 Vectors: items
-  |              |  log them -----------------------> S3 content, for 14 days
-  |              |  (off by default, and asks no model yet: ADR 0011)
+  |              |  ask if they cover its event ----> Bedrock Nova Lite
+  |              |  log the answers ----------------> S3 content, for 14 days
+  |              |  (off by default: ADR 0011)
   +--------------+
 
 
@@ -145,6 +146,7 @@ The first attempt runs while the user waits, so the toast reports what the Desti
   - `amazon.titan-embed-text-v2:0`
   - `amazon.titan-embed-image-v1`
   - `amazon.nova-micro-v1:0`
+  - `amazon.nova-lite-v1:0`, for the Judge
 - An SNS topic named `NotifyMe` in that account for alarms. To use another topic, set `sema:alarmTopicName`.
 - A Google OAuth web client ID.
 

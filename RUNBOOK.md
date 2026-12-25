@@ -356,12 +356,16 @@ group for the error. Per-Feed fetch failures are counted by the `fetch-outcomes`
 
 Arrival queues the ID of every new Loose Item for the judge step (the `judge-worker` Lambda), which
 reads the user's mode and discards the Item unless the mode is `log`. With the mode on, it finds the
-Nearby Clusters of each Item that is still loose and writes what it found to the Verdict log. It asks
-the model nothing yet. ADR 0011 says why it runs apart from arrival. No deploy turns it on, and
-nothing in Sema writes the mode.
+Nearby Clusters of each Item that is still loose, asks a small model on Bedrock about them, and
+writes what it found and was told to the Verdict log. The questions hold the titles, summaries and
+Sources of the Item and of the Shown Members. ADR 0011 says why it runs apart from arrival. No
+deploy turns it on, and nothing in Sema writes the mode.
 
 The Verdict log is one JSON record per Loose Item with a Nearby Cluster, in the content bucket under
-`verdicts/<user id>/<arrival date>/<item ID>.json`. Records expire after 14 days.
+`verdicts/<user id>/<arrival date>/<item ID>.json`. Records expire after 14 days. Each holds the
+exact text of every question, its answer and how long it took. A question that failed, or had no
+answer after 10 seconds, isn't asked again: its answer is `null`, its `error` says why, and the
+record is marked `incomplete`.
 
 The mode is one row per user. List the user IDs, then set the one to change; the later commands use
 it:
@@ -387,8 +391,9 @@ aws iam list-role-policies --role-name "$role" --query PolicyNames --output text
 ```
 
 The first list must be empty. In the policies, `dynamodb:GetItem` and `dynamodb:BatchGetItem` must be
-the only `dynamodb:` actions, `s3:PutObject` under `verdicts/` the only `s3:` one, and no action may
-contain a `*`.
+the only `dynamodb:` actions, `s3:PutObject` under `verdicts/` the only `s3:` one,
+`bedrock:InvokeModel` on `amazon.nova-lite-v1:0` the only `bedrock:` one, and no action may contain
+a `*`.
 
 **Turn it on** for that user. It takes effect with the next Item:
 
@@ -426,6 +431,12 @@ Cluster, or a neighbour was close enough for it to join. The judge step logs bot
 last kind. Either the two arrived too close together to find each other, or arrival logged
 `story assignment failed` for one. "Items queued for the Judge" shows the Items that failed to queue,
 which are never judged, and how long queueing held up arrival after the vector write.
+
+"Items the Judge judged" covers the Items with a record: how many are incomplete, how many opened a
+new connection to the model, and the answer time, from the first question sent to the last answer.
+It also counts the questions, the answers that couldn't be read, and the Clusters skipped because
+asking about them would have passed 60 questions for one Item. The judge step logs why each
+unanswered question failed.
 
 The `judge-dlq-alarm` means the judge step failed three times on an Item, usually because it
 couldn't read the table, search the vectors or write the record; its log says why. Arrival is

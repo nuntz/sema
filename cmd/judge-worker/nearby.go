@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -21,16 +20,6 @@ import (
 // highest is just under the threshold for joining.
 const nearbyFloor = 60
 
-// record is what the Verdict log holds for one Item. Scores are unrounded.
-type record struct {
-	JudgeVersion       string          `json:"judge_version"`
-	ItemID             string          `json:"item_id"`
-	ArrivedTS          string          `json:"arrived_ts"`
-	ArrivalToJudgingMS int64           `json:"arrival_to_judging_ms"`
-	Neighbours         []neighbour     `json:"neighbours"`
-	NearbyClusters     []nearbyCluster `json:"nearby_clusters"`
-}
-
 type neighbour struct {
 	ItemID string  `json:"item_id"`
 	Score  float64 `json:"score"`
@@ -41,21 +30,19 @@ type neighbour struct {
 type nearbyCluster struct {
 	ClusterID string   `json:"cluster_id"`
 	MemberIDs []string `json:"member_ids"` // the live ones
+	ShownIDs  []string `json:"shown_ids"`  // the ones its questions list, oldest first
 	Score     float64  `json:"score"`      // of its nearest Member that makes it nearby
+
+	members []domain.Item
 }
 
-// logNearby finds the Clusters near item and writes a record of them. It
-// writes none when item turns out to be in a Cluster, is close enough to join
-// one by itself, or has none nearby, and counts which.
-func (h *handler) logNearby(ctx context.Context, userID string, item domain.Item) error {
-	arrived, err := time.Parse(time.RFC3339Nano, item.FetchedTS)
-	if err != nil {
-		return fmt.Errorf("read arrival time: %w", err)
-	}
-	now := h.now()
+// findNearby returns the Items nearest to item, and the Clusters near it,
+// highest score first. It returns no Clusters when item turns out to be in one,
+// is close enough to join one by itself, or has none nearby, and counts which.
+func (h *handler) findNearby(ctx context.Context, userID string, item domain.Item, now time.Time) ([]neighbour, []nearbyCluster, error) {
 	matches, err := h.nearest(ctx, userID, item, now)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	items := map[string]domain.Item{}
 	ids := make([]string, 0, len(matches))
@@ -63,7 +50,7 @@ func (h *handler) logNearby(ctx context.Context, userID string, item domain.Item
 		ids = append(ids, match.Key)
 	}
 	if err := h.resolve(ctx, userID, ids, items); err != nil {
-		return err
+		return nil, nil, err
 	}
 	live := slices.DeleteFunc(slices.Clone(matches), func(match vectorstore.Match) bool {
 		candidate, ok := items[match.Key]
@@ -73,12 +60,12 @@ func (h *handler) logNearby(ctx context.Context, userID string, item domain.Item
 	for _, match := range live {
 		cluster, err := h.store.ItemCluster(ctx, userID, items[match.Key])
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		// Arrival can fail after adding item to a Cluster, and item then names none.
 		if slices.Contains(cluster.MemberIDs, item.ItemID) {
 			h.count("JudgeItemNotLoose")
-			return nil
+			return nil, nil, nil
 		}
 		clusters[match.Key] = cluster
 		// A merge between two of these reads shows in the later one, which then
@@ -93,7 +80,7 @@ func (h *handler) logNearby(ctx context.Context, userID string, item domain.Item
 		if storycluster.Qualifies(items[match.Key], item, match.Similarity, h.stories) {
 			slog.InfoContext(ctx, "a Loose Item is close enough to a neighbour to join it", "user", userID, "item_id", item.ItemID, "neighbour_id", match.Key)
 			h.count("JudgeCloseEnoughToJoin")
-			return nil
+			return nil, nil, nil
 		}
 	}
 	nearby := []nearbyCluster{}
@@ -105,35 +92,39 @@ func (h *handler) logNearby(ctx context.Context, userID string, item domain.Item
 		}
 		seen[cluster.StoryID] = true
 		if err := h.resolve(ctx, userID, cluster.MemberIDs, items); err != nil {
-			return err
+			return nil, nil, err
 		}
 		members := storycluster.LiveMembers(cluster, items, now.Unix())
 		if len(members) < 2 {
 			continue
 		}
-		memberIDs := make([]string, 0, len(members))
-		for _, member := range members {
-			memberIDs = append(memberIDs, member.ItemID)
-		}
+		memberIDs := itemIDs(members)
 		slices.Sort(memberIDs)
-		nearby = append(nearby, nearbyCluster{ClusterID: cluster.StoryID, MemberIDs: memberIDs, Score: match.UnroundedSimilarity})
+		nearby = append(nearby, nearbyCluster{
+			ClusterID: cluster.StoryID, MemberIDs: memberIDs, ShownIDs: itemIDs(judge.Shown(members)), Score: match.UnroundedSimilarity, members: members,
+		})
 	}
 	if len(nearby) == 0 {
 		h.count("JudgeNoNearbyCluster")
-		return nil
+		return nil, nil, nil
 	}
 	neighbours := make([]neighbour, 0, len(matches))
 	for _, match := range matches {
 		neighbours = append(neighbours, neighbour{ItemID: match.Key, Score: match.UnroundedSimilarity, ArrivedTS: items[match.Key].FetchedTS})
 	}
-	encoded, err := json.Marshal(record{
-		JudgeVersion: judge.Version, ItemID: item.ItemID, ArrivedTS: item.FetchedTS, ArrivalToJudgingMS: now.Sub(arrived).Milliseconds(),
-		Neighbours: neighbours, NearbyClusters: nearby,
+	// Exact ties go by Cluster ID, as in the replay.
+	slices.SortStableFunc(nearby, func(a, b nearbyCluster) int {
+		return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(a.ClusterID, b.ClusterID))
 	})
-	if err != nil {
-		return err
+	return neighbours, nearby, nil
+}
+
+func itemIDs(items []domain.Item) []string {
+	ids := make([]string, 0, len(items))
+	for _, item := range items {
+		ids = append(ids, item.ItemID)
 	}
-	return h.log.PutVerdictRecord(ctx, userID, item.ItemID, arrived, encoded)
+	return ids
 }
 
 // nearest returns the Items nearest to item, nearest first. It asks for one

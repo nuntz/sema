@@ -259,7 +259,7 @@ func program(ctx *pulumi.Context, assets programAssets) error {
 	if err := deliveryQueuePolicies(ctx, apiRole, deliveryRole, deliveriesQueue.Arn); err != nil {
 		return err
 	}
-	judgeRole, err := lambdaRole(ctx, "judge-worker", boundaryARN, table.Arn, contentBucket.Arn, feedsQueue.Arn, itemsQueue.Arn, vectorIndex.IndexArn, imageVectorIndex.IndexArn, "")
+	judgeRole, err := lambdaRole(ctx, "judge-worker", boundaryARN, table.Arn, contentBucket.Arn, feedsQueue.Arn, itemsQueue.Arn, vectorIndex.IndexArn, imageVectorIndex.IndexArn, judgeModel)
 	if err != nil {
 		return err
 	}
@@ -792,6 +792,9 @@ const (
 	judgeQueueVisibilitySeconds    = 60
 	// Lambda's minimum for a queue's maximum concurrency.
 	judgeMaximumConcurrency = 2
+	// The model the judge step names in code (internal/judge), so it isn't a
+	// setting. This module can't import that package.
+	judgeModel = "amazon.nova-lite-v1:0"
 )
 
 // judgeQueueEventSourceMappingArgs gives the judge step one Item per invocation.
@@ -1304,7 +1307,7 @@ func dashboardBody(resources dashboardResources) (string, error) {
 	)
 
 	// Judge fields stay out of ExtractedMetrics, which is full, so these charts
-	// read the logs. Every count is of Items.
+	// read the logs. Unless its name says otherwise, a count is of Items.
 	grid.row(6,
 		logsInsights(region, "Items queued for the Judge", fmt.Sprintf(
 			"SOURCE '/aws/lambda/%s' | filter ispresent(JudgeExtraWaitMs) | stats sum(JudgeItemsEnqueued) as queued, sum(JudgeEnqueueFailed) as failed, pct(JudgeExtraWaitMs, 95) as extra_arrival_wait_p95_ms by bin(1h)",
@@ -1312,6 +1315,12 @@ func dashboardBody(resources dashboardResources) (string, error) {
 		)),
 		logsInsights(region, "Items the Judge skipped", fmt.Sprintf(
 			"SOURCE '/aws/lambda/%s' | stats sum(JudgeModeOff) as mode_off, sum(JudgeModeUnreadable) as mode_unreadable, sum(JudgeItemGone) as gone, sum(JudgeItemNotLoose) as no_longer_loose, sum(JudgeNoNearbyCluster) as no_nearby_cluster, sum(JudgeCloseEnoughToJoin) as close_enough_to_join by bin(1h)",
+			resources.functions.judgeWorker,
+		)),
+	)
+	grid.row(6,
+		logsInsights(region, "Items the Judge judged", fmt.Sprintf(
+			"SOURCE '/aws/lambda/%s' | filter ispresent(JudgeItemsJudged) | stats sum(JudgeItemsJudged) as judged, sum(JudgeItemsIncomplete) as incomplete, sum(JudgeNewConnection) as on_a_new_connection, pct(JudgeAnswerMs, 95) as answer_time_p95_ms, sum(JudgeQuestions) as questions, sum(JudgeAnswersUnreadable) as unreadable_answers, sum(JudgeClustersSkipped) as skipped_clusters by bin(1h)",
 			resources.functions.judgeWorker,
 		)),
 	)

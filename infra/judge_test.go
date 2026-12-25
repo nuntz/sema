@@ -128,6 +128,24 @@ func TestTheJudgeStepSearchesOnlyTheTextIndex(t *testing.T) {
 	}
 }
 
+func TestTheJudgeStepCallsOnlyItsModel(t *testing.T) {
+	mocks := runStack(t)
+	models := "arn:aws:bedrock:us-east-1::foundation-model/"
+	actions := []string{"bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream", "bedrock:CreateModelInvocationJob"}
+	// The model the replays used, frozen in #232; internal/judge names it too.
+	if got := mocks.allowed(t, "judge-worker-role", models+"amazon.nova-lite-v1:0", actions...); !slices.Equal(got, actions[:1]) {
+		t.Errorf("actions on the Judge's model = %v, want %v", got, actions[:1])
+	}
+	for _, other := range []string{
+		models + "amazon.nova-micro-v1:0", models + "amazon.nova-lite-v2:0", models + "amazon.nova-lite-v1:0:300k", models + "amazon.titan-embed-text-v2:0",
+		"arn:aws:bedrock:us-east-1:" + mockAccount + ":inference-profile/us.amazon.nova-lite-v1:0",
+	} {
+		if got := mocks.allowed(t, "judge-worker-role", other, actions...); len(got) != 0 {
+			t.Errorf("the judge role may %v on %s", got, other)
+		}
+	}
+}
+
 func TestTheVerdictLogExpiresAndTheArchiveNever(t *testing.T) {
 	rules := runStack(t).named(t, "aws:s3/bucketLifecycleConfigurationV2:BucketLifecycleConfigurationV2", "content-lifecycle").inputs["rules"].ArrayValue()
 	days := map[string]float64{}
