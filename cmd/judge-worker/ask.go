@@ -45,6 +45,8 @@ type record struct {
 	Model           string                `json:"model"`
 	PromptHashes    map[judge.Kind]string `json:"prompt_hashes"`
 	Questions       []question            `json:"questions"`
+	// Decisions is what each Rule would decide, by its name. Nothing acts on it.
+	Decisions map[string]decision `json:"decisions,omitempty"`
 	// Incomplete is whether any question failed or went unanswered.
 	Incomplete bool `json:"incomplete"`
 	// AnswerMS runs from the first question sent to the last answer. It is
@@ -55,7 +57,7 @@ type record struct {
 }
 
 // logAnswers asks the model about the Clusters near item, and writes a record
-// of them and its answers. With no Cluster to ask about it writes nothing.
+// of them, its answers and what each Rule would decide. With no Cluster to ask about it writes nothing.
 func (h *handler) logAnswers(ctx context.Context, userID string, item domain.Item) error {
 	arrived, err := time.Parse(time.RFC3339Nano, item.FetchedTS)
 	if err != nil {
@@ -73,6 +75,7 @@ func (h *handler) logAnswers(ctx context.Context, userID string, item domain.Ite
 		Model: judge.ModelID, PromptHashes: judge.PromptHashes(), Questions: toAsk,
 	}
 	answers.ask(ctx, h.model)
+	answers.decide()
 	encoded, err := json.Marshal(answers)
 	if err != nil {
 		return err

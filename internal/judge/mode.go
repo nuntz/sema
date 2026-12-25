@@ -6,5 +6,5 @@ const ModeLog = "log"
 
 // Version is logged with every record. Raise it with any change to what is
 // asked, what is decided, or which Clusters are found, so that records made
-// under different rules are never compared as one.
-const Version = "2"
+// differently are never compared as one.
+const Version = "3"

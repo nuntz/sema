@@ -162,8 +162,12 @@ _Avoid_: Sample, representative, displayed Item
 The Judge's answer for one Loose Item and one Cluster.
 _Avoid_: Decision, match, score, rating
 
+**Rule**:
+One of the three ways being compared, A, B and C, to decide from an Item's Verdicts which Cluster it would join, if any. Each decision is only logged.
+_Avoid_: Policy, mode, strategy
+
 **Verdict log**:
-The records of what the Judge found and answered, one for each Loose Item with a Nearby Cluster, kept for 14 days. Nothing in Sema reads them.
+The records of what the Judge found and answered and what each Rule would decide, one for each Loose Item with a Nearby Cluster, kept for 14 days. Nothing in Sema reads them.
 _Avoid_: Judge log, history, audit log
 
 **Story**:

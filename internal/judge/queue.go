@@ -1,6 +1,7 @@
 // Package judge has the queue between arrival and the judge step, the questions
-// the step asks, and the model that answers them. The step runs after arrival
-// and can't change a Cluster (ADR 0011).
+// the step asks, the model that answers them, and the Rules that would decide
+// from the answers. The step runs after arrival and can't change a Cluster
+// (ADR 0011).
 package judge
 
 import (

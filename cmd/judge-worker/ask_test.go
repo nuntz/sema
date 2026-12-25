@@ -137,18 +137,21 @@ type replayCase struct {
 	Questions []struct{ Kind, Item, Cluster, Text, Answer string }
 }
 
-func replayCases(t *testing.T) []replayCase {
+func replayCases(t *testing.T) []replayCase { return fixture[replayCase](t, "cases.json") }
+
+// fixture reads a file made from the replay code: a list with an entry per case.
+func fixture[T any](t *testing.T, name string) []T {
 	t.Helper()
-	encoded, err := os.ReadFile(filepath.Join("..", "..", "internal", "judge", "testdata", "replay", "cases.json"))
+	encoded, err := os.ReadFile(filepath.Join("..", "..", "internal", "judge", "testdata", "replay", name))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var cases []replayCase
+	var cases []T
 	if err := json.Unmarshal(encoded, &cases); err != nil {
 		t.Fatal(err)
 	}
 	if len(cases) == 0 {
-		t.Fatal("the fixture has no cases")
+		t.Fatalf("%s has no cases", name)
 	}
 	return cases
 }
@@ -249,6 +252,111 @@ func TestTheModelIsAskedExactlyWhatTheReplayAsked(t *testing.T) {
 	}
 }
 
+// verdict is what a record holds of the answers about one Cluster. A field is
+// nil when the record doesn't have it.
+type verdict struct {
+	Cluster    string
+	NewsOK     *bool    `json:"news_ok"`
+	OneEventOK *bool    `json:"one_event_ok"`
+	Grade      *string  `json:"grade"`
+	GapHours   *float64 `json:"gap_hours"`
+}
+
+// ruling is what one rule would decide. Chosen is nil when it accepts nothing.
+type ruling struct {
+	Chosen       *string
+	AlsoAccepted []string `json:"also_accepted"`
+}
+
+// replayDecisions is what the replay code decides in one case of the fixture.
+// If the step disagrees, the step is wrong: never edit the file (#233).
+type replayDecisions struct {
+	Name     string
+	Clusters []verdict
+	A, B, C  ruling
+}
+
+// decided returns the one record's Verdicts, in order, and each rule's
+// decision, which is nil when the record has none.
+func (w *judgeWorld) decided() ([]verdict, map[string]ruling) {
+	w.t.Helper()
+	w.logged()
+	var record struct {
+		Nearby []struct {
+			ID string `json:"cluster_id"`
+			verdict
+		} `json:"nearby_clusters"`
+		Decisions map[string]ruling
+	}
+	for _, body := range w.bucket.objects {
+		if err := json.Unmarshal(body, &record); err != nil {
+			w.t.Fatal(err)
+		}
+	}
+	verdicts := []verdict{}
+	for _, cluster := range record.Nearby {
+		cluster.Cluster = cluster.ID
+		verdicts = append(verdicts, cluster.verdict)
+	}
+	return verdicts, record.Decisions
+}
+
+// shows is value as JSON, for a failure message.
+func shows(value any) string {
+	encoded, _ := json.Marshal(value)
+	return string(encoded)
+}
+
+// wantEveryRuleToChoose checks that A, B and C all choose chosen and also
+// accept the others.
+func (w *judgeWorld) wantEveryRuleToChoose(rulings map[string]ruling, chosen string, others ...string) {
+	w.t.Helper()
+	same := ruling{Chosen: &chosen, AlsoAccepted: append([]string{}, others...)}
+	if want := map[string]ruling{"A": same, "B": same, "C": same}; !reflect.DeepEqual(rulings, want) {
+		w.t.Errorf("decisions = %s, want %s", shows(rulings), shows(want))
+	}
+}
+
+func TestAVerdictEveryRuleAcceptsChangesNoRow(t *testing.T) {
+	w := newJudgeWorld(t)
+	w.oneNearby()
+	w.logs() // This fails if any Cluster or Item row differs after the run.
+	_, rulings := w.decided()
+	w.wantEveryRuleToChoose(rulings, "story")
+}
+
+func TestEachRuleDecidesWhatTheReplayDecided(t *testing.T) {
+	cases, decisions := replayCases(t), fixture[replayDecisions](t, "decisions.json")
+	if len(cases) != len(decisions) {
+		t.Fatalf("%d cases have %d expected decisions", len(cases), len(decisions))
+	}
+	for index, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			want := decisions[index]
+			if want.Name != c.Name {
+				t.Fatalf("the expected decisions are for %s", want.Name)
+			}
+			w := newJudgeWorld(t)
+			w.on()
+			w.replays(c)
+			if _, retried := w.runs(w.store, "user", c.Item); retried {
+				t.Fatal("the message goes back to the queue")
+			}
+			if len(want.Clusters) == 0 { // With no Nearby Cluster there is nothing to decide.
+				w.wantNoRecord()
+				return
+			}
+			verdicts, rulings := w.decided()
+			if !reflect.DeepEqual(verdicts, want.Clusters) {
+				t.Errorf("Verdicts = %s, want %s", shows(verdicts), shows(want.Clusters))
+			}
+			if want := map[string]ruling{"A": want.A, "B": want.B, "C": want.C}; !reflect.DeepEqual(rulings, want) {
+				t.Errorf("decisions = %s, want %s", shows(rulings), shows(want))
+			}
+		})
+	}
+}
+
 // texts reads a JSON list of strings.
 func texts(list any) []string {
 	values := []string{}
@@ -316,6 +424,9 @@ func TestOnlyLiveMembersAreShown(t *testing.T) {
 	_, record := w.logged()
 	if got := texts(record["nearby_clusters"].([]any)[0].(map[string]any)["shown_ids"]); !slices.Equal(got, []string{"a", "c", "d", "e", "f"}) {
 		t.Errorf("shown = %v, want the oldest live Member and the 4 newest", got)
+	}
+	if verdicts, _ := w.decided(); *verdicts[0].GapHours != 5 {
+		t.Errorf("gap = %v hours, want 5, from the oldest live Member", *verdicts[0].GapHours)
 	}
 	if grade := w.question("grade", "story")["text"].(string); !strings.Contains(grade, "\nItems: 6. ") {
 		t.Errorf("grade question = %s, want it to count the 6 live Members", grade)
@@ -392,6 +503,13 @@ func TestAnItemGetsAtMostSixtyQuestions(t *testing.T) {
 				w.question("one_event", id)
 				w.question("grade", id)
 			}
+			verdicts, rulings := w.decided()
+			for _, verdict := range verdicts[test.asked:] {
+				if verdict.NewsOK != nil || verdict.OneEventOK != nil || verdict.Grade != nil {
+					t.Errorf("Verdict = %s, want no check or grade for a skipped Cluster", shows(verdict))
+				}
+			}
+			w.wantEveryRuleToChoose(rulings, clusters[0], clusters[1:test.asked]...)
 		})
 	}
 }
@@ -439,6 +557,8 @@ func TestAnItemsQuestionsAreAllInFlightAtOnce(t *testing.T) {
 		if record["answer_ms"] != 9000.0 || record["incomplete"] != false {
 			t.Errorf("answer time = %v, incomplete = %v, want 9000 and complete", record["answer_ms"], record["incomplete"])
 		}
+		_, rulings := w.decided()
+		w.wantEveryRuleToChoose(rulings, "story", w.nearby()[1:]...)
 		if got := w.question("news", "a"); got["took_ms"] != 3000.0 || got["answer"] != "NEWS" {
 			t.Errorf("news question = %v, want NEWS after 3000 ms", got)
 		}
@@ -449,7 +569,7 @@ func TestAnItemsQuestionsAreAllInFlightAtOnce(t *testing.T) {
 }
 
 // wantIncomplete checks that only the question of kind about id has no answer,
-// that it was counted, and that nothing was asked twice.
+// that it was counted, that nothing was asked twice, and that no rule decides.
 func (w *judgeWorld) wantIncomplete(counted map[string]float64, kind, id string) {
 	w.t.Helper()
 	if counted["JudgeItemsIncomplete"] != 1 || counted["JudgeAnswersUnreadable"] != 0 {
@@ -471,6 +591,23 @@ func (w *judgeWorld) wantIncomplete(counted map[string]float64, kind, id string)
 		if question["text"] != failed["text"] && (question["answer"] != joins(question["text"].(string)) || question["error"] != nil) {
 			w.t.Errorf("question = %v, want its answer kept", question)
 		}
+	}
+	yes, same, gap := true, "SAME_REPORT", 0.0
+	want := verdict{Cluster: "story", NewsOK: &yes, OneEventOK: &yes, Grade: &same, GapHours: &gap}
+	switch kind { // What rests on the failed question is left out.
+	case "news":
+		want.NewsOK = nil
+	case "one_event":
+		want.OneEventOK = nil
+	case "grade":
+		want.Grade = nil
+	}
+	verdicts, _ := w.decided()
+	if !reflect.DeepEqual(verdicts, []verdict{want}) {
+		w.t.Errorf("Verdicts = %s, want %s", shows(verdicts), shows(want))
+	}
+	if decisions, ok := record["decisions"]; ok {
+		w.t.Errorf("decisions = %v, want none", decisions)
 	}
 }
 
@@ -519,6 +656,17 @@ func TestAQuestionThatFailsIsNotRetriedAndCostsOnlyItsAnswer(t *testing.T) {
 			w.wantIncomplete(w.logs(), "news", "b")
 		})
 	}
+	t.Run("a grade question", func(t *testing.T) {
+		w := newJudgeWorld(t)
+		w.oneNearby()
+		w.model.replies = func(_ *http.Request, question string) *http.Response {
+			if strings.HasPrefix(question, "You group news") {
+				return responds(http.StatusTooManyRequests, `{"message":"slow down"}`)
+			}
+			return nil
+		}
+		w.wantIncomplete(w.logs(), "grade", "story")
+	})
 	t.Run("every question", func(t *testing.T) {
 		w := newJudgeWorld(t)
 		w.oneNearby()
@@ -529,6 +677,9 @@ func TestAQuestionThatFailsIsNotRetriedAndCostsOnlyItsAnswer(t *testing.T) {
 		_, record := w.logged()
 		if _, ok := record["answer_ms"]; ok || record["incomplete"] != true {
 			t.Errorf("record = %v, want it incomplete with no answer time", record)
+		}
+		if _, rulings := w.decided(); rulings != nil {
+			t.Errorf("decisions = %s, want none", shows(rulings))
 		}
 		if _, ok := counted["JudgeAnswerMs"]; ok {
 			t.Errorf("counted = %v, want no answer time", counted)

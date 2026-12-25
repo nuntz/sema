@@ -32,8 +32,16 @@ type nearbyCluster struct {
 	MemberIDs []string `json:"member_ids"` // the live ones
 	ShownIDs  []string `json:"shown_ids"`  // the ones its questions list, oldest first
 	Score     float64  `json:"score"`      // of its nearest Member that makes it nearby
+	// GapHours runs from the publication of the oldest live Member to the Item's.
+	GapHours float64 `json:"gap_hours"`
+	// The checks and the grade are absent when a question behind them went
+	// unanswered, or wasn't asked because the Cluster was skipped.
+	NewsOK     *bool  `json:"news_ok,omitempty"`
+	OneEventOK *bool  `json:"one_event_ok,omitempty"`
+	Grade      string `json:"grade,omitempty"` // also absent when its answer can't be read
 
 	members []domain.Item
+	gap     time.Duration
 }
 
 // findNearby returns the Items nearest to item, and the Clusters near it,
@@ -100,8 +108,10 @@ func (h *handler) findNearby(ctx context.Context, userID string, item domain.Ite
 		}
 		memberIDs := itemIDs(members)
 		slices.Sort(memberIDs)
+		gap := judge.Gap(item, members)
 		nearby = append(nearby, nearbyCluster{
-			ClusterID: cluster.StoryID, MemberIDs: memberIDs, ShownIDs: itemIDs(judge.Shown(members)), Score: match.UnroundedSimilarity, members: members,
+			ClusterID: cluster.StoryID, MemberIDs: memberIDs, ShownIDs: itemIDs(judge.Shown(members)), Score: match.UnroundedSimilarity,
+			GapHours: gap.Hours(), members: members, gap: gap,
 		})
 	}
 	if len(nearby) == 0 {

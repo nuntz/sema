@@ -367,6 +367,15 @@ exact text of every question, its answer and how long it took. A question that f
 answer after 10 seconds, isn't asked again: its answer is `null`, its `error` says why, and the
 record is marked `incomplete`.
 
+For each Nearby Cluster, `news_ok` and `one_event_ok` say whether the two checks passed, `grade` is
+how the Item relates to it, and `gap_hours` runs from the publication of its oldest live Member to
+the Item's. A check or grade is absent when a question behind it wasn't answered, or wasn't asked
+because the Cluster is in `skipped_clusters`, and `grade` also when its answer couldn't be read.
+`decisions` holds what Rules A, B and C would each decide: the Cluster `chosen`, or `null`, and any
+`also_accepted`. All three need both checks to pass and accept SAME_REPORT; A also accepts
+FOLLOW_UP, and C does when the gap is under 24 hours. An incomplete record has no `decisions`.
+Nothing acts on them, and no setting picks a Rule.
+
 The mode is one row per user. List the user IDs, then set the one to change; the later commands use
 it:
 

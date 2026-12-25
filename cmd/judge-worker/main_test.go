@@ -508,14 +508,22 @@ func TestAnItemNearAClusterIsLogged(t *testing.T) {
 	delete(record, "answer_ms") // and TestAnItemsQuestionsAreAllInFlightAtOnce how long they took.
 	at := domain.Timestamp(arrived)
 	want := map[string]any{
-		"judge_version": "2", "item_id": "item", "arrived_ts": at, "arrival_to_judging_ms": 90000.0,
+		"judge_version": "3", "item_id": "item", "arrived_ts": at, "arrival_to_judging_ms": 90000.0,
 		"neighbours": []any{
 			map[string]any{"item_id": "loose", "score": 77.7, "arrived_ts": at},
 			map[string]any{"item_id": "a", "score": 71.26, "arrived_ts": at},
 			map[string]any{"item_id": "b", "score": 64.5, "arrived_ts": at},
 			map[string]any{"item_id": "gone", "score": 62.0},
 		},
-		"nearby_clusters":  []any{map[string]any{"cluster_id": "story", "member_ids": []any{"a", "b"}, "shown_ids": []any{"a", "b"}, "score": 71.26}},
+		"nearby_clusters": []any{map[string]any{
+			"cluster_id": "story", "member_ids": []any{"a", "b"}, "shown_ids": []any{"a", "b"}, "score": 71.26,
+			"gap_hours": 1.0, "news_ok": true, "one_event_ok": true, "grade": "SAME_REPORT",
+		}},
+		"decisions": map[string]any{
+			"A": map[string]any{"chosen": "story", "also_accepted": []any{}},
+			"B": map[string]any{"chosen": "story", "also_accepted": []any{}},
+			"C": map[string]any{"chosen": "story", "also_accepted": []any{}},
+		},
 		"skipped_clusters": []any{}, "incomplete": false, "new_connection": false,
 		// The frozen prompts' hashes, from #232. If one differs, the prompt was changed: restore it.
 		"model": "amazon.nova-lite-v1:0", "prompt_hashes": map[string]any{"grade": "9751de6a625b", "news": "4e34b55a9cc6", "one_event": "d8a05fb65cc8"},
