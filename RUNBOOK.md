@@ -498,9 +498,15 @@ hearted items available in the live window; unheart restores or removes the iden
 Unhearting clears the identity after the live window has expired; within that
 window, it restores the expiring live identity. Neither keeps a republished item
 out of the grid: a never-expiring `KNOWN#<item-id>` marker does that for every
-item, hearted or not, and unhearting leaves it in place (ADR 0008). The feed
-worker skips most republishes; one that reaches the item worker counts as
-`ItemsDeduped`.
+item, hearted or not, and unhearting leaves it in place (ADR 0008). A
+never-expiring `KNOWNLINK#<hash>` marker does the same for each link a Feed has
+served, so an article sent again under a new entry ID stays out too. The feed
+worker skips most republishes, and the `republished-by-link` saved query counts
+those it matched by link, per Feed. Many distinct entries from one Feed can mean
+that it re-sends articles under new entry IDs, or that it gives different
+entries one link; the `url` field of the feed worker's `republished entry
+skipped by its link` log lines tells the two apart. A republish that reaches the
+item worker counts as `ItemsDeduped`.
 
 ```sh
 make deploy STACK=prod

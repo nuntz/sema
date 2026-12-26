@@ -17,6 +17,7 @@ import (
 	"github.com/nuntz/sema/internal/connector"
 	"github.com/nuntz/sema/internal/domain"
 	"github.com/nuntz/sema/internal/httpx"
+	"github.com/nuntz/sema/internal/store"
 )
 
 type fakeFeedStore struct {
@@ -26,6 +27,7 @@ type fakeFeedStore struct {
 	putErr   error
 	putFeeds []domain.Feed
 	known    map[string]bool
+	links    map[string]bool
 }
 
 func (f *fakeFeedStore) Feed(_ context.Context, _, feedID string) (domain.Feed, error) {
@@ -47,10 +49,16 @@ func (f *fakeFeedStore) PutFeed(_ context.Context, feed domain.Feed) error {
 	return f.putErr
 }
 
-func (f *fakeFeedStore) ItemKnown(_ context.Context, _, itemID string) (bool, error) {
+func (f *fakeFeedStore) ItemKnown(_ context.Context, _, _, itemID, link string) (store.Known, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.known[itemID], nil
+	switch {
+	case f.known[itemID]:
+		return store.KnownByID, nil
+	case f.links[link]:
+		return store.KnownByLink, nil
+	}
+	return store.NotKnown, nil
 }
 
 func (*fakeFeedStore) PutContent(context.Context, string, string, []byte) error {

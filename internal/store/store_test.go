@@ -773,8 +773,8 @@ func TestItemKnownFallsBackToLiveIdentity(t *testing.T) {
 			"ttl": &types.AttributeValueMemberN{Value: strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10)},
 		}}, nil
 	})
-	known, err := New(db, nil, "table", "", "").ItemKnown(context.Background(), "user", "same")
-	if err != nil || !known {
+	known, err := New(db, nil, "table", "", "").ItemKnown(context.Background(), "user", "feed", "same", "")
+	if err != nil || known != KnownByID {
 		t.Fatalf("ItemKnown = %v, %v", known, err)
 	}
 }
@@ -794,8 +794,8 @@ func TestItemKnownMakesNoWrites(t *testing.T) {
 		}
 		return &dynamodb.GetItemOutput{Item: identity}, nil
 	})
-	known, err := New(db, nil, "table", "", "").ItemKnown(context.Background(), "user", "live")
-	if err != nil || !known {
+	known, err := New(db, nil, "table", "", "").ItemKnown(context.Background(), "user", "feed", "live", "")
+	if err != nil || known != KnownByID {
 		t.Fatalf("a live Item without a known marker must stay known: ItemKnown = %v, %v", known, err)
 	}
 }
@@ -820,8 +820,8 @@ func TestItemKnownTreatsKeptIdentityAsKnown(t *testing.T) {
 		}
 		return &dynamodb.GetItemOutput{Item: identity}, nil
 	})
-	known, err := New(db, nil, "table", "", "").ItemKnown(context.Background(), "user", "hearted")
-	if err != nil || !known {
+	known, err := New(db, nil, "table", "", "").ItemKnown(context.Background(), "user", "feed", "hearted", "")
+	if err != nil || known != KnownByID {
 		t.Fatalf("a Kept Item must stay known: ItemKnown = %v, %v", known, err)
 	}
 }
@@ -2433,6 +2433,49 @@ func TestBodyHistoryRefreshesAfterConcurrentItem(t *testing.T) {
 	written, err := New(db, nil, "table", "", "").PutItem(context.Background(), item)
 	if err != nil || !written || calls != 2 {
 		t.Fatalf("written=%v calls=%d err=%v", written, calls, err)
+	}
+}
+
+func TestStaleBodyHistoryRetriesUnlessTheItemIsKnown(t *testing.T) {
+	const link = "https://example.com/article"
+	for _, test := range []struct {
+		name, link string
+		reasons    []string
+		wantWrites int
+	}{
+		{"with a link", link, []string{"None", "None", "None", "ConditionalCheckFailed", "None", "None"}, 2},
+		{"without a link", "", []string{"None", "None", "None", "ConditionalCheckFailed", "None"}, 2},
+		{"known link", link, []string{"None", "None", "None", "ConditionalCheckFailed", "None", "ConditionalCheckFailed"}, 1},
+		{"known Item", link, []string{"None", "None", "None", "ConditionalCheckFailed", "ConditionalCheckFailed", "None"}, 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			writes := 0
+			db := &fakeDynamoDB{
+				getItem: func(*dynamodb.GetItemInput) (*dynamodb.GetItemOutput, error) {
+					row, _ := attributevalue.MarshalMap(domain.Feed{PK: "U#user", FeedID: "feed", BodyOutcomes: "10"})
+					return &dynamodb.GetItemOutput{Item: row}, nil
+				},
+				transactWrite: func(input *dynamodb.TransactWriteItemsInput) (*dynamodb.TransactWriteItemsOutput, error) {
+					writes++
+					// DynamoDB gives one reason per write it was sent.
+					if len(input.TransactItems) != len(test.reasons) {
+						t.Fatalf("sent %d writes, want %d", len(input.TransactItems), len(test.reasons))
+					}
+					if writes == 1 {
+						return nil, transactionCanceled(test.reasons...)
+					}
+					return &dynamodb.TransactWriteItemsOutput{}, nil
+				},
+			}
+			item := putItemRetryFixture()
+			item.URL = test.link
+			item.RecordBodyOutcome = true
+			item.BodyOutcomesBefore = "1"
+			written, err := New(db, nil, "table", "", "").PutItem(context.Background(), item)
+			if err != nil || written != (test.wantWrites == 2) || writes != test.wantWrites {
+				t.Fatalf("written=%v writes=%d err=%v; want %d writes", written, writes, err, test.wantWrites)
+			}
+		})
 	}
 }
 

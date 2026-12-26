@@ -35,6 +35,7 @@ type handler struct {
 	media      *media.Processor
 	queue      queueAPI
 	itemsURL   string
+	emit       func(map[string]float64, map[string]string)
 }
 
 type queueAPI interface {
@@ -48,7 +49,7 @@ type shortsDetector interface {
 type feedStore interface {
 	Feed(context.Context, string, string) (domain.Feed, error)
 	PutFeed(context.Context, domain.Feed) error
-	ItemKnown(context.Context, string, string) (bool, error)
+	ItemKnown(ctx context.Context, userID, feedID, itemID, link string) (store.Known, error)
 	PutContent(context.Context, string, string, []byte) error
 }
 
@@ -109,27 +110,34 @@ func (h *handler) process(ctx context.Context, body string) error {
 			slog.WarnContext(ctx, "feed refused", "user", message.User, "feed_id", message.FeedID, "connector", domain.FeedConnector(feed), "host", host.Hostname(), "status", statusErr.StatusCode, "refusals", 1, "next_fetch_at", feed.NextFetchAt)
 		} else {
 			slog.WarnContext(ctx, "feed fetch failed", "user", message.User, "feed_id", message.FeedID, "error", err, "next_fetch_at", feed.NextFetchAt)
-			observability.Emit(map[string]float64{"FeedsFailed": 1}, nil)
+			h.emitMetrics(map[string]float64{"FeedsFailed": 1}, nil)
 		}
 		return nil
 	}
 	if result.NotModified {
 		feed, _ = feedstatus.AfterFetch(feed, result, nil, started)
-		observability.Emit(map[string]float64{"FeedsNotModified": 1}, nil)
+		h.emitMetrics(map[string]float64{"FeedsNotModified": 1}, nil)
 		return h.persistFeed(ctx, message.User, feed)
 	}
 
 	messages := make([]domain.ItemMessage, 0, len(result.Entries))
+	// The item worker writes the link markers later, so links queued in this
+	// fetch are tracked here. Only a queued entry claims its link (ADR 0008).
+	queuedLinks := map[string]bool{}
 	for _, entry := range result.Entries {
 		if domain.LiveWindowTTL(entry.Published) <= started.Unix() {
 			continue
 		}
 		itemID := domain.ItemID(feed.FeedID, entry.GUID, entry.URL)
-		known, err := h.store.ItemKnown(ctx, message.User, itemID)
+		known, err := h.store.ItemKnown(ctx, message.User, message.FeedID, itemID, entry.URL)
 		if err != nil {
 			return err
 		}
-		if known {
+		if known == store.KnownByID {
+			continue
+		}
+		if known == store.KnownByLink || queuedLinks[entry.URL] {
+			h.reportRepublishedByLink(ctx, message, itemID, entry.URL)
 			continue
 		}
 		if feed.HideShorts && entry.VideoID != "" && h.shorts != nil {
@@ -137,6 +145,9 @@ func (h *handler) process(ctx context.Context, body string) error {
 			if entry.IsShort {
 				continue
 			}
+		}
+		if entry.URL != "" {
+			queuedLinks[entry.URL] = true
 		}
 		messages = append(messages, domain.ItemMessage{
 			User: message.User, FeedID: message.FeedID, ItemID: itemID, URL: entry.URL, LinkItem: entry.LinkItem, Title: entry.Title,
@@ -181,8 +192,24 @@ func (h *handler) process(ctx context.Context, body string) error {
 	feed, _ = feedstatus.AfterFetch(feed, result, nil, started)
 
 	slog.Info("feed fetched", "user", message.User, "feed_id", message.FeedID, "items_enqueued", len(messages))
-	observability.Emit(map[string]float64{"FeedsFetched": 1, "ItemsEnqueued": float64(len(messages))}, nil)
+	h.emitMetrics(map[string]float64{"FeedsFetched": 1, "ItemsEnqueued": float64(len(messages))}, nil)
 	return h.persistFeed(ctx, message.User, feed)
+}
+
+// reportRepublishedByLink records an entry skipped because its Feed has already
+// served its link under another entry ID. A Feed that gives every entry one
+// link keeps only its first, and this is how that shows (#236).
+func (h *handler) reportRepublishedByLink(ctx context.Context, message domain.FeedMessage, itemID, link string) {
+	slog.InfoContext(ctx, "republished entry skipped by its link", "user", message.User, "feed_id", message.FeedID, "item_id", itemID, "url", link)
+	h.emitMetrics(map[string]float64{"RepublishedByLink": 1}, map[string]string{"FeedID": message.FeedID, "ItemID": itemID})
+}
+
+func (h *handler) emitMetrics(metrics map[string]float64, fields map[string]string) {
+	if h.emit != nil {
+		h.emit(metrics, fields)
+		return
+	}
+	observability.Emit(metrics, fields)
 }
 
 // persistFeed keeps user-managed fields from a concurrent drawer edit. It also

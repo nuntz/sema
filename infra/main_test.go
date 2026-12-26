@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -333,7 +334,7 @@ func TestOnlyItemsQueueHasBatchingWindow(t *testing.T) {
 // These definitions intentionally use a small stats-only subset of Insights QL.
 // Check every expression locally; service-side validation requires AWS access.
 func TestOperationalQueriesParseNonEmpty(t *testing.T) {
-	aggregate := regexp.MustCompile(`^(sum|avg|max)\([A-Za-z][A-Za-z0-9]*\) as [a-z][a-z0-9_]*$`)
+	aggregate := regexp.MustCompile(`^(sum|avg|max|count_distinct)\([A-Za-z][A-Za-z0-9]*\) as [a-z][a-z0-9_]*$`)
 	group := regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_]*|bin\(1h\))$`)
 	presence := regexp.MustCompile(`^filter ispresent\([A-Za-z][A-Za-z0-9]*\) \| `)
 	seen := map[string]bool{}
@@ -365,11 +366,26 @@ func TestOperationalQueriesParseNonEmpty(t *testing.T) {
 			}
 		}
 	}
-	for _, area := range []string{"fetch-outcomes", "items", "summaries", "vector-puts", "image-embeds", "stories", "rescore-volume", "centroid-drift", "feed-failures", "api", "sends", "items-latency"} {
+	for _, area := range []string{"fetch-outcomes", "items", "summaries", "vector-puts", "image-embeds", "stories", "rescore-volume", "centroid-drift", "feed-failures", "republished-by-link", "api", "sends", "items-latency"} {
 		if !seen[area] {
 			t.Errorf("missing query area %s", area)
 		}
 	}
+}
+
+// A repeat is skipped again on every fetch that still lists it, so skips alone
+// can't tell one stubborn entry from a Feed that gives every entry one link.
+func TestRepublishedByLinkQueryCountsSkipsAndEntriesPerFeed(t *testing.T) {
+	const want = `filter ispresent(RepublishedByLink) | stats sum(RepublishedByLink) as skips, count_distinct(ItemID) as entries by FeedID`
+	for _, entry := range operationalQueries {
+		if entry.name == "republished-by-link" {
+			if entry.query != want || !reflect.DeepEqual(entry.functions, []string{"feed-worker"}) {
+				t.Fatalf("query = %#v", entry)
+			}
+			return
+		}
+	}
+	t.Fatal("no republished-by-link query")
 }
 
 type queryMocks struct{ queries chan resource.PropertyMap }

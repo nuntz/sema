@@ -431,7 +431,15 @@ func ItemIdentitySK(id string) string { return "D#" + id }
 
 // ItemKnownSK keys the marker that remembers an Item forever, so a Republish
 // stays ignored after the Item Expires (ADR 0008).
-func ItemKnownSK(id string) string  { return "KNOWN#" + id }
+func ItemKnownSK(id string) string { return "KNOWN#" + id }
+
+// ItemLinkKnownSK keys the marker that remembers a link a Feed has served
+// forever, so an article sent again under a new entry ID is ignored too (ADR
+// 0008). The link is the one the Feed gave, fragment included: page#v1 and
+// page#v2 are two entries. It is hashed because a link can outgrow a sort key.
+func ItemLinkKnownSK(feedID, link string) string {
+	return "KNOWNLINK#" + hashID(feedID+"\x00"+link)
+}
 func ItemVectorSK(id string) string { return "V#" + id }
 func ClusterSK(id string) string    { return "T#" + id }
 

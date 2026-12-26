@@ -69,7 +69,7 @@ What happens to an unkept Item at the end of its Live Window: it leaves the grid
 _Avoid_: Purge, clean up, delete (as a user action)
 
 **Republish**:
-A Feed serving an Item that Sema already knows. A republished Item is ignored whether the original is live, kept, or has Expired, so an Item gets one Live Window and never returns to the grid.
+A Feed serving an Item that Sema already knows: the same entry ID again, or a new entry ID with a link that Feed has already served, even if the title or published time changed. The same link in two Feeds is two Items. A republished Item is ignored whether the original is live, kept, or has Expired, so an Item gets one Live Window and never returns to the grid.
 _Avoid_: Duplicate, re-ingest, resurface
 
 ### Keeping

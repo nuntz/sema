@@ -422,48 +422,76 @@ func (s *Store) DeleteFeed(ctx context.Context, userID, feedID string) (int64, e
 	})
 }
 
-// ItemKnown reports whether Sema already knows the Item, so a Republish is
-// ignored (ADR 0008). It never writes. A live identity row still answers for
-// rejected entries, and for Kept Items written before known markers existed
-// until Unkeep gives them one.
-func (s *Store) ItemKnown(ctx context.Context, userID, itemID string) (bool, error) {
-	marker, err := s.db.GetItem(ctx, &dynamodb.GetItemInput{
-		TableName: aws.String(s.table), Key: key(domain.UserPK(userID), domain.ItemKnownSK(itemID)),
-		ProjectionExpression: aws.String("PK"),
-	})
+// Known says whether Sema already knows an entry, and what it matched.
+type Known int
+
+const (
+	NotKnown Known = iota
+	KnownByID
+	// KnownByLink is an entry whose Item ID is new but whose link its Feed has
+	// already served.
+	KnownByLink
+)
+
+// ItemKnown reports whether Sema already knows the entry, by its Item ID or
+// else by the link its Feed gave, so a Republish is ignored (ADR 0008). It
+// never writes. A live identity row still answers for rejected entries, and
+// for Kept Items written before known markers existed until Unkeep gives them
+// one.
+func (s *Store) ItemKnown(ctx context.Context, userID, feedID, itemID, link string) (Known, error) {
+	marked, err := s.markerExists(ctx, userID, domain.ItemKnownSK(itemID))
 	if err != nil {
-		return false, err
+		return NotKnown, err
 	}
-	if len(marker.Item) > 0 {
-		return true, nil
+	if marked {
+		return KnownByID, nil
 	}
 	response, err := s.db.GetItem(ctx, &dynamodb.GetItemInput{
 		TableName: aws.String(s.table), Key: key(domain.UserPK(userID), domain.ItemIdentitySK(itemID)),
 		ProjectionExpression: aws.String("PK, #ttl"), ExpressionAttributeNames: map[string]string{"#ttl": "ttl"},
 	})
 	if err != nil {
+		return NotKnown, err
+	}
+	if len(response.Item) > 0 {
+		var identity domain.ItemIdentity
+		if err := attributevalue.UnmarshalMap(response.Item, &identity); err != nil {
+			return NotKnown, err
+		}
+		if identity.TTL == 0 || identity.TTL > s.now().Unix() {
+			return KnownByID, nil
+		}
+	}
+	if link == "" {
+		return NotKnown, nil
+	}
+	marked, err = s.markerExists(ctx, userID, domain.ItemLinkKnownSK(feedID, link))
+	if err != nil || !marked {
+		return NotKnown, err
+	}
+	return KnownByLink, nil
+}
+
+func (s *Store) markerExists(ctx context.Context, userID, sk string) (bool, error) {
+	marker, err := s.db.GetItem(ctx, &dynamodb.GetItemInput{
+		TableName: aws.String(s.table), Key: key(domain.UserPK(userID), sk),
+		ProjectionExpression: aws.String("PK"),
+	})
+	if err != nil {
 		return false, err
 	}
-	if len(response.Item) == 0 {
-		return false, nil
-	}
-	var identity domain.ItemIdentity
-	if err := attributevalue.UnmarshalMap(response.Item, &identity); err != nil {
-		return false, err
-	}
-	if identity.TTL != 0 && identity.TTL <= s.now().Unix() {
-		return false, nil
-	}
-	return true, nil
+	return len(marker.Item) > 0, nil
 }
 
 // PutItem's transaction slots, in order: identity, live row, vector, feed
-// counters, known marker.
+// counters, known marker, link marker. The link marker comes last because an
+// Item without a link has none, and its transaction is one slot shorter.
 const (
 	putItemIdentitySlot = 0
 	putItemCounterSlot  = 3
 	putItemKnownSlot    = 4
-	putItemSlots        = 5
+	putItemLinkSlot     = 5
+	putItemSlots        = 6
 )
 
 // knownMarker remembers forever that Sema knows the Item (ADR 0008).
@@ -472,6 +500,20 @@ func knownMarker(pk, itemID string) map[string]types.AttributeValue {
 		"PK": &types.AttributeValueMemberS{Value: pk},
 		"SK": &types.AttributeValueMemberS{Value: domain.ItemKnownSK(itemID)},
 	}
+}
+
+// bodyOutcomeSnapshotStale reports whether PutItem's transaction of sent slots
+// failed on the feed counters while Sema did not already know the Item, so a
+// fresh body-outcome snapshot can let it through.
+func bodyOutcomeSnapshotStale(err error, sent int) bool {
+	var canceled *types.TransactionCanceledException
+	if !errors.As(err, &canceled) || len(canceled.CancellationReasons) != sent {
+		return false
+	}
+	failed := func(slot int) bool {
+		return slot < sent && aws.ToString(canceled.CancellationReasons[slot].Code) == "ConditionalCheckFailed"
+	}
+	return failed(putItemCounterSlot) && !failed(putItemIdentitySlot) && !failed(putItemKnownSlot) && !failed(putItemLinkSlot)
 }
 
 func (s *Store) PutItem(ctx context.Context, item domain.Item) (bool, error) {
@@ -517,14 +559,18 @@ func (s *Store) PutItem(ctx context.Context, item domain.Item) (bool, error) {
 			TableName: aws.String(s.table), Item: knownMarker(item.PK, item.ItemID), ConditionExpression: aws.String("attribute_not_exists(SK)"),
 		}},
 	}}
+	if item.URL != "" {
+		transaction.TransactItems = append(transaction.TransactItems, types.TransactWriteItem{Put: &types.Put{
+			TableName: aws.String(s.table), Item: key(item.PK, domain.ItemLinkKnownSK(item.FeedID, item.URL)), ConditionExpression: aws.String("attribute_not_exists(SK)"),
+		}})
+	}
 	const maxAttempts = 5
 	for attempt := range maxAttempts {
 		_, err = s.db.TransactWriteItems(ctx, transaction)
 		if err == nil {
 			return true, nil
 		}
-		var canceled *types.TransactionCanceledException
-		if item.RecordBodyOutcome && errors.As(err, &canceled) && len(canceled.CancellationReasons) == putItemSlots && aws.ToString(canceled.CancellationReasons[putItemCounterSlot].Code) == "ConditionalCheckFailed" && aws.ToString(canceled.CancellationReasons[putItemIdentitySlot].Code) != "ConditionalCheckFailed" && aws.ToString(canceled.CancellationReasons[putItemKnownSlot].Code) != "ConditionalCheckFailed" {
+		if item.RecordBodyOutcome && bodyOutcomeSnapshotStale(err, len(transaction.TransactItems)) {
 			// Another item advanced the window. Refresh only the outcome snapshot;
 			// the item identity and all counters still commit in one transaction.
 			current, readErr := s.Feed(ctx, strings.TrimPrefix(item.PK, "U#"), item.FeedID)
@@ -2382,7 +2428,7 @@ func transactionConditionFailed(err error) bool {
 	}
 	for index, reason := range canceled.CancellationReasons {
 		// In PutItem the counter slot drops items whose feed was deleted during
-		// ingestion, and the known slot drops an Item Sema already knows (ADR 0008).
+		// ingestion, and the known and link slots drop an Item Sema already knows (ADR 0008).
 		if index < putItemSlots && aws.ToString(reason.Code) == "ConditionalCheckFailed" {
 			return true
 		}

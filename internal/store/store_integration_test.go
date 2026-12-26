@@ -375,6 +375,7 @@ func TestHeartToleratesMissingContentAndRejectsExpiredItem(t *testing.T) {
 
 	expired := missing
 	expired.ItemID = "expired"
+	expired.URL = "https://example.com/expired"
 	expired.SK = domain.ItemSK(now.Add(-8*24*time.Hour), expired.ItemID)
 	expired.TTL = now.Add(-time.Hour).Unix()
 	if written, err := repository.PutItem(ctx, expired); err != nil || !written {
@@ -657,10 +658,10 @@ func TestItemKnownAfterTheLiveWindow(t *testing.T) {
 	if written, err := repository.PutItem(ctx, expired); err != nil || !written {
 		t.Fatalf("put = %v, %v", written, err)
 	}
-	if known, err := repository.ItemKnown(ctx, "user", "expired"); err != nil || !known {
+	if known, err := repository.ItemKnown(ctx, "user", "feed", "expired", ""); err != nil || known != KnownByID {
 		t.Fatalf("ItemKnown after the Live Window = %v, %v; want known", known, err)
 	}
-	if known, err := repository.ItemKnown(ctx, "user", "never"); err != nil || known {
+	if known, err := repository.ItemKnown(ctx, "user", "feed", "never", ""); err != nil || known != NotKnown {
 		t.Fatalf("ItemKnown for an unknown Item = %v, %v", known, err)
 	}
 }
@@ -680,7 +681,7 @@ func TestItemKnownAnswersFromALiveIdentityWithoutWritingAMarker(t *testing.T) {
 	if _, err := repository.db.PutItem(ctx, &dynamodb.PutItemInput{TableName: aws.String(repository.table), Item: legacy}); err != nil {
 		t.Fatal(err)
 	}
-	if known, err := repository.ItemKnown(ctx, "user", "legacy"); err != nil || !known {
+	if known, err := repository.ItemKnown(ctx, "user", "feed", "legacy", ""); err != nil || known != KnownByID {
 		t.Fatalf("ItemKnown while live = %v, %v", known, err)
 	}
 	marker, err := repository.db.GetItem(ctx, &dynamodb.GetItemInput{
@@ -694,7 +695,7 @@ func TestItemKnownAnswersFromALiveIdentityWithoutWritingAMarker(t *testing.T) {
 	}
 	// With no marker, the Item is forgotten once its identity Expires (ADR 0008).
 	repository.now = func() time.Time { return ingested.Add(domain.Retention + time.Hour) }
-	if known, err := repository.ItemKnown(ctx, "user", "legacy"); err != nil || known {
+	if known, err := repository.ItemKnown(ctx, "user", "feed", "legacy", ""); err != nil || known != NotKnown {
 		t.Fatalf("ItemKnown after the Live Window = %v, %v; want unknown", known, err)
 	}
 }
@@ -731,7 +732,7 @@ func TestUnkeepAfterTheLiveWindowStillIgnoresRepublish(t *testing.T) {
 	if _, _, err := repository.SetHeart(ctx, "keeper", item.ItemID, false); err != nil {
 		t.Fatal(err)
 	}
-	if known, err := repository.ItemKnown(ctx, "keeper", item.ItemID); err != nil || !known {
+	if known, err := repository.ItemKnown(ctx, "keeper", "feed", item.ItemID, ""); err != nil || known != KnownByID {
 		t.Fatalf("ItemKnown after Unkeep = %v, %v; want known", known, err)
 	}
 	redated := now.Add(time.Minute)
@@ -782,7 +783,7 @@ func TestUnkeepRemembersKeptItemsWrittenBeforeKnownMarkers(t *testing.T) {
 	if _, _, err := repository.SetHeart(ctx, "keeper", item.ItemID, false); err != nil {
 		t.Fatal(err)
 	}
-	if known, err := repository.ItemKnown(ctx, "keeper", item.ItemID); err != nil || !known {
+	if known, err := repository.ItemKnown(ctx, "keeper", "feed", item.ItemID, ""); err != nil || known != KnownByID {
 		t.Fatalf("ItemKnown after Unkeep = %v, %v; want known", known, err)
 	}
 }
