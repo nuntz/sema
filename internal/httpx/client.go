@@ -72,6 +72,15 @@ func New(timeout time.Duration, maxBody int64) *Client {
 	return &Client{http: c, maxBody: maxBody, agent: DefaultUserAgent}
 }
 
+// WithTransport returns a copy of c that sends its requests through transport
+// and keeps c's timeout, redirect and body limits. It is for tests only: the
+// refusal of non-public addresses lives in the transport it replaces.
+func (c *Client) WithTransport(transport http.RoundTripper) *Client {
+	client := *c.http
+	client.Transport = transport
+	return &Client{http: &client, maxBody: c.maxBody, agent: c.agent}
+}
+
 func resolveHost(ctx context.Context, host string) ([]netip.Addr, error) {
 	if parsed, err := netip.ParseAddr(host); err == nil {
 		return []netip.Addr{parsed.Unmap()}, nil

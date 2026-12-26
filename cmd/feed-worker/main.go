@@ -302,6 +302,13 @@ func registeredConnectors(client *httpx.Client) map[string]connector.Connector {
 	}
 }
 
+// newFeedClient returns the client that fetches Feeds. Some healthy Feeds need
+// more than 15 s to answer (#170); 25 s leaves 35 s of the worker's 60 s for the
+// work after the fetch.
+func newFeedClient() *httpx.Client {
+	return httpx.New(25*time.Second, 5<<20)
+}
+
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	repository, config, err := store.FromEnv(context.Background())
@@ -312,11 +319,13 @@ func main() {
 	if itemsURL == "" {
 		panic("ITEMS_QUEUE_URL is required")
 	}
-	feedHTTP := httpx.New(15*time.Second, 5<<20)
+	// Videos are checked one after another, so a slow check must not take as long
+	// as a slow Feed.
+	shortsHTTP := httpx.New(15*time.Second, 5<<20)
 	mediaHTTP := httpx.New(15*time.Second, media.MaxDownloadBytes)
 	h := &handler{
-		store: repository, connectors: registeredConnectors(feedHTTP),
-		shorts: youtubeconnector.NewShortsDetector(feedHTTP), media: media.New(mediaHTTP),
+		store: repository, connectors: registeredConnectors(newFeedClient()),
+		shorts: youtubeconnector.NewShortsDetector(shortsHTTP), media: media.New(mediaHTTP),
 		queue: sqs.NewFromConfig(config), itemsURL: itemsURL,
 	}
 	lambda.Start(h.run)
