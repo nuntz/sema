@@ -248,6 +248,50 @@ test("a failed Unkeep brings the Item back as Kept, with its error", async ({
   ).toHaveAttribute("aria-pressed", "true");
 });
 
+// On the live grid neither waits for an Undo, so each is sent, and fails, at
+// once.
+for (const { action, hearted, label, toast } of [
+  {
+    action: "Keep",
+    hearted: false,
+    label: "Open Title of live, 10 hours left",
+    toast: "Couldn’t keep this Item",
+  },
+  {
+    action: "Unkeep",
+    hearted: true,
+    label: "Open Title of live, boosted, kept",
+    toast: "Couldn’t Unkeep this Item",
+  },
+]) {
+  test(`a failed ${action} on the live grid puts the Item back, with its error`, async ({
+    page,
+  }) => {
+    const item = {
+      ...kept("live", inside),
+      hearted,
+      archived: false,
+      signal: hearted ? 1 : 0,
+    };
+    await stubGridAPI(page, {
+      feeds: () => feeds,
+      counts: () => ({ review: { all: 1, unread: 1 } }),
+      items: () => [item],
+      answer: async (_request, url, route) => {
+        if (!url.pathname.endsWith("/heart")) return false;
+        await route.fulfill({ status: 500, json: { error: "boom" } });
+        return true;
+      },
+    });
+    await page.goto("/");
+    await cellControl(page, "live").focus();
+    await page.keyboard.press("f");
+    await expect(page.locator(".link-toast.error > span")).toHaveText(toast);
+    // The Open label says "kept" at any width; a narrow cell folds Keep away.
+    await expect(cellControl(page, "live")).toHaveAccessibleName(label);
+  });
+}
+
 /** The Keep control the reader shows at this width. */
 const readerKeep = (page: Page) =>
   openReader(page)

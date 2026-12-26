@@ -1263,7 +1263,7 @@ export function App(props: {
       else
         toasts.show(
           "error",
-          next ? "Couldn’t keep this item" : "Couldn’t remove this item",
+          next ? "Couldn’t keep this Item" : "Couldn’t Unkeep this Item",
         );
     } finally {
       heartsInFlight.delete(item.item_id);
