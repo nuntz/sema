@@ -111,18 +111,88 @@ func TestFetchBodyImageDownscalesLongerEdgeToSixteenHundredPixels(t *testing.T) 
 	}
 }
 
-func TestFetchBodyImageRejectsNonImageContentType(t *testing.T) {
-	client := &fakeClient{response: httpx.Response{
-		StatusCode: http.StatusOK,
-		Header:     http.Header{"Content-Type": []string{"text/html; charset=utf-8"}},
-		Body:       []byte("<html></html>"),
-	}}
-	sourceURL := "https://example.com/not-an-image"
+func TestFetchBodyImageRefusesOtherContent(t *testing.T) {
+	webp := imageFixtures(t)["image/webp"]
+	tests := []struct {
+		name        string
+		contentType string
+		body        []byte
+	}{
+		{name: "HTML", contentType: "text/html; charset=utf-8", body: []byte("<html></html>")},
+		{name: "WebP bytes declared as HTML", contentType: "text/html", body: webp},
+		{name: "WebP bytes with a malformed type", contentType: "image/", body: webp},
+		{name: "HTML bytes without a type", contentType: "", body: []byte("<html></html>")},
+		{name: "HTML bytes declared as octet-stream", contentType: "application/octet-stream", body: []byte("<html></html>")},
+		{name: "GIF bytes declared as octet-stream", contentType: "binary/octet-stream", body: []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;")},
+		{name: "no bytes declared as octet-stream", contentType: "application/octet-stream", body: nil},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			client := &fakeClient{response: httpx.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{test.contentType}},
+				Body:       test.body,
+			}}
+			sourceURL := "https://example.com/not-an-image"
 
-	_, err := (&Processor{client: client}).FetchBodyImage(context.Background(), sourceURL)
-	var leadErr *LeadError
-	if !errors.As(err, &leadErr) || leadErr.URL != sourceURL || leadErr.ContentType != "text/html; charset=utf-8" {
-		t.Fatalf("error = %#v", err)
+			_, err := (&Processor{client: client}).FetchBodyImage(context.Background(), sourceURL)
+			var leadErr *LeadError
+			if !errors.As(err, &leadErr) || leadErr.URL != sourceURL || leadErr.ContentType != test.contentType {
+				t.Fatalf("error = %#v", err)
+			}
+			if got, want := leadErr.Err.Error(), "unexpected content type"; got != want {
+				t.Fatalf("refusal = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestFetchBodyImageAcceptsDecodableBytesWithAnUninformativeContentType(t *testing.T) {
+	// These types say nothing about the body, so the bytes decide (#228).
+	headers := map[string]http.Header{
+		"missing":                        {},
+		"application/octet-stream":       {"Content-Type": []string{"application/octet-stream"}},
+		"binary/octet-stream":            {"Content-Type": []string{"binary/octet-stream"}},
+		"octet-stream with other casing": {"Content-Type": []string{"Application/Octet-Stream"}},
+		"octet-stream with a parameter":  {"Content-Type": []string{"application/octet-stream; charset=binary"}},
+	}
+	for typeName, header := range headers {
+		for format, body := range imageFixtures(t) {
+			t.Run(typeName+"/"+format, func(t *testing.T) {
+				client := &fakeClient{response: httpx.Response{StatusCode: http.StatusOK, Header: header, Body: body}}
+
+				inline, err := (&Processor{client: client}).FetchBodyImage(context.Background(), "https://example.com/inline.webp")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if inline.ContentType != "image/webp" || inline.Width != 1 || inline.Height != 1 {
+					t.Fatalf("body image = %#v", inline)
+				}
+			})
+		}
+	}
+}
+
+func TestAvatarAppliesTheBodyImageContentTypeRule(t *testing.T) {
+	webp := imageFixtures(t)["image/webp"]
+	fetch := func(contentType string) (Image, error) {
+		client := &fakeClient{response: httpx.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{contentType}},
+			Body:       webp,
+		}}
+		return (&Processor{client: client}).Avatar(context.Background(), "https://example.com/avatar.webp")
+	}
+
+	avatar, err := fetch("application/octet-stream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if avatar.ContentType != "image/png" || avatar.Width != 96 || avatar.Height != 96 {
+		t.Fatalf("avatar = %#v", avatar)
+	}
+	if _, err := fetch("text/html"); err == nil || !strings.Contains(err.Error(), `unexpected content type "text/html"`) {
+		t.Fatalf("error = %v, want the HTML type refused", err)
 	}
 }
 
@@ -203,7 +273,10 @@ func TestEncodeLeadSmallSourceKeepsDirectResize(t *testing.T) {
 	}
 }
 
-func TestAdvertisedImageFormatsAreDecodable(t *testing.T) {
+// imageFixtures returns a 1x1 image in each format the decoder accepts, keyed
+// by media type.
+func imageFixtures(t *testing.T) map[string][]byte {
+	t.Helper()
 	source := image.NewRGBA(image.Rect(0, 0, 1, 1))
 	var jpegBody, pngBody bytes.Buffer
 	if err := jpeg.Encode(&jpegBody, source, nil); err != nil {
@@ -217,11 +290,15 @@ func TestAdvertisedImageFormatsAreDecodable(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	fixtures := map[string][]byte{
+	return map[string][]byte{
 		"image/jpeg": jpegBody.Bytes(),
 		"image/png":  pngBody.Bytes(),
 		"image/webp": webpBody,
 	}
+}
+
+func TestAdvertisedImageFormatsAreDecodable(t *testing.T) {
+	fixtures := imageFixtures(t)
 	for _, mediaType := range strings.Split(imageAccept, ",") {
 		body, ok := fixtures[mediaType]
 		if !ok {

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -225,8 +226,7 @@ func (p *Processor) fetchImage(ctx context.Context, sourceURL string) (image.Ima
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return nil, contentType, fmt.Errorf("HTTP status %d", response.StatusCode)
 	}
-	mediaType, _, parseErr := mime.ParseMediaType(contentType)
-	if parseErr != nil || !strings.HasPrefix(strings.ToLower(mediaType), "image/") {
+	if !imageResponse(contentType, response.Body) {
 		return nil, contentType, fmt.Errorf("unexpected content type")
 	}
 	decoded, err := decode(response.Body, 40_000_000)
@@ -287,9 +287,8 @@ func (p *Processor) Avatar(ctx context.Context, sourceURL string) (Image, error)
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return Image{}, fmt.Errorf("avatar returned HTTP %d", response.StatusCode)
 	}
-	mediaType, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
-	if err != nil || !strings.HasPrefix(strings.ToLower(mediaType), "image/") {
-		return Image{}, fmt.Errorf("avatar has unexpected content type %q", response.Header.Get("Content-Type"))
+	if contentType := response.Header.Get("Content-Type"); !imageResponse(contentType, response.Body) {
+		return Image{}, fmt.Errorf("avatar has unexpected content type %q", contentType)
 	}
 	decoded, err := decode(response.Body, 16_000_000)
 	if err != nil {
@@ -303,6 +302,22 @@ func (p *Processor) Avatar(ctx context.Context, sourceURL string) (Image, error)
 		return Image{}, err
 	}
 	return Image{Bytes: output.Bytes(), ContentType: "image/png", Extension: ".png", SourceURL: sourceURL, Width: 96, Height: 96}, nil
+}
+
+// imageResponse reports whether a response is an image to decode. A declared
+// type decides, except a missing or octet-stream one, which some hosts send
+// for valid images: there the bytes must be a format the decoder accepts (#228).
+func imageResponse(contentType string, body []byte) bool {
+	if contentType != "" {
+		mediaType, _, err := mime.ParseMediaType(contentType)
+		if err != nil {
+			return false
+		}
+		if mediaType != "application/octet-stream" && mediaType != "binary/octet-stream" {
+			return strings.HasPrefix(mediaType, "image/")
+		}
+	}
+	return slices.Contains(strings.Split(imageAccept, ","), http.DetectContentType(body))
 }
 
 func decode(body []byte, maxPixels int64) (image.Image, error) {
