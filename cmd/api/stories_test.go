@@ -43,19 +43,19 @@ func TestRenderedStoriesAreCachedPerFilters(t *testing.T) {
 
 func TestStoryRenderingIgnoresMissingMembersWithoutWriting(t *testing.T) {
 	now := time.Now()
+	lead := domain.Item{ItemID: "lead", FeedID: "one", TTL: now.Add(time.Hour).Unix()}
+	member := domain.Item{ItemID: "member", FeedID: "two", TTL: now.Add(time.Hour).Unix()}
 	source := &fakeAPIStore{
 		clusters: func(context.Context, string) ([]domain.Cluster, error) {
 			return []domain.Cluster{{StoryID: "story", MemberIDs: []string{"dead", "archive", "expired", "lead", "member"}}}, nil
 		},
 		resolveConsistent: func(context.Context, string, []string, map[string]bool) ([]domain.Item, error) {
-			return []domain.Item{
-				{ItemID: "archive", SK: "A#archive"}, {ItemID: "expired", TTL: now.Unix()},
-				{ItemID: "lead", FeedID: "one", TTL: now.Add(time.Hour).Unix()},
-				{ItemID: "member", FeedID: "two", TTL: now.Add(time.Hour).Unix()},
-			}, nil
+			return []domain.Item{{ItemID: "archive", SK: "A#archive"}, {ItemID: "expired", TTL: now.Unix()}, lead, member}, nil
 		},
 	}
-	s := &server{store: source, snapshotStore: &fakeSnapshotStore{}}
+	snapshots := withFeeds([]domain.Feed{{FeedID: "one"}, {FeedID: "two"}})
+	snapshots.live = liveEntriesOf(lead, member)
+	s := &server{store: source, snapshotStore: snapshots}
 	stories, hidden, err := s.renderStories(context.Background(), s.requestSnapshot("user"), storyFilters{}, nil)
 	if err != nil || len(stories) != 1 || len(stories[0].Items) != 2 || !hidden["lead"] || !hidden["member"] {
 		t.Fatalf("stories=%+v hidden=%v error=%v", stories, hidden, err)
@@ -68,6 +68,7 @@ func TestStoryRenderingIgnoresMissingMembersWithoutWriting(t *testing.T) {
 func TestStoriesRenderFeedbackReadStrongly(t *testing.T) {
 	now := time.Now()
 	lead := domain.Item{ItemID: "lead", FeedID: "one", SK: "I#lead", ArchiveSK: "A#lead", TTL: now.Add(time.Hour).Unix()}
+	member := domain.Item{ItemID: "member", FeedID: "two", SK: "I#member", TTL: now.Add(time.Hour).Unix()}
 	source := &fakeAPIStore{
 		clusters: func(context.Context, string) ([]domain.Cluster, error) {
 			return []domain.Cluster{{StoryID: "story", MemberIDs: []string{"lead", "member"}}}, nil
@@ -80,7 +81,7 @@ func TestStoriesRenderFeedbackReadStrongly(t *testing.T) {
 			if read == nil {
 				t.Fatal("Story Members must take Read state from the Request snapshot")
 			}
-			return []domain.Item{lead, {ItemID: "member", FeedID: "two", SK: "I#member", TTL: now.Add(time.Hour).Unix()}}, nil
+			return []domain.Item{lead, member}, nil
 		},
 		signalValues: func(context.Context, string, []string) (map[string]int, error) {
 			t.Fatal("Story Signal values were read eventually consistent")
@@ -90,7 +91,9 @@ func TestStoriesRenderFeedbackReadStrongly(t *testing.T) {
 			return map[string]int{"lead": 1}, nil
 		},
 	}
-	s := &server{store: source, snapshotStore: withFeeds([]domain.Feed{{FeedID: "one"}, {FeedID: "two"}})}
+	snapshots := withFeeds([]domain.Feed{{FeedID: "one"}, {FeedID: "two"}})
+	snapshots.live = liveEntriesOf(lead, member)
+	s := &server{store: source, snapshotStore: snapshots}
 	got, _ := handleSignedIn(t, s, http.MethodGet, "/api/stories", map[string]string{"include_read": "true"})
 	if got.StatusCode != http.StatusOK {
 		t.Fatalf("stories = %d: %s", got.StatusCode, got.Body)

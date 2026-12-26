@@ -172,6 +172,9 @@ type fakeSnapshotStore struct {
 	feeds     func(ctx context.Context, userID string) ([]domain.Feed, error)
 	putFeed   func(ctx context.Context, feed domain.Feed) error
 	setSignal func(ctx context.Context, userID string, item domain.Item, value int) error
+	// live and unread are what the live Item index loads in full and tops up
+	// from.
+	live, unread []domain.LiveItemEntry
 }
 
 var _ requestsnapshot.Store = (*fakeSnapshotStore)(nil)
@@ -213,11 +216,11 @@ func (f *fakeSnapshotStore) SaveFeeds(ctx context.Context, _ string, feeds []dom
 func (*fakeSnapshotStore) DeleteFeed(context.Context, string, string) (int64, error) {
 	return 0, nil
 }
-func (*fakeSnapshotStore) LiveItemIndex(context.Context, string) ([]domain.LiveItemEntry, error) {
-	return nil, nil
+func (f *fakeSnapshotStore) LiveItemIndex(context.Context, string) ([]domain.LiveItemEntry, error) {
+	return slices.Clone(f.live), nil
 }
-func (*fakeSnapshotStore) UnreadItemIndex(context.Context, string) ([]domain.LiveItemEntry, error) {
-	return nil, nil
+func (f *fakeSnapshotStore) UnreadItemIndex(context.Context, string) ([]domain.LiveItemEntry, error) {
+	return slices.Clone(f.unread), nil
 }
 func (*fakeSnapshotStore) FeedbackVersion(context.Context, string) (int64, error) { return 0, nil }
 func (*fakeSnapshotStore) SetHeart(context.Context, string, string, bool) (string, int, error) {

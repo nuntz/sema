@@ -967,6 +967,13 @@ func (s *server) renderStories(ctx context.Context, user *requestsnapshot.Snapsh
 	if len(rows) == 0 {
 		return []storycluster.Rendered{}, map[string]bool{}, nil
 	}
+	// The live Item index only chooses which Clusters to resolve. What their
+	// Stories show comes from the strongly consistent resolve below.
+	index, err := user.LiveItems(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	rows = storycluster.Renderable(rows, index, read, filters.Window, filters.Allowed, filters.UnreadOnly)
 	ids := make([]string, 0)
 	for _, row := range rows {
 		ids = append(ids, row.MemberIDs...)

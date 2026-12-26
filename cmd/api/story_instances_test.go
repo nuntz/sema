@@ -42,6 +42,36 @@ func TestReadStoryDoesNotComeBackOnAnotherInstance(t *testing.T) {
 	}
 }
 
+// Opening a Headline marks only that Member Read (#123). An instance whose
+// live Item index never saw the Member still shows the Story, which the
+// unread top-up alone would leave with one Source (#169).
+func TestStoryStaysWhenANewMemberIsReadOnAnotherInstance(t *testing.T) {
+	db, table := dynamotest.NewTable(t)
+	repository := store.New(db, nil, table, "", "")
+	now := time.Now().UTC()
+	putTaggedFeedItems(t, repository, now, "news", "news-1")
+	putTaggedFeedItems(t, repository, now, "wire")
+	writer, reader := &server{store: repository, snapshotStore: repository}, &server{store: repository, snapshotStore: repository}
+	feedCounts(t, reader, nil) // loads the reader's live Item index
+	putTaggedFeedItems(t, repository, now, "wire", "wire-1")
+	if _, err := repository.CreateCluster(context.Background(), domain.Cluster{
+		PK: domain.UserPK("user"), SK: domain.ClusterSK("story"), StoryID: "story", MemberIDs: []string{"news-1", "wire-1"},
+		CreatedAt: domain.Timestamp(now), UpdatedAt: domain.Timestamp(now), TTL: now.Add(domain.Retention).Unix(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	mustOK(t, writer, http.MethodPost, "/api/items/read-batch", nil, `{"ids":["wire-1"]}`)
+
+	got, event := unreadStoryIDs(t, reader)
+	if len(got) != 1 || got[0] != "story" {
+		t.Fatalf("unread Stories after another instance read one Member = %v, want the Story", got)
+	}
+	if event["LiveIndex"] != "top-up" {
+		t.Fatalf("LiveIndex = %q, want top-up: a reload would have seen the Member", event["LiveIndex"])
+	}
+}
+
 // unreadStoryIDs returns the IDs of the unread Front Page's Stories, and the
 // request event.
 func unreadStoryIDs(t *testing.T, s *server) ([]string, map[string]string) {

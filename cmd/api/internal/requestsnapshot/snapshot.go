@@ -14,7 +14,7 @@
 // The kinds are Read markers (READ_VERSION), Feed lists (FEED_VERSION),
 // rendered Stories and the live Item index, which has no version row and
 // states its own staleness bound (liveIndex). Stories are derived: the caller
-// renders them from the Snapshot's Read markers and Feeds, and they are
+// renders them from the Snapshot's Read markers, Feeds and live Items, and they are
 // labelled with all three versions, FEEDBACK_VERSION included, so a Read, Feed
 // edit, Boost, Bury, Keep or Unkeep on any instance renders them again. A
 // write error drops the instance's copy of what it wrote, and its Stories,
@@ -95,7 +95,8 @@ func (c *Cache) Snapshot(userID string) *Snapshot {
 // Snapshot is one user's state for one request. It is safe for concurrent
 // use, and each kind still loads only once. Each kind has its own lock, held
 // across its loads and writes, so one kind's load may use another kind:
-// rendering Stories reads Read markers and Feeds, and live Items read Feeds.
+// rendering Stories reads Read markers, Feeds and live Items, and live Items
+// read Feeds.
 type Snapshot struct {
 	cache  *Cache
 	userID string

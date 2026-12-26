@@ -35,6 +35,7 @@ const (
 //     read: every new Item is unread, so the top-up adds it at once.
 //   - All can miss an Item that was ingested and then Read on another
 //     instance before this instance saw it, for at most liveTTL.
+//     Stories still show such an Item: story.Renderable allows for it (#169).
 //   - An Item row that identity reconciliation deletes can linger for at
 //     most liveTTL, so until then its Item can count in that row's Window.
 //

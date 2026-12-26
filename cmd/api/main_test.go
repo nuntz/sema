@@ -388,12 +388,9 @@ func TestGetStoriesIncludesOrderingAndSize(t *testing.T) {
 		model: func(context.Context, string) (domain.Model, error) { return model, nil },
 	}
 	clock := now
-	server := &server{
-		store: db, snapshotStore: withFeeds([]domain.Feed{
-			{FeedID: "one"}, {FeedID: "two"},
-		}),
-		now: func() time.Time { return clock },
-	}
+	snapshots := withFeeds([]domain.Feed{{FeedID: "one"}, {FeedID: "two"}})
+	snapshots.live = liveEntriesOf(items...)
+	server := &server{store: db, snapshotStore: snapshots, now: func() time.Time { return clock }}
 	got := server.getStories(context.Background(), server.requestSnapshot("user"), map[string]string{})
 	if got.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", got.StatusCode, got.Body)

@@ -11,7 +11,8 @@ import (
 
 // storyTTL bounds how long a rendered Story list can serve. Its versions
 // cover every user write a Story shows, so the TTL only bounds what moves no
-// version: Clusters, Item content and the ranking model's priors.
+// version: Clusters, Item content, the ranking model's priors, and a new
+// Member the unread index didn't list yet when the Story rendered (#169).
 const storyTTL = 4 * time.Minute
 
 // storyKey is one user's Story filters, as the caller set them.
@@ -39,7 +40,7 @@ type storyRender struct {
 // consistent before rendering, so a Read, Feed edit or feedback write on any
 // instance renders it again, and so does the request's own write.
 //
-// render may read the Snapshot's Read markers and Feeds, but must not write
+// render may read the Snapshot's Read markers, Feeds and live Items, but must not write
 // through it or ask it for Stories. It must read Boost, Bury and Keep state
 // strongly consistent, or it could cache values older than FEEDBACK_VERSION.
 // It must return the same type for every call on a Cache, and what it shows
