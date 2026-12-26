@@ -516,6 +516,13 @@ func bodyOutcomeSnapshotStale(err error, sent int) bool {
 	return failed(putItemCounterSlot) && !failed(putItemIdentitySlot) && !failed(putItemKnownSlot) && !failed(putItemLinkSlot)
 }
 
+// conflictBackoff sleeps before retrying a transaction that lost to a
+// concurrent writer, with full jitter so the losers don't collide again.
+// Attempt 0 is the first retry, and it sleeps too.
+func (s *Store) conflictBackoff(ctx context.Context, attempt int) error {
+	return s.sleep(ctx, rand.N(min(50*time.Millisecond<<attempt, time.Second)))
+}
+
 func (s *Store) PutItem(ctx context.Context, item domain.Item) (bool, error) {
 	vector, err := attributevalue.MarshalMap(domain.ItemVector{
 		PK: item.PK, SK: domain.ItemVectorSK(item.ItemID), Vector: item.Vector,
@@ -570,36 +577,35 @@ func (s *Store) PutItem(ctx context.Context, item domain.Item) (bool, error) {
 		if err == nil {
 			return true, nil
 		}
-		if item.RecordBodyOutcome && bodyOutcomeSnapshotStale(err, len(transaction.TransactItems)) {
-			// Another item advanced the window. Refresh only the outcome snapshot;
-			// the item identity and all counters still commit in one transaction.
-			current, readErr := s.Feed(ctx, strings.TrimPrefix(item.PK, "U#"), item.FeedID)
-			if errors.Is(readErr, ErrNotFound) {
-				return false, nil
-			}
-			if readErr != nil {
-				return false, readErr
-			}
-			if attempt == maxAttempts-1 {
-				return false, err
-			}
-			item.BodyOutcomesBefore = current.BodyOutcomes
-			transaction.TransactItems[putItemCounterSlot].Update = feedCounterUpdate(s.table, item)
-			// The SDK pinned an idempotency token on the first attempt; DynamoDB
-			// rejects that token once the request parameters change.
-			transaction.ClientRequestToken = nil
-			continue
-		}
-		if transactionConditionFailed(err) {
+		stale := item.RecordBodyOutcome && bodyOutcomeSnapshotStale(err, len(transaction.TransactItems))
+		if !stale && transactionConditionFailed(err) {
 			return false, nil
 		}
-		if !transactionConflicted(err) || attempt == maxAttempts-1 {
+		retryable := stale || transactionConflicted(err)
+		if !retryable || attempt == maxAttempts-1 {
 			return false, err
 		}
-		backoff := min(50*time.Millisecond<<attempt, time.Second)
-		if sleepErr := s.sleep(ctx, time.Duration(rand.Int64N(int64(backoff)))); sleepErr != nil {
+		if sleepErr := s.conflictBackoff(ctx, attempt); sleepErr != nil {
 			return false, sleepErr
 		}
+		if !stale {
+			continue
+		}
+		// Another item advanced the window. Refresh only the outcome snapshot;
+		// the item identity and all counters still commit in one transaction.
+		// Read after the sleep: a snapshot read before it goes stale during it (#171).
+		current, readErr := s.Feed(ctx, strings.TrimPrefix(item.PK, "U#"), item.FeedID)
+		if errors.Is(readErr, ErrNotFound) {
+			return false, nil
+		}
+		if readErr != nil {
+			return false, readErr
+		}
+		item.BodyOutcomesBefore = current.BodyOutcomes
+		transaction.TransactItems[putItemCounterSlot].Update = feedCounterUpdate(s.table, item)
+		// The SDK pinned an idempotency token on the first attempt; DynamoDB
+		// rejects that token once the request parameters change.
+		transaction.ClientRequestToken = nil
 	}
 	return false, err
 }
@@ -3053,11 +3059,10 @@ func (s *Store) setReadChunk(ctx context.Context, userID string, ids []string, l
 				}
 			}
 		case canceledBecause(err, "TransactionConflict") && conflicts < maxConflicts-1:
-			backoff := min(50*time.Millisecond<<conflicts, time.Second)
-			conflicts++
-			if sleepErr := s.sleep(ctx, time.Duration(rand.Int64N(int64(backoff)))); sleepErr != nil {
+			if sleepErr := s.conflictBackoff(ctx, conflicts); sleepErr != nil {
 				return sleepErr
 			}
+			conflicts++
 		default:
 			return err
 		}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -2417,7 +2418,7 @@ func TestBodyHistoryRefreshesAfterConcurrentItem(t *testing.T) {
 		transactWrite: func(input *dynamodb.TransactWriteItemsInput) (*dynamodb.TransactWriteItemsOutput, error) {
 			calls++
 			if calls == 1 {
-				return nil, transactionCanceled("None", "None", "None", "ConditionalCheckFailed", "None")
+				return nil, errStaleBodyHistory
 			}
 			update := input.TransactItems[3].Update
 			if update.ExpressionAttributeValues[":outcomes"].(*types.AttributeValueMemberS).Value != "101" {
@@ -2426,11 +2427,9 @@ func TestBodyHistoryRefreshesAfterConcurrentItem(t *testing.T) {
 			return &dynamodb.TransactWriteItemsOutput{}, nil
 		},
 	}
-	item := putItemRetryFixture()
-	item.RecordBodyOutcome = true
-	item.BodyOutcomesBefore = "1"
-	item.HasBody = true
-	written, err := New(db, nil, "table", "", "").PutItem(context.Background(), item)
+	repository := New(db, nil, "table", "", "")
+	repository.sleep = func(context.Context, time.Duration) error { return nil }
+	written, err := repository.PutItem(context.Background(), bodyHistoryFixture())
 	if err != nil || !written || calls != 2 {
 		t.Fatalf("written=%v calls=%d err=%v", written, calls, err)
 	}
@@ -2471,11 +2470,148 @@ func TestStaleBodyHistoryRetriesUnlessTheItemIsKnown(t *testing.T) {
 			item.URL = test.link
 			item.RecordBodyOutcome = true
 			item.BodyOutcomesBefore = "1"
-			written, err := New(db, nil, "table", "", "").PutItem(context.Background(), item)
-			if err != nil || written != (test.wantWrites == 2) || writes != test.wantWrites {
-				t.Fatalf("written=%v writes=%d err=%v; want %d writes", written, writes, err, test.wantWrites)
+			repository := New(db, nil, "table", "", "")
+			sleeps := 0
+			repository.sleep = func(context.Context, time.Duration) error {
+				sleeps++
+				return nil
+			}
+			written, err := repository.PutItem(context.Background(), item)
+			if err != nil || written != (test.wantWrites == 2) || writes != test.wantWrites || sleeps != test.wantWrites-1 {
+				t.Fatalf("written=%v writes=%d sleeps=%d err=%v; want %d writes and %d sleeps", written, writes, sleeps, err, test.wantWrites, test.wantWrites-1)
 			}
 		})
+	}
+}
+
+// staleBodyHistory is a Feed whose body-outcome window another Item has
+// already advanced for the first staleWrites transactions PutItem sends. It
+// records what PutItem did, in order, and each delay it slept.
+type staleBodyHistory struct {
+	staleWrites int
+	events      []string
+	delays      []time.Duration
+}
+
+var errStaleBodyHistory = transactionCanceled("None", "None", "None", "ConditionalCheckFailed", "None")
+
+func (h *staleBodyHistory) store() *Store {
+	writes := 0
+	db := &fakeDynamoDB{
+		getItem: func(*dynamodb.GetItemInput) (*dynamodb.GetItemOutput, error) {
+			h.events = append(h.events, "read Feed")
+			row, err := attributevalue.MarshalMap(domain.Feed{PK: "U#user", FeedID: "feed", BodyOutcomes: "10"})
+			return &dynamodb.GetItemOutput{Item: row}, err
+		},
+		transactWrite: func(*dynamodb.TransactWriteItemsInput) (*dynamodb.TransactWriteItemsOutput, error) {
+			h.events = append(h.events, "write")
+			writes++
+			if writes <= h.staleWrites {
+				return nil, errStaleBodyHistory
+			}
+			return &dynamodb.TransactWriteItemsOutput{}, nil
+		},
+	}
+	repository := New(db, nil, "table", "", "")
+	repository.sleep = func(_ context.Context, delay time.Duration) error {
+		h.events = append(h.events, "sleep")
+		h.delays = append(h.delays, delay)
+		return nil
+	}
+	return repository
+}
+
+func bodyHistoryFixture() domain.Item {
+	item := putItemRetryFixture()
+	item.RecordBodyOutcome = true
+	item.BodyOutcomesBefore = "1"
+	item.HasBody = true
+	return item
+}
+
+// A snapshot read before the sleep goes stale during it, so the retry loses
+// again (#171).
+func TestStaleBodyHistorySleepsBeforeRereadingTheFeed(t *testing.T) {
+	history := &staleBodyHistory{staleWrites: 2}
+	written, err := history.store().PutItem(context.Background(), bodyHistoryFixture())
+	if err != nil || !written {
+		t.Fatalf("PutItem() = %v, %v; want true, nil", written, err)
+	}
+	want := []string{"write", "sleep", "read Feed", "write", "sleep", "read Feed", "write"}
+	if !slices.Equal(history.events, want) {
+		t.Fatalf("events = %q, want %q", history.events, want)
+	}
+}
+
+func TestStaleBodyHistoryBacksOffBeforeEachRetry(t *testing.T) {
+	limits := []time.Duration{50 * time.Millisecond, 100 * time.Millisecond, 200 * time.Millisecond, 400 * time.Millisecond}
+	longest := make([]time.Duration, len(limits))
+	for range 100 {
+		history := &staleBodyHistory{staleWrites: len(limits)}
+		written, err := history.store().PutItem(context.Background(), bodyHistoryFixture())
+		if err != nil || !written {
+			t.Fatalf("PutItem() = %v, %v; want true, nil", written, err)
+		}
+		if len(history.delays) != len(limits) {
+			t.Fatalf("delays = %v, want %d", history.delays, len(limits))
+		}
+		for index, delay := range history.delays {
+			if delay < 0 || delay >= limits[index] {
+				t.Fatalf("sleep %d = %s, want [0, %s)", index+1, delay, limits[index])
+			}
+			longest[index] = max(longest[index], delay)
+		}
+	}
+	// A hundred draws all in the lower half of the range mean the bound did
+	// not grow with the attempt.
+	for index, delay := range longest {
+		if delay < limits[index]/2 {
+			t.Errorf("longest sleep %d = %s, want at least %s", index+1, delay, limits[index]/2)
+		}
+	}
+}
+
+func TestPersistentlyStaleBodyHistoryReturnsTheErrorWithoutALastSleep(t *testing.T) {
+	history := &staleBodyHistory{staleWrites: 5}
+	written, err := history.store().PutItem(context.Background(), bodyHistoryFixture())
+	if written || err != errStaleBodyHistory {
+		t.Fatalf("PutItem() = %v, %v; want false, %v", written, err, errStaleBodyHistory)
+	}
+	want := []string{
+		"write", "sleep", "read Feed", "write", "sleep", "read Feed", "write", "sleep", "read Feed", "write", "sleep", "read Feed", "write",
+	}
+	if !slices.Equal(history.events, want) {
+		t.Fatalf("events = %q, want %q", history.events, want)
+	}
+}
+
+func TestStaleBodyHistoryStopsWhenTheSleepFails(t *testing.T) {
+	history := &staleBodyHistory{staleWrites: 1}
+	repository := history.store()
+	repository.sleep = func(context.Context, time.Duration) error { return context.Canceled }
+	written, err := repository.PutItem(context.Background(), bodyHistoryFixture())
+	if written || err != context.Canceled {
+		t.Fatalf("PutItem() = %v, %v; want false, %v", written, err, context.Canceled)
+	}
+	if want := []string{"write"}; !slices.Equal(history.events, want) {
+		t.Fatalf("events = %q, want %q", history.events, want)
+	}
+}
+
+func TestStaleBodyHistoryDropsTheItemOfADeletedFeed(t *testing.T) {
+	writes := 0
+	db := &fakeDynamoDB{
+		getItem: func(*dynamodb.GetItemInput) (*dynamodb.GetItemOutput, error) { return &dynamodb.GetItemOutput{}, nil },
+		transactWrite: func(*dynamodb.TransactWriteItemsInput) (*dynamodb.TransactWriteItemsOutput, error) {
+			writes++
+			return nil, errStaleBodyHistory
+		},
+	}
+	repository := New(db, nil, "table", "", "")
+	repository.sleep = func(context.Context, time.Duration) error { return nil }
+	written, err := repository.PutItem(context.Background(), bodyHistoryFixture())
+	if err != nil || written || writes != 1 {
+		t.Fatalf("PutItem() = %v, %v after %d writes; want false, nil after 1", written, err, writes)
 	}
 }
 
@@ -2494,7 +2630,7 @@ func TestBodyHistoryRetryDoesNotReuseIdempotencyToken(t *testing.T) {
 			calls++
 			if calls == 1 {
 				input.ClientRequestToken = aws.String(pinned)
-				return nil, transactionCanceled("None", "None", "None", "ConditionalCheckFailed", "None")
+				return nil, errStaleBodyHistory
 			}
 			if aws.ToString(input.ClientRequestToken) == pinned {
 				return nil, &types.IdempotentParameterMismatchException{Message: aws.String("Specified idempotent token was used with different request parameters within the idempotency window")}
@@ -2502,11 +2638,9 @@ func TestBodyHistoryRetryDoesNotReuseIdempotencyToken(t *testing.T) {
 			return &dynamodb.TransactWriteItemsOutput{}, nil
 		},
 	}
-	item := putItemRetryFixture()
-	item.RecordBodyOutcome = true
-	item.BodyOutcomesBefore = "1"
-	item.HasBody = true
-	written, err := New(db, nil, "table", "", "").PutItem(context.Background(), item)
+	repository := New(db, nil, "table", "", "")
+	repository.sleep = func(context.Context, time.Duration) error { return nil }
+	written, err := repository.PutItem(context.Background(), bodyHistoryFixture())
 	if err != nil || !written || calls != 2 {
 		t.Fatalf("written=%v calls=%d err=%v", written, calls, err)
 	}
