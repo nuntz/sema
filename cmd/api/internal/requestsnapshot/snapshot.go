@@ -7,17 +7,18 @@
 // A Request snapshot is one user's state for one API request: each kind loads
 // lazily, at most once, and stays fixed for the rest of the request apart
 // from the request's own writes. Each kind but the live Item index is
-// labelled with the per-user version row read strongly consistent before it. Every write that moves a version goes
-// through the Snapshot, which patches or drops the instance's cached copy.
+// labelled with the per-user version row read strongly consistent before it.
+// Every write that moves a version goes through the Snapshot, which patches or
+// drops the instance's cached copy.
 //
 // The kinds are Read markers (READ_VERSION), Feed lists (FEED_VERSION),
 // rendered Stories and the live Item index, which has no version row and
-// states its own staleness bound (liveIndex). Stories are derived: the caller renders them from the
-// Snapshot's Read markers and Feeds, and they are labelled with all three
-// versions, FEEDBACK_VERSION included, so a Read, Feed edit, Boost, Bury,
-// Keep or Unkeep on any instance renders them again. A write error drops the
-// instance's copy of what it wrote, and its Stories, because the write may
-// have committed partway without moving a version.
+// states its own staleness bound (liveIndex). Stories are derived: the caller
+// renders them from the Snapshot's Read markers and Feeds, and they are
+// labelled with all three versions, FEEDBACK_VERSION included, so a Read, Feed
+// edit, Boost, Bury, Keep or Unkeep on any instance renders them again. A
+// write error drops the instance's copy of what it wrote, and its Stories,
+// because the write may have committed partway without moving a version.
 //
 // A Cache lives as long as the API instance and holds what its Snapshots
 // loaded, under one eviction policy with a TTL per kind. Handlers never see
@@ -226,8 +227,8 @@ func patchRead(markers map[string]bool, ids []string, read bool) map[string]bool
 
 // CacheOutcomes returns each kind's cache outcome for this request, by its
 // request event field name: ReadCache, FeedCache, StoryCache and LiveIndex.
-// Each records the first load's outcome, so a later hit in the same request can't hide an
-// earlier miss.
+// Each records the first load's outcome, so a later hit in the same request
+// can't hide an earlier miss.
 func (s *Snapshot) CacheOutcomes() map[string]string {
 	s.outcomesMu.Lock()
 	defer s.outcomesMu.Unlock()

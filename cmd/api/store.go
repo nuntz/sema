@@ -13,10 +13,11 @@ import (
 // FEEDBACK_VERSION rows, the writes that move them (Read, Feed, Keep and
 // Boost or Bury writes), and the loads of a user's whole Read marker set,
 // Feed list and live Item index. Handlers reach those only through the
-// Snapshot, whose own requestsnapshot.Store the same *store.Store satisfies. Handlers still read
-// one Feed (Feed) and Boost or Bury values (SignalValues) here directly. The
-// read parameters below are the Request snapshot's Read markers. Story
-// renders, cached under FEEDBACK_VERSION, use the Consistent reads (ADR 0007).
+// Snapshot, whose own requestsnapshot.Store the same *store.Store satisfies.
+// Handlers still read one Feed (Feed) and Boost or Bury values (SignalValues)
+// here directly. The read parameters below are the Request snapshot's Read
+// markers. Story renders, cached under FEEDBACK_VERSION, use the Consistent
+// reads (ADR 0007).
 type apiStore interface {
 	EnsureUser(ctx context.Context, userID, email string) error
 	User(ctx context.Context, userID string) (domain.User, error)
