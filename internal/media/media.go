@@ -31,6 +31,9 @@ const imageAccept = "image/webp,image/jpeg,image/png"
 // MaxDownloadBytes bounds downloaded media before decoding.
 const MaxDownloadBytes = 32 << 20
 
+// maxImagePixels bounds the decoded size of lead and body images.
+const maxImagePixels = 40_000_000
+
 type Image struct {
 	Bytes       []byte
 	ContentType string
@@ -66,9 +69,19 @@ type client interface {
 	Get(context.Context, string, http.Header) (httpx.Response, error)
 }
 
-type Processor struct{ client client }
+type Processor struct {
+	client client
+	// bodyDecode has one slot, so body images decode and re-encode one at a time
+	// across the worker, whose memory can't hold several 40-megapixel images
+	// (#227). It is a channel so that a wait can end with its context.
+	bodyDecode chan struct{}
+}
 
-func New(client *httpx.Client) *Processor { return &Processor{client: client} }
+func New(client *httpx.Client) *Processor { return newProcessor(client) }
+
+func newProcessor(client client) *Processor {
+	return &Processor{client: client, bodyDecode: make(chan struct{}, 1)}
+}
 
 func Candidates(enclosures []domain.Enclosure, pageHTML, articleHTML, feedHTML []byte, articleImage string, pageURL, feedURL *url.URL) []string {
 	return candidates(enclosures, pageHTML, articleHTML, feedHTML, articleImage, pageURL, feedURL, html.Parse)
@@ -192,10 +205,24 @@ func (p *Processor) FetchEmbed(ctx context.Context, sourceURL string) (Image, er
 
 // FetchBodyImage downloads an inline article image and encodes one bounded
 // WebP copy without applying the lead image's minimum-width requirement.
+// Concurrent calls download together and take turns to decode and encode.
 func (p *Processor) FetchBodyImage(ctx context.Context, sourceURL string) (Image, error) {
-	decoded, contentType, err := p.fetchImage(ctx, sourceURL)
+	body, contentType, err := p.download(ctx, sourceURL)
 	if err != nil {
 		return Image{}, &LeadError{URL: sourceURL, ContentType: contentType, Err: err}
+	}
+	select {
+	case p.bodyDecode <- struct{}{}:
+		defer func() { <-p.bodyDecode }()
+	case <-ctx.Done():
+	}
+	// A free slot and an ended context can come together, and a late image is not stored.
+	if err := ctx.Err(); err != nil {
+		return Image{}, &LeadError{URL: sourceURL, ContentType: contentType, Err: err}
+	}
+	decoded, err := decode(body, maxImagePixels)
+	if err != nil {
+		return Image{}, &LeadError{URL: sourceURL, ContentType: contentType, Err: fmt.Errorf("decode: %w", err)}
 	}
 	bounds := decoded.Bounds()
 	width, height := fit(bounds.Dx(), bounds.Dy(), 1600)
@@ -215,7 +242,21 @@ func (p *Processor) FetchBodyImage(ctx context.Context, sourceURL string) (Image
 }
 
 func (p *Processor) fetchImage(ctx context.Context, sourceURL string) (image.Image, string, error) {
-	// Bound each candidate independently so a slow host can fall back to the next.
+	body, contentType, err := p.download(ctx, sourceURL)
+	if err != nil {
+		return nil, contentType, err
+	}
+	decoded, err := decode(body, maxImagePixels)
+	if err != nil {
+		return nil, contentType, fmt.Errorf("decode: %w", err)
+	}
+	return decoded, contentType, nil
+}
+
+// download returns the bytes and content type of an image response.
+func (p *Processor) download(ctx context.Context, sourceURL string) ([]byte, string, error) {
+	// Bound each download on its own, so a slow host leaves time for the next lead
+	// candidate or body image.
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	response, err := p.client.Get(ctx, sourceURL, http.Header{"Accept": []string{imageAccept}})
@@ -229,11 +270,7 @@ func (p *Processor) fetchImage(ctx context.Context, sourceURL string) (image.Ima
 	if !imageResponse(contentType, response.Body) {
 		return nil, contentType, fmt.Errorf("unexpected content type")
 	}
-	decoded, err := decode(response.Body, 40_000_000)
-	if err != nil {
-		return nil, contentType, fmt.Errorf("decode: %w", err)
-	}
-	return decoded, contentType, nil
+	return response.Body, contentType, nil
 }
 
 func (p *Processor) Favicon(ctx context.Context, siteURL string) (Image, error) {
@@ -388,7 +425,7 @@ func EncodeLead(source image.Image) (Lead, error) {
 
 // EncodeLeadBytes is the backfill entry point for an already-stored lead.
 func EncodeLeadBytes(body []byte) (Lead, error) {
-	decoded, err := decode(body, 40_000_000)
+	decoded, err := decode(body, maxImagePixels)
 	if err != nil {
 		return Lead{}, err
 	}

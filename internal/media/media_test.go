@@ -14,6 +14,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -50,7 +52,7 @@ func TestFetchLeadRequestsAndAcceptsImages(t *testing.T) {
 		Body:       body.Bytes(),
 	}}
 
-	lead, err := (&Processor{client: client}).FetchLead(context.Background(), []string{"https://example.com/lead.jpg"})
+	lead, err := newProcessor(client).FetchLead(context.Background(), []string{"https://example.com/lead.jpg"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +76,7 @@ func TestFetchBodyImageAcceptsSmallPNGAndReturnsWebP(t *testing.T) {
 	}}
 	sourceURL := "https://example.com/inline.png"
 
-	inline, err := (&Processor{client: client}).FetchBodyImage(context.Background(), sourceURL)
+	inline, err := newProcessor(client).FetchBodyImage(context.Background(), sourceURL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +100,7 @@ func TestFetchBodyImageDownscalesLongerEdgeToSixteenHundredPixels(t *testing.T) 
 		Body:       body.Bytes(),
 	}}
 
-	inline, err := (&Processor{client: client}).FetchBodyImage(context.Background(), "https://example.com/wide.jpg")
+	inline, err := newProcessor(client).FetchBodyImage(context.Background(), "https://example.com/wide.jpg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +137,7 @@ func TestFetchBodyImageRefusesOtherContent(t *testing.T) {
 			}}
 			sourceURL := "https://example.com/not-an-image"
 
-			_, err := (&Processor{client: client}).FetchBodyImage(context.Background(), sourceURL)
+			_, err := newProcessor(client).FetchBodyImage(context.Background(), sourceURL)
 			var leadErr *LeadError
 			if !errors.As(err, &leadErr) || leadErr.URL != sourceURL || leadErr.ContentType != test.contentType {
 				t.Fatalf("error = %#v", err)
@@ -161,7 +163,7 @@ func TestFetchBodyImageAcceptsDecodableBytesWithAnUninformativeContentType(t *te
 			t.Run(typeName+"/"+format, func(t *testing.T) {
 				client := &fakeClient{response: httpx.Response{StatusCode: http.StatusOK, Header: header, Body: body}}
 
-				inline, err := (&Processor{client: client}).FetchBodyImage(context.Background(), "https://example.com/inline.webp")
+				inline, err := newProcessor(client).FetchBodyImage(context.Background(), "https://example.com/inline.webp")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -181,7 +183,7 @@ func TestAvatarAppliesTheBodyImageContentTypeRule(t *testing.T) {
 			Header:     http.Header{"Content-Type": []string{contentType}},
 			Body:       webp,
 		}}
-		return (&Processor{client: client}).Avatar(context.Background(), "https://example.com/avatar.webp")
+		return newProcessor(client).Avatar(context.Background(), "https://example.com/avatar.webp")
 	}
 
 	avatar, err := fetch("application/octet-stream")
@@ -322,7 +324,7 @@ func TestFetchLeadRejectsNonImageContentType(t *testing.T) {
 		Body:       []byte("<html></html>"),
 	}}
 
-	_, err := (&Processor{client: client}).FetchLead(context.Background(), []string{"https://example.com/lead.jpg"})
+	_, err := newProcessor(client).FetchLead(context.Background(), []string{"https://example.com/lead.jpg"})
 	var leadErr *LeadError
 	if !errors.As(err, &leadErr) {
 		t.Fatalf("error = %v, want *LeadError", err)
@@ -411,7 +413,7 @@ func TestFetchLeadFallsBackToLaterArticleImages(t *testing.T) {
 				}
 				return test.response, test.err
 			})
-			p := &Processor{client: client}
+			p := newProcessor(client)
 			lead, err := p.FetchLead(context.Background(), candidates)
 			if err != nil || lead.SourceURL != "https://example.com/second.jpg" {
 				t.Fatalf("lead source = %q, error = %v", lead.SourceURL, err)
@@ -458,7 +460,7 @@ func TestFetchVideoLeadFallsBackAndCropsFourByThreeThumbnail(t *testing.T) {
 		maxres: {StatusCode: http.StatusNotFound, Header: http.Header{"Content-Type": []string{"text/html"}}},
 		hq:     {StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"image/jpeg"}}, Body: body.Bytes()},
 	}}
-	lead, err := (&Processor{client: client}).FetchVideoLead(context.Background(), []string{maxres, hq})
+	lead, err := newProcessor(client).FetchVideoLead(context.Background(), []string{maxres, hq})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,7 +475,7 @@ func TestAvatarIsCentreCroppedToNinetySixPixels(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := &fakeClient{response: httpx.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"image/png"}}, Body: body.Bytes()}}
-	avatar, err := (&Processor{client: client}).Avatar(context.Background(), "https://example.com/avatar.png")
+	avatar, err := newProcessor(client).Avatar(context.Background(), "https://example.com/avatar.png")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -492,8 +494,131 @@ func (c deadlineClient) Get(ctx context.Context, _ string, _ http.Header) (httpx
 	return httpx.Response{}, context.DeadlineExceeded
 }
 
+// probe is an image format whose decodes and pixel reads report when another
+// probe image was decoded in between, so an overlap anywhere from the start of
+// a decode to the end of its re-encode is seen.
+var probe struct {
+	current, decodes, pixels, overlaps atomic.Int64
+	// decoding, when set, runs inside each decode.
+	decoding func()
+}
+
+const probeMagic = "SEMAPROBE"
+
+type probeImage struct {
+	*image.RGBA
+	id int64
+}
+
+func (p probeImage) At(x, y int) color.Color {
+	probe.pixels.Add(1)
+	if x == 0 && y == 0 {
+		time.Sleep(2 * time.Millisecond) // Leave another decode time to start.
+	}
+	if probe.current.Load() != p.id {
+		probe.overlaps.Add(1)
+	}
+	return p.RGBA.At(x, y)
+}
+
+func init() {
+	image.RegisterFormat("probe", probeMagic, func(io.Reader) (image.Image, error) {
+		id := probe.decodes.Add(1)
+		probe.current.Store(id)
+		if probe.decoding != nil {
+			probe.decoding()
+		}
+		if probe.current.Load() != id {
+			probe.overlaps.Add(1)
+		}
+		return probeImage{image.NewRGBA(image.Rect(0, 0, 16, 16)), id}, nil
+	}, func(io.Reader) (image.Config, error) {
+		return image.Config{ColorModel: color.RGBAModel, Width: 16, Height: 16}, nil
+	})
+}
+
+func resetProbe(t *testing.T, decoding func()) {
+	reset := func(decoding func()) {
+		for _, counter := range []*atomic.Int64{&probe.current, &probe.decodes, &probe.pixels, &probe.overlaps} {
+			counter.Store(0)
+		}
+		probe.decoding = decoding
+	}
+	reset(decoding)
+	t.Cleanup(func() { reset(nil) })
+}
+
+// probeClient answers with a probe image once every expected download has
+// started.
+type probeClient struct{ started *sync.WaitGroup }
+
+func (c probeClient) Get(context.Context, string, http.Header) (httpx.Response, error) {
+	c.started.Done()
+	c.started.Wait()
+	return httpx.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"image/x-probe"}}, Body: []byte(probeMagic)}, nil
+}
+
+func TestFetchBodyImageDownloadsTogetherButDecodesAndEncodesOneAtATime(t *testing.T) {
+	const images = 8
+	resetProbe(t, func() { time.Sleep(2 * time.Millisecond) })
+	var started, group sync.WaitGroup
+	started.Add(images) // Each download waits for the others to start.
+	p := newProcessor(probeClient{&started})
+	for range images {
+		group.Go(func() {
+			if _, err := p.FetchBodyImage(context.Background(), "https://publisher.example/image"); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	group.Wait()
+	if decodes, pixels := probe.decodes.Load(), probe.pixels.Load(); decodes != images || pixels == 0 {
+		t.Fatalf("probe saw %d decodes and %d pixel reads, want %d decodes and some reads", decodes, pixels, images)
+	}
+	if overlaps := probe.overlaps.Load(); overlaps != 0 {
+		t.Fatalf("another image was decoded during a decode or re-encode, seen %d times", overlaps)
+	}
+}
+
+func TestFetchBodyImageStopsWaitingToDecodeWhenItsContextEnds(t *testing.T) {
+	decoding, release := make(chan struct{}), make(chan struct{})
+	resetProbe(t, func() {
+		if probe.decodes.Load() == 1 {
+			close(decoding)
+			<-release
+		}
+	})
+	var started, group sync.WaitGroup
+	started.Add(2)
+	p := newProcessor(probeClient{&started})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	errs := make(chan error, 2)
+	for range 2 {
+		group.Go(func() {
+			_, err := p.FetchBodyImage(ctx, "https://publisher.example/image")
+			errs <- err
+		})
+	}
+	<-decoding // One image is decoding, so the other can only wait its turn.
+	cancel()
+	select {
+	case err := <-errs:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("waiting image error = %v, want canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the waiting image outlasted its context")
+	}
+	close(release)
+	group.Wait()
+	if decodes := probe.decodes.Load(); decodes != 1 {
+		t.Fatalf("decoded %d images, want only the one that had its turn", decodes)
+	}
+}
+
 func TestMediaDownloadDeadline(t *testing.T) {
-	p := &Processor{client: deadlineClient{t}}
+	p := newProcessor(deadlineClient{t})
 	if _, err := p.FetchLead(context.Background(), []string{"https://slow.example/image.jpg"}); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("lead timeout = %v", err)
 	}

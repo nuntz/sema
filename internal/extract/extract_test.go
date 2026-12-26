@@ -4,8 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 func TestSanitize(t *testing.T) {
@@ -101,7 +105,7 @@ func TestResolveBodyImagesRewritesEligibleImagesAndPreservesFailures(t *testing.
 		`<a class="media-card" href="https://youtube.example/watch"><span class="media-card-thumbnail"><img src="https://video.example/poster.jpg" srcset="https://video.example/poster-large.jpg 2x"></span></a>` +
 		`<img src="data:image/png;base64,abc" alt="Inline"><img src="/relative.png" alt="Relative"><img alt="Empty">`
 	var images []BodyImage
-	resolved, failures := ResolveBodyImages(raw, func(image BodyImage) (string, error) {
+	resolved, failures := ResolveBodyImages(raw, 1, func(image BodyImage) (string, error) {
 		images = append(images, image)
 		if image.URL == "https://publisher.example/offline.png" {
 			return "", offline
@@ -135,7 +139,7 @@ func TestResolveBodyImagesRewritesEligibleImagesAndPreservesFailures(t *testing.
 	}
 }
 
-func TestResolveBodyImagesStopsAtMaximumSuccessesOrAttempts(t *testing.T) {
+func TestResolveBodyImagesStopsAtMaximumWhetherImagesResolveOrFail(t *testing.T) {
 	buildImages := func() string {
 		var raw strings.Builder
 		for index := range MaxBodyImages + 2 {
@@ -146,7 +150,7 @@ func TestResolveBodyImagesStopsAtMaximumSuccessesOrAttempts(t *testing.T) {
 
 	t.Run("successes", func(t *testing.T) {
 		calls := 0
-		resolved, failures := ResolveBodyImages(buildImages(), func(image BodyImage) (string, error) {
+		resolved, failures := ResolveBodyImages(buildImages(), 1, func(image BodyImage) (string, error) {
 			calls++
 			return fmt.Sprintf("https://content.example/%d.webp", image.Index), nil
 		})
@@ -160,7 +164,7 @@ func TestResolveBodyImagesStopsAtMaximumSuccessesOrAttempts(t *testing.T) {
 
 	t.Run("attempts", func(t *testing.T) {
 		calls := 0
-		resolved, failures := ResolveBodyImages(buildImages(), func(BodyImage) (string, error) {
+		resolved, failures := ResolveBodyImages(buildImages(), 1, func(BodyImage) (string, error) {
 			calls++
 			return "", errors.New("unavailable")
 		})
@@ -169,6 +173,38 @@ func TestResolveBodyImagesStopsAtMaximumSuccessesOrAttempts(t *testing.T) {
 		}
 		if !strings.Contains(resolved, fmt.Sprintf(`src="https://publisher.example/%d.png"`, MaxBodyImages+1)) {
 			t.Fatalf("images after the attempt cap were changed: %s", resolved)
+		}
+	})
+}
+
+func TestResolveBodyImagesKeepsDocumentOrderWhenLaterImagesFinishFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		raw := `<p>Zero <img src="https://publisher.example/a.png"></p><img src="https://publisher.example/b.png">` +
+			`<img src="https://publisher.example/c.png"><img src="https://publisher.example/d.png">`
+		delays := map[string]time.Duration{"a": 4 * time.Second, "b": 3 * time.Second, "c": 2 * time.Second, "d": time.Second}
+		var mu sync.Mutex
+		var finished []string
+		resolved, failures := ResolveBodyImages(raw, 4, func(image BodyImage) (string, error) {
+			name := strings.TrimSuffix(strings.TrimPrefix(image.URL, "https://publisher.example/"), ".png")
+			time.Sleep(delays[name])
+			mu.Lock()
+			finished = append(finished, name)
+			mu.Unlock()
+			if name == "b" || name == "d" {
+				return "", fmt.Errorf("%s is image %d", name, image.Index)
+			}
+			return fmt.Sprintf("https://content.example/%s-%d.webp", name, image.Index), nil
+		})
+		if !slices.Equal(finished, []string{"d", "c", "b", "a"}) {
+			t.Fatalf("finish order = %v, want the last image first", finished)
+		}
+		want := `<p>Zero <img src="https://content.example/a-0.webp"/></p><img src="https://publisher.example/b.png"/>` +
+			`<img src="https://content.example/c-2.webp"/><img src="https://publisher.example/d.png"/>`
+		if resolved != want {
+			t.Fatalf("resolved = %s\nwant %s", resolved, want)
+		}
+		if len(failures) != 2 || failures[0].Error() != "b is image 1" || failures[1].Error() != "d is image 3" {
+			t.Fatalf("failures = %v, want b then d", failures)
 		}
 	})
 }

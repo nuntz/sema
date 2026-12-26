@@ -3,10 +3,14 @@ package ingest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/nuntz/sema/internal/media"
@@ -40,11 +44,14 @@ func TestStoreLeadWritesResponsiveKeysAndManifest(t *testing.T) {
 }
 
 type fakeBodyImageFetcher struct {
+	mu    sync.Mutex
 	calls []string
 }
 
 func (f *fakeBodyImageFetcher) FetchBodyImage(_ context.Context, sourceURL string) (media.Image, error) {
+	f.mu.Lock()
 	f.calls = append(f.calls, sourceURL)
+	f.mu.Unlock()
 	if strings.Contains(sourceURL, "failed") {
 		return media.Image{}, errors.New("publisher unavailable")
 	}
@@ -52,6 +59,7 @@ func (f *fakeBodyImageFetcher) FetchBodyImage(_ context.Context, sourceURL strin
 }
 
 type recordingBodyImageWriter struct {
+	mu      sync.Mutex
 	objects map[string][]byte
 }
 
@@ -59,6 +67,8 @@ func (w *recordingBodyImageWriter) PutContent(_ context.Context, key, contentTyp
 	if contentType != "image/webp" {
 		return errors.New("unexpected content type")
 	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	w.objects[key] = slices.Clone(body)
 	return nil
 }
@@ -79,7 +89,8 @@ func TestCacheBodyImagesStoresPublisherImagesAndLeavesMediaCardsAndFailuresUntou
 	if succeeded != 2 || failed != 1 || len(failures) != 1 {
 		t.Fatalf("counts = %d succeeded, %d failed, failures %v", succeeded, failed, failures)
 	}
-	wantCalls := []string{"https://publisher.example/first.png", "https://publisher.example/second.jpg", "https://publisher.example/failed.png"}
+	slices.Sort(fetcher.calls) // Concurrent fetches start in any order.
+	wantCalls := []string{"https://publisher.example/failed.png", "https://publisher.example/first.png", "https://publisher.example/second.jpg"}
 	if !slices.Equal(fetcher.calls, wantCalls) {
 		t.Fatalf("fetches = %#v, want %#v", fetcher.calls, wantCalls)
 	}
@@ -111,8 +122,8 @@ type deadlineBodyImageFetcher struct{ t *testing.T }
 
 func (f deadlineBodyImageFetcher) FetchBodyImage(ctx context.Context, _ string) (media.Image, error) {
 	deadline, ok := ctx.Deadline()
-	if !ok || time.Until(deadline) > mediaFetchTimeout {
-		f.t.Fatal("body image fetch has no short deadline")
+	if !ok || time.Until(deadline) > bodyImagesTimeout {
+		f.t.Error("body image fetch is not bounded by the stage budget")
 	}
 	return media.Image{}, context.DeadlineExceeded
 }
@@ -127,6 +138,82 @@ func TestBodyImageDeadlineSkipsImage(t *testing.T) {
 	if len(writer.objects) != 0 || !strings.Contains(got, "https://slow.example/image.jpg") {
 		t.Fatalf("failed download was stored or removed: %s", got)
 	}
+}
+
+// slowBodyImageFetcher answers each fetch after delay, or fails when the
+// context ends first.
+type slowBodyImageFetcher struct {
+	delay            time.Duration
+	inFlight, atOnce atomic.Int32
+}
+
+func (f *slowBodyImageFetcher) FetchBodyImage(ctx context.Context, sourceURL string) (media.Image, error) {
+	current := f.inFlight.Add(1)
+	defer f.inFlight.Add(-1)
+	for most := f.atOnce.Load(); current > most && !f.atOnce.CompareAndSwap(most, current); most = f.atOnce.Load() {
+	}
+	select {
+	case <-time.After(f.delay):
+		return media.Image{Bytes: []byte(sourceURL), ContentType: "image/webp"}, nil
+	case <-ctx.Done():
+		return media.Image{}, ctx.Err()
+	}
+}
+
+func TestCacheBodyImagesFitsSlowImagesInTheBudgetFourAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// Twenty 7 s fetches take 35 s four at a time and 49 s three at a time.
+		var raw strings.Builder
+		for index := range 20 {
+			fmt.Fprintf(&raw, `<img src="https://slow.example/%d.jpg">`, index)
+		}
+		fetcher := &slowBodyImageFetcher{delay: 7 * time.Second}
+		writer := &recordingBodyImageWriter{objects: make(map[string][]byte)}
+		got, succeeded, failed, failures := cacheBodyImages(context.Background(), fetcher, writer, "user", "item", raw.String())
+		if succeeded != 20 || failed != 0 || len(failures) != 0 {
+			t.Fatalf("counts = %d succeeded, %d failed, failures %v", succeeded, failed, failures)
+		}
+		if most := fetcher.atOnce.Load(); most != 4 {
+			t.Fatalf("fetched %d images at once, want 4", most)
+		}
+		for index := range 20 {
+			key := fmt.Sprintf("media/user/item/body-%d.webp", index)
+			if want := fmt.Sprintf("https://slow.example/%d.jpg", index); string(writer.objects[key]) != want {
+				t.Errorf("%s holds %q, want %q", key, writer.objects[key], want)
+			}
+		}
+		if strings.Contains(got, "slow.example") {
+			t.Fatalf("body still references the publisher: %s", got)
+		}
+	})
+}
+
+func TestCacheBodyImagesStopsAtFortySeconds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// Waves of four end at 11, 22 and 33 s; the budget cuts the fourth off.
+		raw := strings.Repeat(`<img src="https://slow.example/image.jpg">`, 20)
+		writer := &recordingBodyImageWriter{objects: make(map[string][]byte)}
+		started := time.Now()
+		_, succeeded, failed, failures := cacheBodyImages(context.Background(), &slowBodyImageFetcher{delay: 11 * time.Second}, writer, "user", "item", raw)
+		if elapsed := time.Since(started); elapsed != 40*time.Second {
+			t.Fatalf("stage took %v, want 40s", elapsed)
+		}
+		if succeeded != 12 || failed != 8 || len(failures) != 8 {
+			t.Fatalf("counts = %d succeeded, %d failed, failures %v", succeeded, failed, failures)
+		}
+	})
+}
+
+func TestCacheBodyImagesLetsAnImageWaitItsTurnToDecode(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// The fetcher bounds its own download; the rest of the 15 s is queueing.
+		fetcher := &slowBodyImageFetcher{delay: 15 * time.Second}
+		writer := &recordingBodyImageWriter{objects: make(map[string][]byte)}
+		_, succeeded, failed, failures := cacheBodyImages(context.Background(), fetcher, writer, "user", "item", `<img src="https://slow.example/image.jpg">`)
+		if succeeded != 1 || failed != 0 {
+			t.Fatalf("counts = %d succeeded, %d failed, failures %v", succeeded, failed, failures)
+		}
+	})
 }
 
 func TestOptionalBudgetKeepsCompletionReserve(t *testing.T) {

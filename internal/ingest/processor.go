@@ -32,6 +32,7 @@ type httpClient interface {
 }
 
 // Limit concurrent image decodes and resizes to fit the Lambda memory budget.
+// Body images are held to one across records (media.Processor).
 const maxConcurrentRecords = 2
 
 // Batches hold two records at concurrency two, so every item runs in a single
@@ -39,7 +40,6 @@ const maxConcurrentRecords = 2
 // 120-second Lambda budget for vector writes/return.
 const itemTimeout = 90 * time.Second
 const batchTimeout = 110 * time.Second
-const mediaFetchTimeout = 10 * time.Second
 
 // Optional media stages get their own caps, and each is further limited to the
 // time left on the item minus a reserve, so summarization, embedding, and the
@@ -48,6 +48,10 @@ const leadFetchTimeout = 30 * time.Second
 const embedThumbnailsTimeout = 20 * time.Second
 const bodyImagesTimeout = 40 * time.Second
 const completionReserve = 20 * time.Second
+
+// maxConcurrentBodyImages bounds the body images of one Item in flight, and so
+// the downloads held in memory while they wait to be decoded.
+const maxConcurrentBodyImages = 4
 
 // judgeQueueTimeout bounds how long arrival can wait on the judge step's queue.
 const judgeQueueTimeout = 500 * time.Millisecond
@@ -838,29 +842,28 @@ type bodyImageWriter interface {
 func cacheBodyImages(ctx context.Context, fetcher bodyImageFetcher, writer bodyImageWriter, userID, itemID, raw string) (string, int, int, []error) {
 	bodyImageCtx, cancel := context.WithTimeout(ctx, optionalBudget(ctx, bodyImagesTimeout))
 	defer cancel()
-	succeeded, failed := 0, 0
-	rewritten, failures := extract.ResolveBodyImages(raw, func(image extract.BodyImage) (string, error) {
+	var succeeded, failed atomic.Int64
+	rewritten, failures := extract.ResolveBodyImages(raw, maxConcurrentBodyImages, func(image extract.BodyImage) (string, error) {
 		// Once the budget is gone, skip the fetch instead of opening a doomed request.
 		if err := bodyImageCtx.Err(); err != nil {
-			failed++
+			failed.Add(1)
 			return "", err
 		}
-		fetchCtx, fetchCancel := context.WithTimeout(bodyImageCtx, mediaFetchTimeout)
-		defer fetchCancel()
-		fetched, err := fetcher.FetchBodyImage(fetchCtx, image.URL)
+		// The fetcher bounds each download; a cap here would count its wait to decode.
+		fetched, err := fetcher.FetchBodyImage(bodyImageCtx, image.URL)
 		if err != nil {
-			failed++
+			failed.Add(1)
 			return "", err
 		}
 		key := store.BodyImageKey(userID, itemID, image.Index)
 		if err := writer.PutContent(bodyImageCtx, key, fetched.ContentType, fetched.Bytes); err != nil {
-			failed++
+			failed.Add(1)
 			return "", fmt.Errorf("store body image: %w", err)
 		}
-		succeeded++
+		succeeded.Add(1)
 		return writer.ContentURL(key), nil
 	})
-	return rewritten, succeeded, failed, failures
+	return rewritten, int(succeeded.Load()), int(failed.Load()), failures
 }
 
 func storeLead(ctx context.Context, writer contentWriter, mediaKey string, lead media.Lead) ([]domain.MediaVariant, error) {
