@@ -20,4 +20,4 @@ The brief an `/implement-spec` run hands each implementer subagent. The orchestr
    - anything left undone or in doubt;
    - what a later ticket should know: shared helpers, custom properties, required props.
 
-Full local suites at 12 or more workers fail some `header.e2e.ts` reader specs with `net::ERR_INSUFFICIENT_RESOURCES`, while CI and the spec run alone pass; the cause is still open. When a failure prints that note, re-run its spec alone before chasing it.
+A failure that prints a `net::ERR_INSUFFICIENT_RESOURCES` note means `/tmp`, where Chromium keeps its shared memory, was full, whatever the worker count (#168). Check `df -h /tmp`, free space you own there, and re-run the spec before chasing it.

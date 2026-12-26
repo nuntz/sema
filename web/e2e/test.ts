@@ -204,15 +204,15 @@ export const test = base.extend<{ stressMode: undefined }>({
         const path = testInfo.outputPath("requests.txt");
         await writeFile(path, `${requests.join("\n")}\n`);
         await testInfo.attach("requests", { path, contentType: "text/plain" });
-        // Full local suites at 12 or more workers fail header.e2e.ts reader
-        // specs this way while CI and the spec alone pass (#137); the cause
-        // is still open, so a failure carrying this error is not by itself evidence
-        // against the code under test.
+        // Chromium fails a request this way when it can't allocate shared
+        // memory, which Playwright puts in /tmp. The header fixture used to
+        // fill it (vite.config.ts, `server.headers`, #168); if this prints
+        // again, find out what fills /tmp now.
         if (
           requests.some((line) => line.includes("ERR_INSUFFICIENT_RESOURCES"))
         )
           console.error(
-            `${testInfo.titlePath.join(" › ")}: Chrome refused requests with net::ERR_INSUFFICIENT_RESOURCES, the known local full-suite failure. Re-run the spec alone before chasing it.`,
+            `${testInfo.titlePath.join(" › ")}: Chrome refused requests with net::ERR_INSUFFICIENT_RESOURCES, which means /tmp, where its shared memory lives, was full. Check df -h /tmp and free some before chasing the spec.`,
           );
       }
       if (

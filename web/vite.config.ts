@@ -55,7 +55,20 @@ export default defineConfig(({ mode }) => {
       proxy: { "/api": env.SEMA_API_ORIGIN || "http://localhost:8787" },
       // An e2e run serves the code it started with, so an edit made during
       // the run can't hot-reload into a test that is measuring the page.
-      ...(env.SEMA_E2E_SERVER ? { hmr: false, watch: null } : {}),
+      // It also keeps the browser from caching: Chromium holds a 2 MB shared
+      // memory buffer for each response it reloads through its HTTP cache until
+      // a garbage collection, about 210 MB for each repeat load of the header
+      // fixture's modules, and Playwright puts that memory in /tmp. Full local
+      // suites filled /tmp, and requests failed with
+      // net::ERR_INSUFFICIENT_RESOURCES (#168). Pages under page.route were
+      // spared, as routing turns the cache off.
+      ...(env.SEMA_E2E_SERVER
+        ? {
+            hmr: false,
+            watch: null,
+            headers: { "Cache-Control": "no-store" },
+          }
+        : {}),
     },
     build: { target: "es2022" },
     test: { environment: "node" },
