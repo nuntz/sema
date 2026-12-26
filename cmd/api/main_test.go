@@ -116,7 +116,7 @@ func TestGetSearchEncodesEmptyGroupsAsArrays(t *testing.T) {
 }
 
 func TestGetItemsReturnsUnreadPageWithReadAnchor(t *testing.T) {
-	server := &server{store: &fakeAPIStore{itemsForFeeds: func(_ context.Context, _ string, _ domain.Order, _ string, limit int, includeRead, fill bool, allowed, excluded map[string]bool, window domain.FetchWindow, snapshot map[string]bool) ([]domain.Item, string, *domain.Item, error) {
+	server := &server{store: &fakeAPIStore{itemsForFeeds: func(_ context.Context, _ string, _ domain.Order, _ string, limit int, includeRead, scoped bool, allowed, excluded map[string]bool, window domain.FetchWindow, snapshot map[string]bool) ([]domain.Item, string, *domain.Item, error) {
 		if limit != 2 || includeRead {
 			t.Fatal("wrong unread page request")
 		}
@@ -143,6 +143,35 @@ func TestGetItemsReturnsUnreadPageWithReadAnchor(t *testing.T) {
 	}
 	if body.ReadAnchor.ItemID != "anchor" || body.ReadAnchor.PublishedTS == "" {
 		t.Fatalf("read anchor = %#v", body.ReadAnchor)
+	}
+}
+
+// The store can't tell a Scope from the allowed Feeds, which hold every unmuted
+// Feed when there is none, so the handler says whether one applies.
+func TestGetItemsTellsTheStoreWhetherAScopeApplies(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		query  map[string]string
+		scoped bool
+	}{
+		{"no Scope", map[string]string{}, false},
+		{"Tag", map[string]string{"tag": "dev"}, true},
+		{"Feed", map[string]string{"feed": "feed"}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			called := false
+			server := &server{store: &fakeAPIStore{itemsForFeeds: func(_ context.Context, _ string, _ domain.Order, _ string, _ int, _, scoped bool, allowed, _ map[string]bool, _ domain.FetchWindow, _ map[string]bool) ([]domain.Item, string, *domain.Item, error) {
+				called = true
+				if scoped != test.scoped || !allowed["feed"] {
+					t.Errorf("scoped = %v, allowed = %v, want scoped %v", scoped, allowed, test.scoped)
+				}
+				return []domain.Item{}, "", nil, nil
+			}}, snapshotStore: withFeeds([]domain.Feed{{FeedID: "feed", Tags: []string{"dev"}}})}
+			got := server.getItems(context.Background(), server.requestSnapshot("user"), test.query)
+			if got.StatusCode != http.StatusOK || !called {
+				t.Fatalf("status = %d, called = %v, body = %s", got.StatusCode, called, got.Body)
+			}
+		})
 	}
 }
 

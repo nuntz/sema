@@ -13,6 +13,7 @@ import (
 	"math/rand/v2"
 	"net/url"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -864,7 +865,12 @@ func (s *Store) liveItemEntries(ctx context.Context, input *dynamodb.QueryInput,
 // ItemsForFeeds fills a page after applying read-state and feed membership.
 // A nil allowedFeedIDs map disables feed filtering; an empty map returns no
 // items while still walking the underlying pages until the end or page budget.
-func (s *Store) ItemsForFeeds(ctx context.Context, userID string, order domain.Order, encodedCursor string, limit int, includeRead, fillFilteredPage bool, allowedFeedIDs, excludeItemIDs map[string]bool, window domain.FetchWindow, snapshot map[string]bool) ([]domain.Item, string, *domain.Item, error) {
+// scoped says a Tag or Feed Scope applies, which allowedFeedIDs alone can't: it
+// may hold every Feed. A scoped list that includes Read Items gets the larger
+// page budget unread lists have, and a scoped Chrono unread list reads the whole
+// unread index instead of walking live Items (#172, ADR 0002). The returned read
+// anchor is the newest Read Item visited, so that list has none.
+func (s *Store) ItemsForFeeds(ctx context.Context, userID string, order domain.Order, encodedCursor string, limit int, includeRead, scoped bool, allowedFeedIDs, excludeItemIDs map[string]bool, window domain.FetchWindow, snapshot map[string]bool) ([]domain.Item, string, *domain.Item, error) {
 	if limit < 1 || limit > 100 {
 		limit = 100
 	}
@@ -890,8 +896,9 @@ func (s *Store) ItemsForFeeds(ctx context.Context, userID string, order domain.O
 			":now": &types.AttributeValueMemberN{Value: strconv.FormatInt(time.Now().Unix(), 10)},
 		},
 	}
+	scopedChronoUnread := scoped && order == domain.OrderChrono && !includeRead
 	switch {
-	case order == domain.OrderInterest && !includeRead:
+	case !includeRead && (order == domain.OrderInterest || scopedChronoUnread):
 		// Only unread rows carry unread_pk. Kept copies share PK but not the I#
 		// prefix, and read markers still filter rows the index has not dropped yet.
 		input.IndexName = aws.String("unread-by-score")
@@ -913,8 +920,22 @@ func (s *Store) ItemsForFeeds(ctx context.Context, userID string, order domain.O
 			return nil, "", nil, err
 		}
 		pageBudget = max(10, unreadItemsForFeedsPageBudget*limit/100)
-	} else if fillFilteredPage || !window.From.IsZero() {
+	} else if scoped || !window.From.IsZero() {
 		pageBudget = max(10, unreadItemsForFeedsPageBudget*limit/100)
+	}
+	inList := func(item domain.Item) bool {
+		return window.Contains(item.FetchedTS) && (allowedFeedIDs == nil || allowedFeedIDs[item.FeedID]) && !excludeItemIDs[item.ItemID]
+	}
+	if scopedChronoUnread {
+		var after string
+		if sk, ok := start["SK"].(*types.AttributeValueMemberS); ok {
+			after = sk.Value
+		}
+		input.ExclusiveStartKey = nil
+		items, next, err := s.unreadItemsByPublished(ctx, input, after, limit, func(item domain.Item) bool {
+			return inList(item) && !readItemIDs[item.ItemID]
+		})
+		return items, next, nil, err
 	}
 	items := []domain.Item{}
 	seenItemIDs := make(map[string]bool)
@@ -941,16 +962,7 @@ func (s *Store) ItemsForFeeds(ctx context.Context, userID string, order domain.O
 			}
 		}
 		for i, item := range page {
-			if !window.Contains(item.FetchedTS) {
-				continue
-			}
-			if allowedFeedIDs != nil && !allowedFeedIDs[item.FeedID] {
-				continue
-			}
-			if excludeItemIDs[item.ItemID] {
-				continue
-			}
-			if seenItemIDs[item.ItemID] {
+			if !inList(item) || seenItemIDs[item.ItemID] {
 				continue
 			}
 			seenItemIDs[item.ItemID] = true
@@ -982,6 +994,53 @@ func (s *Store) ItemsForFeeds(ctx context.Context, userID string, order domain.O
 	}
 	next, err := encodeCursor(last)
 	return items, next, newestRead, err
+}
+
+// unreadItemsByPublished returns the Items of the unread index that keep accepts,
+// newest first, starting after the SK after unless it is empty. input queries the
+// index from its start. The index is in score order, so every call reads all of
+// it, with no page budget: stopping early could miss a newer Item (#172).
+func (s *Store) unreadItemsByPublished(ctx context.Context, input *dynamodb.QueryInput, after string, limit int, keep func(domain.Item) bool) ([]domain.Item, string, error) {
+	unread := []domain.Item{}
+	for {
+		response, err := s.db.Query(ctx, input)
+		if err != nil {
+			return nil, "", err
+		}
+		recordQuery(ctx, response.ScannedCount)
+		var page []domain.Item
+		if err := attributevalue.UnmarshalListOfMaps(response.Items, &page); err != nil {
+			return nil, "", err
+		}
+		for _, item := range page {
+			if keep(item) {
+				unread = append(unread, item)
+			}
+		}
+		input.ExclusiveStartKey = response.LastEvaluatedKey
+		if len(input.ExclusiveStartKey) == 0 {
+			break
+		}
+	}
+	slices.SortFunc(unread, func(a, b domain.Item) int { return strings.Compare(b.SK, a.SK) })
+	items := []domain.Item{}
+	seenItemIDs := make(map[string]bool)
+	for _, item := range unread {
+		if seenItemIDs[item.ItemID] {
+			continue
+		}
+		seenItemIDs[item.ItemID] = true
+		if after != "" && item.SK >= after {
+			continue
+		}
+		if len(items) == limit {
+			last := items[limit-1]
+			next, err := encodeCursor(key(last.PK, last.SK))
+			return items, next, err
+		}
+		items = append(items, item)
+	}
+	return items, "", nil
 }
 
 // LoadReadMarkers loads the current live Read markers.

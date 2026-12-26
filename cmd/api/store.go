@@ -23,7 +23,7 @@ type apiStore interface {
 	User(ctx context.Context, userID string) (domain.User, error)
 	UpdateUser(ctx context.Context, userID string, order *domain.Order, position, tag, feed *string) error
 	Feed(ctx context.Context, userID, feedID string) (domain.Feed, error)
-	ItemsForFeeds(ctx context.Context, userID string, order domain.Order, encodedCursor string, limit int, includeRead, fillFilteredPage bool, allowedFeedIDs, excludeItemIDs map[string]bool, window domain.FetchWindow, read map[string]bool) ([]domain.Item, string, *domain.Item, error)
+	ItemsForFeeds(ctx context.Context, userID string, order domain.Order, encodedCursor string, limit int, includeRead, scoped bool, allowedFeedIDs, excludeItemIDs map[string]bool, window domain.FetchWindow, read map[string]bool) ([]domain.Item, string, *domain.Item, error)
 	Cluster(ctx context.Context, userID, clusterID string) (domain.Cluster, error)
 	Clusters(ctx context.Context, userID string) ([]domain.Cluster, error)
 	SearchItems(ctx context.Context, userID, prefix string, terms []string, limit int, allowedFeedIDs, read map[string]bool) ([]domain.Item, error)

@@ -343,6 +343,8 @@ func TestItemsForFeedsScalesFilteredPageBudget(t *testing.T) {
 	for _, test := range []struct{ limit, pages int }{{1, 10}, {20, 20}, {100, 100}} {
 		t.Run(fmt.Sprint(test.limit), func(t *testing.T) {
 			for _, includeRead := range []bool{true, false} {
+				// A scoped Chrono unread list reads the unread index with no budget.
+				scoped := includeRead
 				calls := 0
 				db := &fakeDynamoDB{query: func(input *dynamodb.QueryInput) (*dynamodb.QueryOutput, error) {
 					if prefix, ok := input.ExpressionAttributeValues[":prefix"].(*types.AttributeValueMemberS); ok && prefix.Value == "R#" {
@@ -361,7 +363,7 @@ func TestItemsForFeedsScalesFilteredPageBudget(t *testing.T) {
 					}
 					return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{row}, LastEvaluatedKey: itemPageKey(row, domain.OrderChrono)}, nil
 				}}
-				items, cursor, _, err := New(db, nil, "table", "", "").ItemsForFeeds(context.Background(), "user", domain.OrderChrono, "", test.limit, includeRead, true, map[string]bool{"keep": true}, nil, domain.FetchWindow{}, nil)
+				items, cursor, _, err := New(db, nil, "table", "", "").ItemsForFeeds(context.Background(), "user", domain.OrderChrono, "", test.limit, includeRead, scoped, map[string]bool{"keep": true}, nil, domain.FetchWindow{}, nil)
 				wantItems := 0
 				if test.limit > 1 {
 					wantItems = 1
@@ -369,6 +371,122 @@ func TestItemsForFeedsScalesFilteredPageBudget(t *testing.T) {
 				if err != nil || calls != test.pages || len(items) != wantItems || cursor == "" {
 					t.Fatalf("includeRead=%v calls=%d items=%v cursor=%q err=%v", includeRead, calls, items, cursor, err)
 				}
+			}
+		})
+	}
+}
+
+func marshalFeedItem(t *testing.T, id string, published time.Time) map[string]types.AttributeValue {
+	t.Helper()
+	row, err := attributevalue.MarshalMap(domain.Item{
+		PK: domain.UserPK("user"), SK: domain.ItemSK(published, id), ItemID: id, FeedID: "dev",
+		PublishedTS: domain.Timestamp(published), Score: 0.5, TTL: time.Now().Add(time.Hour).Unix(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return row
+}
+
+func TestScopedChronoUnreadListFindsItemBehindManyReadItems(t *testing.T) {
+	const newerRead = 2500
+	now := time.Now().UTC()
+	read := make(map[string]bool, newerRead)
+	live := make([]map[string]types.AttributeValue, 0, newerRead+1)
+	for index := range newerRead {
+		id := fmt.Sprintf("read-%d", index)
+		read[id] = true
+		live = append(live, marshalFeedItem(t, id, now.Add(-time.Duration(index)*time.Second)))
+	}
+	unread := marshalFeedItem(t, "unread", now.Add(-newerRead*time.Second))
+	live = append(live, unread)
+	db := &fakeDynamoDB{query: func(input *dynamodb.QueryInput) (*dynamodb.QueryOutput, error) {
+		if aws.ToString(input.IndexName) == "unread-by-score" {
+			return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{unread}, ScannedCount: 1}, nil
+		}
+		start := 0
+		if sk, ok := input.ExclusiveStartKey["SK"]; ok {
+			start = 1 + slices.IndexFunc(live, func(row map[string]types.AttributeValue) bool { return reflect.DeepEqual(row["SK"], sk) })
+		}
+		end := min(start+100, len(live))
+		output := &dynamodb.QueryOutput{Items: live[start:end], ScannedCount: int32(end - start)}
+		if end < len(live) {
+			output.LastEvaluatedKey = itemPageKey(live[end-1], domain.OrderChrono)
+		}
+		return output, nil
+	}}
+	items, cursor, _, err := New(db, nil, "table", "", "").ItemsForFeeds(context.Background(), "user", domain.OrderChrono, "", 20, false, true, map[string]bool{"dev": true}, nil, domain.FetchWindow{}, read)
+	if err != nil || len(items) != 1 || items[0].ItemID != "unread" || cursor != "" {
+		t.Fatalf("items = %v, cursor = %q, err = %v", items, cursor, err)
+	}
+}
+
+func TestScopedChronoUnreadListDropsReadItemStillInTheIndex(t *testing.T) {
+	now := time.Now().UTC()
+	db := &fakeDynamoDB{query: func(input *dynamodb.QueryInput) (*dynamodb.QueryOutput, error) {
+		return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{
+			marshalFeedItem(t, "just-read", now), marshalFeedItem(t, "unread", now.Add(-time.Minute)),
+		}}, nil
+	}}
+	items, _, anchor, err := New(db, nil, "table", "", "").ItemsForFeeds(context.Background(), "user", domain.OrderChrono, "", 20, false, true, map[string]bool{"dev": true}, nil, domain.FetchWindow{}, map[string]bool{"just-read": true})
+	if err != nil || len(items) != 1 || items[0].ItemID != "unread" || anchor != nil {
+		t.Fatalf("items = %v, anchor = %v, err = %v", items, anchor, err)
+	}
+}
+
+// An Item can briefly have two live rows; the list keeps the newer one, and the
+// older one must not come back on the page after it.
+func TestScopedChronoUnreadListShowsAnItemWithTwoRowsOnce(t *testing.T) {
+	now := time.Now().UTC()
+	db := &fakeDynamoDB{query: func(*dynamodb.QueryInput) (*dynamodb.QueryOutput, error) {
+		return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{
+			marshalFeedItem(t, "twice", now.Add(-2*time.Minute)), marshalFeedItem(t, "once", now.Add(-time.Minute)), marshalFeedItem(t, "twice", now),
+		}}, nil
+	}}
+	repository := New(db, nil, "table", "", "")
+	cursor := ""
+	for _, want := range []string{"twice", "once"} {
+		items, next, _, err := repository.ItemsForFeeds(context.Background(), "user", domain.OrderChrono, cursor, 1, false, true, map[string]bool{"dev": true}, nil, domain.FetchWindow{}, map[string]bool{})
+		if err != nil || len(items) != 1 || items[0].ItemID != want || (next == "") != (want == "once") {
+			t.Fatalf("page = %v, cursor = %q, err = %v, want %s", items, next, err, want)
+		}
+		cursor = next
+	}
+}
+
+func TestItemsForFeedsQueriesPerList(t *testing.T) {
+	const liveItems, userKey, unreadKey = "PK = :pk AND begins_with(SK, :prefix)", "PK = :pk", "unread_pk = :pk"
+	for _, test := range []struct {
+		name                string
+		order               domain.Order
+		includeRead, scoped bool
+		index, condition    string
+		limit               int32
+	}{
+		{"unscoped Chrono unread", domain.OrderChrono, false, false, "", liveItems, 100},
+		{"unscoped Chrono with Read Items", domain.OrderChrono, true, false, "", liveItems, 100},
+		{"scoped Chrono with Read Items", domain.OrderChrono, true, true, "", liveItems, 100},
+		{"unscoped Interest unread", domain.OrderInterest, false, false, "unread-by-score", unreadKey, 100},
+		{"scoped Interest unread", domain.OrderInterest, false, true, "unread-by-score", unreadKey, 100},
+		{"unscoped Interest with Read Items", domain.OrderInterest, true, false, "by-score", userKey, 100},
+		{"scoped Interest with Read Items", domain.OrderInterest, true, true, "by-score", userKey, 100},
+		{"scoped Chrono unread", domain.OrderChrono, false, true, "unread-by-score", unreadKey, 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var queries []*dynamodb.QueryInput
+			db := &fakeDynamoDB{query: func(input *dynamodb.QueryInput) (*dynamodb.QueryOutput, error) {
+				queries = append(queries, input)
+				return &dynamodb.QueryOutput{}, nil
+			}}
+			// Without a Scope the API still passes a map, holding every unmuted Feed.
+			everyFeed := map[string]bool{"dev": true, "news": true}
+			_, _, _, err := New(db, nil, "table", "", "").ItemsForFeeds(context.Background(), "user", test.order, "", 20, test.includeRead, test.scoped, everyFeed, nil, domain.FetchWindow{}, map[string]bool{})
+			if err != nil || len(queries) != 1 {
+				t.Fatalf("queries = %d, err = %v", len(queries), err)
+			}
+			got := queries[0]
+			if aws.ToString(got.IndexName) != test.index || aws.ToString(got.KeyConditionExpression) != test.condition || aws.ToInt32(got.Limit) != test.limit || aws.ToBool(got.ScanIndexForward) {
+				t.Fatalf("query index %q, condition %q, limit %d, forward %v", aws.ToString(got.IndexName), aws.ToString(got.KeyConditionExpression), aws.ToInt32(got.Limit), aws.ToBool(got.ScanIndexForward))
 			}
 		})
 	}
