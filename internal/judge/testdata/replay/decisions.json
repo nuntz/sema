@@ -1,0 +1,757 @@
+[
+  {
+    "name": "two-members",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 3.0
+      }
+    ],
+    "A": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": "a1",
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "five-members",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 5.0
+      }
+    ],
+    "A": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": "a1",
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "seven-members",
+    "clusters": [
+      {
+        "cluster": "a3",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 7.0
+      }
+    ],
+    "A": {
+      "chosen": "a3",
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": "a3",
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": "a3",
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "same-rounded-score",
+    "clusters": [
+      {
+        "cluster": "b1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 3.0
+      },
+      {
+        "cluster": "c1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 2.0
+      },
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 4.0
+      }
+    ],
+    "A": {
+      "chosen": "b1",
+      "also_accepted": [
+        "c1",
+        "a1"
+      ]
+    },
+    "B": {
+      "chosen": "b1",
+      "also_accepted": [
+        "c1",
+        "a1"
+      ]
+    },
+    "C": {
+      "chosen": "b1",
+      "also_accepted": [
+        "c1",
+        "a1"
+      ]
+    }
+  },
+  {
+    "name": "score-edges",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 3.0
+      },
+      {
+        "cluster": "b1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "DIFFERENT",
+        "gap_hours": 2.0
+      }
+    ],
+    "A": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": "a1",
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "outside-window",
+    "clusters": [
+      {
+        "cluster": "b1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 73.0
+      }
+    ],
+    "A": {
+      "chosen": "b1",
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": "b1",
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": "b1",
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "no-nearby-cluster",
+    "clusters": [],
+    "A": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": null,
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "text-over-limits",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 2.0
+      }
+    ],
+    "A": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": "a1",
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "odd-whitespace",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 2.0
+      }
+    ],
+    "A": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": "a1",
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "markup-in-text",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 2.0
+      }
+    ],
+    "A": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": "a1",
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "non-latin-text",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 3.0
+      }
+    ],
+    "A": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": "a1",
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "empty-and-repeated-text",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 3.0
+      }
+    ],
+    "A": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": "a1",
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "item-not-news",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": false,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 2.0
+      }
+    ],
+    "A": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": null,
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "few-members-news",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": false,
+        "one_event_ok": false,
+        "grade": "SAME_REPORT",
+        "gap_hours": 5.0
+      }
+    ],
+    "A": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": null,
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "half-members-news",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": false,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 5.0
+      }
+    ],
+    "A": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": null,
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "mixed-group",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": false,
+        "grade": "SAME_REPORT",
+        "gap_hours": 2.0
+      }
+    ],
+    "A": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": null,
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "follow-up-under-24-hours",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "FOLLOW_UP",
+        "gap_hours": 23.9
+      }
+    ],
+    "A": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": "a1",
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "follow-up-at-24-hours",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "FOLLOW_UP",
+        "gap_hours": 24.0
+      }
+    ],
+    "A": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": null,
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "follow-up-over-24-hours",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "FOLLOW_UP",
+        "gap_hours": 24.1
+      }
+    ],
+    "A": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": null,
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "item-older-than-cluster",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "FOLLOW_UP",
+        "gap_hours": -4.0
+      }
+    ],
+    "A": {
+      "chosen": "a1",
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": "a1",
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "rules-choose-differently",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "FOLLOW_UP",
+        "gap_hours": 30.0
+      },
+      {
+        "cluster": "b1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "FOLLOW_UP",
+        "gap_hours": 10.0
+      },
+      {
+        "cluster": "c1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 1.0
+      }
+    ],
+    "A": {
+      "chosen": "a1",
+      "also_accepted": [
+        "b1",
+        "c1"
+      ]
+    },
+    "B": {
+      "chosen": "c1",
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": "b1",
+      "also_accepted": [
+        "c1"
+      ]
+    }
+  },
+  {
+    "name": "commentary-and-different",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "COMMENTARY",
+        "gap_hours": 3.0
+      },
+      {
+        "cluster": "b1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "DIFFERENT",
+        "gap_hours": 2.0
+      }
+    ],
+    "A": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": null,
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "unreadable-answers",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": false,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 4.0
+      },
+      {
+        "cluster": "b1",
+        "news_ok": true,
+        "one_event_ok": false,
+        "grade": "SAME_REPORT",
+        "gap_hours": 3.0
+      },
+      {
+        "cluster": "c1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": null,
+        "gap_hours": 2.0
+      }
+    ],
+    "A": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": null,
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "unreadable-item-news",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": false,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 4.0
+      }
+    ],
+    "A": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": null,
+      "also_accepted": []
+    }
+  },
+  {
+    "name": "answers-with-extra-words",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "FOLLOW_UP",
+        "gap_hours": 4.0
+      },
+      {
+        "cluster": "b1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 3.0
+      },
+      {
+        "cluster": "c1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "DIFFERENT",
+        "gap_hours": 2.0
+      }
+    ],
+    "A": {
+      "chosen": "a1",
+      "also_accepted": [
+        "b1"
+      ]
+    },
+    "B": {
+      "chosen": "b1",
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": "a1",
+      "also_accepted": [
+        "b1"
+      ]
+    }
+  },
+  {
+    "name": "exact-tie",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 4.0
+      },
+      {
+        "cluster": "b1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 3.0
+      }
+    ],
+    "A": {
+      "chosen": "b1",
+      "also_accepted": [
+        "a1"
+      ]
+    },
+    "B": {
+      "chosen": "b1",
+      "also_accepted": [
+        "a1"
+      ]
+    },
+    "C": {
+      "chosen": "b1",
+      "also_accepted": [
+        "a1"
+      ]
+    }
+  },
+  {
+    "name": "empty-reply",
+    "clusters": [
+      {
+        "cluster": "a1",
+        "news_ok": false,
+        "one_event_ok": true,
+        "grade": "SAME_REPORT",
+        "gap_hours": 4.0
+      },
+      {
+        "cluster": "b1",
+        "news_ok": true,
+        "one_event_ok": false,
+        "grade": "SAME_REPORT",
+        "gap_hours": 3.0
+      },
+      {
+        "cluster": "c1",
+        "news_ok": true,
+        "one_event_ok": true,
+        "grade": null,
+        "gap_hours": 2.0
+      }
+    ],
+    "A": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "B": {
+      "chosen": null,
+      "also_accepted": []
+    },
+    "C": {
+      "chosen": null,
+      "also_accepted": []
+    }
+  }
+]

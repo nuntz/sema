@@ -38,6 +38,12 @@ export async function prepareReaderBody(
   // shows at the top, so the copy goes, caption and all.
   for (const copy of template.content.querySelectorAll("img[data-lead-image]"))
     (copy.closest("figure") ?? copy).remove();
+  // An image can fail before the body is on the page, where the reader's own
+  // listener can't hear it.
+  for (const image of template.content.querySelectorAll("img"))
+    image.addEventListener("error", () => markImageFailed(image), {
+      once: true,
+    });
   element.append(template.content);
   const image = leadingImage ? element.querySelector("img") : null;
   if (image) {
@@ -50,6 +56,12 @@ export async function prepareReaderBody(
   }
   const words = (element.textContent ?? "").split(/\s+/).filter(Boolean).length;
   return { element, leadingImage, words };
+}
+
+/** Marks an image that failed to load: it collapses, figure and all, instead
+ * of leaving a blank box, and leaves the Peek's set (#207). */
+export function markImageFailed(image: HTMLImageElement): void {
+  image.dataset.loadFailed = "";
 }
 
 export function firstPartyThumbnail(image: HTMLImageElement): boolean {

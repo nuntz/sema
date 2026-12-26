@@ -209,7 +209,7 @@ function GridHeaderFixture() {
           classList={{ "is-hidden": compactDisplayControls() }}
           aria-label="Scope to a tag or feed"
         >
-          <Icon name="scope-filter" />
+          <Icon name="hash" />
         </button>
         <button
           type="button"
@@ -332,6 +332,7 @@ function ReaderFixture() {
         leavesInPlace={false}
         lightboxMayAnimate={inputModality.movesOccasionalSurface}
         sheetMayAnimate={inputModality.movesOccasionalSurface}
+        toolbarMayAnimate={inputModality.movesOccasionalSurface}
         onClose={() => {
           if (parameters.has("lightbox")) setOpen(false);
         }}
@@ -372,6 +373,7 @@ function ReaderFixture() {
             Number(document.body.dataset.retries || 0) + 1,
           );
         }}
+        onReloadFailed={() => undefined}
         storySources={otherSources(story, readerItem().item_id)}
         onOpenMember={(member) => {
           document.body.dataset.openedMember = member.item_id;

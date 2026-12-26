@@ -1,7 +1,10 @@
 import { createEffect, on, onCleanup, onMount } from "solid-js";
 import type { Item } from "../types";
+import { inertOutside } from "./inert-behind";
 import { isVideoToggleKey } from "./keyboard";
+import { videoPeekBindings } from "./lightbox-keys";
 import { closeOverlay, keyOwnership, pushOverlay } from "./overlay-history";
+import { createPeekHelp } from "./peek-help";
 
 /**
  * The Peek around a stage-mounted video. It lends dialog semantics to the
@@ -23,6 +26,16 @@ export function VideoPeek(props: {
 }) {
   let dialog!: HTMLElement;
   let closing = false;
+  // Lifted as the Peek leaves, so what it hands the page to, a Flip's
+  // reader, never mounts inert (#218).
+  let liftInert = () => {};
+  // The `?` card, as the image Peek's: closing it hands focus back to what
+  // had it, the player aside, or to the dialog (#219).
+  const help = createPeekHelp({
+    dialog: () => dialog,
+    fallback: () => dialog,
+    keeps: (control) => !(control instanceof HTMLIFrameElement),
+  });
   const returnFocus = () => {
     // YouTube's cross-origin controls cannot forward Escape. Once playback
     // settles (or the pointer leaves), return its keyboard to the Peek.
@@ -42,6 +55,7 @@ export function VideoPeek(props: {
     if (closing) return;
     closing = true;
     closeOverlay("lightbox");
+    liftInert();
     if (flip) props.onFlip();
     else props.onDismiss();
   };
@@ -67,16 +81,8 @@ export function VideoPeek(props: {
     dialog.setAttribute("aria-modal", "true");
     dialog.setAttribute("aria-label", props.item.title);
     dialog.tabIndex = 0;
-    const siblings = Array.from(document.body.children).filter(
-      (el): el is HTMLElement =>
-        el instanceof HTMLElement &&
-        !el.contains(dialog) &&
-        !el.contains(stage),
-    );
-    const inert = siblings.map((el) => el.inert);
-    siblings.forEach((el) => {
-      el.inert = true;
-    });
+    // The notice stack stays live, so a toast shows and is spoken (#218).
+    liftInert = inertOutside(dialog, stage);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     pushOverlay("lightbox", () => leave({ flip: false }));
@@ -92,6 +98,18 @@ export function VideoPeek(props: {
         event.altKey
       )
         return;
+      if (event.key === "?") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        help.show(!help.open());
+      }
+      // The ? card is part of the Peek, so Escape closes it first.
+      if (event.key === "Escape" && help.open()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        help.show(false);
+        return;
+      }
       if (["Escape", "i", "o"].includes(event.key)) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -103,11 +121,13 @@ export function VideoPeek(props: {
         if (!event.repeat) props.onToggle();
       }
       if (event.key === "Tab") {
+        const helpClose = help.closeButton();
         const controls = [
           dialog,
           ...stage.querySelectorAll<HTMLElement>(
             ".video-dock-strip button, .video-embed :is(iframe, a)",
           ),
+          ...(helpClose ? [helpClose] : []),
         ];
         const index = controls.indexOf(document.activeElement as HTMLElement);
         event.preventDefault();
@@ -131,13 +151,17 @@ export function VideoPeek(props: {
       dialog.classList.remove("lb-overlay", "video-peek");
       for (const name of ["role", "aria-modal", "aria-label", "tabindex"])
         dialog.removeAttribute(name);
-      siblings.forEach((el, i) => {
-        el.inert = inert[i];
-      });
+      liftInert();
       document.body.style.overflow = overflow;
       if (previous instanceof HTMLElement && previous.isConnected)
         previous.focus({ preventScroll: true });
     });
   });
-  return null;
+  return (
+    <help.Card
+      label="Video keyboard help"
+      heading="VIDEO"
+      bindings={videoPeekBindings}
+    />
+  );
 }

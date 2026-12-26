@@ -183,10 +183,11 @@ func TestDashboardBodyStaysWithinMetricBudget(t *testing.T) {
 		functions: dashboardFunctions{
 			scheduler: "sema-dev-scheduler", feedWorker: "sema-dev-feed-worker", itemWorker: "sema-dev-item-worker",
 			api: "sema-dev-api", rescore: "sema-dev-rescore", vectorCleanup: "sema-dev-vector-cleanup",
-			deliveryWorker: "sema-dev-delivery-worker",
+			deliveryWorker: "sema-dev-delivery-worker", judgeWorker: "sema-dev-judge-worker",
 		},
 		feedsQueue: "feeds-queue", feedsDLQ: "feeds-dlq", itemsQueue: "items-queue", itemsDLQ: "items-dlq",
 		deliveriesQueue: "deliveries-queue", deliveriesDLQ: "deliveries-dlq",
+		judgeQueue: "judge-queue", judgeDLQ: "judge-dlq",
 		table: "sema-dev", apiID: "abc123", distributionID: "E123456789",
 		alarmArns: []string{"arn:1", "arn:2", "arn:3", "arn:4", "arn:5", "arn:6", "arn:7", "arn:8", "arn:rescore-errors", "arn:connectors-failing"},
 	})
@@ -220,7 +221,7 @@ func TestDashboardBodyStaysWithinMetricBudget(t *testing.T) {
 	}
 	metrics := 0
 	metricsByTitle := map[string][][]any{}
-	logWidgets := 0
+	queries := map[string]string{}
 	for index, widget := range dashboard.Widgets {
 		title := strings.TrimSpace(widget.Properties.Title)
 		if title == "" {
@@ -240,20 +241,40 @@ func TestDashboardBodyStaysWithinMetricBudget(t *testing.T) {
 			}
 		}
 		if widget.Type == "log" {
-			logWidgets++
-			if !strings.HasPrefix(widget.Properties.Query, "SOURCE '/aws/lambda/sema-dev-item-worker' | ") || !strings.Contains(widget.Properties.Query, "by FeedID") {
-				t.Errorf("log widget %q query = %q, want item worker log group grouped by FeedID", title, widget.Properties.Query)
-			}
+			queries[title] = widget.Properties.Query
 		}
 	}
 	if metrics >= 50 {
 		t.Errorf("dashboard charts %d metrics, want fewer than 50", metrics)
 	}
-	if metrics != 45 {
-		t.Errorf("dashboard charts %d metrics, want 45", metrics)
+	if metrics != 49 {
+		t.Errorf("dashboard charts %d metrics, want 49", metrics)
 	}
-	if logWidgets != 1 {
-		t.Errorf("dashboard has %d log widgets, want 1 for failures by feed", logWidgets)
+	// Each reads one function's log group and names the fields it logs there.
+	wantQueries := map[string]struct {
+		function string
+		contains []string
+	}{
+		"Failures by feed":           {"item-worker", []string{"by FeedID"}},
+		"Items queued for the Judge": {"item-worker", []string{"sum(JudgeItemsEnqueued)", "sum(JudgeEnqueueFailed)", "pct(JudgeExtraWaitMs, 95)"}},
+		"Items the Judge skipped":    {"judge-worker", []string{"sum(JudgeModeOff)", "sum(JudgeModeUnreadable)", "sum(JudgeItemGone)", "sum(JudgeItemNotLoose)", "sum(JudgeNoNearbyCluster)", "sum(JudgeCloseEnoughToJoin)"}},
+		"Items the Judge judged": {"judge-worker", []string{
+			"sum(JudgeItemsJudged)", "sum(JudgeQuestions)", "sum(JudgeItemsIncomplete)", "sum(JudgeAnswersUnreadable)", "sum(JudgeClustersSkipped)",
+			"pct(JudgeAnswerMs, 95)", "sum(JudgeNewConnection)",
+		}},
+	}
+	if len(queries) != len(wantQueries) {
+		t.Errorf("dashboard log widgets = %v, want %d", queries, len(wantQueries))
+	}
+	for title, want := range wantQueries {
+		if !strings.HasPrefix(queries[title], "SOURCE '/aws/lambda/sema-dev-"+want.function+"' | ") {
+			t.Errorf("log widget %q query = %q, want the %s log group", title, queries[title], want.function)
+		}
+		for _, part := range want.contains {
+			if !strings.Contains(queries[title], part) {
+				t.Errorf("log widget %q query = %q, want %q", title, queries[title], part)
+			}
+		}
 	}
 	assertCharts(t, metricsByTitle, "Errors", "AWS/Lambda", "Errors", "FunctionName", "sema-dev-delivery-worker")
 	assertCharts(t, metricsByTitle, "Lambda duration p95", "AWS/Lambda", "Duration", "FunctionName", "sema-dev-delivery-worker")

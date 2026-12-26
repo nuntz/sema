@@ -1,12 +1,22 @@
-export const lightboxBindings = [
+export const lightboxBindings: readonly (readonly [string, string])[] = [
   ["← / k · → / j", "Previous / next image"],
   ["Escape / i", "Close Peek"],
   ["z", "Toggle fit / 1:1"],
   ["Home / End", "First / last image"],
-  ["v", "Open image original"],
+  ["v", "Open original"],
   ["Tab / Shift+Tab", "Cycle Peek controls"],
   ["?", "Show / hide this card"],
 ];
+/** The image Peek's Flip, which only a Peek over the grid has (GLOSSARY). */
+export const peekFlipBinding = ["o", "Flip to reader"] as const;
+/** The video Peek's `?` card: its keys, YouTube's own controls aside (#219). */
+export const videoPeekBindings = [
+  ["Space", "Pause / resume"],
+  peekFlipBinding,
+  ["Escape / i", "Close Peek · a playing video Docks"],
+  ["Tab / Shift+Tab", "Cycle Peek controls"],
+  ["?", "Show / hide this card"],
+] as const;
 export function lightboxCommand(key: string) {
   switch (key) {
     case "ArrowLeft":

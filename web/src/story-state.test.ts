@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { excludeRenderedStoryItems, updateStoryItem } from "./item-session";
-import { updateStoriesRead } from "./read-state";
+import { describe, expect, it, vi } from "vitest";
+import { excludeRenderedStoryItems, mapStoryItems } from "./item-session";
+import { readChange } from "./read-state";
 import type { Item, Story } from "./types";
 
 const item = (item_id: string, read = false): Item =>
@@ -28,17 +28,14 @@ describe("story read state", () => {
       story("story", [item("a"), item("b")]),
       story("other", [item("c"), item("d")]),
     ];
-    const updated = updateStoriesRead(stories, ["a"], true);
+    const visit = vi.fn(readChange(["a", "b"], true));
+    const both = mapStoryItems(stories, visit);
+    expect(visit).toHaveBeenCalledTimes(4);
+    expect(both[0].items.every((member) => member.read)).toBe(true);
+    const updated = mapStoryItems(stories, readChange(["a"], true));
     expect(updated[0].items.map(({ read }) => read)).toEqual([true, false]);
     expect(stories[0].items[0].read).toBe(false);
     expect(updated[1]).toBe(stories[1]);
-    expect(updateStoriesRead(updated, ["a"], true)).toBe(updated);
-  });
-
-  it("applies item patches to story copies", () => {
-    const stories: Story[] = [story("story", [item("a"), item("b")])];
-    expect(
-      updateStoryItem(stories, "b", { hearted: true })[0].items[1],
-    ).toMatchObject({ item_id: "b", hearted: true });
+    expect(mapStoryItems(updated, readChange(["a"], true))).toBe(updated);
   });
 });

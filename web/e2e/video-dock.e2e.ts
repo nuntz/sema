@@ -2,9 +2,11 @@ import { phoneViewportMaxWidth } from "../src/viewport";
 import {
   animationsFinished,
   animationTimeline,
+  seekAnimations,
   startedAnimations,
 } from "./animations";
 import { clickCellTitle, openGrid } from "./grid-fixture";
+import { itemCounts, stubGridAPI } from "./grid-header";
 import { expect, type Page, test } from "./test";
 import { landscapePhone } from "./touch";
 import { logPlayerStates, seekPlayer, stubYouTube } from "./youtube-stub";
@@ -120,7 +122,7 @@ test("the video Peek's scrim and stage move for a pointer, not a key", async ({
   await expect.poll(opacity).toBe("0");
   await expect.poll(rightGap).toBe(20);
 
-  await docked(page).getByRole("button", { name: "Expand video" }).click();
+  await docked(page).getByRole("button", { name: "Expand the Dock" }).click();
   await expect(page.locator(".video-peek")).toBeVisible();
   await expect.poll(opacity).toBe("0");
   await expect.poll(rightGap).toBe(20);
@@ -220,7 +222,7 @@ test("the Dock's move runs 220ms for a pointer", async ({ page }) => {
   await animationsFinished(layer, { subtree: true });
 
   await hold(true);
-  await docked(page).getByRole("button", { name: "Expand video" }).click();
+  await docked(page).getByRole("button", { name: "Expand the Dock" }).click();
   await expect(page.locator(".video-peek")).toBeVisible();
   await expect
     .poll(started)
@@ -230,6 +232,71 @@ test("the Dock's move runs 220ms for a pointer", async ({ page }) => {
     ]);
   await hold(false);
 });
+
+// Docking and Expanding reverse from where the stage is: halfway through a
+// Dock, Expand starts its move from that frame, and halfway back, Close Docks
+// from there. Each FLIP once measured its end with the move it reversed still
+// applied, so the stage jumped about 90px in one frame (#220). With the
+// timeline held, the stage paints the reversal's first frame while the polls
+// read it.
+for (const width of [390, 1280]) {
+  test(`reversing a Dock or an Expand halfway moves on from where the stage is at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await stubYouTube(page);
+    await openGrid(page, "youtube");
+    const layer = page.locator(".video-layer");
+    const hold = await animationTimeline(page);
+    const painted = () =>
+      stage(page).evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return [box.left, box.top, box.width, box.height];
+      });
+    // How far the stage's painted box sits from its laid-out one.
+    const offFinal = () =>
+      stage(page).evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const laidOut = element as HTMLElement;
+        return [
+          box.left - laidOut.offsetLeft,
+          box.top - laidOut.offsetTop,
+          box.width - laidOut.offsetWidth,
+          box.height - laidOut.offsetHeight,
+        ].map((value) => Math.round(value) || 0);
+      });
+    // Within 10px of where the stage painted before the reversal.
+    const jumpFrom = (before: number[]) => async () =>
+      (await painted()).map(
+        (value, index) => Math.abs(value - before[index]) <= 10,
+      );
+    await page.keyboard.press("i");
+    await expect(player(page)).toHaveAttribute("data-state", "1");
+
+    await hold(true);
+    await page.getByRole("button", { name: "Close Peek" }).click();
+    await expect(docked(page)).toBeVisible();
+    await seekAnimations(layer, 0.5);
+    const midDock = await painted();
+    // Halfway, the stage is neither the Peek nor the Dock.
+    await expect.poll(offFinal).not.toEqual([0, 0, 0, 0]);
+    await docked(page).getByRole("button", { name: "Expand the Dock" }).click();
+    await expect(page.locator(".video-peek")).toBeVisible();
+    await expect.poll(jumpFrom(midDock)).toEqual([true, true, true, true]);
+
+    await seekAnimations(layer, 0.5);
+    const midExpand = await painted();
+    await expect.poll(offFinal).not.toEqual([0, 0, 0, 0]);
+    await page.getByRole("button", { name: "Close Peek" }).click();
+    await expect(docked(page)).toBeVisible();
+    await expect.poll(jumpFrom(midExpand)).toEqual([true, true, true, true]);
+    await hold(false);
+    // The stage alone: Close's Tooltip, under the pointer, fades in for longer
+    // than a poll waits under SEMA_E2E_STRESS=animation.
+    await animationsFinished(stage(page));
+    await expect.poll(offFinal).toEqual([0, 0, 0, 0]);
+  });
+}
 
 test("the Cursor draws no ring under a Peek, and does beside the Dock", async ({
   page,
@@ -259,6 +326,176 @@ test("a paused Peek closes without a Dock", async ({ page }) => {
   await expect(stage(page)).toHaveCount(0);
 });
 
+// A paused video Peek closed by a pointer or a finger flies back to its cell
+// in 140ms, as the image Peek does, where it once vanished at once; a key
+// closes it in place (#220). A playing one still Docks, as the tests above
+// show. With the timeline held, the fly-back stays listed, and a key's close
+// that moved anything would still be on screen.
+async function closePausedPeek(page: Page, input: "mouse" | "key" | "touch") {
+  const { cell } = await openGrid(page, "youtube");
+  const layer = page.locator(".video-layer");
+  const hold = await animationTimeline(page);
+  // The stage's painted box against the cell's image it flies back to.
+  const offCell = () =>
+    page.evaluate(() => {
+      const stage = document.querySelector(".video-stage");
+      const origin = document.querySelector('[data-item-id="peek"] img');
+      if (!stage || !origin) return "missing the stage or the cell's image";
+      const box = stage.getBoundingClientRect();
+      const to = origin.getBoundingClientRect();
+      return [
+        box.left - to.left,
+        box.top - to.top,
+        box.width - to.width,
+        box.height - to.height,
+      ].map((value) => Math.abs(Math.round(value)) <= 2);
+    });
+  await page.keyboard.press("i");
+  await expect(player(page)).toHaveAttribute("data-state", "1");
+  await page.keyboard.press(" ");
+  await expect(player(page)).toHaveAttribute("data-state", "2");
+  await animationsFinished(stage(page));
+
+  await hold(true);
+  const close = page.getByRole("button", { name: "Close Peek" });
+  if (input === "key") {
+    await page.keyboard.press("Escape");
+    await expect(stage(page)).toHaveCount(0);
+  } else {
+    if (input === "touch") await close.tap();
+    else await close.click();
+    await expect
+      .poll(() =>
+        // A pointer on Close shows its Tooltip, which moves nothing (#219).
+        startedAnimations(layer, {
+          durations: true,
+          except: [".tooltip-bubble"],
+        }),
+      )
+      .toEqual([
+        "animate() on .video-scrim for 140ms",
+        "animate() on .video-stage for 140ms",
+      ]);
+    await expect(docked(page)).toHaveCount(0);
+    await seekAnimations(layer, 0.99);
+    await expect.poll(offCell).toEqual([true, true, true, true]);
+    await hold(false);
+    await expect(stage(page)).toHaveCount(0);
+  }
+  await hold(false);
+  await expect(cell.locator(".cell-main")).toBeFocused();
+}
+
+for (const input of ["mouse", "key"] as const)
+  test(`a paused video Peek closed by ${input === "key" ? "a key goes in place" : "a pointer flies back to its cell"}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 844 });
+    await stubYouTube(page);
+    await closePausedPeek(page, input);
+  });
+
+test.describe("on a phone's touch screen", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("a paused video Peek closed by a finger flies back to its cell", async ({
+    page,
+  }) => {
+    await stubYouTube(page);
+    await closePausedPeek(page, "touch");
+  });
+});
+
+// A Peek Expanded from the Dock after its cell scrolled out of view has no
+// cell in sight to fly back to, so a pointer's close fades it where it is
+// (#220).
+test("a paused video Peek Expanded after its cell scrolled away fades out in place", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await stubYouTube(page);
+  const feeds = [
+    {
+      feed_id: "daily",
+      title: "Daily",
+      url: "https://example.com/feed",
+      connector: "rss",
+      tags: [],
+      item_count: 60,
+    },
+  ];
+  const item = (index: number) => ({
+    item_id: index ? `filler-${index}` : "peek",
+    feed_id: "daily",
+    feed_title: "Daily",
+    connector: "rss",
+    url: index
+      ? `https://example.com/${index}`
+      : "https://youtu.be/dQw4w9WgXcQ",
+    title: index ? `Filler ${index}` : "Image article",
+    summary: "An Item",
+    published_ts: "2026-09-07T12:00:00Z",
+    fetched_ts: "2026-09-07T12:00:00Z",
+    has_body: false,
+    media_url: "/media/e2e/lightbox-images/1.svg",
+    media_type: "image",
+    media_w: 1600,
+    media_h: 1000,
+    extract_quality: 0.8,
+    score: 0.9 - index / 100,
+    size: "M",
+    read: false,
+    signal: 0,
+    hearted: false,
+  });
+  await stubGridAPI(page, {
+    feeds: () => feeds,
+    counts: () => itemCounts(feeds),
+    items: () => Array.from({ length: 60 }, (_, index) => item(index)),
+  });
+  await page.goto("/");
+  const cell = page.locator('[data-item-id="peek"]');
+  await cell.getByRole("button", { name: "Play Image article" }).click();
+  await expect(player(page)).toHaveAttribute("data-state", "1");
+  await page.keyboard.press("Escape");
+  await expect(docked(page)).toBeVisible();
+  // Just out of view above the window, where the grid keeps it mounted.
+  await page.locator(".grid-scroll").evaluate((element) => {
+    const image = document.querySelector('[data-item-id="peek"] img');
+    element.scrollTop += (image?.getBoundingClientRect().bottom ?? 0) + 40;
+  });
+  await expect
+    .poll(() =>
+      cell.locator("img").evaluate((image) => {
+        const box = image.getBoundingClientRect();
+        return image.isConnected && box.bottom < 0;
+      }),
+    )
+    .toBe(true);
+  await page.keyboard.press("d");
+  await expect(page.locator(".video-peek")).toBeVisible();
+  await page.keyboard.press(" ");
+  await expect(player(page)).toHaveAttribute("data-state", "2");
+  await animationsFinished(stage(page));
+  const layer = page.locator(".video-layer");
+  const hold = await animationTimeline(page);
+  await hold(true);
+  await page.locator(".video-scrim").click({ position: { x: 4, y: 4 } });
+  await expect
+    .poll(() =>
+      startedAnimations(layer, {
+        frames: "opacity",
+        except: [".tooltip-bubble"],
+      }),
+    )
+    .toEqual([
+      "animate() on .video-scrim opacity 1 → 0",
+      "animate() on .video-stage opacity 1 → 0",
+    ]);
+  await hold(false);
+  await expect(stage(page)).toHaveCount(0);
+});
+
 test("Peeking or Expanding the Docked Item reuses its player without another Play", async ({
   page,
 }) => {
@@ -267,7 +504,7 @@ test("Peeking or Expanding the Docked Item reuses its player without another Pla
   await openGrid(page, "youtube");
   await dockFromPeek(page);
   const original = await player(page).elementHandle();
-  await page.getByRole("button", { name: "Expand video" }).click();
+  await page.getByRole("button", { name: "Expand the Dock" }).click();
   await expect(page.locator(".video-peek")).toBeFocused();
   await expect(stage(page)).toHaveAttribute("data-mode", "peek");
   await page.keyboard.press("Escape");
@@ -331,9 +568,9 @@ test("the video Peek's scrim and the Dock stay dark in the light theme", async (
   const scrim = () => colour(".video-scrim", "backgroundColor");
   await page.keyboard.press("i");
   await expect(player(page)).toHaveAttribute("data-state", "1");
-  expect(await scrim()).toBe("rgba(6, 7, 8, 0.94)");
+  expect(await scrim()).toBe("rgb(6, 7, 8)");
   await page.emulateMedia({ colorScheme: "dark" });
-  expect(await scrim()).toBe("rgba(6, 7, 8, 0.94)");
+  expect(await scrim()).toBe("rgb(6, 7, 8)");
 
   await page.emulateMedia({ colorScheme: "light" });
   await page.keyboard.press("Escape");
@@ -371,7 +608,7 @@ test("Close ends the Dock, and focus goes to the Cursor's cell", async ({
   await page.keyboard.press("l");
   const other = page.locator('[data-item-id="other"] .cell-main');
   await expect(other).toBeFocused();
-  await page.getByRole("button", { name: "Close video" }).click();
+  await page.getByRole("button", { name: "Close the Dock" }).click();
   await expect(stage(page)).toHaveCount(0);
   await expect(other).toBeFocused();
 });
@@ -415,7 +652,7 @@ test("Shift+D ends the Dock, and focus leaves its strip for the Cursor's cell", 
   await stubYouTube(page);
   const { cell } = await openGrid(page, "youtube");
   await dockFromPeek(page);
-  await page.getByRole("button", { name: "Expand video" }).focus();
+  await page.getByRole("button", { name: "Expand the Dock" }).focus();
   await page.keyboard.press("Shift+D");
   await expect(stage(page)).toHaveCount(0);
   await expect(cell.locator(".cell-main")).toBeFocused();
@@ -431,7 +668,7 @@ test("Shift+D beside a reader ends the Dock, and focus goes to the reader", asyn
   const reader = page.locator(".reader");
   await expect(reader).toHaveAttribute("aria-label", "Other image");
   await expect(docked(page)).toBeVisible();
-  await page.getByRole("button", { name: "Close video" }).focus();
+  await page.getByRole("button", { name: "Close the Dock" }).focus();
   await page.keyboard.press("Shift+D");
   await expect(stage(page)).toHaveCount(0);
   await expect(reader).toHaveAttribute("aria-label", "Other image");
@@ -466,7 +703,7 @@ test("Expand beside another Item's reader puts focus in the reader", async ({
   await clickCellTitle(page.locator('[data-item-id="other"]'));
   const reader = page.locator(".reader");
   await expect(reader).toHaveAttribute("aria-label", "Other image");
-  await page.getByRole("button", { name: "Expand video" }).click();
+  await page.getByRole("button", { name: "Expand the Dock" }).click();
   await expect(reader).toHaveAttribute("aria-label", "Image article");
   await expect(stage(page)).toHaveCount(0);
   await expect(page.locator(".reader-scroll")).toBeFocused();
@@ -481,13 +718,17 @@ test("Close fades the Dock out for a pointer, and a key closes it at once", asyn
   await stubYouTube(page);
   const { cell } = await openGrid(page, "youtube");
   const hold = await animationTimeline(page);
-  const close = page.getByRole("button", { name: "Close video" });
+  const close = page.getByRole("button", { name: "Close the Dock" });
   await dockFromPeek(page);
   await hold(true);
   await close.click();
   await expect
     .poll(() =>
-      startedAnimations(page.locator(".video-layer"), { durations: true }),
+      // The pointer on Close shows its Tooltip, which moves nothing (#219).
+      startedAnimations(page.locator(".video-layer"), {
+        durations: true,
+        except: [".tooltip-bubble"],
+      }),
     )
     .toEqual(["animate() on .video-stage for 140ms"]);
   await expect(docked(page)).toBeVisible();
@@ -520,7 +761,7 @@ test("a reader closing on a playing lead Docks it at its position, and Expand re
   await expect(page.locator(".reader")).toHaveCount(0);
   await expect(docked(page)).toBeVisible();
   await expect(player(page)).toHaveAttribute("data-seconds", "87");
-  await page.getByRole("button", { name: "Expand video" }).click();
+  await page.getByRole("button", { name: "Expand the Dock" }).click();
   await expect(stage(page)).toHaveCount(0);
   await expect(page.locator(".reader iframe")).toHaveAttribute(
     "data-seconds",
@@ -586,7 +827,7 @@ test("on a phone the Dock rides above the reader toolbar and Expands into the re
     })
     .toBe(12);
   await page.screenshot({ path: "/tmp/sema-dock-reader-390.png" });
-  await page.getByRole("button", { name: "Expand video" }).click();
+  await page.getByRole("button", { name: "Expand the Dock" }).click();
   await expect(page.locator(".reader")).toHaveAttribute(
     "aria-label",
     "Image article",
@@ -642,7 +883,7 @@ test("on a phone the Dock's buttons take a 44px touch and leave the video its ta
         : "",
     };
   });
-  expect(hits.labels).toEqual(["Expand video", "Close video"]);
+  expect(hits.labels).toEqual(["Expand the Dock", "Close the Dock"]);
   hits.targets.forEach((points, index) => {
     expect(points).toEqual(Array(4).fill(hits.labels[index]));
   });
@@ -745,12 +986,12 @@ test("Enter on the Dock's buttons acts on the Dock, not the grid", async ({
   await stubYouTube(page);
   await openGrid(page, "youtube");
   await dockFromPeek(page);
-  await page.getByRole("button", { name: "Expand video" }).focus();
+  await page.getByRole("button", { name: "Expand the Dock" }).focus();
   await page.keyboard.press("Enter");
   await expect(stage(page)).toHaveAttribute("data-mode", "peek");
   await page.keyboard.press("Escape");
   await expect(docked(page)).toBeVisible();
-  await page.getByRole("button", { name: "Close video" }).focus();
+  await page.getByRole("button", { name: "Close the Dock" }).focus();
   await page.keyboard.press("Enter");
   await expect(stage(page)).toHaveCount(0);
   await expect(page.locator(".reader")).toHaveCount(0);
@@ -831,7 +1072,7 @@ test("Expand from Settings & Feeds resumes a reader-born Dock in its reader", as
   await expect(docked(page)).toBeVisible();
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("button", { name: "sign out" })).toBeVisible();
-  await page.getByRole("button", { name: "Expand video" }).click();
+  await page.getByRole("button", { name: "Expand the Dock" }).click();
   await expect(page.getByRole("button", { name: "sign out" })).toHaveCount(0);
   await expect(page.locator(".reader iframe")).toHaveAttribute(
     "data-seconds",
@@ -853,7 +1094,7 @@ test("Expand from Settings & Feeds Peeks over the grid, and Flip opens the reade
   const original = await player(page).elementHandle();
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("button", { name: "sign out" })).toBeVisible();
-  await page.getByRole("button", { name: "Expand video" }).click();
+  await page.getByRole("button", { name: "Expand the Dock" }).click();
   await expect(page.locator(".video-peek")).toBeFocused();
   await expect(page.getByRole("button", { name: "sign out" })).toHaveCount(0);
   await expect
@@ -900,7 +1141,7 @@ test("Space beside the Dock leaves its video playing", async ({ page }) => {
   await seekPlayer(player(page), 30);
   await expect(player(page)).toHaveAttribute("data-state-log", /^3,1(,|$)/);
   // Settled after the seek, the same player still pauses from its Peek.
-  await page.getByRole("button", { name: "Expand video" }).click();
+  await page.getByRole("button", { name: "Expand the Dock" }).click();
   await expect(page.locator(".video-peek")).toBeFocused();
   await page.keyboard.press(" ");
   await expect(player(page)).toHaveAttribute("data-state", "2");
@@ -1065,7 +1306,7 @@ for (const width of [390, phoneViewportMaxWidth - 1]) {
     await expect(region).toBeVisible();
     await expect(region.locator(".video-dock-title")).toBeHidden();
     await expect(
-      region.getByRole("button", { name: "Expand video" }),
+      region.getByRole("button", { name: "Expand the Dock" }),
     ).toBeVisible();
   });
 }

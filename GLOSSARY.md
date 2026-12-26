@@ -100,6 +100,14 @@ _Avoid_: Seen, cleared, dismissed, skipped
 Emptying the grid of everything already loaded, so only what arrives afterwards shows. Clearing marks nothing Read by itself; marking the rest Read is a separate choice made with it. Dropping a Scope is not a Clear.
 _Avoid_: Dismiss, hide, archive (as a verb), clear (for leaving a Scope)
 
+**Reader**:
+The full-screen view of one Item, which owns the keyboard and the back button until it closes. Opening an Item in the reader marks it Read. The reader is not an Overlay; Overlays open over it.
+_Avoid_: Article view, detail view, viewer, modal
+
+**Next**:
+Moving the reader to the Item after the open one in grid order, Read Items included. In the Archive it walks Kept Items.
+_Avoid_: Next unread, skip, forward
+
 ### Grid
 
 **Front Page**:
@@ -111,8 +119,8 @@ The live grid newest published first, labelled "Latest" in the UI. It never cont
 _Avoid_: Newest first, chronological, timeline
 
 **Scope**:
-The one Tag or Feed the grid is currently restricted to, if any. A user has at most one Scope at a time, it is remembered between sessions until its Tag or Feed is gone, and a Feed Scope always shows Chrono order.
-_Avoid_: Filter, tag view, feed view, selection
+The one Tag or Feed the grid is currently restricted to, if any. A user has at most one Scope at a time, it is remembered between sessions until it is dropped (Show all feeds) or its Tag or Feed is gone, and a Feed Scope always shows Chrono order.
+_Avoid_: Filter, tag view, feed view, selection, clear (for dropping a Scope)
 
 **Window**:
 The arrival range the grid shows: Items fetched Today, Yesterday, or at any time in the Live Window (All), whenever they were published. The Window is chosen per session and combines with Scope and with showing unread Items only.
@@ -122,13 +130,45 @@ _Avoid_: Date filter, range, period, Live Window (which is retention, not displa
 The order, Window and unread-only choices taken together, as the phone shows them in one summary and one sheet. A Scope is not part of the Filter.
 _Avoid_: View, display settings, Filter (for a Scope)
 
+**Departure**:
+A Filter choice the user made away from the launch defaults (Front Page, All, unread only), such as Today or With read. The filter summary names only departures; a Feed Scope's forced Chrono order is not one, since the user didn't choose it.
+_Avoid_: Change, override, non-default
+
 **Size**:
 The visual weight of a cell on the grid: small, medium, or large, cut at the 60th and 90th percentile of the user's scores. A Story is never small.
 _Avoid_: Tier, rank, priority
 
 **Cluster**:
-A group of live Items that cover the same thing, joined by embedding similarity or a shared URL. An Item joins a Cluster when it is close enough to any existing Member published within 72 hours of it, so a Cluster can outlive that window by chaining.
-_Avoid_: Story (until it has two Sources), group, thread, dedupe set
+A group of live Items that cover the same thing, joined by embedding similarity or a shared URL. An Item joins a Cluster when it is close enough to any existing Member published within 72 hours of it, so a Cluster can outlive that window by chaining. It brings in every other Item it is close enough to, and when those belong to several Clusters, they **merge** into the oldest.
+_Avoid_: Story (until it has two Sources), group, thread, dedupe set; consolidate, combine (for merge)
+
+**Loose Item**:
+A live Item in no Cluster.
+_Avoid_: Unclustered, orphan, single, stray
+
+**Judge**:
+What decides whether a Loose Item reports the same event as a Nearby Cluster, when the two are too far apart for the Item to join by itself.
+_Avoid_: Model, classifier, LLM, matcher
+
+**Nearby Cluster**:
+A Cluster the Judge considers for a Loose Item: it has at least two live Members, and one of them is among the Item's 20 most similar Items, was published within 72 hours of it, and has a similarity of 60 or more but too low for the Item to join.
+_Avoid_: Candidate, similar Cluster, match
+
+**Shown Member**:
+A Member of a Nearby Cluster that the Judge's questions list: every live Member when there are 5 or fewer, and otherwise the oldest and the 4 newest.
+_Avoid_: Sample, representative, displayed Item
+
+**Verdict**:
+The Judge's answer for one Loose Item and one Cluster.
+_Avoid_: Decision, match, score, rating
+
+**Rule**:
+One of the three ways being compared, A, B and C, to decide from an Item's Verdicts which Cluster it would join, if any. Each decision is only logged.
+_Avoid_: Policy, mode, strategy
+
+**Verdict log**:
+The records of what the Judge found and answered and what each Rule would decide, one for each Loose Item with a Nearby Cluster, kept for 14 days. Nothing in Sema reads them.
+_Avoid_: Judge log, history, audit log
 
 **Story**:
 A Cluster with two or more Sources. Only Stories appear on the Front Page; a single-Source Cluster shows as separate Items.
@@ -228,7 +268,7 @@ The user action that starts a Video Item's video inside Sema in place of its Pos
 _Avoid_: Watch, embed, autoplay, open
 
 **Dock**:
-The small corner frame where a Video Item keeps playing after its Peek or reader goes away. At most one Video Item is Docked at a time, a Dock is not an Overlay, and Docking never changes whether the Item is Read.
+The small corner frame where a Video Item keeps playing after its Peek or reader goes away. At most one Video Item is Docked at a time, a Dock is not an Overlay, and Docking never changes whether the Item is Read. While an Overlay is open, the Dock answers only to its own buttons, and using them never closes that Overlay.
 _Avoid_: Mini player, picture-in-picture, PiP, float, popover, corner player
 
 **Expand**:

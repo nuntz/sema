@@ -56,14 +56,14 @@ func seedClusters(t *testing.T, repository *store.Store, feeds map[string]string
 		written[id] = item
 	}
 	for clusterID, members := range clusters {
-		if err := repository.PutCluster(ctx, domain.Cluster{
+		if _, err := repository.CreateCluster(ctx, domain.Cluster{
 			PK: domain.UserPK("user"), SK: domain.ClusterSK(clusterID), StoryID: clusterID, MemberIDs: members,
 			CreatedAt: domain.Timestamp(now), UpdatedAt: domain.Timestamp(now), TTL: now.Add(domain.Retention).Unix(),
 		}); err != nil {
 			t.Fatalf("put cluster: %v", err)
 		}
 		for _, id := range members {
-			if err := repository.SetItemCluster(ctx, written[id], clusterID); err != nil {
+			if _, err := repository.SetItemCluster(ctx, written[id], clusterID); err != nil {
 				t.Fatalf("set %s cluster: %v", id, err)
 			}
 		}

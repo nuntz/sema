@@ -224,7 +224,7 @@ Its `deployRoleArn` output is the `AWS_DEPLOY_ROLE_ARN` GitHub variable.
 
 Only you apply it, by hand, with your own AWS session: CI's role is denied any change to itself and
 to the boundary, so CI can never widen its own fence. `bash scripts/setup-deploy.sh` applies it the
-first time, then runs the one local `pulumi up` of the main stack that moves the 7 Lambda roles
+first time, then runs the one local `pulumi up` of the main stack that moves the Lambda roles
 under `/sema/` with the boundary, which CI's role can't do. That move replaces each role
 (create before delete), so each function errors for a few seconds and SQS retries absorb it. To
 apply it by hand:
@@ -280,7 +280,8 @@ make redrive
 
 Use credentials for the target stack and review the queues before redriving production messages.
 `make redrive` does not cover the deliveries dead-letter queue, because redriving it is
-outward-facing; use `make redrive-deliveries`, below.
+outward-facing; use `make redrive-deliveries`, below. It doesn't cover the judge step's either: see
+[The Judge](#the-judge).
 
 #### Deliveries
 
@@ -350,6 +351,110 @@ filter ConnectorsFailing > 0 | stats latest(FailingConnectors) by bin(1h)
 
 Then look at that Connector's `feed fetch failed` and `feed refused` lines in the feed worker's log
 group for the error. Per-Feed fetch failures are counted by the `fetch-outcomes` saved query.
+
+### The Judge
+
+Arrival queues the ID of every new Loose Item for the judge step (the `judge-worker` Lambda), which
+reads the user's mode and discards the Item unless the mode is `log`. With the mode on, it finds the
+Nearby Clusters of each Item that is still loose, asks a small model on Bedrock about them, and
+writes what it found and was told to the Verdict log. The questions hold the titles, summaries and
+Sources of the Item and of the Shown Members. ADR 0011 says why it runs apart from arrival. No
+deploy turns it on, and nothing in Sema writes the mode.
+
+The Verdict log is one JSON record per Loose Item with a Nearby Cluster, in the content bucket under
+`verdicts/<user id>/<arrival date>/<item ID>.json`. Records expire after 14 days. Each holds the
+exact text of every question, its answer and how long it took. A question that failed, or had no
+answer after 10 seconds, isn't asked again: its answer is `null`, its `error` says why, and the
+record is marked `incomplete`.
+
+For each Nearby Cluster, `news_ok` and `one_event_ok` say whether the two checks passed, `grade` is
+how the Item relates to it, and `gap_hours` runs from the publication of its oldest live Member to
+the Item's. A check or grade is absent when a question behind it wasn't answered, or wasn't asked
+because the Cluster is in `skipped_clusters`, and `grade` also when its answer couldn't be read.
+`decisions` holds what Rules A, B and C would each decide: the Cluster `chosen`, or `null`, and any
+`also_accepted`. All three need both checks to pass and accept SAME_REPORT; A also accepts
+FOLLOW_UP, and C does when the gap is under 24 hours. An incomplete record has no `decisions`.
+Nothing acts on them, and no setting picks a Rule.
+
+The mode is one row per user. List the user IDs, then set the one to change; the later commands use
+it:
+
+```sh
+aws dynamodb query --region us-east-1 --table-name sema-prod --index-name by-next-fetch \
+  --key-condition-expression 'gsi1pk = :users' --expression-attribute-values '{":users":{"S":"USER"}}' \
+  --query 'Items[].PK.S' --output text
+user='U#<user id>'
+```
+
+**Check the role** before turning the mode on. The judge step must not be able to write to the
+table:
+
+```sh
+role="$(aws lambda get-function-configuration --region us-east-1 --function-name sema-prod-judge-worker --query Role --output text)"
+role="${role##*/}"
+aws iam list-attached-role-policies --role-name "$role"
+aws iam list-role-policies --role-name "$role" --query PolicyNames --output text | tr '\t' '\n' |
+  while read -r policy; do
+    aws iam get-role-policy --role-name "$role" --policy-name "$policy" --query PolicyDocument --output json
+  done
+```
+
+The first list must be empty. In the policies, `dynamodb:GetItem` and `dynamodb:BatchGetItem` must be
+the only `dynamodb:` actions, `s3:PutObject` under `verdicts/` the only `s3:` one,
+`bedrock:InvokeModel` on `amazon.nova-lite-v1:0` the only `bedrock:` one, and no action may contain
+a `*`.
+
+**Turn it on** for that user. It takes effect with the next Item:
+
+```sh
+aws dynamodb put-item --region us-east-1 --table-name sema-prod \
+  --item "{\"PK\":{\"S\":\"$user\"},\"SK\":{\"S\":\"JUDGE_MODE\"},\"mode\":{\"S\":\"log\"}}"
+```
+
+**Check that the log is private** once the first record appears, which can take a few hours because
+few Items have a Nearby Cluster. Request its path through the public address without signing in:
+
+```sh
+bucket="$(cd infra && pulumi stack output contentBucket --stack untz/sema/prod)"
+site="$(cd infra && pulumi stack output url --stack untz/sema/prod)"
+record="$(aws s3api list-objects-v2 --region us-east-1 --bucket "$bucket" --prefix verdicts/ --max-items 1 --query 'Contents[0].Key' --output text | head -n 1)"
+echo "$record"
+curl -sS -i "$site/$record"
+```
+
+`$record` must be a path ending in `.json`; `None` means there is no record yet. The answer must be a
+403 with none of the record's text. The path must end in `.json` because the site answers any path
+without a file extension with the app's own page, a 200 that says nothing about the record. If the
+record comes back, turn the mode off.
+
+**Turn it off**, which is also the first response to any problem with the judge step:
+
+```sh
+aws dynamodb delete-item --region us-east-1 --table-name sema-prod \
+  --key "{\"PK\":{\"S\":\"$user\"},\"SK\":{\"S\":\"JUDGE_MODE\"}}"
+```
+
+The dashboard's "Items the Judge skipped" shows why Items were skipped: the mode was off, the mode
+couldn't be read (which counts as off), the Item had gone, it was no longer loose, it had no Nearby
+Cluster, or a neighbour was close enough for it to join. The judge step logs both Item IDs of the
+last kind. Either the two arrived too close together to find each other, or arrival logged
+`story assignment failed` for one. "Items queued for the Judge" shows the Items that failed to queue,
+which are never judged, and how long queueing held up arrival after the vector write.
+
+"Items the Judge judged" covers the Items with a record: how many are incomplete, how many opened a
+new connection to the model, and the answer time, from the first question sent to the last answer.
+It also counts the questions, the answers that couldn't be read, and the Clusters skipped because
+asking about them would have passed 60 questions for one Item. The judge step logs why each
+unanswered question failed.
+
+The `judge-dlq-alarm` means the judge step failed three times on an Item, usually because it
+couldn't read the table, search the vectors or write the record; its log says why. Arrival is
+unaffected. The messages hold only IDs and can expire. To retry them instead:
+
+```sh
+aws sqs start-message-move-task --region us-east-1 \
+  --source-arn "$(cd infra && pulumi stack output judgeDlqArn --stack untz/sema/prod)"
+```
 
 ## Updating an existing stack
 

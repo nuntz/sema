@@ -39,6 +39,8 @@ export function createUnreadCounts(
   // The range the counts on hand were fetched for, which Read's adjustment
   // must match even after the clock moves past it.
   const [countsWindow, setCountsWindow] = createSignal<FetchWindow>();
+  // The unread setting when the counts on hand were requested.
+  const [countedUnread, setCountedUnread] = createSignal<boolean>();
   const [windowCounts, setWindowCounts] = createSignal<
     Partial<Record<ItemWindow, FeedItemCounts>>
   >({});
@@ -56,22 +58,31 @@ export function createUnreadCounts(
     const itemWindow = feedsScreen ? "all" : view.itemWindow();
     const window = windowRange(itemWindow);
     const key = windowKey(itemWindow);
+    const unreadOnly = view.unreadOnly();
     if (countsKey() !== key) setCountsKey(undefined);
+    let accepted = false;
     try {
       const snapshot = await reads.settledSnapshot(
         () => current === generation,
         () => api.feedItemCounts(window),
       );
-      if (!snapshot?.value || current !== generation) return;
-      snapshot.accept((latest) => {
-        setCounts(latest);
-        setCountsWindow(window);
-        setWindowCounts((cached) => ({ ...cached, [itemWindow]: latest }));
-        setCountsKey(key);
-      });
+      if (snapshot?.value && current === generation)
+        accepted = snapshot.accept((latest) => {
+          setCounts(latest);
+          setCountsWindow(window);
+          setCountedUnread(unreadOnly);
+          setWindowCounts((cached) => ({ ...cached, [itemWindow]: latest }));
+          setCountsKey(key);
+        });
     } catch (caught) {
       handleError(caught);
     }
+    // A refresh that failed or was dropped brings no counts to change with,
+    // so the strip follows the setting it was taken for now, from the counts
+    // on hand, which hold both the unread and the all count. Recording that
+    // setting, rather than clearing it, keeps the next toggle held until its
+    // own counts arrive.
+    if (!accepted && current === generation) setCountedUnread(unreadOnly);
   };
 
   const optimistic = (snapshot: FeedItemCounts): FeedItemCounts => {
@@ -110,6 +121,14 @@ export function createUnreadCounts(
     ready,
     /** The active Scope's header model, optimistic for Read and Undo. */
     scopeCell,
+    /**
+     * The unread setting as of the counts on hand: it follows an Unread
+     * toggle once the counts loaded after it arrive, so the Tag strip, which
+     * ranks by count, holds still while they load and changes once (#195).
+     * A refresh that fails or is dropped lets it follow the setting that
+     * refresh was taken for at once.
+     */
+    countedUnreadOnly: () => countedUnread() ?? view.unreadOnly(),
     /** Per-Feed counts for the Tag strip and Scope picker, optimistic for Read. */
     feedCounts: () => optimistic(counts()),
     /** Per-Feed All counts for the Feeds screen, once known. */

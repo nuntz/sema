@@ -8,15 +8,16 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/nuntz/sema/internal/domain"
 	"github.com/nuntz/sema/internal/embed"
 	"github.com/nuntz/sema/internal/extract"
 	"github.com/nuntz/sema/internal/httpx"
+	"github.com/nuntz/sema/internal/judge"
 	"github.com/nuntz/sema/internal/media"
 	"github.com/nuntz/sema/internal/observability"
 	"github.com/nuntz/sema/internal/score"
@@ -48,6 +49,9 @@ const embedThumbnailsTimeout = 20 * time.Second
 const bodyImagesTimeout = 40 * time.Second
 const completionReserve = 20 * time.Second
 
+// judgeQueueTimeout bounds how long arrival can wait on the judge step's queue.
+const judgeQueueTimeout = 500 * time.Millisecond
+
 // optionalBudget returns how long an optional stage may run: its own cap, or
 // less when the item deadline minus completionReserve is closer.
 func optionalBudget(ctx context.Context, want time.Duration) time.Duration {
@@ -67,6 +71,11 @@ type vectorBatchStore interface {
 	Query(context.Context, string, []float32, int, int64) ([]vectorstore.Match, error)
 }
 
+// judgeQueue takes Loose Items for the judge step.
+type judgeQueue interface {
+	Enqueue(context.Context, judge.Message) error
+}
+
 type Processor struct {
 	Store             itemStore
 	HTTP              httpClient
@@ -83,6 +92,7 @@ type Processor struct {
 	Vectors           vectorBatchStore
 	ImageVectors      vectorBatchStore
 	StoryConfig       storycluster.Config
+	JudgeQueue        judgeQueue
 	Emit              func(map[string]float64, map[string]string)
 }
 
@@ -97,6 +107,8 @@ type processedVectors struct {
 	messageID string
 	text      vectorstore.Record
 	image     *vectorstore.Record
+	// loose is set when this delivery saved a new Item and it is in no Cluster.
+	loose *judge.Message
 }
 
 type itemStore interface {
@@ -113,8 +125,8 @@ type itemStore interface {
 	Signals(context.Context, string) ([]domain.Signal, error)
 	ResolveItemIDsConsistent(context.Context, string, []string, map[string]bool) ([]domain.Item, error)
 	CreateCluster(context.Context, domain.Cluster) (bool, error)
-	AddClusterMember(context.Context, string, string, string, int64) error
-	SetItemCluster(context.Context, domain.Item, string) error
+	AddClusterMember(context.Context, string, string, string, int64) (string, error)
+	MergeMatches(context.Context, string, string, []domain.Item) (string, int, error)
 }
 
 func (h *Processor) Run(ctx context.Context, event Batch) (BatchResult, error) {
@@ -152,6 +164,7 @@ func (h *Processor) Run(ctx context.Context, event Batch) (BatchResult, error) {
 	vectorRecords := make([]vectorstore.Record, 0, len(processed))
 	imageRecords := make([]vectorstore.Record, 0, len(processed))
 	indexMessageIDs := []string{}
+	looseItems := []judge.Message{}
 	indexingFailed := false
 	for vectors := range processed {
 		indexMessageIDs = append(indexMessageIDs, vectors.messageID)
@@ -159,7 +172,11 @@ func (h *Processor) Run(ctx context.Context, event Batch) (BatchResult, error) {
 		if vectors.image != nil {
 			imageRecords = append(imageRecords, *vectors.image)
 		}
+		if vectors.loose != nil {
+			looseItems = append(looseItems, *vectors.loose)
+		}
 	}
+	finishQueueing := h.queueForJudge(ctx, looseItems)
 	if h.Vectors != nil && len(vectorRecords) > 0 {
 		metric := "VectorPutSucceeded"
 		if err := h.Vectors.PutBatch(ctx, vectorRecords); err != nil {
@@ -178,12 +195,44 @@ func (h *Processor) Run(ctx context.Context, event Batch) (BatchResult, error) {
 		}
 		h.emitMetrics(map[string]float64{metric: float64(len(imageRecords))}, nil)
 	}
+	finishQueueing()
 	if indexingFailed {
 		for _, id := range indexMessageIDs {
 			response.Failures = append(response.Failures, Failure{ID: id})
 		}
 	}
 	return response, nil
+}
+
+// queueForJudge starts queueing saved Loose Items for the judge step. The
+// caller writes the batch's vectors meanwhile, then calls the returned
+// function, which waits for the queueing to end and records that extra wait.
+// A failure is only counted: that Item is never judged (ADR 0011).
+func (h *Processor) queueForJudge(ctx context.Context, items []judge.Message) func() {
+	if h.JudgeQueue == nil || len(items) == 0 {
+		return func() {}
+	}
+	queueCtx, cancel := context.WithTimeout(ctx, judgeQueueTimeout)
+	var failed atomic.Int64
+	var group sync.WaitGroup
+	for _, item := range items {
+		group.Go(func() {
+			if err := h.JudgeQueue.Enqueue(queueCtx, item); err != nil {
+				failed.Add(1)
+				slog.WarnContext(ctx, "queue for judge step failed", "user", item.User, "item_id", item.ItemID, "error", err)
+			}
+		})
+	}
+	return func() {
+		defer cancel()
+		vectorsWritten := time.Now()
+		group.Wait()
+		h.emitMetrics(map[string]float64{
+			"JudgeItemsEnqueued": float64(len(items)) - float64(failed.Load()),
+			"JudgeEnqueueFailed": float64(failed.Load()),
+			"JudgeExtraWaitMs":   float64(time.Since(vectorsWritten).Microseconds()) / 1000,
+		}, nil)
+	}
 }
 
 func (h *Processor) processWithinDeadline(ctx context.Context, body string, timeout time.Duration) (*processedVectors, error) {
@@ -557,7 +606,7 @@ func (h *Processor) process(ctx context.Context, body string) (*processedVectors
 	if message.Reprocess && existing.StoryID != "" {
 		item.StoryID = existing.StoryID
 	} else if h.Vectors != nil {
-		if assignmentMetrics, storyErr := h.assignCluster(ctx, message.User, vector, &item); storyErr != nil {
+		if assignmentMetrics, storyErr := h.assignCluster(ctx, message.User, vector, &item, message.Reprocess); storyErr != nil {
 			item.StoryID = ""
 			storyMetrics["StoryAssignmentFailed"] = 1
 			slog.WarnContext(ctx, "story assignment failed", "user", message.User, "feed_id", message.FeedID, "item_id", message.ItemID, "error", storyErr)
@@ -628,6 +677,9 @@ func (h *Processor) process(ctx context.Context, body string) (*processedVectors
 		if imageRecord, ok := vectorstore.ImageRecordFromItem(item, kind); ok {
 			vectorRecords.image = &imageRecord
 		}
+		if !message.Reprocess && item.StoryID == "" {
+			vectorRecords.loose = &judge.Message{User: message.User, ItemID: item.ItemID}
+		}
 	} else {
 		metrics["ItemsDeduped"] = 1
 		stored, loadErr := h.Store.ItemByIdentity(ctx, message.User, message.ItemID)
@@ -653,9 +705,12 @@ func (h *Processor) emitMetrics(metrics map[string]float64, dimensions map[strin
 	observability.Emit(metrics, dimensions)
 }
 
-func (h *Processor) assignCluster(ctx context.Context, userID string, vector []float32, item *domain.Item) (map[string]float64, error) {
+// assignCluster puts item in the Cluster of the Items it matches, merging
+// those they are in. stored says a replay already has item in the table,
+// where another worker can place it too.
+func (h *Processor) assignCluster(ctx context.Context, userID string, vector []float32, item *domain.Item, stored bool) (map[string]float64, error) {
 	metrics := map[string]float64{}
-	matches, err := h.Vectors.Query(ctx, userID, vector, 20, time.Now().Unix())
+	matches, err := h.Vectors.Query(ctx, userID, vector, storycluster.Neighbours, time.Now().Unix())
 	if err != nil {
 		return metrics, err
 	}
@@ -688,46 +743,61 @@ func (h *Processor) assignCluster(ctx context.Context, userID string, vector []f
 	if len(candidates) == 0 {
 		return metrics, nil
 	}
-	if clusterID, found := storycluster.Choose(candidates); found {
-		if err := h.Store.AddClusterMember(ctx, userID, clusterID, item.ItemID, item.TTL); err != nil {
-			return metrics, err
-		}
-		item.StoryID = clusterID
-		metrics["StoryJoined"] = 1
-		return metrics, nil
-	}
-	sort.SliceStable(candidates, func(i, j int) bool {
-		if candidates[i].Similarity != candidates[j].Similarity {
-			return candidates[i].Similarity > candidates[j].Similarity
-		}
-		return candidates[i].Item.ItemID < candidates[j].Item.ItemID
-	})
-	founder := candidates[0].Item
-	clusterID := founder.ItemID
-	created := domain.Timestamp(time.Now())
-	row := domain.Cluster{
-		PK: domain.UserPK(userID), SK: domain.ClusterSK(clusterID), StoryID: clusterID,
-		MemberIDs: []string{clusterID, item.ItemID}, CreatedAt: created, UpdatedAt: created, TTL: max(founder.TTL, item.TTL),
-	}
-	createdCluster, err := h.Store.CreateCluster(ctx, row)
+	candidates = storycluster.Ranked(candidates)
+	joined, err := h.joinBestCluster(ctx, userID, *item, candidates, metrics)
 	if err != nil {
 		return metrics, err
 	}
-	if !createdCluster {
-		if err := h.Store.AddClusterMember(ctx, userID, clusterID, item.ItemID, item.TTL); err != nil {
-			return metrics, err
-		}
+	matched := make([]domain.Item, 0, len(candidates)+1)
+	if stored {
+		matched = append(matched, *item)
 	}
-	if err := h.Store.SetItemCluster(ctx, founder, clusterID); err != nil {
-		return metrics, err
+	for _, candidate := range candidates {
+		matched = append(matched, candidate.Item)
 	}
-	item.StoryID = clusterID
-	if createdCluster {
-		metrics["StoryCreated"] = 1
-	} else {
-		metrics["StoryJoined"] = 1
+	survivor, absorbed, err := h.Store.MergeMatches(ctx, userID, joined, matched)
+	item.StoryID = survivor
+	if absorbed > 0 {
+		metrics["ClustersMerged"] = float64(absorbed)
+	}
+	if err != nil {
+		// The Item keeps the Cluster it joined; a later match can merge the rest.
+		metrics["ClusterMergeFailed"] = 1
+		slog.WarnContext(ctx, "cluster merge failed", "user", userID, "feed_id", item.FeedID, "item_id", item.ItemID, "cluster_id", survivor, "error", err)
 	}
 	return metrics, nil
+}
+
+// joinBestCluster puts item in the Cluster of its most similar clustered
+// match, or in a new one with its most similar match, and returns the
+// Cluster's ID. ranked is in order of similarity.
+func (h *Processor) joinBestCluster(ctx context.Context, userID string, item domain.Item, ranked []storycluster.Candidate, metrics map[string]float64) (string, error) {
+	for _, match := range ranked {
+		if match.Item.StoryID == "" {
+			continue
+		}
+		clusterID, err := h.Store.AddClusterMember(ctx, userID, match.Item.StoryID, item.ItemID, item.TTL)
+		if errors.Is(err, store.ErrNotFound) {
+			continue // The match still names a Cluster that is gone.
+		}
+		metrics["StoryJoined"] = 1
+		return clusterID, err
+	}
+	founder := ranked[0].Item
+	created := domain.Timestamp(time.Now())
+	createdCluster, err := h.Store.CreateCluster(ctx, domain.Cluster{
+		PK: domain.UserPK(userID), SK: domain.ClusterSK(founder.ItemID), StoryID: founder.ItemID,
+		MemberIDs: []string{founder.ItemID, item.ItemID}, CreatedAt: created, UpdatedAt: created, TTL: max(founder.TTL, item.TTL),
+	})
+	if err != nil {
+		return "", err
+	}
+	if createdCluster {
+		metrics["StoryCreated"] = 1
+		return founder.ItemID, nil
+	}
+	metrics["StoryJoined"] = 1
+	return h.Store.AddClusterMember(ctx, userID, founder.ItemID, item.ItemID, item.TTL)
 }
 
 func emitItemMetrics(metrics map[string]float64, feedID string, hasBody, hasMedia, skipExtraction bool, emit func(map[string]float64, map[string]string)) {

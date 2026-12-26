@@ -44,17 +44,18 @@ export function measureActionBand(
   const box = cell.getBoundingClientRect();
   // The row keeps its inset from the cell's far edge, as from its near one.
   const far = box.right - (button.left - box.left);
-  const end = (top: number) => {
-    let end = far;
-    for (const other of cell.querySelectorAll(bandNeighbours)) {
-      const r = other.getBoundingClientRect();
-      if (r.width < 1 || r.top >= top + button.height || r.bottom <= top)
-        continue;
-      end = Math.min(end, r.left);
-    }
-    return end - box.left;
-  };
   const top = button.top - dropBy;
+  const nextTop = top + button.height + gap;
+  let first = far;
+  let next = far;
+  for (const other of cell.querySelectorAll(bandNeighbours)) {
+    const r = other.getBoundingClientRect();
+    if (r.width < 1) continue;
+    if (r.top < top + button.height && r.bottom > top)
+      first = Math.min(first, r.left);
+    if (r.top < nextTop + button.height && r.bottom > nextTop)
+      next = Math.min(next, r.left);
+  }
   const marker = markerFollows
     ? cell.querySelector<HTMLElement>(":scope > .kept-marker")
     : null;
@@ -66,8 +67,8 @@ export function measureActionBand(
     : Number.NaN;
   return {
     start: button.left - box.left,
-    first: end(top),
-    next: end(top + button.height + gap),
+    first: first - box.left,
+    next: next - box.left,
     button: button.width,
     gap,
     ...(Number.isFinite(trail) ? { trail } : {}),
@@ -103,12 +104,14 @@ export function SignalActions(props: {
   // A desktop S text cell's Kept marker follows its full row on the row's
   // line, so the band holds it too; a compact row's pressed Keep takes its
   // place (#179).
-  const markerFollows = () =>
-    props.size === "S" &&
-    !props.story &&
-    !props.archive &&
-    !props.item.media_url &&
-    props.item.hearted;
+  const markerFollows = createMemo(
+    () =>
+      props.size === "S" &&
+      !props.story &&
+      !props.archive &&
+      !props.item.media_url &&
+      props.item.hearted,
+  );
   // The row follows its measured band (#179): full where the band holds it,
   // compact where it doesn't, wrapping or dropping a line where even the
   // compact row doesn't fit, so the corner never gives way (#93).
@@ -124,7 +127,15 @@ export function SignalActions(props: {
         a.compact === b.compact && a.perLine === b.perLine && a.drop === b.drop,
     },
   );
-  const actions = () => (layout().compact ? compactActions() : fullActions());
+  // A Read changes the Item object but leaves the buttons and band alone.
+  const actions = createMemo(
+    () => (layout().compact ? compactActions() : fullActions()),
+    undefined,
+    {
+      equals: (a, b) =>
+        a.length === b.length && a.every((action, i) => action === b[i]),
+    },
+  );
   // How far a dropped row moves, in px: to the line under its band.
   const dropBy = () => {
     const b = band();

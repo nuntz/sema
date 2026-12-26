@@ -51,7 +51,19 @@ Sema is a cloud feed reader built for triage first. A fast, keyboard-driven grid
   |             |  embed lead image, not video -----> Bedrock Titan Multimodal
   |             |  write vectors, join a Story -----> S3 Vectors: items, images
   |             |  score, write Item ---------------> DynamoDB
-  +-------------+
+  +------+------+
+         | the ID of each new Loose Item, one attempt
+         v
+  [ judge SQS ] --> DLQ
+         |
+         v
+  +--------------+
+  | judge-worker |  read mode, Items and Clusters --> DynamoDB, read-only
+  |              |  find the Nearby Clusters -------> S3 Vectors: items
+  |              |  ask if they cover its event ----> Bedrock Nova Lite
+  |              |  log the answers ----------------> S3 content, for 14 days
+  |              |  (off by default: ADR 0011)
+  +--------------+
 
 
                              SERVING AND TRIAGE
@@ -82,7 +94,7 @@ Sema is a cloud feed reader built for triage first. A fast, keyboard-driven grid
   EventBridge, daily 09:00 UTC ---> rescore
       rebuild each user's taste from Signals, Behaviour, and text and
       image vectors; re-rank live Items; recompute Size cutoffs;
-      consolidate Stories
+      prune Clusters
 
   EventBridge, Sundays -----------> vector-cleanup
       delete vectors of Items past their Live Window
@@ -93,7 +105,7 @@ Sema is a cloud feed reader built for triage first. A fast, keyboard-driven grid
                 Archive, which never expires
 ```
 
-The repository has seven Go Lambda functions, shared packages under `internal/`, a SolidJS/TypeScript PWA in `web/`, and a Pulumi Go project in `infra/` that provisions the AWS stack. Everything lives in one DynamoDB table. Each queue has its own dead-letter queue and alarm, and its consumer is safe to retry. DynamoDB TTL and S3 lifecycle rules enforce the Live Window. Kept Items and Signals never expire; Behaviour expires after 90 days.
+The repository has eight Go Lambda functions, shared packages under `internal/`, a SolidJS/TypeScript PWA in `web/`, and a Pulumi Go project in `infra/` that provisions the AWS stack. Everything lives in one DynamoDB table. Each queue has its own dead-letter queue and alarm, and its consumer is safe to retry. DynamoDB TTL and S3 lifecycle rules enforce the Live Window. Kept Items and Signals never expire; Behaviour expires after 90 days.
 
 ## Cadence and refusals
 
@@ -134,6 +146,7 @@ The first attempt runs while the user waits, so the toast reports what the Desti
   - `amazon.titan-embed-text-v2:0`
   - `amazon.titan-embed-image-v1`
   - `amazon.nova-micro-v1:0`
+  - `amazon.nova-lite-v1:0`, for the Judge
 - An SNS topic named `NotifyMe` in that account for alarms. To use another topic, set `sema:alarmTopicName`.
 - A Google OAuth web client ID.
 

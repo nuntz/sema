@@ -1,26 +1,12 @@
 import { animationsFinished } from "./animations";
 import { openGrid } from "./grid-fixture";
+import { routeSizedImages } from "./peek-images";
 import { activateStandalone, simulateStatusBar } from "./standalone";
 import { expect, type Page, test } from "./test";
 
 // A Peek's image shows at a size that suits it, between its bars, and every
 // caption can be read in full (#130). Each opens from the grid through the
 // App, on routed images whose stored size the step names.
-
-const svg = (width: number, height: number) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><path fill="#52697c" d="M0 0h${width}v${height}H0z"/></svg>`;
-
-/** Serves `/media/e2e/peek/<w>x<h>.svg` at that size. */
-async function routeSizedImages(page: Page) {
-  await page.route("**/media/e2e/peek/*.svg", (route) => {
-    const [, width, height] =
-      /(\d+)x(\d+)\.svg/.exec(route.request().url()) ?? [];
-    return route.fulfill({
-      contentType: "image/svg+xml",
-      body: svg(Number(width), Number(height)),
-    });
-  });
-}
 
 /** Opens the Peek on a lead of the given stored size, over a body of `body`. */
 async function peekLead(

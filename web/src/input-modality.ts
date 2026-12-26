@@ -10,7 +10,8 @@ export type InputKind = "keyboard" | "mouse" | "touch";
 /** Which input the user last reached for, and the motion policy it sets (#88). A
  * surface moves or stays put by the last input anywhere, not only the one
  * that triggered it. Enter on a focused button counts as a key, though it
- * arrives as a click, and a pen counts as touch, since it swipes. Listening
+ * arrives as a click, a pen counts as touch, since it swipes, and a wheel or
+ * a trackpad counts as the mouse, though it presses nothing (#195). Listening
  * in the capture phase on the window, before any Overlay's own capture
  * listener, sees keys that an Overlay stops.
  *
@@ -31,13 +32,17 @@ export function createInputModality(target: EventTarget = window) {
   const onTouch = () => {
     last = "touch";
   };
+  const onWheel = () => {
+    last = "mouse";
+  };
   // Each removal passes the options object its listener was added with:
   // Node 24's EventTarget keeps a capture listener removed with `true`.
   const capture = { capture: true };
-  const touchOptions = { capture: true, passive: true };
+  const passiveCapture = { capture: true, passive: true };
   target.addEventListener("keydown", onKey, capture);
   target.addEventListener("pointerdown", onPointer, capture);
-  target.addEventListener("touchstart", onTouch, touchOptions);
+  target.addEventListener("touchstart", onTouch, passiveCapture);
+  target.addEventListener("wheel", onWheel, passiveCapture);
   return {
     last: () => last,
     /** Core navigation, the reader, slides only for touch: its swipe-back
@@ -47,15 +52,18 @@ export function createInputModality(target: EventTarget = window) {
     slidesCoreNavigation: () => last === "touch",
     /** An occasional surface, a Peek over the grid, the reader's Peek or the
      * Dock, opens, closes, zooms, Docks and Expands with motion for any
-     * pointer and in place for a key (#135); with no input yet, it moves. Motion that isn't the
-     * surface's own stays for a key: the bump when a key reaches either end
-     * of a Peek's images, the only sign it was heard, and an image's fade as
-     * its sharp version loads (#89). */
+     * pointer and in place for a key (#135), and so do a Peek's image and
+     * the controls that come with its set when a filmstrip arrives (#226);
+     * with no input yet, it moves. Motion that isn't the surface's own stays
+     * for a key: the bump when a key reaches either end of a Peek's images,
+     * the only sign it was heard, and an image's fade as its sharp version
+     * loads (#89). */
     movesOccasionalSurface: () => last !== "keyboard",
     dispose() {
       target.removeEventListener("keydown", onKey, capture);
       target.removeEventListener("pointerdown", onPointer, capture);
-      target.removeEventListener("touchstart", onTouch, touchOptions);
+      target.removeEventListener("touchstart", onTouch, passiveCapture);
+      target.removeEventListener("wheel", onWheel, passiveCapture);
     },
   };
 }

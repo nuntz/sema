@@ -50,3 +50,23 @@ export function TooltipBubble(props: {
     </span>
   );
 }
+
+/**
+ * Focuses a control the user didn't reach for, as a Peek's Close on opening,
+ * without showing its Tooltip, which otherwise stays up for as long as focus
+ * rests there. A hover still shows it, and so does focus the user moves (#219).
+ */
+export function focusQuietly(
+  control: HTMLElement,
+  options?: FocusOptions,
+): void {
+  control.setAttribute("data-quiet-tooltip", "");
+  control.addEventListener(
+    "blur",
+    () => control.removeAttribute("data-quiet-tooltip"),
+    { once: true },
+  );
+  control.focus(options);
+  if (document.activeElement !== control)
+    control.removeAttribute("data-quiet-tooltip");
+}

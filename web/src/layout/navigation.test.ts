@@ -4,8 +4,9 @@ import { justify, type LayoutRow } from "./justified";
 import {
   cellLandingTop,
   cellRects,
+  type LayoutDirection,
   type LayoutRect,
-  nearestCell,
+  nearestCellRect,
   nearestPageCell,
   nextGridPageTop,
   previousGridPageTop,
@@ -127,7 +128,44 @@ const item = (index: number, size: Item["size"], ratio = 1.5): Item => ({
   media_h: 100,
 });
 
+function nearestCell(
+  rows: LayoutRow[],
+  id: string,
+  direction: LayoutDirection,
+) {
+  return nearestCellRect(cellRects(rows), id, direction)?.id;
+}
+
 describe("geometric grid navigation", () => {
+  it("keeps layout order on ties and returns the actual landing rectangle", () => {
+    const origin: LayoutRect = {
+      id: "origin",
+      left: 0,
+      right: 100,
+      top: 0,
+      bottom: 100,
+      centerX: 50,
+      centerY: 50,
+    };
+    const left = {
+      ...origin,
+      id: "left",
+      centerX: 0,
+      left: -50,
+      right: 50,
+      top: 110,
+      bottom: 210,
+      centerY: 160,
+    };
+    const right = { ...left, id: "right", centerX: 100, left: 50, right: 150 };
+    expect(nearestCellRect([origin, left, right], "origin", "down")).toBe(left);
+    expect(nearestCellRect([origin, right, left], "missing", "down")).toBe(
+      right,
+    );
+    expect(nearestCellRect([origin, right, left], "origin", "up")).toBe(origin);
+    expect(nearestCellRect([], "origin", "left")).toBeUndefined();
+  });
+
   it("navigates only displayed story headlines and crosses into the next row", () => {
     const lead = item(0, "L");
     const rows: LayoutRow[] = [

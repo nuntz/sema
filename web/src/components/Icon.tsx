@@ -33,6 +33,7 @@ import RotateCw from "lucide-solid/icons/rotate-cw";
 import Search from "lucide-solid/icons/search";
 import Send from "lucide-solid/icons/send";
 import Settings from "lucide-solid/icons/settings";
+import Shrink from "lucide-solid/icons/shrink";
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import Sun from "lucide-solid/icons/sun";
 import Trash2 from "lucide-solid/icons/trash-2";
@@ -169,6 +170,8 @@ const glyphs = {
   "sema-mark": SemaMark,
   send: Send,
   settings: Settings,
+  // The Dock's Expand: back to the surface it came from, not fullscreen (#219).
+  shrink: Shrink,
   // Two shapes that overlap: never Search's magnifier, a Story's layers or Copy link (#151).
   similar: Blend,
   sort: ArrowUpDown,

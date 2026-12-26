@@ -6,6 +6,7 @@ import {
 } from "./animations";
 import { tabTo } from "./focus";
 import { clickCellTitle, openGrid } from "./grid-fixture";
+import { offOrigin, provideShownFrame, type ShownWindow } from "./peek-frame";
 import { openReader } from "./reader";
 import {
   activateStandalone,
@@ -165,7 +166,7 @@ test("Escape closes the ? card first and leaves the Peek on its image", async ({
   await page.keyboard.press("j");
   await expect(page.locator(".lb-counter")).toHaveText("2 / 3");
   const original = page.getByRole("button", {
-    name: "Open original image",
+    name: "Open original",
     exact: true,
   });
   await tabTo(page, original);
@@ -174,7 +175,7 @@ test("Escape closes the ? card first and leaves the Peek on its image", async ({
   await expect(card).toBeVisible();
   await expect(card).not.toContainText("Reader keys");
   await expect(
-    card.locator("div", { hasText: "Open image original" }).locator("kbd"),
+    card.locator("div", { hasText: "Open original" }).locator("kbd"),
   ).toHaveText("v");
   await expect(
     card.getByRole("button", {
@@ -286,22 +287,6 @@ test("the image Peek moves for a pointer, not a key", async ({ page }) => {
         box.height - laidOut.offsetHeight,
       ].map((value) => Math.round(value) || 0);
     });
-  // The frame's painted box against the cell's image, which a growing open
-  // starts from.
-  const offCell = () =>
-    page.evaluate(() => {
-      const frame = document.querySelector(".lb-frame");
-      const origin = document.querySelector('[data-item-id="peek"] img');
-      if (!frame || !origin) return "missing the frame or the cell's image";
-      const box = frame.getBoundingClientRect();
-      const from = origin.getBoundingClientRect();
-      return [
-        box.left - from.left,
-        box.top - from.top,
-        box.width - from.width,
-        box.height - from.height,
-      ].map((value) => Math.round(value) || 0);
-    });
   const watchClose = () =>
     page.evaluate(() => {
       const record = window as Window & { peekLingered?: boolean };
@@ -338,7 +323,9 @@ test("the image Peek moves for a pointer, not a key", async ({ page }) => {
   await cell.hover();
   await cell.locator(".peek-pill").click();
   await expect(overlay).toBeVisible();
-  await expect.poll(offCell).toEqual([0, 0, 0, 0]);
+  await expect
+    .poll(() => offOrigin(page, '[data-item-id="peek"] img'))
+    .toEqual([0, 0, 0, 0]);
   await expect.poll(opacity).toBe("0");
   await expect.poll(chromeOpacity).toBe("0");
   await hold(false);
@@ -352,6 +339,53 @@ test("the image Peek moves for a pointer, not a key", async ({ page }) => {
   await expect.poll(lingered).toBe(true);
   await hold(false);
   await expect(overlay).toHaveCount(0);
+});
+
+// A pointer's close ends when its fly-back does, not on a timer: at a tenth
+// of the speed, as under SEMA_E2E_STRESS=animation, a 140ms timer once took
+// the Peek away 14% of the way back, and a busy main thread does the same
+// (#220). Each frame records where the Peek paints, so the last one before it
+// unmounts shows how far back it got.
+test("the image Peek's pointer close lasts until it reaches its cell", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await openGrid(page);
+  const overlay = page.locator(".lb-overlay");
+  const timeline = await animationTimeline(page);
+  await page.keyboard.press("i");
+  await expect(overlay).toBeVisible();
+  await animationsFinished(page.locator(".lb-frame"));
+  await provideShownFrame(page);
+  await page.evaluate(() => {
+    const record = window as ShownWindow & { lastPeekBox?: number[] };
+    record.lastPeekBox = undefined;
+    const frame = () => {
+      const box = record.shownPeekFrame?.();
+      if (!box) return;
+      record.lastPeekBox = box;
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+  await timeline(false, { rate: 0.1 });
+  await page.getByRole("button", { name: "Close Peek", exact: true }).click();
+  await expect(overlay).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const last = (window as Window & { lastPeekBox?: number[] })
+          .lastPeekBox;
+        const cell = document
+          .querySelector('[data-item-id="peek"] img')
+          ?.getBoundingClientRect();
+        if (!last || !cell) return "missing the Peek's last box or the cell";
+        return [cell.left, cell.top, cell.width, cell.height].map(
+          (value, index) => Math.abs(Math.round(last[index] - value)) <= 2,
+        );
+      }),
+    )
+    .toEqual([true, true, true, true]);
 });
 
 // Whether the reader's Peek moves depends on the input App reads: App hands
@@ -383,6 +417,35 @@ test("a key opens the reader's Peek in place", async ({ page }) => {
     .poll(() => startedAnimations(overlay, { except: [".lb-sharp"] }))
     .toEqual([]);
   await hold(false);
+});
+
+// A closing Peek hands the page back whole: as it goes live, the Peek stops
+// holding focus, so a Tab during the fly-back stays where it lands and is
+// never pulled back to Close (#212).
+test("a Tab out of the image Peek during its fly-back stays out, and the close returns focus to the cell", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  const { cell } = await openGrid(page);
+  await cell.getByRole("button", { name: "View images", exact: true }).click();
+  const overlay = page.locator(".lb-overlay");
+  await animationsFinished(page.locator(".lb-frame"));
+  const hold = await animationTimeline(page);
+  await hold(true);
+  await page.getByRole("button", { name: "Close Peek", exact: true }).click();
+  await expect(overlay).toBeVisible();
+  // Shift+Tab from the Peek's first control leaves it for the page.
+  await page
+    .getByRole("button", { name: "Previous image", exact: true })
+    .focus();
+  await page.keyboard.press("Shift+Tab");
+  const focusInPeek = () =>
+    page.evaluate(() => !!document.activeElement?.closest(".lb-overlay"));
+  await expect.poll(focusInPeek).toBe(false);
+  await expect(overlay).toBeVisible();
+  await hold(false);
+  await expect(overlay).toHaveCount(0);
+  await expect(cell.locator(".cell-main")).toBeFocused();
 });
 
 // `z` zooms in place for a key, and a pointer's zoom keeps its transition
@@ -460,7 +523,7 @@ test("the grid Peek's accessible names", async ({ page }) => {
       - button "Next image"
       - banner:
         - text: 1 / 3
-        - button "Open original image"
+        - button "Open original"
         - button "Flip to reader"
         - button "Close Peek"
   `);
@@ -478,7 +541,22 @@ test("the grid Peek's accessible names", async ({ page }) => {
     - region "Image keyboard help":
       - text: IMAGE · 2 OF 3
       - button "Close image keyboard help"
-      - text: ← / k · → / j Previous / next image Escape / i Close Peek z Toggle fit / 1:1 Home / End First / last image v Open image original Tab / Shift+Tab Cycle Peek controls ? Show / hide this card o Flip to reader
+      - term: ← / k · → / j
+      - definition: Previous / next image
+      - term: Escape / i
+      - definition: Close Peek
+      - term: z
+      - definition: Toggle fit / 1:1
+      - term: Home / End
+      - definition: First / last image
+      - term: v
+      - definition: Open original
+      - term: Tab / Shift+Tab
+      - definition: Cycle Peek controls
+      - term: "?"
+      - definition: Show / hide this card
+      - term: o
+      - definition: Flip to reader
   `);
 });
 
@@ -532,6 +610,14 @@ test("a lead without variants opens with no progress and no soft copy", async ({
   await openGrid(page, "image", false, "M", {
     lead: { media_url: "/media/e2e/lightbox-images/1.svg", media_variants: [] },
   });
+  // A lead still loading in its cell does open under a progress bar (#216).
+  await expect
+    .poll(() =>
+      page
+        .locator('[data-item-id="peek"] img')
+        .evaluate((element) => (element as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
   await page.evaluate(() => {
     const seen: string[] = [];
     (window as unknown as { seen: string[] }).seen = seen;
@@ -627,9 +713,9 @@ test("an Item with only a body shows the Peek before its body arrives", async ({
   // The ? card counts no images until the set arrives.
   await page.keyboard.press("?");
   const card = page.getByRole("region", { name: "Image keyboard help" });
-  await expect(card.locator("header")).toHaveText("IMAGE · LOADING");
+  await expect(card.locator("header > span")).toHaveText("IMAGE · LOADING");
   release();
-  await expect(card.locator("header")).toHaveText("IMAGE · 1 OF 2");
+  await expect(card.locator("header > span")).toHaveText("IMAGE · 1 OF 2");
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
   await expect(page.locator(".lb-counter")).toHaveText("1 / 2");

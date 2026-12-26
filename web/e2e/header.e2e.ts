@@ -6,6 +6,7 @@ import {
   wideReaderMinWidth,
 } from "../src/viewport";
 import { animationsFinished } from "./animations";
+import { fingerSized, touchTargets } from "./grid-header";
 import {
   everyLabel,
   headerYieldErrors,
@@ -1098,7 +1099,7 @@ for (const width of [320, phoneViewportMaxWidth - 1]) {
       const end = page.locator(".article-next");
       const button = end.getByRole("button");
       await expect(button).toHaveText(
-        last ? "You’re at the end" : "Continue to the next item",
+        last ? "You’re at the end" : "Continue to the next Item",
       );
       await expect(button).toBeEnabled({ enabled: !last });
       await page.locator(".reader-scroll").evaluate((element) => {
@@ -1179,7 +1180,7 @@ test("phone reader toolbar fits Send at 320px, and Back is not Previous", async 
           drawn: !!back,
           previous:
             back ===
-            glyph('.reader-bottom-actions [aria-label="Previous item"]'),
+            glyph('.reader-bottom-actions [aria-label="Previous Item"]'),
         };
       }),
     )
@@ -1204,8 +1205,8 @@ test("phone reader exposes six native actions and clears the final line", async 
     "Bury (−)",
     "Keep",
     "More actions",
-    "Previous item",
-    "Next item",
+    "Previous Item",
+    "Next Item",
   ]);
   const heights = await actions.evaluateAll((buttons) =>
     buttons.map((button) => button.getBoundingClientRect().height),
@@ -1592,64 +1593,6 @@ test.describe("the phone Scope picker", () => {
   });
 });
 
-/** Each control's drawn size, and its touch target: the run of whole pixels
- * through the control's centre, across and down, where a tap lands on it, so a
- * neighbour's target that covers part of it counts against it. The target is
- * "finger-sized" when both runs reach 44px and its corners land on it too. */
-async function touchTargets(controls: Record<string, Locator>) {
-  const entries = await Promise.all(
-    Object.entries(controls).map(async ([name, control]) => [
-      name,
-      await control.evaluate((element) => {
-        const box = element.getBoundingClientRect();
-        const x = Math.floor(box.left + box.width / 2);
-        const y = Math.floor(box.top + box.height / 2);
-        const lands = (px: number, py: number) => {
-          const hit = document.elementFromPoint(px, py);
-          return Boolean(hit && element.contains(hit));
-        };
-        const reach = (dx: number, dy: number) => {
-          if (!lands(x, y)) return -1;
-          let step = 0;
-          while (step < 60 && lands(x + dx * (step + 1), y + dy * (step + 1)))
-            step += 1;
-          return step;
-        };
-        const [left, right, up, down] = [
-          reach(-1, 0),
-          reach(1, 0),
-          reach(0, -1),
-          reach(0, 1),
-        ];
-        const across = left + right + 1;
-        const tall = up + down + 1;
-        const corners = [
-          [x - left, y - up],
-          [x + right, y - up],
-          [x - left, y + down],
-          [x + right, y + down],
-        ].every(([px, py]) => lands(px, py));
-        return {
-          width: box.width,
-          height: box.height,
-          target:
-            across >= 44 && tall >= 44 && corners
-              ? "finger-sized"
-              : `${across}x${tall}${corners ? "" : ", corners missed"}`,
-        };
-      }),
-    ]),
-  );
-  return Object.fromEntries(entries);
-}
-
-/** A 44px target around a control drawn `height` tall, and `width` wide when given. */
-const fingerSized = (height: unknown, width?: number) => ({
-  width: width ?? expect.any(Number),
-  height,
-  target: "finger-sized",
-});
-
 test.describe("header controls under a coarse pointer", () => {
   test.use({ hasTouch: true });
 
@@ -1669,30 +1612,52 @@ test.describe("header controls under a coarse pointer", () => {
         )
         .toBe(true);
       const header = page.locator(".app-header");
-      await expect
-        .poll(() =>
-          touchTargets({
-            search: header.getByRole("button", { name: "Search", exact: true }),
-            archive: header.getByRole("button", {
-              name: "Archive",
-              exact: true,
-            }),
-            theme: header.getByRole("button", { name: /^Theme:/ }),
-            settings: header.getByRole("button", { name: "Feeds & settings" }),
-            clearScope: header.getByRole("button", { name: "Show all feeds" }),
-            chip: header.locator(".tag-chip-body"),
-            summary: header.locator(".header-filter-summary"),
-          }),
-        )
-        .toEqual({
-          search: fingerSized(30, 30),
-          archive: fingerSized(30, 30),
-          theme: fingerSized(30, 30),
-          settings: fingerSized(30, 30),
-          clearScope: fingerSized(32, 32),
-          chip: fingerSized(32),
-          summary: fingerSized(30),
-        });
+      // The header's fit may move the theme toggle, Archive and Feeds &
+      // settings into More (#196), so each control is checked where it shows.
+      const controls = {
+        search: header.getByRole("button", { name: "Search", exact: true }),
+        archive: header
+          .getByRole("button", { name: "Archive", exact: true })
+          .and(header.locator(".header-icon-button")),
+        theme: header.getByRole("button", { name: /^Theme:/ }),
+        settings: header.getByRole("button", { name: "Feeds & settings" }),
+        more: header.getByRole("button", { name: "More" }),
+        clearScope: header.getByRole("button", { name: "Show all feeds" }),
+        chip: header.locator(".tag-chip-body"),
+        summary: header.locator(".header-filter-summary"),
+      };
+      const drawn: Record<keyof typeof controls, unknown> = {
+        search: fingerSized(30, 30),
+        archive: fingerSized(30, 30),
+        theme: fingerSized(30, 30),
+        settings: fingerSized(30, 30),
+        more: fingerSized(30, 30),
+        clearScope: fingerSized(32, 32),
+        chip: fingerSized(32),
+        summary: fingerSized(30),
+      };
+      await expect(async () => {
+        const shown: Partial<Record<keyof typeof controls, Locator>> = {};
+        for (const [name, control] of Object.entries(controls) as [
+          keyof typeof controls,
+          Locator,
+        ][])
+          if (await control.isVisible()) shown[name] = control;
+        const names = Object.keys(shown) as (keyof typeof controls)[];
+        // Search and the Scope's controls never leave; More shows once
+        // anything has moved into it.
+        expect(
+          ["search", "clearScope", "chip", "summary"].filter(
+            (name) => !(name in shown),
+          ),
+        ).toEqual([]);
+        expect("more" in shown).toBe(
+          !["archive", "theme", "settings"].every((name) => name in shown),
+        );
+        expect(await touchTargets(shown as Record<string, Locator>)).toEqual(
+          Object.fromEntries(names.map((name) => [name, drawn[name]])),
+        );
+      }).toPass({ timeout: 5000 });
     });
   }
 
@@ -1807,7 +1772,7 @@ test.describe("header controls under a coarse pointer", () => {
             "Scope to top scoring links",
             "Keep",
             "Send to reading list",
-            "Next item",
+            "Next Item",
           ]),
         );
         const expected = Object.fromEntries(
@@ -1834,14 +1799,19 @@ test.describe("header controls under a coarse pointer", () => {
 /** Whether the wordmark ends before the first visible control after the brand
  * slot, how far past the slot's end that control starts, and which visible
  * controls overlap one another, spill out of their own box or run past the
- * header's content box. */
+ * header's content box. An open Search field counts as one control. */
 function headerRow(page: Page) {
   return page.locator(".app-header").evaluate((header) => {
     const slot = header.querySelector(":scope > .tooltip-wrap:first-child");
     const wordmark = slot?.querySelector(".app-header__brand > span");
     if (!slot || !wordmark) return undefined;
-    const controls = [...header.querySelectorAll("button, input, a")]
-      .filter((control) => !slot.contains(control))
+    const controls = [
+      ...header.querySelectorAll("button, input, a, .search-field"),
+    ]
+      .filter(
+        (control) =>
+          !slot.contains(control) && !control.matches(".search-field *"),
+      )
       .map((control) => ({
         name: control.getAttribute("aria-label") ?? control.textContent?.trim(),
         box: control.getBoundingClientRect(),

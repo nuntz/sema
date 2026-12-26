@@ -123,6 +123,18 @@ export function scopeForEnter(
   return option ? optionScope(option) : undefined;
 }
 
+/** The option the picker opens on: the current Scope's, so Enter keeps it,
+ * else the first (#193). */
+export function scopeOptionIndex(
+  options: ScopeFilterOption[],
+  scope: GridScope,
+): number {
+  const index = options.findIndex(
+    (option) => option.kind === scope?.kind && option.value === scope.value,
+  );
+  return Math.max(index, 0);
+}
+
 export function scopeForClosedEscape(scope: GridScope): null | undefined {
   return scope ? null : undefined;
 }

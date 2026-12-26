@@ -9,14 +9,14 @@ export function createSignalFresh(value: () => SignalValue) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   createEffect(() => {
     const next = value();
-    clearTimeout(timer);
-    setFresh(
-      next === 1 &&
-        previous !== 1 &&
-        !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    );
+    if (next === previous) return;
     previous = next;
-    timer = setTimeout(() => setFresh(false), 160);
+    clearTimeout(timer);
+    const animate =
+      next === 1 &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setFresh(animate);
+    if (animate) timer = setTimeout(() => setFresh(false), 160);
   });
   onCleanup(() => clearTimeout(timer));
   return fresh;

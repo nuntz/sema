@@ -34,6 +34,8 @@ type Record struct {
 type Match struct {
 	Key        string
 	Similarity int
+	// UnroundedSimilarity is Similarity before rounding. Only the Judge reads it.
+	UnroundedSimilarity float64
 }
 
 type Store interface {
@@ -70,8 +72,10 @@ func ImageRecordFromItem(item domain.Item, kind Kind) (Record, bool) {
 	}, true
 }
 
-func Similarity(distance float32) int {
-	return int(math.Round(math.Max(0, math.Min(1, 1-float64(distance))) * 100))
+func Similarity(distance float32) int { return int(math.Round(unrounded(distance))) }
+
+func unrounded(distance float32) float64 {
+	return math.Max(0, math.Min(1, 1-float64(distance))) * 100
 }
 
 // Key separates account identity from item identity without delimiter collisions.

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Item } from "../types";
-import { gridLightboxLead, loadGridLightboxImages } from "./grid-lightbox";
+import {
+  createEarlyPeekBody,
+  gridLightboxLead,
+  loadGridLightboxImages,
+} from "./grid-lightbox";
 
 const item = {
   title: "Harbour at dawn",
@@ -83,9 +87,14 @@ it("loads body images in order, filtering external images and duplicates", async
     "https://sema.test/media/a.jpg",
     "https://sema.test/media/b.jpg",
   ]);
-  expect(images.slice(1).map((member) => member.element.loading)).toEqual([
-    "eager",
-    "eager",
+  // Body images wait, lazy, until the Peek reaches them (#216).
+  expect(
+    images
+      .slice(1)
+      .map((member) => [member.element.loading, member.element.decoding]),
+  ).toEqual([
+    ["lazy", "async"],
+    ["lazy", "async"],
   ]);
   expect(fetcher).toHaveBeenCalledWith(item.body_url, {
     credentials: "same-origin",
@@ -169,4 +178,69 @@ it("keeps the lead when its grid thumbnail is smaller than the reader cutoff", a
   expect(images).toHaveLength(2);
   expect(images[0]).toBe(lead);
   expect(images[1].src).toBe("https://sema.test/media/body.jpg");
+});
+
+it("an early body is fetched once, and the load uses it", async () => {
+  const fetcher = vi
+    .fn()
+    .mockImplementation(() =>
+      Promise.resolve(new Response('<img src="/media/a.jpg">')),
+    );
+  vi.stubGlobal("fetch", fetcher);
+  const early = createEarlyPeekBody();
+  early.prepare(item);
+  early.prepare(item);
+  const { images, failed } = await loadGridLightboxImages(
+    item,
+    undefined,
+    new AbortController().signal,
+    early.for(item),
+  );
+  expect(failed).toBe(false);
+  expect(images.map(({ src }) => src)).toEqual([
+    "https://sema.test/media/a.jpg",
+  ]);
+  expect(early.for(item)?.markup).toBe('<img src="/media/a.jpg">');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it("the next Item's early body replaces the last, aborting its fetch", () => {
+  const signals: AbortSignal[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockImplementation((_url, { signal }) => {
+      signals.push(signal);
+      return new Promise(() => {});
+    }),
+  );
+  const next = { ...item, body_url: "/archive/next.html" } as Item;
+  const early = createEarlyPeekBody();
+  early.prepare(item);
+  early.prepare(next);
+  expect(signals.map(({ aborted }) => aborted)).toEqual([true, false]);
+  expect(early.for(item)).toBeUndefined();
+  expect(early.for(next)).toBeDefined();
+  early.dispose();
+  expect(signals[1].aborted).toBe(true);
+});
+
+it("an early body that fails is forgotten, and the load fetches again", async () => {
+  const fetcher = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue(new Response('<img src="/media/a.jpg">'));
+  vi.stubGlobal("fetch", fetcher);
+  const early = createEarlyPeekBody();
+  early.prepare(item);
+  const failing = early.for(item);
+  await failing?.loading;
+  expect(early.for(item)).toBeUndefined();
+  const { images } = await loadGridLightboxImages(
+    item,
+    undefined,
+    new AbortController().signal,
+    failing,
+  );
+  expect(images).toHaveLength(1);
+  expect(fetcher).toHaveBeenCalledTimes(2);
 });

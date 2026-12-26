@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildLightboxSet,
+  clampPan,
   fittedRect,
   hasVariants,
   type LightboxImage,
   originalSource,
+  panAbout,
 } from "./lightbox-set";
 
 beforeEach(() => {
@@ -391,5 +393,44 @@ describe("fixed image geometry", () => {
         variants: [{ url: "large", width: 2400, height: 1200 }],
       }),
     ).toBe(true);
+  });
+});
+
+// A desktop Peek at 1180×820 rests a 1600×1000 image 32px below the view's
+// centre, between a 64px top bar and the bottom edge (#215).
+describe("pan geometry from the fitted rectangle", () => {
+  const rect = { left: 20, top: 85.75, width: 1140, height: 712.5 };
+  const view = { width: 1180, height: 820 };
+  it("pans a zoomed image edge to edge, never past", () => {
+    // At 2× the image is 2280×1425 about its centre at (590, 442).
+    expect(clampPan(rect, view, 2, { x: 0, y: -5000 }).y).toBe(-334.5);
+    expect(clampPan(rect, view, 2, { x: 0, y: 5000 }).y).toBe(270.5);
+    expect(clampPan(rect, view, 2, { x: -5000, y: 0 }).x).toBe(-550);
+  });
+  it("keeps an image that fits on an axis where it rests", () => {
+    expect(clampPan(rect, view, 1, { x: 40, y: 30 })).toEqual({ x: 0, y: 0 });
+    expect(clampPan(rect, view, 1.05, { x: 0, y: 30 }).y).toBe(0);
+  });
+  it("brings a fitting image's overhang back on screen", () => {
+    // At 1.15× it is 819.4px tall about y=442, so 31.7px would hang below.
+    expect(clampPan(rect, view, 1.15, { x: 0, y: 0 }).y).toBeCloseTo(-31.69);
+  });
+  it("zooms about a point on the image, measured from its centre", () => {
+    expect(panAbout(rect, { x: 0, y: 0 }, 1, 2, { x: 690, y: 492 })).toEqual({
+      x: -100,
+      y: -50,
+    });
+  });
+  it("moves the anchored point to where the fingers went", () => {
+    expect(
+      panAbout(
+        rect,
+        { x: -100, y: -50 },
+        2,
+        2,
+        { x: 690, y: 492 },
+        { x: 730, y: 522 },
+      ),
+    ).toEqual({ x: -60, y: -20 });
   });
 });

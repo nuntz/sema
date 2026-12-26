@@ -2,80 +2,110 @@ import { describe, expect, it } from "vitest";
 import {
   beginLongPress,
   beginSwipe,
-  closeCommand,
   LONG_PRESS_MS,
-  lockSwipeAxis,
   longPressReady,
   moveLongPress,
+  moveSwipe,
   panelOffset,
-  swipeCommand,
+  swipeCommit,
   swipeOffset,
 } from "./touch-gestures";
 
 describe("reader swipe", () => {
+  /** A drag from `from` to `to` in `steps` even moves, one each `stepMs`. */
+  function drag(from: number, to: number, steps: number, stepMs: number) {
+    const gesture = beginSwipe(from, 100, 0, 390);
+    for (let step = 1; step <= steps; step++)
+      moveSwipe(
+        gesture,
+        from + ((to - from) * step) / steps,
+        100,
+        step * stepMs,
+      );
+    return gesture;
+  }
+
   it("axis-locks after 10px and lets vertical scroll win", () => {
     const gesture = beginSwipe(100, 100, 0, 390);
-    expect(lockSwipeAxis(gesture, 105, 106)).toBe("pending");
-    expect(lockSwipeAxis(gesture, 106, 114)).toBe("vertical");
-    expect(swipeCommand(gesture, 20, 100)).toBeUndefined();
+    expect(moveSwipe(gesture, 105, 106, 10)).toBe("pending");
+    expect(moveSwipe(gesture, 106, 114, 20)).toBe("vertical");
+    moveSwipe(gesture, 20, 114, 30);
+    expect(swipeCommit(gesture, 100, 390)).toBeUndefined();
   });
 
-  it("requires distance and velocity", () => {
-    const fast = beginSwipe(200, 100, 0, 390);
-    lockSwipeAxis(fast, 185, 101);
-    expect(swipeCommand(fast, 130, 200)).toBe("next");
+  it("commits Next on 35% of the width, however slow", () => {
+    // 300px at 0.15px/ms, the drag that used to snap back (#204).
+    const slow = drag(340, 40, 20, 100);
+    expect(swipeCommit(slow, 2_000, 390)).toBe("next");
 
-    const short = beginSwipe(200, 100, 0, 390);
-    lockSwipeAxis(short, 185, 100);
-    expect(swipeCommand(short, 150, 100)).toBeUndefined();
+    const short = drag(340, 210, 13, 100);
+    expect(swipeCommit(short, 1_300, 390)).toBeUndefined();
+  });
 
-    const slow = beginSwipe(200, 100, 0, 390);
-    lockSwipeAxis(slow, 185, 100);
-    expect(swipeCommand(slow, 130, 1_000)).toBeUndefined();
+  it("commits Next on a flick as it lifts, whatever came before", () => {
+    // 40px slowly, then 60px in the last 60ms.
+    const gesture = drag(300, 260, 4, 250);
+    moveSwipe(gesture, 230, 100, 1_030);
+    moveSwipe(gesture, 200, 100, 1_060);
+    expect(swipeCommit(gesture, 1_060, 390)).toBe("next");
+  });
+
+  it("does not commit a fast drag that rests before it lifts", () => {
+    const gesture = drag(300, 200, 4, 20);
+    expect(swipeCommit(gesture, 80, 390)).toBe("next");
+    expect(swipeCommit(gesture, 400, 390)).toBeUndefined();
   });
 
   it("keeps browser edge swipes and rubber-bands unavailable directions", () => {
     const edge = beginSwipe(20, 100, 0, 390);
     expect(edge.eligible).toBe(false);
     const gesture = beginSwipe(100, 100, 0, 390);
-    lockSwipeAxis(gesture, 120, 100);
+    moveSwipe(gesture, 120, 100, 10);
     expect(panelOffset(gesture, 180, 390)).toBe(80);
 
     const unavailable = beginSwipe(100, 100, 0, 390);
-    lockSwipeAxis(unavailable, 80, 100);
+    moveSwipe(unavailable, 80, 100, 10);
     expect(swipeOffset(unavailable, 0, false)).toBe(-16);
     expect(swipeOffset(unavailable, 0, true)).toBe(-100);
   });
 
   it("uses right swipes to close rather than move to the previous item", () => {
-    const gesture = beginSwipe(100, 100, 0, 390);
-    lockSwipeAxis(gesture, 120, 100);
-    expect(swipeCommand(gesture, 300, 200)).toBeUndefined();
-    expect(closeCommand(gesture, 300, 200, 390)).toBe("close");
+    const gesture = drag(100, 300, 4, 50);
+    expect(swipeCommit(gesture, 200, 390)).toBe("close");
   });
 
   it("snaps back below the close threshold", () => {
-    const gesture = beginSwipe(100, 100, 0, 400);
-    lockSwipeAxis(gesture, 112, 100);
-    expect(closeCommand(gesture, 220, 1_000, 400)).toBeUndefined();
+    const gesture = drag(100, 220, 10, 100);
+    expect(swipeCommit(gesture, 1_000, 400)).toBeUndefined();
   });
 
   it("commits close by distance or fast rightward velocity", () => {
-    const far = beginSwipe(100, 100, 0, 400);
-    lockSwipeAxis(far, 112, 100);
-    expect(closeCommand(far, 240, 1_000, 400)).toBe("close");
+    expect(swipeCommit(drag(100, 240, 10, 100), 1_000, 400)).toBe("close");
+    expect(swipeCommit(drag(100, 170, 3, 20), 60, 400)).toBe("close");
+  });
 
-    const fast = beginSwipe(100, 100, 0, 400);
-    lockSwipeAxis(fast, 112, 100);
-    expect(closeCommand(fast, 140, 60, 400)).toBe("close");
+  it("does not commit a twitch, however fast, short of 60px", () => {
+    // 12px in 20ms locks the axis and lifts at 0.6px/ms (#204).
+    expect(swipeCommit(drag(200, 188, 2, 10), 20, 390)).toBeUndefined();
+    expect(swipeCommit(drag(200, 212, 2, 10), 20, 390)).toBeUndefined();
+    expect(swipeCommit(drag(200, 141, 3, 10), 30, 390)).toBeUndefined();
+    expect(swipeCommit(drag(200, 140, 3, 10), 30, 390)).toBe("next");
+    expect(swipeCommit(drag(100, 159, 3, 10), 30, 390)).toBeUndefined();
+    expect(swipeCommit(drag(100, 160, 3, 10), 30, 390)).toBe("close");
+  });
+
+  it("snaps back when the lift flicks against the drag", () => {
+    const gesture = drag(100, 160, 6, 100);
+    moveSwipe(gesture, 120, 100, 660);
+    expect(swipeCommit(gesture, 660, 390)).toBeUndefined();
   });
 
   it("reserves both edges for browser history gestures", () => {
     for (const x of [0, 20, 23, 367, 380, 390]) {
       const edge = beginSwipe(x, 100, 0, 390);
-      expect(lockSwipeAxis(edge, x + 160, 100)).toBe("pending");
+      expect(moveSwipe(edge, x + 160, 100, 100)).toBe("pending");
       expect(panelOffset(edge, x + 160, 390)).toBe(0);
-      expect(closeCommand(edge, x + 160, 200, 390)).toBeUndefined();
+      expect(swipeCommit(edge, 200, 390)).toBeUndefined();
     }
     expect(beginSwipe(24, 100, 0, 390).eligible).toBe(true);
     expect(beginSwipe(366, 100, 0, 390).eligible).toBe(true);
@@ -83,8 +113,9 @@ describe("reader swipe", () => {
 
   it("does not close after the gesture locks vertically", () => {
     const gesture = beginSwipe(100, 100, 0, 390);
-    expect(lockSwipeAxis(gesture, 104, 115)).toBe("vertical");
-    expect(closeCommand(gesture, 300, 100, 390)).toBeUndefined();
+    expect(moveSwipe(gesture, 104, 115, 10)).toBe("vertical");
+    moveSwipe(gesture, 300, 115, 100);
+    expect(swipeCommit(gesture, 100, 390)).toBeUndefined();
   });
 });
 

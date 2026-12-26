@@ -1,14 +1,10 @@
 import { Show } from "solid-js";
 import { Icon } from "../components/Icon";
-import {
-  gridSourceName,
-  headlineText,
-  repeatsLeadHeadline,
-} from "../grid-display";
+import { gridSourceName, headlineText } from "../grid-display";
 import type { Item } from "../types";
 
 export function RelatedCoverage(props: {
-  lead: Item;
+  repeats: boolean;
   item: Item;
   age: string;
 }) {
@@ -17,7 +13,7 @@ export function RelatedCoverage(props: {
       <Icon name="stack" size={13} />
       <span class="story-related-copy">
         <Show
-          when={repeatsLeadHeadline(props.lead.title, props.item.title)}
+          when={props.repeats}
           fallback={
             <>
               <span class="story-related-source">

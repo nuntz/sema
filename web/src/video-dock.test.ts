@@ -49,6 +49,23 @@ describe("video dock", () => {
     expect(dock.mode()).toBe("dock");
   });
 
+  it("says whether dismissing the Peek would Dock it, as only a live one does", () => {
+    const { dock } = setup();
+    expect(dock.docksOnDismiss()).toBe(false);
+    dock.peek(item("a"));
+    for (const state of ["paused", "ended", "failed", "loading"] as const) {
+      dock.setState(state);
+      expect(dock.docksOnDismiss()).toBe(false);
+    }
+    for (const state of ["playing", "buffering"] as const) {
+      dock.setState(state);
+      expect(dock.docksOnDismiss()).toBe(true);
+    }
+    dock.dismissPeek();
+    expect(dock.mode()).toBe("dock");
+    expect(dock.docksOnDismiss()).toBe(false);
+  });
+
   it("Peeking the Docked Item Expands it without a new player or Play", () => {
     const { dock } = setup();
     dock.peek(item("a"));

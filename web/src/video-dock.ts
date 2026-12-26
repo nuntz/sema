@@ -106,6 +106,11 @@ export function createVideoDock(now = () => performance.now()) {
       begin(item, "peek", "peek", 0, 0, item.archived === true);
       return true;
     },
+    /** Whether dismissing the Peek now Docks its video, as a live one does;
+     * anything else ends, flying back to its cell for a pointer (#220). */
+    docksOnDismiss() {
+      return !!current() && mode() === "peek" && live(state);
+    },
     /** A dismissed Peek Docks a live video and ends anything else. */
     dismissPeek() {
       if (!current() || mode() !== "peek") return;

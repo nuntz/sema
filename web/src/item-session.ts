@@ -390,28 +390,25 @@ export function createItemSession(
   const insertPendingNew = () =>
     gridOrder() === "interest" ? pollNew(true) : insertNewItems(pendingNew());
 
-  const replaceItem = (itemID: string, patch: Partial<Item>) => {
-    setItems((current) =>
-      current.map((item) =>
-        item.item_id === itemID ? { ...item, ...patch } : item,
-      ),
-    );
-    setStories((current) => updateStoryItem(current, itemID, patch));
-    setSearchResponse((current) =>
-      current ? mapSearchItems(current, itemID, patch) : current,
-    );
-    setSimilarItems((current) =>
-      current.map((item) =>
-        item.item_id === itemID ? { ...item, ...patch } : item,
-      ),
-    );
-    setSimilarSource((current) =>
-      current?.item_id === itemID ? { ...current, ...patch } : current,
-    );
-    setReaderItem((current) =>
-      current?.item_id === itemID ? { ...current, ...patch } : current,
-    );
+  // One pass over each loaded copy, even for a whole grid's worth of Reads.
+  // Keep unchanged lists stable so an unrelated patch doesn't wake their views.
+  const updateItems = (update: (item: Item) => Item) => {
+    const list = (items: Item[]) => mapChanged(items, update);
+    const single = (item?: Item) => item && update(item);
+    batch(() => {
+      setItems(list);
+      setStories((stories) => mapStoryItems(stories, update));
+      setSearchResponse((current) => current && mapSearchLists(current, list));
+      setSimilarItems(list);
+      setSimilarSource(single);
+      setReaderItem(single);
+    });
   };
+
+  const replaceItem = (itemID: string, patch: Partial<Item>) =>
+    updateItems((item) =>
+      item.item_id === itemID ? { ...item, ...patch } : item,
+    );
 
   return {
     items,
@@ -461,6 +458,7 @@ export function createItemSession(
     resetPoll,
     insertPendingNew,
     replaceItem,
+    updateItems,
     get fetchWindow() {
       return fetchWindow;
     },
@@ -486,16 +484,26 @@ export function createItemSession(
     },
   };
 }
-export function mapSearchItems(
-  response: SearchResponse,
-  itemID: string,
-  patch: Partial<Item>,
-): SearchResponse {
-  return mapSearchLists(response, (items) =>
-    items.map((item) =>
-      item.item_id === itemID ? { ...item, ...patch } : item,
-    ),
-  );
+
+function mapChanged<T>(values: T[], update: (value: T) => T): T[] {
+  let result: T[] | undefined;
+  for (let i = 0; i < values.length; i++) {
+    const next = update(values[i]);
+    if (next === values[i]) continue;
+    result ??= values.slice();
+    result[i] = next;
+  }
+  return result ?? values;
+}
+
+export function mapStoryItems(
+  stories: Story[],
+  update: (item: Item) => Item,
+): Story[] {
+  return mapChanged(stories, (story) => {
+    const items = mapChanged(story.items, update);
+    return items === story.items ? story : { ...story, items };
+  });
 }
 
 /** A Search answer with `map` applied to each of its lists. */
@@ -595,17 +603,4 @@ export function excludeRenderedStoryItems(
     stories.flatMap((story) => story.items.map((item) => item.item_id)),
   );
   return items.filter((item) => !hidden.has(item.item_id));
-}
-
-export function updateStoryItem(
-  stories: Story[],
-  itemID: string,
-  patch: Partial<Item>,
-): Story[] {
-  return stories.map((story) => ({
-    ...story,
-    items: story.items.map((item) =>
-      item.item_id === itemID ? { ...item, ...patch } : item,
-    ),
-  }));
 }

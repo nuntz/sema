@@ -1,16 +1,9 @@
-import { animationsFinished } from "./animations";
-import { openReader } from "./reader";
+import { openFixtureReader, openReader } from "./reader";
 import { expect, type Page, test } from "./test";
 
 // The reader's last visual details follow DESIGN.md (#122), through the reader
 // fixture (`web/src/e2e/header-fixture.tsx`), which passes the props App
 // passes. None of these depend on App state.
-
-async function openFixtureReader(page: Page, params = "") {
-  await page.goto(`/e2e/header-fixture.html?view=reader&${params}`);
-  await page.locator(".app-header").waitFor();
-  await animationsFinished(page.locator(".reader"));
-}
 
 // The expand pill sits over a photo, so it is media chrome and stays dark in
 // both themes (the Dark Frame Rule): `media-pill-bg` under `media-fg-primary`
@@ -21,7 +14,7 @@ for (const theme of ["dark", "light"] as const) {
   }) => {
     await page.emulateMedia({ colorScheme: theme });
     await page.setViewportSize({ width: 1280, height: 800 });
-    await openFixtureReader(page, "media=image");
+    await openFixtureReader(page, { params: "media=image" });
     const article = openReader(page).locator(".article");
     for (const wrapper of [
       article.locator(".lb-lead-host.lb-inline"),
@@ -147,7 +140,7 @@ test("image wrappers that open the lightbox have no tap highlight", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 780 });
-  await openFixtureReader(page, "media=image");
+  await openFixtureReader(page, { params: "media=image" });
   const article = openReader(page).locator(".article");
   await expect(article.locator(".article-body .lb-inline")).toHaveCount(3);
   const clear = "rgba(0, 0, 0, 0)";
@@ -214,7 +207,7 @@ test.describe("right-to-left text", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await openFixtureReader(page, "rtl=author");
+    await openFixtureReader(page, { params: "rtl=author" });
     await expect
       .poll(() => directions(page))
       .toEqual([
@@ -240,7 +233,7 @@ test.describe("right-to-left text", () => {
   ] as const) {
     test(`the byline's date reads in order after ${who}`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 780 });
-      await openFixtureReader(page, params);
+      await openFixtureReader(page, { params: params });
       const byline = openReader(page).locator(".byline");
       await expect(byline).toContainText(" · ");
       await expect

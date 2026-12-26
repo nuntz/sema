@@ -10,6 +10,7 @@ import {
 import { Icon } from "../components/Icon";
 import { Tooltip } from "../components/Tooltip";
 import { formatCount } from "../count-label";
+import { sameGridScope } from "../grid-scope";
 import type { Feed, FeedItemCounts, GridScope } from "../types";
 import { SourceBadge } from "./SourceBadge";
 import {
@@ -21,6 +22,7 @@ import {
   scopeForEnter,
   scopeOptionCountTitle,
   scopeOptionID,
+  scopeOptionIndex,
   scopeToLabel,
 } from "./tag-options";
 
@@ -77,12 +79,24 @@ export function TagFilter(props: {
         option.kind === "feed",
     ),
   );
+  // Before anything is typed, an empty list says why it is empty (#197).
+  const emptyCopy = () => {
+    if (query()) return "no matching scope";
+    if (props.feeds.length === 0) return "No Feeds yet";
+    if (props.feeds.every((feed) => feed.muted)) return "All Feeds muted";
+    return "no matching scope";
+  };
   const activeFeed = createMemo(() => feedScopeChip(props.value, props.feeds));
+  // The current Scope's option is the selected one, marked with a check;
+  // the highlight is the active descendant, which the arrow keys move.
+  const current = (option: ScopeFilterOption) =>
+    sameGridScope(option, props.value);
 
   const begin = (nextMode: TagFilterMode = "all") => {
     setMode(nextMode);
     setQuery("");
-    setHighlight(0);
+    // It opens on the current Scope, so Enter keeps it (#193).
+    setHighlight(scopeOptionIndex(matches(), props.value));
     setOpen(true);
     queueMicrotask(() => input?.focus());
   };
@@ -186,7 +200,7 @@ export function TagFilter(props: {
                     aria-label="Scope to a tag or feed"
                     onClick={() => begin("all")}
                   >
-                    <Icon name="scope-filter" size={18} />
+                    <Icon name="hash" size={18} />
                   </button>
                 </Tooltip>
               </Show>
@@ -307,7 +321,7 @@ export function TagFilter(props: {
           <div id="grid-scope-options" class="grid-tag-menu" role="listbox">
             <Show
               when={matches().length > 0}
-              fallback={<span class="no-tag">no matching scope</span>}
+              fallback={<span class="no-tag">{emptyCopy()}</span>}
             >
               <Show when={tagMatches().length > 0}>
                 <span class="grid-scope-heading">Tags</span>
@@ -319,7 +333,7 @@ export function TagFilter(props: {
                         id={scopeOptionID(option)}
                         type="button"
                         role="option"
-                        aria-selected={index() === highlight()}
+                        aria-selected={current(option)}
                         class="tag-scope-option"
                         classList={{ highlighted: index() === highlight() }}
                         onMouseDown={(event) => event.preventDefault()}
@@ -327,6 +341,9 @@ export function TagFilter(props: {
                         onClick={() => apply(optionScope(option))}
                       >
                         <span>{option.tag}</span>
+                        <Show when={current(option)}>
+                          <Icon name="check" size={13} />
+                        </Show>
                         <small
                           title={scopeOptionCountTitle(
                             option.count,
@@ -350,7 +367,7 @@ export function TagFilter(props: {
                         id={scopeOptionID(option)}
                         type="button"
                         role="option"
-                        aria-selected={index() === highlight()}
+                        aria-selected={current(option)}
                         class="feed-scope-option"
                         classList={{ highlighted: index() === highlight() }}
                         onMouseDown={(event) => event.preventDefault()}
@@ -364,6 +381,9 @@ export function TagFilter(props: {
                           size={16}
                         />
                         <span dir="auto">{option.title}</span>
+                        <Show when={current(option)}>
+                          <Icon name="check" size={13} />
+                        </Show>
                         <small
                           title={scopeOptionCountTitle(
                             option.count,

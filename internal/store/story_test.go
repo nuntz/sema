@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"strconv"
 	"testing"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/nuntz/sema/internal/domain"
+	"github.com/nuntz/sema/internal/dynamotest"
 )
 
 func TestCreateClusterDoesNotReplaceExistingMembers(t *testing.T) {
@@ -80,14 +80,14 @@ func TestStoryLifecycle(t *testing.T) {
 		},
 	}
 	repository := New(db, nil, "table", "", "")
-	if err := repository.PutCluster(context.Background(), want); err != nil {
+	if _, err := repository.CreateCluster(context.Background(), want); err != nil {
 		t.Fatal(err)
 	}
 	got, err := repository.Cluster(context.Background(), "user", "founder")
 	if err != nil || got.StoryID != want.StoryID || len(got.MemberIDs) != 2 || got.TTL != want.TTL {
 		t.Fatalf("Story = %#v, %v", got, err)
 	}
-	if err := repository.DeleteCluster(context.Background(), "user", "founder"); err != nil {
+	if ok, err := repository.DeleteCluster(context.Background(), want); err != nil || !ok {
 		t.Fatal(err)
 	}
 	if deleted["SK"].(*types.AttributeValueMemberS).Value != domain.ClusterSK("founder") {
@@ -122,22 +122,19 @@ func TestStoriesQueriesLivePrefix(t *testing.T) {
 }
 
 func TestAddClusterMemberKeepsLargestTTL(t *testing.T) {
-	calls := 0
-	db := &fakeDynamoDB{updateItem: func(input *dynamodb.UpdateItemInput) (*dynamodb.UpdateItemOutput, error) {
-		calls++
-		if calls == 1 {
-			if input.ExpressionAttributeValues[":ttl"].(*types.AttributeValueMemberN).Value != strconv.FormatInt(42, 10) {
-				t.Fatalf("ttl = %#v", input.ExpressionAttributeValues)
-			}
-			return nil, &types.ConditionalCheckFailedException{}
+	db, table := dynamotest.NewTable(t)
+	repository, ctx := New(db, nil, table, "", ""), context.Background()
+	if _, err := repository.CreateCluster(ctx, domain.Cluster{PK: "U#user", SK: "T#story", StoryID: "story", MemberIDs: []string{"founder"}, TTL: 50}); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct{ ttl, want int64 }{{42, 50}, {60, 60}} {
+		id, err := repository.AddClusterMember(ctx, "user", "story", "item", step.ttl)
+		if err != nil || id != "story" {
+			t.Fatalf("AddClusterMember = %q, %v", id, err)
 		}
-		if aws.ToString(input.UpdateExpression) != "ADD member_ids :member SET updated_at = :updated" {
-			t.Fatalf("fallback update = %q", aws.ToString(input.UpdateExpression))
+		if got, err := repository.Cluster(ctx, "user", "story"); err != nil || got.TTL != step.want || len(got.MemberIDs) != 2 {
+			t.Fatalf("Cluster after a Member with ttl %d = %+v, %v, want ttl %d", step.ttl, got, err, step.want)
 		}
-		return &dynamodb.UpdateItemOutput{}, nil
-	}}
-	if err := New(db, nil, "table", "", "").AddClusterMember(context.Background(), "user", "story", "item", 42); err != nil || calls != 2 {
-		t.Fatalf("AddClusterMember calls = %d, err = %v", calls, err)
 	}
 }
 
@@ -149,10 +146,10 @@ func TestSetItemClusterSetsAndClearsAttribute(t *testing.T) {
 	}}
 	repository := New(db, nil, "table", "", "")
 	item := domain.Item{PK: domain.UserPK("user"), SK: "I#row", ItemID: "item"}
-	if err := repository.SetItemCluster(context.Background(), item, "story"); err != nil {
+	if _, err := repository.SetItemCluster(context.Background(), item, "story"); err != nil {
 		t.Fatal(err)
 	}
-	if err := repository.SetItemCluster(context.Background(), item, ""); err != nil {
+	if _, err := repository.SetItemCluster(context.Background(), item, ""); err != nil {
 		t.Fatal(err)
 	}
 	if aws.ToString(updates[0].UpdateExpression) != "SET story_id = :story" || aws.ToString(updates[1].UpdateExpression) != "REMOVE story_id" {
@@ -265,7 +262,7 @@ func TestClusterPreservesStoredSchema(t *testing.T) {
 		encoded = input.Item
 		return &dynamodb.PutItemOutput{}, nil
 	}}
-	if err := New(db, nil, "table", "", "").PutCluster(context.Background(), row); err != nil {
+	if _, err := New(db, nil, "table", "", "").CreateCluster(context.Background(), row); err != nil {
 		t.Fatal(err)
 	}
 	if len(encoded) != 7 || encoded["SK"].(*types.AttributeValueMemberS).Value != "T#one" ||

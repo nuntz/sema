@@ -5,13 +5,14 @@ colors:
   marker-lime: "#d6f24b"
   marker-lime-hover: "#c8e63c"
   marker-lime-active: "#b9d72f"
-  deep-marker: "#5f7a0c"
+  deep-marker: "#546b0b"
   marker-ink: "#12160a"
   bone: "#e8e6e1"
   bone-deep: "#4a4339"
   alarm: "#ff5f6d"
   alarm-deep: "#bb2c39"
   darkroom: "#0b0c0e"
+  darkroom-base: "#060708"
   darkroom-sunken: "#101113"
   darkroom-raised: "#17181a"
   darkroom-hover: "#1f2124"
@@ -36,7 +37,7 @@ colors:
 typography:
   display:
     fontFamily: "Instrument Sans, system-ui, sans-serif"
-    fontSize: "44px"
+    fontSize: "2.75rem"
     fontWeight: 500
     lineHeight: 1.14
     letterSpacing: "-0.02em"
@@ -80,14 +81,19 @@ typography:
     lineHeight: 1.45
   reading:
     fontFamily: "Newsreader, Georgia, serif"
-    fontSize: "21px"
+    fontSize: "1.3125rem"
     fontWeight: 300
     lineHeight: 1.66
   reading-heading:
     fontFamily: "Newsreader, Georgia, serif"
-    fontSize: "29px"
+    fontSize: "1.8125rem"
     fontWeight: 400
     lineHeight: 1.25
+  wordmark:
+    fontFamily: "Instrument Sans, system-ui, sans-serif"
+    fontSize: "17px"
+    fontWeight: 600
+    letterSpacing: "-0.02em"
   label:
     fontFamily: "IBM Plex Mono, monospace"
     fontSize: "0.8125rem"
@@ -181,8 +187,8 @@ Motion is short and mechanical (90–220ms), follows the input that caused it, a
 A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-lime marker.
 
 ### Primary
-- **Marker Lime** (`marker-lime`): the grease pencil. It fills the active segment in the header, the unread dot, primary buttons, focus rings and the scope count. Hover and pressed states step down to `marker-lime-hover` and `marker-lime-active`. Text set on it is always `marker-ink`.
-- **Deep Marker** (`deep-marker`): Marker Lime's stand-in wherever the accent is text or a line on Proof Paper. Pure lime has no contrast on paper.
+- **Marker Lime** (`marker-lime`): the grease pencil. It fills the active segment in the header, the unread dot, the filter summary's departure dot, primary buttons, focus rings and the scope count. Hover and pressed states step down to `marker-lime-hover` and `marker-lime-active`. Text set on it is always `marker-ink`.
+- **Deep Marker** (`deep-marker`): Marker Lime's stand-in wherever the accent is text or a line on Proof Paper. Pure lime has no contrast on paper. It is dark enough for body links and small accent text on every paper surface: 5.06:1 on the page, 4.57:1 on sunken wells, 6.03:1 on white.
 
 ### Secondary
 - **Bone** (`bone`): the Keep colour. It's used for the Kept marker, the Keep wash, a pressed Keep in the grid and the reader, the header Scope chip, the header's Archive control and the Play glyph. On Proof Paper it darkens to `bone-deep`, except over a photo and on the dark chrome, where it stays `bone`. The reader lends it to nothing else: a reader control that isn't about Keep, such as Open original beside a missing body, takes a neutral raised fill.
@@ -191,7 +197,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 - **Alarm** (`alarm`): errors, and an Item about to Expire. On Proof Paper it deepens to `alarm-deep`, deep enough for small error text: 4.99:1 on the page, 4.51:1 on sunken wells, 5.95:1 on white. It's rare by design.
 
 ### Neutral
-- **Darkroom** (`darkroom`): the dark page, and the chrome in the dark theme. Tonal steps lift from it for wells (`darkroom-sunken`), cells and controls (`darkroom-raised`), hover (`darkroom-hover`) and selection (`darkroom-selected`).
+- **Darkroom** (`darkroom`): the dark page, and the chrome in the dark theme. Tonal steps lift from it for wells (`darkroom-sunken`), cells and controls (`darkroom-raised`), hover (`darkroom-hover`) and selection (`darkroom-selected`). **Darkroom Base** (`darkroom-base`), a step below it, is the opaque base the image and video Peek sit on (The Dark Frame Rule).
 - **Chrome on Paper** (`chrome-on-paper`): the grid header and the desktop reader header in the light theme. They stay dark over Proof Paper; the phone reader's bars are page material instead (The Dark Frame Rule).
 - **Print White → Print Disabled** (`print-white`, `print-grey`, `print-mid`, `print-faint`, `print-disabled`): a five-step text ladder on dark. White is for titles; grey and mid are for summaries, metadata and Read titles; faint is for quiet labels.
 - **Proof Paper** (`proof-paper`): the light-theme page, warm off-white. Cells and sheets sit on `proof-paper-raised` (white), and wells use `proof-paper-sunken`.
@@ -201,7 +207,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 ### Named Rules
 **The Grease Pencil Rule.** Marker Lime marks state and nothing else: unread, active, focused, or the one primary action. If removing the lime would lose no information, it doesn't belong there.
 
-**The Dark Frame Rule.** The grid header, the desktop reader header, the Peek, media scrims, cell labels and controls over images, and the Dock stay dark in both themes. Only the page and the surfaces that sit on it follow the theme. The one exception is the phone reader: its nav bar, toolbar and More sheet are page material, translucent over the article, so a light article reads as one sheet of paper from edge to edge. In the installed app the status bar takes its tint from that material.
+**The Dark Frame Rule.** The grid header, the desktop reader header, the Peek, media scrims, cell labels and controls over images, and the Dock stay dark in both themes. The image Peek and the video Peek sit on an opaque Darkroom Base (`darkroom-base`, `--lb-scrim`), so nothing of the page shows through and they composite the same pixels in both themes. Only the page and the surfaces that sit on it follow the theme. The one exception is the phone reader: its nav bar, toolbar and More sheet are page material, translucent over the article, so a light article reads as one sheet of paper from edge to edge. In the installed app the status bar takes its tint from that material.
 
 ## Typography
 
@@ -212,7 +218,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 **Character:** A plain, slightly condensed grotesque does the talking, mono does the bookkeeping, and a quiet text serif takes over once the user settles in to read.
 
 ### Hierarchy
-- **Display** (500, 44px, 1.14, −0.02em): the article title in the reader. Nowhere else.
+- **Display** (500, 2.75rem / 1.875rem, 1.14 / 1.2, −0.02em): the article title in the reader, 44px on desktop and 30px on a phone. Nowhere else.
 - **Cell titles** take one role each, from the `--type-cell-*` tokens in `web/src/styles.css`. Desktop sizes and line-heights come first, with the phone's after, at the default root size; a phone grid takes the phone scale even in a wider viewport. These are the values the grid renders (#93). Each title clamps to whole lines, from two to four by Size and cell type.
   - **Cell Lead** (600, 1.6875rem / 1.375rem, 1.12 / 1.18): the Lead title of an L Story, photo or text, 27px on desktop and 22px on a phone.
   - **Cell L** (600, 1.6875rem / 1.1875rem; 1.12 over a photo and 1.15 on a text cell, 1.2 on a phone): an L Item's title, photo or text, 27px or 19px.
@@ -222,8 +228,9 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
   - **Cell Headline** (500, 0.84375rem / 0.875rem, 1.3): a Story's Headline titles, under its Lead.
 - **Cell meta** (IBM Plex Mono 400, 12px, 1.2; `--type-cell-meta`): a grid cell's feed line, and the Signal line under it, which shares its size (#181).
 - **Body** (400, 0.9375rem, 1.45): cell summaries, settings copy and sheet rows.
-- **Reading** (300 on dark / 400 on paper, 21px, 1.66): article bodies at a 640px measure. Bold and table headers sit 200 above it, 500 on dark / 600 on paper. Quotes are set italic 300 at 22px with a 2px accent rule that ends with the last line. Tables leave the paragraph spacing below them.
-- **Reading Heading** (Newsreader 400, 29px, 1.25): headings inside article bodies. The same serif at 1.1875–2rem titles empty states and the end of the feed.
+- **Reading** (300 on dark / 400 on paper, 1.3125rem / 1.1875rem, 1.66): article bodies at a 640px measure at every width, 21px on desktop and 19px on a phone. The reading roles (the title, body, quotes, headings, byline, summary and captions) are sized in rem, so the reader's text size reaches them. Each body block runs in its own direction (`unicode-bidi: plaintext`) and aligns to its start. Bold and table headers sit 200 above it, 500 on dark / 600 on paper. Quotes are set italic 300 at 1.375rem (1.25rem on a phone) with a 2px accent rule that ends with the last line; a quote nested past three levels keeps its rule but indents no further. Tables leave the paragraph spacing below them.
+- **Reading Heading** (Newsreader 400, 1.8125rem, 1.25): headings inside article bodies. The same serif at 1.1875–2rem titles empty states and the end of the feed.
+- **Wordmark** (600, 17px on desktop and 18px on a phone, −0.02em): "Sema" beside the mark in the brand slot. It is the logotype, so it keeps its drawn size at any text size the reader sets, and at 200% text still ends inside the brand-to-next gap (#198).
 - **Label** (IBM Plex Mono 500/400, 0.8125rem, line-height 1, 0.01em): feed names, ages, counts, chips, the header's segmented controls and crumbs. All chrome text is label type. Label text that can wrap, such as a Story's other Sources under the reader's byline, takes line-height 1.5.
 
 ### Named Rules
@@ -242,7 +249,7 @@ The grid is a justified grid whose row geometry belongs to `web/src/layout/justi
   - An L Story is a 200px Lead plus a 52px strip per shown Headline.
   - At 430px and below the grid header drops to 44px, with a 52px Tag strip under it that collapses on scroll.
 - **Reader:** the article runs at a 640px measure. At 1200px and wider, the reader's identity aligns to that measure.
-- **Controls** are 30px tall on desktop with 44px touch targets. Groups use 7px inner gaps and 21px outer gaps.
+- **Controls** are 30px tall on desktop with 44px touch targets at every width. Groups use 7px inner gaps and 21px outer gaps.
 - **Safe areas:** every header adds the top safe-area inset above these heights.
 
 The exact contracts, with their e2e coverage, are in `CODING_STANDARDS.md` under "UI contracts". That file is the authority for chrome geometry, and this section summarises it.
@@ -279,10 +286,14 @@ Instrument-quiet: small, firm and rare.
 The header's main switches: Front Page or Chrono, and the Window (Today, Yesterday, All, plus unread only).
 - **Style:** a 30px track on `darkroom-raised` with an 8px radius. Items are label-type mono with 14px side padding.
 - **State:** the active item gets a Marker Lime fill inset 3px, with Marker Ink text. Inactive items are `print-mid` and turn Print White on hover.
+- **Locked:** while a Feed Scope locks the order to Latest, only Front Page is disabled, its label at the disabled opacity; Latest keeps its active fill. Front Page's Tooltip says why.
+- **Tooltips:** each segment's Tooltip names it and its key ("Front Page · t", "Today · g → t").
+- **Press:** under touch a pressed control steps its background once (a segment's fill, a chip part its bone stepped 14% toward Marker Ink (`--header-chip-pressed-bg`), the active segment to `marker-lime-active`), 80ms after the finger lands as a cell's press does, with no scale.
 
 ### Chips
 - **Tag chip:** a 22px capsule (11px radius) with a strong hairline border and mono 0.8125rem text, `print-mid`.
 - **Header Scope chip:** a Bone fill with Marker Ink text. The active Scope is the one bone object in the live grid's header.
+- **Filter summary:** below 860px, the control after the Scope chip: the Filter icon, the departures the user chose from the launch defaults, and the count. Its words yield before the Scope's name; while that hides a departure, a 7px Marker Lime dot sits on the icon's top right, ringed in the header's surface. The dot marks state, so the Grease Pencil Rule allows it.
 - **Archive control:** in the Archive, a chip drawn like the Scope chip, "Archive" with a × that returns to the live grid, takes the slot of the live-only controls: the segments from 860px, the filter summary below 860px, where it leads with the Archive icon. Bone is the Keep colour, and the Archive holds the Kept Items.
 - **Cell labels** (age, Source count): 4px radius on a dark 62% scrim, mono label type in `print-grey`. They stay dark in both themes.
 
@@ -304,17 +315,19 @@ A 7px Marker Lime circle. It enters in 100ms and leaves with a 140ms scale-and-f
 
 ### Navigation
 - **Header:** a 56px dark shell. The brand mark sits left, then the segmented switches; Filter, Search, Archive, Theme and Settings icons trail on the right (icons that navigate elsewhere trail; icons that act on the current Item lead). Icons are Lucide at 14–24px, with stroke 2–2.5 depending on size.
+- **Header fit:** from 860px the grid header gives up space in a fixed order until every control fits: while Search is open the segmented switches and Unread leave the row, then the Scope's name shrinks to no fewer than 10 characters, then Theme, Archive and Settings move into More, in that order, so the controls used most stay longest. Search, More and the Scope control never leave. With room to spare the Scope's name runs to 32 characters. From 431 to 859px the same order holds without the first step, the filter summary's words yielding before the name, and an open Search takes the row after the brand until it closes.
+- **More:** shows only once something has moved into it, at the row's end with the phone's More icon. From 724px it opens a menu under its button on the raised surface with the menu shadow; its rows are 32px with their keys set right, as a Tooltip names them, and under a coarse pointer 44px with no keys. Below 724px it is the action sheet.
 - **Phone:** a 44px translucent nav bar with a toolbar in the same material and 0.5px hairlines, and content scrolling under both. In the reader both are page material and follow the theme (The Dark Frame Rule).
-- **Tag strip:** 52px, holding 36px chips, under the phone grid header.
+- **Tag strip:** 52px, holding 36px chips, under the phone grid header. It moves only when a hand moved the grid: a key collapses and returns it in place, a wheel or a finger slides it. It keeps its scroll across a Scope change.
 
 ### Overlays
 - **Action sheet** (phone): rises from the bottom on the panel surface, with 14px top corners, a 34×4px grabber and 48px rows. Scrim at 46%. The reader's More sheet shares the phone bars' material instead: translucent page, 7px top corners and no shadow, so it reads as the toolbar opening rather than a card over it.
 - **Feeds drawer:** 420px wide, entering from the right, with a 46% scrim; below 724px a bottom sheet rising from the bottom.
 - **Bottom notice stack:** what reports on the user's own actions sits in fixed slots from the bottom edge up, 8px apart: the page loader, the Undo toast, the toast, then the Signal hint. It clears the home indicator, and the "N new" pill and the Dock sit above it at every width. Two persistent live regions speak for it: a polite one for every message, and an assertive one for errors. A member fades and rises in over 140ms for touch or a pointer and fades out over 180ms ease-out; for a key it appears and leaves in place.
 - **Update notice:** a 44px card on the raised surface with the toast shadow, floating 8px under the header (under the Tag strip while it shows) at the grid's right inset. It never pushes the grid, and from 860px never covers a cell. It is no member of the notice stack, since it reports on the app rather than the user's action. Reload and × take 44px targets.
-- **Peek:** a media surface. Its bars, controls and caption stay dark in both themes. An image never shows above its natural size, and on a desktop it sits between the top bar and the strip or caption. A long caption shows two lines until a tap or click opens the rest.
-- **Video Peek and Dock:** one stage, with a strip above the 16:9 frame: the Item title in Instrument Sans, then Flip and Close in the Peek, or Expand and Close in the Dock. A phone's Dock drops the title, which has no room to be read there.
-- **Motion:** sheets and drawers enter in 180ms ease-out. The reader slides on `cubic-bezier(.2, .75, .2, 1)` at 200–220ms, and phone toolbars on `cubic-bezier(.32, .72, 0, 1)`. What moves follows the last input (`web/src/input-modality.ts`, #88): the reader slides only for touch, where the slide is how its swipe lands; the grid's Peeks, the reader's Peek and the Dock move for any pointer; and nothing slides for a key. A pointer grows a Peek from its cell in 180ms, moves the Dock in 220ms and fades it out over 140ms on Close; a key opens, zooms, Docks and closes them in place (#135). The grid's Cursor reveals its cell's actions in place for a key and fades them in for a hover (#183). Similar moves like the Peek: it slides in and out in 180ms for a pointer or a finger, and opens and closes in place for a key (#151). The Feeds drawer and Add feed move only for a pointer or a finger: from 724px the drawer slides in from the right and Add feed rises a little as it fades in, below 724px both rise from the bottom, each over 180ms ease-out, and a pointer close fades them out over 140ms; a key opens and closes them in place (#157).
+- **Peek:** a media surface. Its bars, controls and caption stay dark in both themes. While zoomed, the image lies behind the bars, so their backing strengthens (`--lb-control` at 86%) until their text reaches 4.5:1 over any image; idle dimming counts as hidden. An image never shows above its natural size, and on a desktop it sits between the top bar and the strip or caption. A long caption shows two lines until a tap or click opens the rest.
+- **Video Peek and Dock:** one stage, with a strip above the 16:9 frame: the Item title in Instrument Sans, then Flip and Close in the Peek, or Expand (Lucide `shrink`) and Close in the Dock. A phone's Dock drops the title, which has no room to be read there. Every Peek and Dock control names itself and its key in a Tooltip ("Close · Esc", "Expand · d", "Close the Dock · Shift+D"), opening toward the middle so none leaves the screen or the Dock; none shows under a coarse pointer.
+- **Motion:** sheets and drawers enter in 180ms ease-out. The reader slides on `cubic-bezier(.2, .75, .2, 1)` at 200–220ms, and phone toolbars on `cubic-bezier(.32, .72, 0, 1)`. What moves follows the last input (`web/src/input-modality.ts`, #88), where a wheel or a trackpad counts as the mouse, a pen as touch, and Enter on a focused button as a key (#195): the reader slides only for touch, where the slide is how its swipe lands, and the grid under it moves only with that slide; the phone reader's toolbar collapses and expands as the Tag strip does, in place for a key (PageDown, Space, a key Next) and with motion for a wheel or a finger, while its crumb and scrolled title crossfade for any input (#206); the grid's Peeks, the reader's Peek and the Dock move for any pointer; and nothing slides for a key. A pointer grows a Peek from its cell in 180ms and flies one that doesn't Dock back to it in 140ms, ending as it lands (#220). An image Peek grows from the crop its cell shows, scaling evenly and uncovering the rest, and returns to it; its scrim keeps the image's curve, `cubic-bezier(.2, .8, .25, 1)`, its controls fade in over the last 60ms, and the counter, Previous, Next and the filmstrip come in together as the image lands, clear of it. What arrives in an open Peek never moves or resizes the image it shows: a Peek that opens before its images are known keeps a filmstrip's room. With no image yet to show, the empty frame's flight bends to its first image's place at the speed it has, over 180ms (#226). A close takes each part from where it is. Reduced motion fades the image and scrim over 90ms and shows the rest at once. A pointer also moves the Dock in 220ms, reversing from wherever it is, and fades it out over 140ms on Close; a key opens, zooms, Docks and closes them in place (#135). The grid's Cursor reveals its cell's actions in place for a key and fades them in for a hover (#183). Similar moves like the Peek: it slides in and out in 180ms for a pointer or a finger, and opens and closes in place for a key (#151). The Feeds drawer and Add feed move only for a pointer or a finger: from 724px the drawer slides in from the right and Add feed rises a little as it fades in, below 724px both rise from the bottom, each over 180ms ease-out, and a pointer close fades them out over 140ms; a key opens and closes them in place (#157).
 
 ## Voice
 
@@ -329,7 +342,7 @@ Copy is plain and exact, in the glossary's words (`GLOSSARY.md`, PRODUCT.md's Vo
 
 ### Do:
 - **Do** spend Marker Lime (#d6f24b) only on state: unread, active, focus, or the single primary action (The Grease Pencil Rule).
-- **Do** switch accent text and lines to Deep Marker (#5f7a0c) on Proof Paper; lime stays a fill there.
+- **Do** switch accent text and lines to Deep Marker (#546b0b) on Proof Paper; lime stays a fill there.
 - **Do** keep the grid header, the desktop reader header, the Peek (its `?` card included), media scrims, cell labels and controls over images, and the Dock dark in both themes, one scrim and one set of media tokens for both, and let the phone reader's bars follow the page (The Dark Frame Rule).
 - **Do** set every bookkeeping string (feed name, age, count, Tag, control label) in IBM Plex Mono (The Edge Print Rule).
 - **Do** take chrome heights, insets and the 724px phone edge from `CODING_STANDARDS.md`, and extend its e2e specs when a change touches a measured rule.

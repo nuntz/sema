@@ -653,7 +653,8 @@ func (s *Store) ReconcileItemIdentity(ctx context.Context, userID string, canoni
 }
 
 // OverwriteItem is reserved for replay: unlike PutItem it intentionally
-// updates worker-owned fields without replacing concurrent archive state.
+// updates worker-owned fields without replacing concurrent archive state. It
+// leaves story_id alone: MergeMatches places a stored Item in its Cluster.
 func (s *Store) OverwriteItem(ctx context.Context, item domain.Item) error {
 	vector, err := attributevalue.MarshalMap(domain.ItemVector{
 		PK: item.PK, SK: domain.ItemVectorSK(item.ItemID), Vector: item.Vector,
@@ -673,7 +674,7 @@ func (s *Store) OverwriteItem(ctx context.Context, item domain.Item) error {
 	values := map[string]types.AttributeValue{}
 	sets, removes := []string{}, []string{}
 	// Include omitted fields so replay can clear obsolete extraction metadata.
-	for _, field := range strings.Fields("feed_pk item_id story_id feed_id feed_title connector favicon_key url external_url post_type title summary search_text summary_source description author display_date published_ts fetched_ts media_key media_variants media_source_url media_w media_h media_type video_id is_short body_key has_body extract_quality score size model_version why ttl") {
+	for _, field := range strings.Fields("feed_pk item_id feed_id feed_title connector favicon_key url external_url post_type title summary search_text summary_source description author display_date published_ts fetched_ts media_key media_variants media_source_url media_w media_h media_type video_id is_short body_key has_body extract_quality score size model_version why ttl") {
 		name := "#" + field
 		names[name] = field
 		if value, ok := encoded[field]; ok {
@@ -1000,37 +1001,31 @@ func (s *Store) CreateCluster(ctx context.Context, cluster domain.Cluster) (bool
 	_, err = s.db.PutItem(ctx, &dynamodb.PutItemInput{
 		TableName: aws.String(s.table), Item: encoded, ConditionExpression: aws.String("attribute_not_exists(PK)"),
 	})
-	var conditional *types.ConditionalCheckFailedException
-	if errors.As(err, &conditional) {
-		return false, nil
-	}
-	return err == nil, err
+	return unlessChanged(err)
 }
 
-func (s *Store) PutCluster(ctx context.Context, cluster domain.Cluster) error {
-	if cluster.PK == "" || cluster.SK == "" || cluster.StoryID == "" || len(cluster.MemberIDs) == 0 {
-		return errors.New("cluster key, ID, and members are required")
-	}
-	encoded, err := attributevalue.MarshalMap(cluster)
-	if err != nil {
-		return err
-	}
-	_, err = s.db.PutItem(ctx, &dynamodb.PutItemInput{TableName: aws.String(s.table), Item: encoded})
-	return err
-}
-
+// Cluster returns the Cluster with clusterID, or the one it was merged into.
 func (s *Store) Cluster(ctx context.Context, userID, clusterID string) (domain.Cluster, error) {
-	response, err := s.db.GetItem(ctx, &dynamodb.GetItemInput{
-		TableName: aws.String(s.table), Key: key(domain.UserPK(userID), domain.ClusterSK(clusterID)), ConsistentRead: aws.Bool(true),
-	})
-	if err != nil {
-		return domain.Cluster{}, err
+	for range maxClusterMerges {
+		response, err := s.db.GetItem(ctx, &dynamodb.GetItemInput{
+			TableName: aws.String(s.table), Key: key(domain.UserPK(userID), domain.ClusterSK(clusterID)), ConsistentRead: aws.Bool(true),
+		})
+		if err != nil {
+			return domain.Cluster{}, err
+		}
+		if len(response.Item) == 0 {
+			return domain.Cluster{}, ErrNotFound
+		}
+		var row domain.Cluster
+		if err := attributevalue.UnmarshalMap(response.Item, &row); err != nil {
+			return domain.Cluster{}, err
+		}
+		if row.MergedInto == "" {
+			return row, nil
+		}
+		clusterID = row.MergedInto
 	}
-	if len(response.Item) == 0 {
-		return domain.Cluster{}, ErrNotFound
-	}
-	var row domain.Cluster
-	return row, attributevalue.UnmarshalMap(response.Item, &row)
+	return domain.Cluster{}, fmt.Errorf("Cluster %s was merged more than %d times", clusterID, maxClusterMerges)
 }
 
 func (s *Store) Clusters(ctx context.Context, userID string) ([]domain.Cluster, error) {
@@ -1061,59 +1056,54 @@ func (s *Store) Clusters(ctx context.Context, userID string) ([]domain.Cluster, 
 	}
 }
 
-func (s *Store) AddClusterMember(ctx context.Context, userID, clusterID, itemID string, ttl int64) error {
-	if userID == "" || clusterID == "" || itemID == "" || ttl == 0 {
-		return errors.New("cluster member identity and ttl are required")
-	}
-	now := domain.Timestamp(time.Now())
-	values := map[string]types.AttributeValue{
-		":member":  &types.AttributeValueMemberSS{Value: []string{itemID}},
-		":updated": &types.AttributeValueMemberS{Value: now},
-		":ttl":     &types.AttributeValueMemberN{Value: strconv.FormatInt(ttl, 10)},
-	}
-	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName: aws.String(s.table), Key: key(domain.UserPK(userID), domain.ClusterSK(clusterID)),
-		UpdateExpression:         aws.String("ADD member_ids :member SET updated_at = :updated, #ttl = :ttl"),
-		ConditionExpression:      aws.String("attribute_exists(PK) AND #ttl <= :ttl"),
-		ExpressionAttributeNames: map[string]string{"#ttl": "ttl"}, ExpressionAttributeValues: values,
-	})
-	var conditional *types.ConditionalCheckFailedException
-	if !errors.As(err, &conditional) {
-		return err
-	}
-	_, err = s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
-		TableName: aws.String(s.table), Key: key(domain.UserPK(userID), domain.ClusterSK(clusterID)),
-		UpdateExpression:          aws.String("ADD member_ids :member SET updated_at = :updated"),
-		ConditionExpression:       aws.String("attribute_exists(PK)"),
-		ExpressionAttributeValues: map[string]types.AttributeValue{":member": values[":member"], ":updated": values[":updated"]},
-	})
-	return err
-}
-
-func (s *Store) SetItemCluster(ctx context.Context, item domain.Item, clusterID string) error {
+// SetItemCluster names clusterID on item, or no Cluster when it is empty. It
+// reports false, and writes nothing, if item is gone or names another Cluster
+// than when it was read: another worker has then placed it.
+func (s *Store) SetItemCluster(ctx context.Context, item domain.Item, clusterID string) (bool, error) {
 	if item.PK == "" || item.SK == "" || item.ItemID == "" {
-		return errors.New("item key and ID are required")
+		return false, errors.New("item key and ID are required")
 	}
-	input := &dynamodb.UpdateItemInput{
-		TableName: aws.String(s.table), Key: key(item.PK, item.SK),
-		ConditionExpression:       aws.String("attribute_exists(PK) AND item_id = :item"),
-		ExpressionAttributeValues: map[string]types.AttributeValue{":item": &types.AttributeValueMemberS{Value: item.ItemID}},
-	}
-	if clusterID == "" {
-		input.UpdateExpression = aws.String("REMOVE story_id")
-	} else {
-		input.UpdateExpression = aws.String("SET story_id = :story")
-		input.ExpressionAttributeValues[":story"] = &types.AttributeValueMemberS{Value: clusterID}
-	}
-	_, err := s.db.UpdateItem(ctx, input)
-	return err
+	name := s.nameCluster(item, clusterID)
+	_, err := s.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: name.TableName, Key: name.Key, UpdateExpression: name.UpdateExpression,
+		ConditionExpression: name.ConditionExpression, ExpressionAttributeValues: name.ExpressionAttributeValues,
+	})
+	return unlessChanged(err)
 }
 
-func (s *Store) DeleteCluster(ctx context.Context, userID, clusterID string) error {
-	_, err := s.db.DeleteItem(ctx, &dynamodb.DeleteItemInput{
-		TableName: aws.String(s.table), Key: key(domain.UserPK(userID), domain.ClusterSK(clusterID)),
+// ReplaceCluster stores cluster over read, the row it was made from, and
+// reports false if that row has changed since.
+func (s *Store) ReplaceCluster(ctx context.Context, read, cluster domain.Cluster) (bool, error) {
+	if cluster.PK == "" || cluster.SK == "" || cluster.StoryID == "" || len(cluster.MemberIDs) == 0 {
+		return false, errors.New("cluster key, ID, and members are required")
+	}
+	encoded, err := attributevalue.MarshalMap(cluster)
+	if err != nil {
+		return false, err
+	}
+	_, err = s.db.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: aws.String(s.table), Item: encoded, ConditionExpression: aws.String("updated_at = :read"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{":read": &types.AttributeValueMemberS{Value: read.UpdatedAt}},
 	})
-	return err
+	return unlessChanged(err)
+}
+
+// DeleteCluster deletes read, and reports false if its row has changed since.
+func (s *Store) DeleteCluster(ctx context.Context, read domain.Cluster) (bool, error) {
+	_, err := s.db.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+		TableName: aws.String(s.table), Key: key(read.PK, read.SK), ConditionExpression: aws.String("updated_at = :read"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{":read": &types.AttributeValueMemberS{Value: read.UpdatedAt}},
+	})
+	return unlessChanged(err)
+}
+
+// unlessChanged turns a failed condition into false.
+func unlessChanged(err error) (bool, error) {
+	var conditional *types.ConditionalCheckFailedException
+	if errors.As(err, &conditional) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (s *Store) LiveItems(ctx context.Context, userID string) ([]domain.Item, error) {

@@ -2,7 +2,7 @@ SHELL := /bin/sh
 
 GO_CACHE ?= /tmp/sema-go-build
 GO_MOD_CACHE ?= /tmp/sema-go-mod
-LAMBDAS := scheduler feed-worker item-worker api rescore vector-cleanup delivery-worker
+LAMBDAS := scheduler feed-worker item-worker api rescore vector-cleanup delivery-worker judge-worker
 GO_SOURCES := $(shell find cmd internal -name '*.go') go.mod go.sum
 STACK ?= prod
 PULUMI_ORG ?= untz
@@ -47,7 +47,7 @@ check:
 	@echo "make check: passed"
 
 # The Lambda ZIPs must come out byte-identical from any build of the same code, or every deploy
-# updates all seven functions. Two builds 2s apart (a ZIP's clock ticks in 2s) must match, no
+# updates all eight functions. Two builds 2s apart (a ZIP's clock ticks in 2s) must match, no
 # binary may embed VCS info, which changes with every commit, and every binary must be built with
 # the toolchain go.mod pins.
 check-reproducible:

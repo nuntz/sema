@@ -220,6 +220,18 @@ type Cluster struct {
 	CreatedAt string   `dynamodbav:"created_at" json:"created_at"`
 	UpdatedAt string   `dynamodbav:"updated_at" json:"updated_at"`
 	TTL       int64    `dynamodbav:"ttl" json:"-"`
+	// MergedInto names the Cluster that absorbed this one, which then has no
+	// Members and only points a worker holding its ID there (ADR 0010).
+	MergedInto string `dynamodbav:"merged_into,omitempty" json:"-"`
+}
+
+// Older reports whether c survives a merge with other. Age never changes, so
+// every worker merging the two picks the same one.
+func (c Cluster) Older(other Cluster) bool {
+	if c.CreatedAt != other.CreatedAt {
+		return c.CreatedAt < other.CreatedAt
+	}
+	return c.StoryID < other.StoryID
 }
 
 // DeriveSearchText is the single writer-side definition used by live items,
@@ -448,6 +460,8 @@ const (
 	// FeedbackVersionSK counts a user's Boost, Bury, Keep and Unkeep changes,
 	// so a cached copy of Items that shows them can tell it is stale.
 	FeedbackVersionSK = "FEEDBACK_VERSION"
+	// JudgeModeSK holds whether the Judge is on for a user (ADR 0011).
+	JudgeModeSK = "JUDGE_MODE"
 )
 
 // Destination is where a user Sends Items. It lives in its own row so the

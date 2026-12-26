@@ -25,7 +25,10 @@
   --scope-title-max: 620px;
   --scope-title-max-sm: 250px;
   --scope-count-ink: var(--accent-loud);
-  --lb-scrim: rgba(6, 7, 8, 0.94);
+  /* The image and video Peek's opaque Darkroom Base (`darkroom-base`): nothing of
+     the page shows through, so the Peek composites the same in both themes (the
+     Dark Frame Rule, #217). */
+  --lb-scrim: #060708;
   /* Opaque status-bar tints for the phone Peek: its top bar composited over the scrim,
      and the bare scrim over the grid's chrome header or over the reader's page. The
      scrim and tints are the same in both themes (the Dark Frame Rule, #129). */
@@ -233,6 +236,9 @@
   --media-fg-secondary: #c7ccd3;
   --media-fg-tertiary: #a8aeb6;
   --media-surface-raised: #17181a;
+  /* Proof Paper under a Peek's decoded image, so a transparent one's dark
+     lines stay readable on the dark frame (#216). */
+  --media-image-backing: #edebe6;
   --media-rule: #1c1d1f;
   --media-line-heavy: rgba(255, 255, 255, 0.14);
   --media-control-wash: rgba(255, 255, 255, 0.1);
@@ -326,6 +332,8 @@
   --tag-strip-chip-h: 36px;
   --header-chip-bg: #e8e6e1;
   --header-chip-fg: #12160a;
+  /* A pressed part of a bone chip: its bone stepped 14% toward Marker Ink (#197). */
+  --header-chip-pressed-bg: color-mix(in srgb, var(--header-chip-fg) 14%, var(--header-chip-bg));
   --header-summary-muted: rgba(232, 230, 225, 0.6);
   --control-radius: 7px;
   --control-pad-x: 10px;
@@ -353,6 +361,10 @@
   --chrome-font-regular: 400 var(--type-xs)/1 "IBM Plex Mono", monospace;
   --chrome-tracking: 0.01em;
   --wordmark-tracking: -0.02em;
+  /* The wordmark is the logotype, so it keeps its drawn size, --type-md at
+     the default text size, whatever text size the reader sets: at 200% it
+     still ends inside the brand-to-next gap, clear of the next control (#198). */
+  --wordmark-size: 17px;
   --transition: 220ms ease;
   --media-ratio: 16 / 9;
   --media-radius: 8px;
@@ -400,8 +412,8 @@
   --signal-bury-surface: #f0ede7;
   --signal-boost-wash: rgba(214,242,75,.14);
   --signal-boost-border: #a9b95c;
-  --signal-label-ink: #5f7a0c;
-  --signal-focus: #5f7a0c;
+  --signal-label-ink: #546b0b;
+  --signal-focus: #546b0b;
   --cluster-pressed-down: var(--surface-selected);
   --signal-action-bg: var(--cell-action-bg);
   --signal-action-fg: var(--cell-action-fg);
@@ -434,7 +446,7 @@
   --fg-tertiary: #5c6169;
   --fg-quaternary: #71767e;
   --fg-disabled: #8e9299;
-  --fg-accent: #5f7a0c;
+  --fg-accent: #546b0b;
   --accent-loud: #d6f24b;
   --accent-block: #d6f24b;
   --accent-ink: #12160a;
@@ -477,15 +489,15 @@
   --control-wash-hover: rgba(0, 0, 0, 0.12);
   --input-bg: rgba(0, 0, 0, 0.035);
   --menu-item-hover: rgba(0, 0, 0, 0.045);
-  --accent-wash-08: rgba(95, 122, 12, 0.08);
-  --accent-wash-14: rgba(95, 122, 12, 0.14);
-  --accent-wash-15: rgba(95, 122, 12, 0.15);
-  --accent-wash-18: rgba(95, 122, 12, 0.18);
-  --accent-wash-28: rgba(95, 122, 12, 0.28);
-  --accent-wash-30: rgba(95, 122, 12, 0.3);
-  --accent-wash-45: rgba(95, 122, 12, 0.45);
-  --accent-wash-50: rgba(95, 122, 12, 0.5);
-  --accent-wash-55: rgba(95, 122, 12, 0.55);
+  --accent-wash-08: rgba(84, 107, 11, 0.08);
+  --accent-wash-14: rgba(84, 107, 11, 0.14);
+  --accent-wash-15: rgba(84, 107, 11, 0.15);
+  --accent-wash-18: rgba(84, 107, 11, 0.18);
+  --accent-wash-28: rgba(84, 107, 11, 0.28);
+  --accent-wash-30: rgba(84, 107, 11, 0.3);
+  --accent-wash-45: rgba(84, 107, 11, 0.45);
+  --accent-wash-50: rgba(84, 107, 11, 0.5);
+  --accent-wash-55: rgba(84, 107, 11, 0.55);
   --shadow-raised: 0 1px 2px rgba(28, 26, 22, 0.07);
   --shadow-menu: 0 10px 24px rgba(28, 26, 22, 0.15), 0 1px 2px rgba(28, 26, 22, 0.1);
   --shadow-popover: 0 8px 22px rgba(28, 26, 22, 0.15), 0 1px 2px rgba(28, 26, 22, 0.1);
@@ -547,7 +559,7 @@
   --badge-fallback-bg: rgba(0, 0, 0, 0.06);
   --article-body-fg: #24272c;
   --article-body-weight: 400;
-  --article-link-decoration: rgba(95, 122, 12, 0.4);
+  --article-link-decoration: rgba(84, 107, 11, 0.4);
   --body-link-decoration: rgba(20, 22, 26, 0.3);
   --ts-tile: rgba(0, 0, 0, 0.07);
   --ts-tile-hover: rgba(0, 0, 0, 0.12);
@@ -588,7 +600,7 @@
   --finish-toast-bg: #ffffff;
   --finish-toast-border: rgba(0, 0, 0, 0.12);
   --finish-toast-action: rgba(0, 0, 0, 0.06);
-  --finish-toast-progress: rgba(95, 122, 12, 0.6);
+  --finish-toast-progress: rgba(84, 107, 11, 0.6);
 }
 
 @media (prefers-color-scheme: light) {
@@ -599,8 +611,8 @@
   --signal-bury-surface: #f0ede7;
   --signal-boost-wash: rgba(214,242,75,.14);
   --signal-boost-border: #a9b95c;
-  --signal-label-ink: #5f7a0c;
-  --signal-focus: #5f7a0c;
+  --signal-label-ink: #546b0b;
+  --signal-focus: #546b0b;
   --cluster-pressed-down: var(--surface-selected);
   --signal-action-bg: var(--cell-action-bg);
   --signal-action-fg: var(--cell-action-fg);
@@ -633,7 +645,7 @@
     --fg-tertiary: #5c6169;
     --fg-quaternary: #71767e;
     --fg-disabled: #8e9299;
-    --fg-accent: #5f7a0c;
+    --fg-accent: #546b0b;
     --accent-loud: #d6f24b;
     --accent-block: #d6f24b;
     --accent-ink: #12160a;
@@ -676,15 +688,15 @@
     --control-wash-hover: rgba(0, 0, 0, 0.12);
     --input-bg: rgba(0, 0, 0, 0.035);
     --menu-item-hover: rgba(0, 0, 0, 0.045);
-    --accent-wash-08: rgba(95, 122, 12, 0.08);
-    --accent-wash-14: rgba(95, 122, 12, 0.14);
-    --accent-wash-15: rgba(95, 122, 12, 0.15);
-    --accent-wash-18: rgba(95, 122, 12, 0.18);
-    --accent-wash-28: rgba(95, 122, 12, 0.28);
-    --accent-wash-30: rgba(95, 122, 12, 0.3);
-    --accent-wash-45: rgba(95, 122, 12, 0.45);
-    --accent-wash-50: rgba(95, 122, 12, 0.5);
-    --accent-wash-55: rgba(95, 122, 12, 0.55);
+    --accent-wash-08: rgba(84, 107, 11, 0.08);
+    --accent-wash-14: rgba(84, 107, 11, 0.14);
+    --accent-wash-15: rgba(84, 107, 11, 0.15);
+    --accent-wash-18: rgba(84, 107, 11, 0.18);
+    --accent-wash-28: rgba(84, 107, 11, 0.28);
+    --accent-wash-30: rgba(84, 107, 11, 0.3);
+    --accent-wash-45: rgba(84, 107, 11, 0.45);
+    --accent-wash-50: rgba(84, 107, 11, 0.5);
+    --accent-wash-55: rgba(84, 107, 11, 0.55);
     --shadow-raised: 0 1px 2px rgba(28, 26, 22, 0.07);
     --shadow-menu: 0 10px 24px rgba(28, 26, 22, 0.15), 0 1px 2px rgba(28, 26, 22, 0.1);
     --shadow-popover: 0 8px 22px rgba(28, 26, 22, 0.15), 0 1px 2px rgba(28, 26, 22, 0.1);
@@ -746,7 +758,7 @@
     --badge-fallback-bg: rgba(0, 0, 0, 0.06);
     --article-body-fg: #24272c;
     --article-body-weight: 400;
-    --article-link-decoration: rgba(95, 122, 12, 0.4);
+    --article-link-decoration: rgba(84, 107, 11, 0.4);
     --body-link-decoration: rgba(20, 22, 26, 0.3);
     --ts-tile: rgba(0, 0, 0, 0.07);
     --ts-tile-hover: rgba(0, 0, 0, 0.12);
@@ -787,7 +799,7 @@
     --finish-toast-bg: #ffffff;
     --finish-toast-border: rgba(0, 0, 0, 0.12);
     --finish-toast-action: rgba(0, 0, 0, 0.06);
-    --finish-toast-progress: rgba(95, 122, 12, 0.6);
+    --finish-toast-progress: rgba(84, 107, 11, 0.6);
   }
 }
 
@@ -812,8 +824,8 @@ body { background: var(--bg); }
   :root:has(.lb-overlay:not([data-idle]) .lb-top, .lb-overlay[data-zoom] .lb-top), :root:has(.lb-overlay:not([data-idle]) .lb-top, .lb-overlay[data-zoom] .lb-top) body { background: var(--lb-tint-bar); }
 }
 button, input { font: inherit; }
-/* Image wrappers open the Peek on a tap, so they clear the flash too (#122). */
-button, a, .lb-inline { -webkit-tap-highlight-color: transparent; }
+/* Image wrappers open the Peek on a tap, and a sheet's scrim closes it, so they clear the flash too (#122, #209). */
+button, a, .lb-inline, .action-sheet-layer { -webkit-tap-highlight-color: transparent; }
 button { border: 0; color: inherit; cursor: pointer; }
 button:disabled { cursor: default; opacity: var(--disabled-opacity); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -834,7 +846,7 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .app-shell { position: relative; height: 100%; display: flex; flex-direction: column; background: var(--bg); }
 .app-mark { height: 44px; min-width: 20px; display: inline-flex; align-items: center; gap: 9px; color: var(--fg-tertiary); text-decoration: none; }
 .app-mark > .icon, .app-mark:hover > .icon { width: 20px; height: 20px; display: block; flex: none; color: currentColor; }
-.app-mark > span { color: var(--fg-primary); font-family: "Instrument Sans", sans-serif; font-size: var(--type-md); font-weight: 600; letter-spacing: var(--wordmark-tracking); }
+.app-mark > span { color: var(--fg-primary); font-family: "Instrument Sans", sans-serif; font-size: var(--wordmark-size); font-weight: 600; letter-spacing: var(--wordmark-tracking); }
 .app-mark:focus-visible { outline: 0; border-radius: 7px; box-shadow: 0 0 0 2px var(--accent); }
 .app-header { position: relative; z-index: 30; height: calc(var(--header-h) + var(--safe-top)); min-height: calc(var(--header-h) + var(--safe-top)); padding: var(--safe-top) var(--header-pad-x) 0; display: flex; align-items: center; gap: 0; background: var(--surface-chrome); font-family: "IBM Plex Mono", monospace; }
 /* The band is drawn over the header's bottom edge; taps pass through it to the controls. */
@@ -860,6 +872,8 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
    hovering pointer shows its bubble; the media query can't join the list. */
 .tooltip-wrap:is(:hover, :focus-within) > .tooltip-bubble, .has-tooltip:focus-visible > .tooltip-bubble { opacity: 1; visibility: visible; transition-delay: 450ms, 450ms; }
 @media (hover: hover) { .has-tooltip:hover > .tooltip-bubble { opacity: 1; visibility: visible; transition-delay: 450ms, 450ms; } }
+/* Focus the user didn't move, as a Peek's Close on opening, shows no Tooltip (`focusQuietly`). */
+.has-tooltip[data-quiet-tooltip]:focus-visible:not(:hover) > .tooltip-bubble { opacity: 0; visibility: hidden; transition: none; }
 .tooltip-start > .tooltip-bubble { left: 0; transform: none; }
 .tooltip-end > .tooltip-bubble { right: 0; left: auto; transform: none; }
 .header-display-controls { min-width: 0; margin-left: var(--brand-to-next); flex: none; }
@@ -870,16 +884,45 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .segmented__item::before { content: ""; position: absolute; inset: var(--segmented-inset) 1px; border-radius: 6px; background: transparent; }
 .segmented__item:first-child::before { left: var(--segmented-inset); }
 .segmented__item:last-child::before { right: var(--segmented-inset); }
-.segmented__item > span { position: relative; }
+.segmented__item > span:not(.tooltip-bubble) { position: relative; }
 .segmented__item:hover { color: var(--chrome-fg-primary); }
 .segmented__item[aria-checked="true"] { color: var(--chrome-segment-active-fg); }
 .segmented__item[aria-checked="true"]::before { background: var(--chrome-segment-active-bg); }
 /* The header stays dark in both themes, so a locked segment dims with the
    chrome's own opacity, not the page's (1 on Proof Paper). */
-.segmented__item:disabled, .segmented__item:disabled:hover { color: var(--chrome-segment-inactive-fg); opacity: var(--chrome-disabled-opacity); }
+/* The locked segment dims its label, not itself, so its Tooltip stays whole. */
+.segmented__item:disabled, .segmented__item:disabled:hover { color: var(--chrome-segment-inactive-fg); cursor: default; }
+.segmented__item:disabled > span:not(.tooltip-bubble) { opacity: var(--chrome-disabled-opacity); }
 .segmented__item:focus-visible, .filter-button:focus-visible, .chrome-icon:focus-visible, .header-segments .chrome-btn:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--accent-loud); }
 .filter-button { white-space: nowrap; }
 .header-spacer { min-width: 8px; flex: 1; }
+/* The header's fit (#192, web/src/ui/grid-header-fit.ts): each step it takes
+   is a token of data-fit. While Search is open from 860px the order, Window
+   and Unread controls leave, keeping the brand-to-next gap in the spacer; the
+   theme toggle, Archive and Feeds & settings move into More, which shows only
+   then and sits at the row's end. "measure" shows More while the fit reads it.
+   From 431 to 859px the same steps apply, less the segments' (#196). */
+.app-header[data-fit~="segments"] .header-display-controls { display: none; }
+.app-header[data-fit~="segments"] .header-spacer { min-width: calc(var(--brand-to-next) + 8px); }
+.app-header[data-fit~="theme"] .tooltip-wrap:has(> .theme-toggle), .app-header[data-fit~="archive"] .tooltip-wrap:has(> .archive-toggle), .app-header[data-fit~="settings"] .tooltip-wrap:has(> .settings-trigger) { display: none; }
+/* The divider before the theme toggle and Feeds & settings goes with the last
+   of them (#196). */
+.app-header[data-fit~="settings"] .header-tools-divider { display: none; }
+.app-header[data-fit~="measure"] .grid-overflow-trigger.is-hidden { display: flex !important; }
+.app-header:is([data-fit~="more"], [data-fit~="measure"]) .tooltip-wrap + .grid-overflow-trigger { margin-left: var(--group-gap-icon); }
+/* With Feeds & settings and the divider gone, More follows the tools. */
+.app-header[data-fit~="settings"] .tooltip-wrap + .grid-overflow-trigger { margin-left: var(--group-gap-icon); }
+/* More from 724px: a menu under its button, drawn as the header's other menus. */
+.header-more-menu { position: absolute; top: calc(100% + 6px); right: var(--header-pad-x); z-index: 40; min-width: 200px; padding: 5px; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--border-control); border-radius: var(--control-radius); background: var(--surface-raised); box-shadow: var(--shadow-menu); }
+.header-more-menu > button { height: 32px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 4px; background: transparent; color: var(--fg-tertiary); font: var(--chrome-font-regular); white-space: nowrap; }
+.header-more-menu > button:hover, .header-more-menu > button:focus-visible { outline: 0; background: var(--menu-item-hover); color: var(--fg-primary); }
+.header-more-menu > button[aria-checked="true"] { color: var(--accent); }
+.header-more-menu .icon { flex: none; color: currentColor; }
+.header-more-menu kbd { margin-left: auto; padding-left: 16px; color: var(--fg-quaternary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; }
+@media (pointer: coarse) {
+  .header-more-menu > button { height: var(--control-h-touch); }
+  .header-more-menu kbd { display: none; }
+}
 .header-tools { flex: none; }
 .header-icon-button { position: relative; }
 .header-icon-button::after { content: ""; position: absolute; inset: -6px; }
@@ -920,13 +963,15 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
 .chrome-group .chrome-divider { display: none; }
 .read-progress { position: absolute; bottom: 0; left: 50%; z-index: 1; width: min(var(--measure-w), calc(100% - 44px)); height: var(--header-band); background: var(--surface-chrome-raised); pointer-events: none; transform: translateX(-50%); }
 .read-progress > i { height: 100%; display: block; background: var(--chrome-fg-quaternary); transition: width 80ms linear; }
+.read-progress[data-instant] > i { transition: none; }
 .search-slot { width: var(--control-h); height: var(--control-h); display: flex; justify-content: flex-end; flex: none; transition: width 160ms ease-out; }
 .search-slot.open { width: var(--search-slot); }
 /* Wide enough from 860px up for the whole placeholder beside the esc hint (#113). */
 @media (min-width: 860px) { :root { --search-slot: 280px; } }
-.search-field { width: var(--search-slot); height: var(--control-h); padding: 0 7px 0 10px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--line-medium); border-radius: 7px; background: var(--surface-sunken); transition: border-color 120ms ease-out, box-shadow 120ms ease-out; }
+/* Its inner spacing is tight enough for the placeholder, in IBM Plex Mono, beside the esc hint in 280px (#192). */
+.search-field { width: var(--search-slot); height: var(--control-h); padding: 0 7px 0 8px; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line-medium); border-radius: 7px; background: var(--surface-sunken); transition: border-color 120ms ease-out, box-shadow 120ms ease-out; }
 .search-field.focused { border-color: var(--accent-wash-55); box-shadow: 0 0 0 1px var(--accent-wash-28); }
-.search-field input { min-width: 0; height: 100%; flex: 1; border: 0; outline: 0; background: transparent; color: var(--fg-primary); font: var(--chrome-font-regular); appearance: none; }
+.search-field input { min-width: 0; height: 100%; padding: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--fg-primary); font: var(--chrome-font-regular); appearance: none; }
 .search-field input::-webkit-search-cancel-button { display: none; }
 .search-field input::placeholder { color: var(--fg-quaternary); }
 .search-field kbd { color: var(--fg-quaternary); font: 400 var(--type-chip)/1 "IBM Plex Mono", monospace; }
@@ -975,7 +1020,9 @@ button:hover .icon, a:hover .icon, button[aria-pressed="true"] .icon { color: va
    --notice-stack-top is its top edge above the layout viewport's bottom (the
    inset alone while it is empty), from the height NoticeStack measures into
    --notice-stack-h; the N new pill and the Dock clear it. These live on
-   body, where the reader's toolbar changes them. */
+   body, where the reader's toolbar changes them. Keep body:has() rules
+   on body itself and inherit their values. A descendant selector there
+   makes Chromium recheck controls across the grid for one Read mark. */
 body {
   --notice-stack-bottom: calc(12px + env(safe-area-inset-bottom));
   --notice-stack-top: env(safe-area-inset-bottom);
@@ -997,7 +1044,14 @@ body:has(.notice-stack > *) { --notice-stack-top: calc(var(--notice-stack-bottom
   }
   body:has(.reader:not(.closing) .reader-bottom-actions.collapsed) { --dock-floor: calc(28px + var(--reader-bottom-pad) + var(--dock-gap)); }
 }
-.notice-stack { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: calc(var(--notice-stack-bottom) - var(--viewport-gap)); z-index: 75; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+/* While Docked, --grid-end-clear is the Dock's top edge above the layout
+   viewport's bottom, read from its own properties: the grid's end clears it,
+   so what sits at the end, such as the finish card, scrolls clear of the Dock
+   (#221), and so does the phone's new-items pill. */
+body:has(.video-stage[data-mode="dock"]) { --grid-end-clear: calc(var(--dock-bottom) + var(--dock-h)); }
+.notice-stack { position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: calc(var(--notice-stack-bottom) - var(--viewport-gap)); z-index: var(--notice-stack-z, 75); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+/* Over a Peek the stack draws above it, as it stays live there (#218). */
+body:has(.lb-overlay) { --notice-stack-z: 102; }
 /* A member fades and rises in, and fades out with ease-out; a transition, so
    a message arriving mid-exit retargets. Nothing moves for a key
    (data-instant, input-modality.ts). */
@@ -1006,18 +1060,17 @@ body:has(.notice-stack > *) { --notice-stack-top: calc(var(--notice-stack-bottom
 .notice-stack__member[data-leaving] { opacity: 0; transition: opacity var(--notice-exit) ease-out; }
 .notice-stack__member--toast, .notice-stack__member[data-leaving] { pointer-events: none; }
 .notice-stack[data-instant] > .notice-stack__member { transition: none; }
-body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transition: filter 160ms ease-out; }
+body:has(.notice-stack[data-instant]) { --dock-lift-duration: 0ms; }
 @media (max-width: 723px) {
   .notice-stack { align-items: stretch; }
   .notice-stack__member--loader { align-self: center; }
 }
 /* Below 860px the grid has no Scope cell row to hold the pill, so it rises
    from the bottom edge, never over the first titles, and clears the Dock and
-   the notice stack there (#112). --pill-over-dock is the Dock's top edge above
-   the layout viewport's bottom; the 3px puts the visible pill 12px above. */
+   the notice stack there (#112), the Dock's by --grid-end-clear; the 3px puts
+   the visible pill 12px above. */
 @media (max-width: 859px) {
-  .new-items-pill { position: fixed; top: auto; bottom: calc(3px + max(var(--notice-stack-top), var(--pill-over-dock, 0px)) - var(--viewport-gap)); }
-  body:has(.video-stage[data-mode="dock"]) { --pill-over-dock: calc(var(--dock-bottom) + var(--dock-h)); }
+  .new-items-pill { position: fixed; top: auto; bottom: calc(3px + max(var(--notice-stack-top), var(--grid-end-clear, 0px)) - var(--viewport-gap)); }
 }
 .grid-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior-y: none; overflow-anchor: none; scrollbar-color: var(--scrollbar-thumb) transparent; contain: strict; }
 .grid-scroll.reader-underlay { transform: translate3d(calc((var(--reader-reveal, 0) - 1) * 20vw), 0, 0); filter: brightness(calc(.9 + var(--reader-reveal, 0) * .1)); transition: transform 220ms cubic-bezier(.2, .75, .2, 1), filter 220ms ease-out; }
@@ -1427,13 +1480,15 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .reader-overflow-menu .chrome-btn:hover { background: var(--surface-raised-hover); color: var(--fg-primary); }
 .reader-overflow-menu .chrome-btn + .chrome-btn { margin-left: 0; }
 .reader-overflow-menu a.chrome-btn:last-child { justify-content: space-between; }
-.reader-scroll { flex: 1; overflow: auto; overscroll-behavior-y: none; touch-action: pan-y; transition: transform 200ms cubic-bezier(.2, .75, .2, 1); }
+.reader-scroll { flex: 1; overflow: auto; overscroll-behavior-y: none; touch-action: pan-y pinch-zoom; transition: transform 200ms cubic-bezier(.2, .75, .2, 1); }
 .reader-scroll:focus { outline: none; }
 .reader-scroll.swiping { transition: none; }
+/* Pinched in, a sideways drag pans the zoomed page rather than swiping (#204). */
+.reader-scroll.zoomed { touch-action: pan-x pan-y pinch-zoom; }
 /* Long words and URLs wrap inside the measure (#117); `break-word` leaves min-content alone, so a wide table still scrolls. */
 .article { width: min(640px, calc(100% - 44px)); margin: 0 auto; padding: 56px 0 64px; overflow-wrap: break-word; }
 .article-kicker { margin-bottom: 14px; color: var(--fg-quaternary); font: 500 var(--type-xs)/1 "IBM Plex Mono", monospace; letter-spacing: 0.07em; }
-.article h1 { margin: 0 0 18px; color: var(--fg-primary); font: 500 44px/1.14 "Instrument Sans", sans-serif; letter-spacing: -0.02em; text-wrap: pretty; }
+.article h1 { margin: 0 0 18px; color: var(--fg-primary); font: 500 2.75rem/1.14 "Instrument Sans", sans-serif; letter-spacing: -0.02em; text-wrap: pretty; }
 .byline { margin: 0 0 34px; color: var(--muted); font-size: var(--type-sm); line-height: 1.5; }
 .article-summary { margin: -12px 0 28px; padding-left: 14px; border-left: 1px solid var(--control-wash-strong); }
 .summary-provenance { margin-bottom: 9px; color: var(--fg-quaternary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; letter-spacing: .06em; text-transform: lowercase; }
@@ -1455,6 +1510,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .lb-openable { cursor: zoom-in; border-radius: 4px; }
 .lb-openable:focus-visible, .lb-overlay button:focus-visible { outline: 2px solid var(--accent-loud); outline-offset: 2px; }
 .lb-hover-pill { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 8px; background: var(--media-pill-bg); color: var(--media-fg-primary); backdrop-filter: blur(12px); font: 500 12px/1 "IBM Plex Mono", monospace; pointer-events: none; opacity: 0; }
+/* Media chrome over a photo: the glyph takes the pill's light ink, not the page's (the Dark Frame Rule, #209). */
+.lb-hover-pill .icon { color: currentColor; }
 @media (hover: hover) { .lb-inline:hover .lb-hover-pill { opacity: 1; } .lb-inline:hover::after { content: ""; position: absolute; inset: 0; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(244, 242, 238, 0.14); pointer-events: none; } }
 .lb-overlay { position: fixed; inset: 0; z-index: 100; overflow: hidden; touch-action: none; user-select: none; color: var(--media-fg-primary); }
 .lb-scrim { position: absolute; inset: 0; background: var(--lb-scrim); transition: opacity 220ms cubic-bezier(.2,.8,.25,1); }
@@ -1463,8 +1520,13 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .lb-frame[data-pending] { background: var(--media-surface); }
 .lb-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .lb-soft { filter: blur(1.6px); }
+/* Shown only once the image decodes: an opaque image hides it (#216). */
+.lb-image[data-decoded], .lb-sharp { background: var(--media-image-backing); }
 .lb-sharp { animation: lb-fade 120ms linear; }
 .lb-overlay[data-zoom] .lb-frame { cursor: grab; }
+/* Zoomed, the image lies behind the bars, so their backing strengthens until
+   their text reaches 4.5:1 over any image, white included (#217). */
+.lb-overlay[data-zoom] { --lb-control: rgba(23, 24, 26, 0.86); }
 .lb-overlay[data-zoom][data-dragging] .lb-frame { cursor: grabbing; }
 .lb-overlay[data-dragging] :is(.lb-frame, .lb-neighbour, .lb-scrim) { transition: none; }
 .lb-overlay[data-rebasing] :is(.lb-frame, .lb-neighbour) { transition: none; }
@@ -1483,11 +1545,15 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .lb-control[aria-disabled="true"] { opacity: .4; }
 .lb-counter, .lb-ratio { display: flex; align-items: center; height: 44px; padding: 0 14px; border-radius: 8px; background: var(--lb-control); backdrop-filter: blur(14px); font: 500 13px/1 "IBM Plex Mono", monospace; letter-spacing: .04em; white-space: nowrap; }
 .lb-ratio { color: var(--media-fg-secondary); }
-.lb-chrome, .lb-nav { transition: opacity 160ms linear; animation: lb-chrome-in 180ms linear; }
-.lb-overlay[data-instant] :is(.lb-chrome, .lb-nav) { animation: none; }
+/* The chrome comes in as the image lands. What a set brings, the counter,
+   Previous and Next and the filmstrip, shares that entrance whenever the set
+   arrives, so the strip shows only in space the image has left (#226). */
+.lb-chrome, .lb-nav { transition: opacity 160ms linear; }
+.lb-chrome, .lb-counter, .lb-nav, .lb-strip { animation: lb-chrome-in 180ms linear; }
+.lb-overlay[data-instant] .lb-chrome, :is(.lb-counter, .lb-nav, .lb-strip)[data-in-place] { animation: none; }
 .lb-overlay[data-closing] :is(.lb-chrome, .lb-zone, .lb-dots, .lb-strip, .lb-minimap, .lb-help) { opacity: 0; pointer-events: none; }
 .lb-caption { position: absolute; bottom: 0; left: 0; right: 0; padding: 24px calc(20px + env(safe-area-inset-right)) 26px calc(20px + env(safe-area-inset-left)); pointer-events: none; }
-.lb-caption p { max-width: 640px; margin: 0 auto; text-align: center; color: #c7ccd3; font: 400 14px/1.55 "Instrument Sans", sans-serif; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-wrap: pretty; animation: lb-fade 120ms linear; }
+.lb-caption p { max-width: 640px; margin: 0 auto; text-align: center; color: #c7ccd3; font: 400 14px/1.55 "Instrument Sans", sans-serif; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-wrap: pretty; animation: lb-fade 120ms linear; }
 .lb-caption p[data-in-place] { animation: none; }
 /* A clamped caption opens in full on a tap or click, up to 40% of the height
    and scrolling past that (#130). */
@@ -1505,6 +1571,14 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .lb-nav { position: absolute; top: 50%; margin-top: -22px; z-index: 1; }
 .lb-zone-prev .lb-nav { left: 20px; }
 .lb-zone-next .lb-nav { right: 20px; }
+/* Peek and Dock Tooltips (#219) open toward the middle: Previous image's from
+   its left edge, and the rest at the right from their right edges, so none
+   leaves the screen or the Dock, which clips. */
+.lb-zone-prev .lb-nav > .tooltip-bubble { left: 0; transform: none; }
+:is(.lb-zone-next .lb-nav, .lb-actions > :last-child, .lb-help header .lb-control, .video-dock-action) > .tooltip-bubble { right: 0; left: auto; transform: none; }
+/* A Peek opened by key focuses Close, whose Tooltip then shows; hovering a
+   neighbour hands the row's one Tooltip to it rather than stacking two. */
+@media (hover: hover) { :is(.lb-actions, .video-dock-strip):has(> .has-tooltip:hover) > .has-tooltip:focus-visible:not(:hover) > .tooltip-bubble { opacity: 0; visibility: hidden; transition-delay: 0s; } }
 .lb-progress { position: absolute; top: 0; left: 0; right: 0; height: 2px; background: rgba(244,242,238,.16); }
 .lb-progress i { display: block; width: 35%; height: 2px; background: #c7ccd3; animation: lb-progress 1.5s ease-in-out infinite alternate; }
 .lb-failure { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #101113; box-shadow: inset 0 0 0 1px rgba(244,242,238,.1); color: #c7ccd3; font: 400 14px/1.5 "Instrument Sans", sans-serif; }
@@ -1513,14 +1587,19 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .lb-minimap { position: absolute; bottom: 16px; right: calc(16px + env(safe-area-inset-right)); width: 132px; height: 99px; border-radius: 4px; background: rgba(6,7,8,.6); box-shadow: inset 0 0 0 1px rgba(244,242,238,.16); transition: opacity 160ms; pointer-events: none; }
 .lb-minimap img { width: 100%; height: 100%; object-fit: fill; opacity: .6; }
 .lb-minimap i { position: absolute; box-shadow: inset 0 0 0 1.5px #f4f2ee; border-radius: 2px; }
-/* The strip sits above a caption, however many lines it shows. */
-.lb-strip { position: absolute; bottom: max(78px, calc(var(--lb-caption-h, 0px) + 30px)); left: calc(14px + env(safe-area-inset-left)); right: calc(14px + env(safe-area-inset-right)); display: flex; gap: 4px; overflow: auto; scrollbar-width: none; }
+/* The strip sits above a caption, however many lines it shows. Its room, for a
+   set still to arrive, is measured where the strip would be and draws nothing. */
+.lb-strip, .lb-strip-room { position: absolute; bottom: max(78px, calc(var(--lb-caption-h, 0px) + 30px)); }
+.lb-strip-room { height: 44px; pointer-events: none; }
+.lb-strip { left: calc(14px + env(safe-area-inset-left)); right: calc(14px + env(safe-area-inset-right)); display: flex; gap: 4px; overflow: auto; scrollbar-width: none; }
 .lb-strip button { width: 44px; height: 44px; flex: none; border: 0; padding: 0; border-radius: 3px; overflow: hidden; background: var(--lb-control); }
 .lb-strip img { width: 100%; height: 100%; object-fit: cover; }
 .lb-strip button[aria-current="true"] { outline: 2px solid #f4f2ee; outline-offset: -2px; }
 .lb-help { position: absolute; color: var(--media-fg-primary); top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100% - 32px)); padding: 20px; border-radius: 8px; background: var(--media-surface-raised); box-shadow: 0 0 0 1px var(--media-line-heavy); font: 13px/1.5 "IBM Plex Mono", monospace; }
-.lb-help header, .lb-help > div { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-.lb-help > div { margin-top: 12px; }
+.lb-help header, .lb-help dl > div { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.lb-help dl { margin: 0; }
+.lb-help dl > div { margin-top: 12px; }
+.lb-help dd { margin: 0; }
 .lb-help kbd { white-space: nowrap; font: inherit; }
 /* Glyphs in the Peek and the Dock take the media tones, not the page's (the
    Dark Frame Rule). :where keeps them as weak as .icon, so .lb-failure's own wins. */
@@ -1554,37 +1633,50 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .lb-dots span[data-current] { background: #f4f2ee; }
 }
 @keyframes lb-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes lb-chrome-in { 0%, 66.67% { opacity: 0; } 100% { opacity: 1; } }
+/* No end: each part lands on its own opacity, as a disabled Previous does.
+   Two thirds of 180ms is PEEK_CHROME_DELAY_MS (ui/peek-motion.ts). */
+@keyframes lb-chrome-in { 0%, 66.67% { opacity: 0; } }
 @keyframes lb-progress { from { transform: translateX(0); } to { transform: translateX(185%); } }
 @media (prefers-reduced-motion: reduce) {
   .lb-frame, .lb-neighbour, .lb-scrim { transition: none; }
-  .lb-chrome, .lb-nav, .lb-sharp { animation: lb-fade 90ms linear; transition: none; }
+  .lb-chrome, .lb-counter, .lb-nav, .lb-strip, .lb-sharp { animation: none; transition: none; }
   .lb-progress i { animation: none; }
 }
 
 
 
-.article-body { color: var(--article-body-fg); font: var(--article-body-weight) 21px/1.66 "Newsreader", Georgia, serif; }
+.article-body { color: var(--article-body-fg); font: var(--article-body-weight) 1.3125rem/1.66 "Newsreader", Georgia, serif; }
 .article-body p { margin: 0 0 26px; text-wrap: pretty; }
-.article-fallback > p { margin: 0 0 26px; color: var(--article-body-fg); font: var(--article-body-weight) 21px/1.66 "Newsreader", Georgia, serif; text-wrap: pretty; }
+.article-fallback > p { margin: 0 0 26px; color: var(--article-body-fg); font: var(--article-body-weight) 1.3125rem/1.66 "Newsreader", Georgia, serif; text-wrap: pretty; }
 .article-body ul, .article-body ol { margin: 0 0 26px; padding-left: 26px; }
 .article-body li { margin-bottom: 8px; }
 .article-body li > p { margin-bottom: 8px; }
-.article-body h1, .article-body h2, .article-body h3, .article-body h4 { margin: 40px 0 16px; color: var(--fg-primary); font: 400 29px/1.25 "Newsreader", Georgia, serif; }
-.article-body blockquote { margin: 0 0 26px; padding: 2px 0 2px 22px; border-left: 2px solid var(--accent); color: var(--fg-primary); font: italic 300 22px/1.58 "Newsreader", Georgia, serif; }
+.article-body h1, .article-body h2, .article-body h3, .article-body h4 { margin: 40px 0 16px; color: var(--fg-primary); font: 400 1.8125rem/1.25 "Newsreader", Georgia, serif; }
+.article-body blockquote { margin: 0 0 26px; padding: 2px 0 2px 22px; border-left: 2px solid var(--accent); color: var(--fg-primary); font: italic 300 1.375rem/1.58 "Newsreader", Georgia, serif; }
 .article-body blockquote p { color: inherit; font: inherit; }
 /* The rule ends with the last line, so its spacing below is the quote's own (#122). */
 .article-body blockquote > :last-child { margin-bottom: 0; }
+/* Past three levels a quote indents no further, so deep nesting can't crush
+   the column: ten levels left 36px at 320px. It keeps its rule, drawn back
+   between the third's rule and the text (#205). */
+.article-body blockquote blockquote blockquote blockquote { margin-left: -12px; padding-left: 10px; }
 .article-body a { color: var(--accent); text-decoration-color: var(--article-link-decoration); text-underline-offset: 3px; }
 .article-body img { max-width: 100%; height: auto; border-radius: 4px; }
 .article-body code { font: 400 var(--type-sm)/1.4 "IBM Plex Mono", monospace; }
 .article-body pre { overflow: auto; padding: 16px; border: 1px solid var(--hairline); border-radius: 6px; background: var(--surface-code); font: 400 var(--type-xs)/1.55 "IBM Plex Mono", monospace; }
 .article-body pre code { font: inherit; }
 .article-body table { width: 100%; display: block; margin: 0 0 26px; overflow-x: auto; border-collapse: collapse; color: var(--article-body-fg); }
-.article-body th, .article-body td { padding: 8px; border: 1px solid var(--line-strong); font-size: var(--type-md); text-align: left; }
+.article-body th, .article-body td { padding: 8px; border: 1px solid var(--line-strong); font-size: var(--type-md); }
+/* Ingest strips `dir`, so each body block takes its direction from its own
+   text and aligns to its start: a mixed Arabic paragraph runs right to left
+   in an English article, and stored bodies need no backfill (#205). */
+.article-body :is(p, li, h1, h2, h3, h4, h5, h6, blockquote, th, td, figcaption, dt, dd) { unicode-bidi: plaintext; text-align: start; }
 /* Emphasis is 200 over the Reading weight, inside the Three Faces Rule's 300–600 (#122). */
 .article-body :is(strong, b, th) { font-weight: calc(var(--article-body-weight) + 200); }
 .article-body figure { margin: 0 0 26px; }
+/* A Lead Image or body image that failed to load collapses, with a figure it
+   leaves empty, rather than showing a blank box (#207). */
+.article-lead[data-load-failed], .article-body img[data-load-failed], .lb-lead-host:has(> img[data-load-failed]), .article-body figure:has(img[data-load-failed]):not(:has(img:not([data-load-failed]))) { display: none; }
 .article-body figcaption { margin-top: 8px; color: var(--fg-quaternary); font: 400 var(--type-xs)/1.5 "Instrument Sans", sans-serif; }
 .article-body .media-card { margin: 30px 0; display: block; overflow: hidden; border: 1px solid var(--line-medium); border-radius: var(--media-radius); background: var(--surface); box-shadow: var(--shadow-raised); color: inherit; text-decoration: none; }
 .article-body .media-card:hover { border-color: var(--line-heavy); }
@@ -1658,7 +1750,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .finish-undo-toast:hover .finish-undo-toast__progress, .finish-undo-toast:focus-within .finish-undo-toast__progress { animation-play-state: paused; }
 @keyframes finish-undo-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
-.modal-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: calc(20px + var(--safe-top)) 20px 20px; background: var(--modal-scrim); backdrop-filter: blur(4px); }
+.modal-backdrop { position: fixed; inset: 0; z-index: 160; display: grid; place-items: center; padding: calc(20px + var(--safe-top)) 20px 20px; background: var(--modal-scrim); backdrop-filter: blur(4px); }
 .keys-card { max-height: calc(100dvh + var(--viewport-gap) - 40px - var(--safe-top)); overflow: auto; width: min(860px, 100%); padding: 24px 26px 26px; border: 1px solid var(--control-wash-strong); border-radius: 8px; background: var(--raised); box-shadow: var(--shadow-keys); }
 .keys-card header { margin-bottom: 18px; display: flex; align-items: baseline; justify-content: space-between; }
 .keys-card h2 { margin: 0; color: var(--fg-primary); font: 400 var(--type-xl)/1 "Newsreader", Georgia, serif; }
@@ -1773,8 +1865,16 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .app-header .header-filter-summary > :not(:first-child) { margin-left: 8px; }
   .header-filter-summary__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .app-header > .grid-tag-filter:not(.is-open) + .header-spacer { min-width: 6px; }
-  .search-open .header-filter-summary { display: none; }
-  .search-open .search-slot.open { min-width: 0; flex: 0 1 auto; }
+  /* The fit reads the summary and the Archive control with their words
+     whole, to take the words off, and counts the tools from their first
+     child: their auto margin is only the words' room (#196). */
+  .app-shell .app-header[data-fit~="measure"] .header-tools { width: max-content; max-width: none; margin-left: 0; flex: none; }
+  /* An open Search takes the row after the brand, as below 431px: the Scope
+     chip, the summary or Archive control, and the icons hide until it closes,
+     and the fit holds what it found for the closed row (#196). */
+  .search-open .app-header:not(.app-header--reader) :is(.grid-tag-filter, .header-spacer, .header-tools > :not(.search-slot), .header-tools-divider, .grid-overflow-trigger), .search-open .app-header:not(.app-header--reader) > .tooltip-wrap:not(:first-child) { display: none; }
+  .search-open .app-header:not(.app-header--reader) .header-tools { margin-left: var(--brand-to-next); flex: 1; }
+  .search-open .app-header .header-tools > .search-slot.open { min-width: 0; margin-left: 0; flex: 1; width: 100%; }
   .search-open .search-field { width: 100%; }
 }
 
@@ -1798,6 +1898,12 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .app-header .archive-chip__close { z-index: 1; width: 22px; }
   .app-header .archive-chip__close::after { inset: -6px 0 -6px -22px; }
   .app-header .header-tools > .archive-chip + .search-slot { margin-left: calc(var(--control-h-touch) - var(--control-h) - var(--group-gap-icon)); }
+  /* Search's 44px button clears the filter summary the same way, and the
+     header's 44px icons reach up and down but not over a neighbour, so the
+     summary's whole box stays its own 44px target and Search keeps its 44px
+     beside More (#194). */
+  .app-header .header-tools > .header-filter-summary + .search-slot { margin-left: calc(var(--control-h-touch) - var(--control-h) - var(--group-gap-icon)); }
+  .app-header:not(.app-header--reader) .header-icon-button::after { inset: -6px 0; }
 }
 
 @media (max-width: 723px) {
@@ -1875,6 +1981,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .reader-bottom-actions.collapsed { height: calc(28px + var(--reader-bottom-pad)); }
   .reader-bottom-actions.collapsed .reader-bottom-actions__row { height: 28px; opacity: .35; }
   .reader-bottom-actions.collapsed .reader-toolbar-action .icon { width: 18px; height: 18px; }
+  /* A key collapses and expands it in place (Reader.tsx, input-modality.ts, #206). */
+  .reader-bottom-actions[data-instant], .reader-bottom-actions[data-instant] .reader-bottom-actions__row { transition: none; }
   .reader-action-sheet { border: .5px solid var(--border-hairline); border-bottom: 0; border-radius: 7px 7px 0 0; background: color-mix(in srgb, var(--surface-page) 92%, transparent); box-shadow: none; -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
 }
 
@@ -1901,9 +2009,13 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .search-field { height: var(--control-h-touch); }
   .search-field > button { width: var(--control-h-touch); height: var(--control-h-touch); }
   .archive-toggle, .theme-toggle, .settings-trigger, .header-tools-divider { display: none; }
+  /* Their Tooltips' wraps go with them, so no gap is spent on an empty wrap:
+     the room pays for Search clearing the filter summary (#194). */
+  .app-header .tooltip-wrap:has(> :is(.archive-toggle, .theme-toggle, .settings-trigger)) { display: none; }
   .tooltip-bubble { display: none !important; }
   .search-open .app-header > .tooltip-wrap, .search-open .header-display-controls, .search-open .header-spacer, .search-open .grid-tag-filter, .search-open .header-filter-summary, .search-open .archive-toggle, .search-open .settings-trigger, .search-open .header-tools-divider, .search-open .grid-overflow-trigger { display: none; }
   .search-open .header-tools { width: 100%; flex: 1; }
+  .search-open .app-header:not(.app-header--reader) .header-tools { margin-left: 0; }
   .search-open .search-slot.open { width: 100%; flex: 1; }
   .search-open .search-field { width: 100%; }
   .tag-filter-open .app-header > .tooltip-wrap, .tag-filter-open .header-display-controls, .tag-filter-open .header-spacer, .tag-filter-open .search-slot, .tag-filter-open .header-filter-summary, .tag-filter-open .archive-toggle, .tag-filter-open .settings-trigger, .tag-filter-open .header-tools-divider, .tag-filter-open .grid-overflow-trigger { display: none; }
@@ -1934,6 +2046,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
     --type-cell-m: 0.9375rem;
     --type-cell-s: 0.9375rem;
     --type-cell-headline: 0.875rem;
+    /* --type-md on the phone scale, in px, as above. */
+    --wordmark-size: 18px;
   }
   .search-results { padding: 0 14px 34px; }
   .search-cell-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1997,18 +2111,20 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 :where(.mobile-refined-grid) .cell-meta > span { font-size: var(--type-xs); }
 :where(.mobile-refined-grid) .cell-age { display: block; }
 @media (max-width: 723px) {
-  .article { width: 100%; padding: 22px 22px 64px; }
+  /* The 640px measure holds here too: its lines, inside the 22px sides, stay
+     640px wide up to the 724px edge (#205). */
+  .article { width: min(calc(640px + 44px), 100%); padding: 22px 22px 64px; }
   .article-kicker { display: none; }
-  .article h1 { margin-bottom: 12px; font-size: 30px; line-height: 1.2; }
+  .article h1 { margin-bottom: 12px; font-size: 1.875rem; line-height: 1.2; }
   .byline { margin-bottom: 18px; color: var(--fg-tertiary); font-size: var(--type-sm); }
   .article-summary { margin-top: 0; }
   .article-summary > p { color: var(--fg-tertiary); font: 400 var(--type-sm)/1.55 "Instrument Sans", sans-serif; }
   .lb-lead-host { width: 100%; }
   .article-lead { width: 100%; height: auto; max-height: none; margin-bottom: 20px; }
-  .article-body { font-size: 19px; line-height: 1.66; }
+  .article-body { font-size: 1.1875rem; line-height: 1.66; }
   .article-body p, .article-body table, .article-fallback > p { margin-bottom: 18px; }
-  .article-fallback > p { font-size: 19px; line-height: 1.66; }
-  .article-body blockquote { font-size: 20px; }
+  .article-fallback > p { font-size: 1.1875rem; line-height: 1.66; }
+  .article-body blockquote { font-size: 1.25rem; }
   /* The article ends on its hairline, then Next or the end of the grid (#120). */
   .article-next { margin-top: 40px; flex-direction: column; align-items: flex-start; gap: 10px; }
   .article-next button { min-height: var(--touch-min); padding: 0; }
@@ -2140,6 +2256,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .feed-drawer-layer[data-leaving], .add-feed-layer[data-leaving] { pointer-events: none; }
 /* The drawer takes focus on its heading as it opens; the heading draws no ring. */
 .feed-drawer h2:focus { outline: none; }
+.feeds-view:focus { outline: none; }
 .drawer-close { position: absolute; top: calc(15px + var(--safe-top)); right: 15px; width: 30px; height: 30px; display: grid; place-items: center; background: transparent; color: var(--fg-quaternary); }
 .feed-drawer > header { padding: 2px 34px 20px 0; display: flex; gap: 12px; border-bottom: 1px solid var(--line); }
 .feed-drawer > header .feed-icon { width: 24px; height: 24px; }
@@ -2272,8 +2389,13 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .add-feed-dialog footer button:disabled { opacity: var(--disabled-opacity-muted); }
 
 .grid-tag-filter { position: relative; flex: none; }
+/* The Scope chip sits on no text line, so at large text the line's height
+   never pushes it off the header's centre, out of the header (#198). */
+.grid-tag-filter:not(.is-open) { display: flex; align-items: center; }
 .tag-chip-hash { color: var(--fg-tertiary); font: var(--chrome-font); }
-.tag-chip-name { max-width: 14ch; overflow: hidden; color: var(--fg-primary); font: var(--chrome-font); white-space: nowrap; text-overflow: ellipsis; }
+/* From 431px the header's fit sets the name's width (#192, #196); below, the
+   name stops at 14 characters. */
+.tag-chip-name { max-width: var(--scope-name-w, 14ch); overflow: hidden; color: var(--fg-primary); font: var(--chrome-font); white-space: nowrap; text-overflow: ellipsis; }
 .tag-chip-close .icon { color: currentColor; }
 .active-tag-chip :is(.tag-chip-hash, .tag-chip-name), .active-tag-chip:hover .icon { color: currentColor; }
 .header-filter-summary { position: relative; padding: 0 8px; gap: 8px; background: transparent; box-shadow: none; color: var(--chrome-fg-primary); }
@@ -2281,6 +2403,10 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .app-header .header-filter-summary:hover { background: var(--surface-chrome-hover); color: var(--chrome-fg-primary); }
 .header-filter-summary .icon { color: var(--header-chip-bg); }
 .header-filter-summary .scope-count { margin-left: 0; color: var(--header-summary-muted); }
+/* A departure the user chose is hidden while the words yield: a Marker Lime
+   dot on the icon's top right says the Filter isn't at the launch defaults
+   (#194). It sits out of the flow, so it never moves the words it reports on. */
+.app-header .header-filter-summary > .header-filter-summary__mark { position: absolute; top: calc(50% - 10px); left: 18px; width: 7px; height: 7px; margin: 0; border-radius: 50%; background: var(--accent-loud); box-shadow: 0 0 0 2px var(--surface-chrome); pointer-events: none; }
 /* The header's bone chips: the Scope chip, the one bone object in the live grid's
    header (DESIGN.md), split into a body that opens the picker and a × that shows all
    feeds (#107); and the Archive control, drawn like it, a mono name and a × that
@@ -2302,6 +2428,8 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .grid-tag-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; width: 284px; max-height: 320px; padding: 5px; overflow: auto; border: 1px solid var(--border-control); border-radius: var(--control-radius); background: var(--surface-raised); box-shadow: var(--shadow-popover); }
 .grid-tag-menu button { width: 100%; height: 32px; padding: 0 8px; display: flex; align-items: center; justify-content: space-between; border-radius: 4px; background: transparent; color: var(--fg-tertiary); font: var(--chrome-font-regular); }
 .grid-tag-menu button.highlighted { background: var(--menu-item-hover); color: var(--fg-primary); }
+/* The current Scope's check, the filter sheet's mark for its choice (#193). */
+.grid-tag-menu button[aria-selected="true"] > .icon { flex: none; color: var(--accent); }
 .grid-tag-menu small { color: var(--fg-quaternary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; }
 .grid-tag-menu .no-tag { height: 32px; padding: 0 8px; display: flex; align-items: center; color: var(--fg-quaternary); font: var(--chrome-font-regular); }
 .grid-scope-heading { height: 24px; padding: 0 8px; display: flex; align-items: center; color: var(--fg-quaternary); font: 500 var(--type-chip)/1 "IBM Plex Mono", monospace; letter-spacing: .07em; text-transform: uppercase; }
@@ -2330,6 +2458,14 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
   .app-header .header-tools > .grid-tag-filter + .search-slot { margin-left: calc(3 * var(--touch-reach) - var(--group-gap-icon)); }
   .app-header .tooltip-wrap:has(> .theme-toggle) + .tooltip-wrap { margin-left: var(--touch-reach); }
   .app-header .header-tools-divider { margin: 0 calc(var(--touch-reach) - 1px) 0 var(--touch-reach); }
+  /* More, when the fit shows it, ends the icon run: Feeds & settings keeps its
+     outward reach up to it, and More reaches outward in its place (#192). */
+  .app-header:is([data-fit~="more"], [data-fit~="measure"]) .tooltip-wrap + .grid-overflow-trigger { margin-left: calc(2 * var(--touch-reach)); }
+  /* With Feeds & settings and the divider gone, More follows Search, which
+     reaches only inward, and reaches outward itself, so a reach between them
+     keeps their targets apart (#196). */
+  .app-header[data-fit~="settings"] .tooltip-wrap + .grid-overflow-trigger { margin-left: var(--touch-reach); }
+  .app-header .grid-overflow-trigger::after { right: calc(-2 * var(--touch-reach)); left: 0; }
   .header-segments > .chrome-btn, .header-segments > .tooltip-wrap > .chrome-btn, .active-tag-chip .tag-chip-body { position: relative; }
   .segmented__item::after, .header-segments > .chrome-btn::after, .header-segments > .tooltip-wrap > .chrome-btn::after { content: ""; position: absolute; inset: calc(0px - var(--touch-reach)) 0; }
   /* The Scope chip is 30px on desktop and 32px below 860px: percentages reach 44px from either. */
@@ -2339,6 +2475,16 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
      Search after it keeps its 14px outward reach clear of it (#104). */
   .archive-chip__close::after { inset: calc((100% - var(--touch-min)) / 2) 0 calc((100% - var(--touch-min)) / 2) calc(100% - var(--touch-min)); }
   .app-header .header-tools > .archive-chip + .search-slot { margin-left: calc(2 * var(--touch-reach) - var(--group-gap-icon)); }
+}
+@media (pointer: coarse) {
+  /* A press under touch steps the control's background once, the grid
+     cells' 80ms after the finger lands (`data-pressed`, touch-press.ts), and
+     never scales it (#197). A segment's fill is its ::before, the Scope and
+     Archive chips' parts step their bone toward Marker Ink. */
+  .app-header [data-pressed]:not(.segmented__item) { background: var(--surface-chrome-hover); transform: none; }
+  .app-header .segmented__item[data-pressed]::before { background: var(--surface-chrome-hover); }
+  .app-header .segmented__item[aria-checked="true"][data-pressed]::before { background: var(--primary-button-active); }
+  .app-header :is(.active-tag-chip, .archive-chip) [data-pressed] { background: var(--header-chip-pressed-bg); }
 }
 
 /* The desktop reader header under a finger (#120): each control keeps its drawn
@@ -3114,6 +3260,7 @@ body:has(.notice-stack[data-instant]) .video-stage[data-mode="dock"] { transitio
 .grid-top-slot > .error-banner { margin: 0 12px 8px; border-radius: 7px; }
 .tag-strip { position: absolute; top: calc(var(--header-h) + var(--safe-top)); right: 0; left: 0; z-index: 25; height: var(--tag-strip-h); background: var(--bg); transition: transform 160ms ease-out, visibility 160ms; }
 .tag-strip--collapsed { transform: translateY(-100%); visibility: hidden; pointer-events: none; }
+.tag-strip[data-instant] { transition: none; }
 .tag-strip__scroller { height: 100%; padding: 0 12px; display: flex; align-items: center; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
 .tag-strip__scroller::-webkit-scrollbar { display: none; }
 .tag-strip__chip { position: relative; height: var(--tag-strip-chip-h); padding: 0 11px; display: inline-flex; align-items: center; gap: 7px; flex: none; border: 1px solid var(--border-control); border-radius: var(--control-radius); background: var(--surface-raised); color: var(--fg-primary); font: var(--chrome-font); white-space: nowrap; }
@@ -3153,6 +3300,8 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 .video-player-host, .video-player-host iframe { display: block; width: 100%; height: 100%; border: 0; }
 .video-failure { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: #fff; font: 400 13px/1.5 "IBM Plex Mono", monospace; }
 .video-failure a { display: inline-flex; align-items: center; gap: 8px; color: inherit; }
+/* A touch reaches the link across a 44px band, in the Dock too (#218). */
+@media (pointer: coarse) { .video-failure a { min-height: 44px; } }
 .article-body .reader-video { margin: 30px 0; }
 .article-body .video-media-band > img { height: 100%; border-radius: 0; }
 
@@ -3167,7 +3316,8 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 /* Peeked, the 16:9 frame and the strip above it fit the viewport together. */
 .video-stage[data-mode="peek"] { --peek-w: min(100vw, calc((100dvh - var(--dock-strip-h)) * 16 / 9)); z-index: 101; inset: 0; width: var(--peek-w); height: calc(var(--peek-w) * 9 / 16 + var(--dock-strip-h)); margin: auto; }
 .video-stage[data-mode="dock"] {
-  right: max(var(--dock-gap), env(safe-area-inset-right));
+  /* Its right edge adds the gap to the inset, as its bottom does (#221). */
+  right: calc(var(--dock-gap) + env(safe-area-inset-right));
   bottom: calc(var(--dock-bottom) - var(--viewport-gap));
   width: var(--dock-w);
   overflow: hidden;
@@ -3175,7 +3325,7 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
   border-radius: 10px;
   background: var(--media-surface-raised);
   box-shadow: var(--shadow-toast);
-  transition: bottom 200ms cubic-bezier(.32, .72, 0, 1), filter 160ms ease-out;
+  transition: bottom var(--dock-lift-duration, 200ms) cubic-bezier(.32, .72, 0, 1), filter 160ms ease-out;
 }
 .video-stage.is-covered { filter: brightness(.45); }
 /* The video Peek's scrim fades in with its Peek and out under the stage as it
@@ -3184,6 +3334,8 @@ a.video-provider-strip { color: inherit; text-decoration: none; }
 .video-scrim { position: fixed; inset: 0; z-index: 64; background: var(--lb-scrim); opacity: 0; pointer-events: none; transition: opacity 180ms cubic-bezier(.2,.8,.25,1); }
 .video-peek > .video-scrim { z-index: auto; opacity: 1; pointer-events: auto; }
 @starting-style { .video-peek > .video-scrim { opacity: 0; } }
+/* The video Peek's `?` card is the image Peek's, drawn over the stage (#219). */
+.video-peek > .lb-help { z-index: 102; }
 .video-layer[data-instant] > .video-scrim { transition: none; }
 .video-dock-strip { height: var(--dock-strip-h); padding-left: 10px; display: flex; align-items: center; gap: 2px; color: var(--media-fg-secondary); font: var(--chrome-font); }
 /* The title is content, not bookkeeping, so it takes the title face (#133). */

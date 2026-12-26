@@ -37,6 +37,7 @@ const keydownElsewhere: Record<string, string> = {
     "binds no Enter or Space: undo, /, Escape, go sequences and appBindings",
   "ui/HeaderSheet.tsx": "Escape and Tab only",
   "ui/ItemSheet.tsx": "Escape and Tab only",
+  "ui/MoreMenu.tsx": "Escape, Tab, the arrows, Home and End only",
   "ui/TagFilter.tsx":
     "# and Escape only; Enter belongs to the Tag field's own handler",
   "ui/Feeds.tsx": "Escape only",

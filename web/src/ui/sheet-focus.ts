@@ -1,11 +1,13 @@
+import { keyOwnership } from "./overlay-history";
+
 /** What Tab stops at inside a sheet, Overlay or dialog: its enabled buttons
  * and form fields, such as the Feeds drawer's Name and the keymap's checkbox,
- * and its links, such as an external Item's Open and a Reddit Item's
- * discussion, that render; a Similar cell's action row, hidden under touch,
- * holds none. */
+ * its links, such as an external Item's Open and a Reddit Item's discussion,
+ * and anything else made a stop, such as an image that opens the Peek, that
+ * render; a Similar cell's action row, hidden under touch, holds none. */
 const tabStops = ["button", "input", "select", "textarea"]
   .map((control) => `${control}:not(:disabled)`)
-  .concat("a[href]")
+  .concat("a[href]", '[tabindex]:not([tabindex="-1"])')
   .join(", ");
 
 /** Keeps Tab inside an open sheet: Tab from its last stop wraps to its first,
@@ -31,3 +33,8 @@ export function keepTabInside(
     first?.focus();
   }
 }
+
+/** Whether keyboard help lies over every sheet, so a sheet's own keys, its
+ * Escape and its Tab, wait until help closes (#208). */
+export const underKeyboardHelp = () =>
+  keyOwnership().overlays.at(-1) === "keyboard-help";

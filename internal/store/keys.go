@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path"
 	"strings"
+	"time"
 )
 
 func BodyKey(userID, itemID string) string {
@@ -33,6 +34,13 @@ func FaviconKey(feedID string) string {
 
 func ArchiveBodyKey(userID, itemID string) string {
 	return fmt.Sprintf("archive/%s/%s/body.html", userID, itemID)
+}
+
+// VerdictKey keys an Item's record in the Verdict log (ADR 0011). It ends in
+// .json because the site answers a path without a file extension with the app's
+// page, which would hide whether the record can be reached.
+func VerdictKey(userID, itemID string, arrived time.Time) string {
+	return fmt.Sprintf("verdicts/%s/%s/%s.json", userID, arrived.UTC().Format(time.DateOnly), itemID)
 }
 
 func ArchiveMediaKey(userID, itemID string) string {
