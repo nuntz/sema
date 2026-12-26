@@ -120,8 +120,15 @@ func TestFeedCountsReloadTheLiveItemIndexEveryTenMinutes(t *testing.T) {
 			t.Errorf("%s call LiveIndex = %q, want %q", call.name, got, call.want)
 		}
 	}
-	if first, repeat := units(t, first, "ReadUnits"), units(t, repeat, "ReadUnits"); repeat >= first {
-		t.Errorf("repeat call ReadUnits = %v, want fewer than the first call's %v", repeat, first)
+	// The due call finds the Read marker and Feed copies fresh, as the repeat
+	// does, so only the index costs it more. The first call loads those too.
+	for _, reload := range []struct {
+		name  string
+		event map[string]string
+	}{{"first", first}, {"due", due}} {
+		if reloaded, repeat := units(t, reload.event, "ReadUnits"), units(t, repeat, "ReadUnits"); repeat >= reloaded {
+			t.Errorf("repeat call ReadUnits = %v, want fewer than the %s call's %v", repeat, reload.name, reloaded)
+		}
 	}
 }
 

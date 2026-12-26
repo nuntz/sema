@@ -31,12 +31,12 @@ const (
 //   - User writes always show: Read state comes from the Read snapshot and
 //     Feeds from the Feed snapshot, never from the index, and Expiry is
 //     checked against the Snapshot's clock on every use.
-//   - Unread is never wrong: every new Item is unread, so the top-up adds it
-//     at once, and an unread Item is never missing.
+//   - Unread is never wrong, apart from the lag of an eventually consistent
+//     read: every new Item is unread, so the top-up adds it at once.
 //   - All can miss an Item that was ingested and then Read on another
 //     instance before this instance saw it, for at most liveTTL.
 //   - An Item row that identity reconciliation deletes can linger for at
-//     most liveTTL.
+//     most liveTTL, so until then its Item can count in that row's Window.
 //
 // Live Item rows leave only by Expiry and identity reconciliation: Keep
 // leaves the live row in place, and removing a Feed deletes only the Feed
@@ -49,18 +49,20 @@ type liveIndex struct {
 	ids map[string]bool
 }
 
-// indexed returns index with rows added, skipping rows of Items index
-// already holds and rows with no Feed. index is nil on a reload.
-func indexed(index *liveIndex, rows []domain.LiveItemEntry) *liveIndex {
-	next := &liveIndex{ids: map[string]bool{}}
-	if index != nil {
-		next.rows, next.ids = slices.Clone(index.rows), maps.Clone(index.ids)
-	}
+// withRows returns index with rows added, skipping rows of Items index
+// already holds and rows with no Feed, or index itself when that leaves none.
+func (index *liveIndex) withRows(rows []domain.LiveItemEntry) *liveIndex {
+	var arrived []domain.LiveItemEntry
 	for _, row := range rows {
-		if row.FeedID == "" || (index != nil && index.ids[row.ItemID]) {
-			continue
+		if row.FeedID != "" && !index.ids[row.ItemID] {
+			arrived = append(arrived, row)
 		}
-		next.rows = append(next.rows, row)
+	}
+	if len(arrived) == 0 {
+		return index
+	}
+	next := &liveIndex{rows: slices.Concat(index.rows, arrived), ids: maps.Clone(index.ids)}
+	for _, row := range arrived {
 		next.ids[row.ItemID] = true
 	}
 	return next
@@ -68,8 +70,8 @@ func indexed(index *liveIndex, rows []domain.LiveItemEntry) *liveIndex {
 
 // LiveItems returns the user's live Item rows that have not Expired by the
 // Snapshot's clock and come from a Feed in the request's Feed snapshot. An
-// Item has two rows until identity reconciliation deletes one, so callers
-// count each Item ID once. They load once per request from the instance's
+// Item can have a second row that identity reconciliation has not deleted yet,
+// so callers count each Item ID once. They load once per request from the instance's
 // live Item index; see liveIndex for how stale they can be. The load takes
 // feedMu while holding liveMu. The list is shared: callers must not change
 // it.
@@ -79,7 +81,7 @@ func (s *Snapshot) LiveItems(ctx context.Context) ([]domain.LiveItemEntry, error
 	if s.live != nil {
 		return s.live, nil
 	}
-	index, err := s.liveIndex(ctx)
+	index, err := s.loadLiveIndex(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -102,53 +104,44 @@ func (s *Snapshot) LiveItems(ctx context.Context) ([]domain.LiveItemEntry, error
 	return live, nil
 }
 
-// liveIndex returns the instance's index for the user, reloaded in full when
-// it has none or its copy is liveTTL old, and topped up from the unread index
-// otherwise. A full reload already holds every unread row, so it skips the
-// top-up. The caller holds liveMu.
-func (s *Snapshot) liveIndex(ctx context.Context) (*liveIndex, error) {
+// loadLiveIndex returns the instance's index for the user, reloaded in full
+// when it has none or its copy is liveTTL old, and topped up from the unread
+// index otherwise. A full reload already reads every unread row, so it skips
+// the top-up. The caller holds liveMu.
+func (s *Snapshot) loadLiveIndex(ctx context.Context) (*liveIndex, error) {
 	cache := s.cache
-	var cached bool
+	reloaded := false
 	index, err := cache.live.load(s.userID, struct{}{}, cache.now(), func(outcome string) {
-		cached = outcome == outcomeHit
-		if cached {
-			s.record("LiveIndex", liveTopUp)
-		} else {
+		reloaded = outcome != outcomeHit
+		if reloaded {
 			s.record("LiveIndex", liveReload)
+		} else {
+			s.record("LiveIndex", liveTopUp)
 		}
 	}, func() (*liveIndex, error) {
 		rows, err := cache.store.LiveItemIndex(ctx, s.userID)
 		if err != nil {
 			return nil, err
 		}
-		return indexed(nil, rows), nil
+		return (&liveIndex{ids: map[string]bool{}}).withRows(rows), nil
 	})
-	if err != nil || !cached {
+	if err != nil || reloaded {
 		return index, err
 	}
 	unread, err := cache.store.UnreadItemIndex(ctx, s.userID)
 	if err != nil {
 		return nil, err
 	}
-	var arrived []domain.LiveItemEntry
-	for _, row := range unread {
-		if !index.ids[row.ItemID] {
-			arrived = append(arrived, row)
-		}
-	}
-	if len(arrived) == 0 {
+	toppedUp := index.withRows(unread)
+	if toppedUp == index {
 		return index, nil
 	}
-	toppedUp := indexed(index, arrived)
-	// Keep the copy's load time, so the top-up never puts off its reload. A
-	// copy another request replaced meanwhile gets the arrivals too.
-	cache.live.update(s.userID, func(cached entry[struct{}, *liveIndex]) (entry[struct{}, *liveIndex], bool) {
-		if cached.value == index {
-			cached.value = toppedUp
-		} else {
-			cached.value = indexed(cached.value, arrived)
-		}
-		return cached, true
+	// Keep the copy's load time, so the top-up never puts off its reload, and
+	// add to whatever copy is there now, so concurrent top-ups keep each
+	// other's arrivals.
+	cache.live.update(s.userID, func(current entry[struct{}, *liveIndex]) (entry[struct{}, *liveIndex], bool) {
+		current.value = current.value.withRows(unread)
+		return current, true
 	})
 	return toppedUp, nil
 }

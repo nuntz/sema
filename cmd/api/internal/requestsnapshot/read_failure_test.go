@@ -32,6 +32,12 @@ type scriptedStore struct {
 	feedbackVersion int64
 	// feedbackWriteErr is what SetHeart and SetSignal return.
 	feedbackWriteErr error
+
+	live, unread       []domain.LiveItemEntry
+	liveErr, unreadErr error
+	// duringTopUp, when set, runs once inside the next UnreadItemIndex, after
+	// it has read what it returns.
+	duringTopUp func()
 }
 
 func (s *scriptedStore) ReadVersion(context.Context, string) (int64, error) {
@@ -51,14 +57,6 @@ func (s *scriptedStore) LoadReadMarkers(context.Context, string) (map[string]boo
 		copied[id] = read
 	}
 	return copied, nil
-}
-
-func (*scriptedStore) LiveItemIndex(context.Context, string) ([]domain.LiveItemEntry, error) {
-	return nil, nil
-}
-
-func (*scriptedStore) UnreadItemIndex(context.Context, string) ([]domain.LiveItemEntry, error) {
-	return nil, nil
 }
 
 func (s *scriptedStore) SetRead(context.Context, string, []string, bool) (int64, error) {

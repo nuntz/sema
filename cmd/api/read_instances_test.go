@@ -67,18 +67,9 @@ func mustOK(t *testing.T, s *server, method, path string, query map[string]strin
 // unreadCounts returns each Feed's unread count, which the Tag chips sum.
 func unreadCounts(t *testing.T, s *server) map[string]int {
 	t.Helper()
-	got, _ := handleSignedIn(t, s, http.MethodGet, "/api/feeds/counts", nil)
-	var body struct {
-		Feeds map[string]domain.FeedItemCount `json:"feeds"`
-	}
-	if got.StatusCode != http.StatusOK {
-		t.Fatalf("counts = %d: %s", got.StatusCode, got.Body)
-	}
-	if err := json.Unmarshal([]byte(got.Body), &body); err != nil {
-		t.Fatal(err)
-	}
-	counts := make(map[string]int, len(body.Feeds))
-	for feedID, count := range body.Feeds {
+	feeds, _ := feedCounts(t, s, nil)
+	counts := make(map[string]int, len(feeds))
+	for feedID, count := range feeds {
 		counts[feedID] = count.Unread
 	}
 	return counts

@@ -768,12 +768,14 @@ func (s *Store) LiveItemIndex(ctx context.Context, userID string) ([]domain.Live
 // UnreadItemIndex returns an entry for every live Item row in the user's
 // sparse unread index, which every new Item joins on ingest. Unread rows are
 // a subset of live rows, so it never costs more than LiveItemIndex. The index
-// is eventually consistent, and a row it has not dropped yet may be Read.
+// is eventually consistent: a row it has not dropped yet may be Read, and a
+// new one can be briefly missing.
 func (s *Store) UnreadItemIndex(ctx context.Context, userID string) ([]domain.LiveItemEntry, error) {
 	return s.liveItemEntries(ctx, &dynamodb.QueryInput{
 		IndexName:              aws.String("unread-by-score"),
 		KeyConditionExpression: aws.String("unread_pk = :pk"),
-		// Kept copies share unread_pk's PK but not the I# prefix.
+		// Only live rows carry unread_pk; the prefix guards against any other
+		// row that gains one.
 		FilterExpression: aws.String("#ttl > :now AND begins_with(SK, :prefix)"),
 	}, userID)
 }
