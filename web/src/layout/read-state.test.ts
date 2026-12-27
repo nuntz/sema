@@ -213,6 +213,34 @@ describe("read state", () => {
     ).toEqual([]);
   });
 
+  it("passes a Story's row only once its shelf is passed", () => {
+    const headlines = Array.from({ length: 20 }, (_, i) => make(i + 1));
+    const story: Story = {
+      story_id: "big",
+      source_count: 21,
+      order_key: 1,
+      size: "L",
+      items: [{ ...make(0), size: "L" }, ...headlines],
+    };
+    const [row] = justify([{ kind: "story", story }], 1408, false, {
+      expandedStoryIDs: new Set(["big"]),
+    });
+    const passed = (scrollTop: number) =>
+      scrollReadCandidates(
+        "unread",
+        [row],
+        scrollTop,
+        500,
+        5_000,
+        true,
+        new Set(),
+        new Set(),
+      ).length;
+    // Past the cells, with the shelf still on screen.
+    expect(passed((row.shelf?.top ?? 0) + 20)).toBe(0);
+    expect(passed(row.height + 1)).toBe(21);
+  });
+
   it("keeps scroll-past candidates unchanged in the unread view", () => {
     const rows = justify(
       Array.from({ length: 18 }, (_, i) => make(i)),

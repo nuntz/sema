@@ -1565,7 +1565,6 @@ test("dark story read visuals follow the grid's All and Unread contexts", async 
   const storyCell = page.locator('[data-story-id="read-story"]');
   const leadTitle = storyCell.locator(".story-lead h2");
   const headlines = storyCell.locator(".story-headline");
-  await storyCell.getByRole("button", { name: /\+\d+ more/ }).click();
   await expect(headlines).toHaveCount(2);
   await expect(storyCell).not.toHaveClass(/\bread\b/);
   await expect(leadTitle).not.toHaveClass(/\bread\b/);
@@ -2076,7 +2075,8 @@ test("desktop story titles and summaries fit their cards after resizing and expa
 
   const expandable = page.locator('[data-story-id="sizing-story-4"]');
   await expandable.getByRole("button", { name: /more$/ }).click();
-  await expect(expandable.locator(".story-headline")).toHaveCount(5);
+  await expect(page.locator(".shelf-panel .story-headline")).toHaveCount(4);
+  await expect(expandable.locator(".story-headline")).toHaveCount(1);
   await expect.poll(clipping).toEqual([]);
 });
 
@@ -3165,9 +3165,9 @@ test("desktop Story Leads keep master's image floor and Headline counts", async 
   );
   await stubFrontPage(page, stories, singles, []);
   // Measured on master, before #48 put the Lead's copy over its image: the
-  // Headlines each collapsed Story shows, and every Story's expanded.
-  const masterCollapsed = [1, 1, 1, 1];
-  const masterExpanded = [1, 2, 3, 5];
+  // Headlines each Story's cell shows. A lone one left over has since taken
+  // the footer's place, and opening its shelf leaves the cell as it was (#241).
+  const shown = [1, 2, 1, 1];
   const cards = page.locator(".story-card");
   const geometry = () =>
     cards.evaluateAll((elements) =>
@@ -3205,18 +3205,20 @@ test("desktop Story Leads keep master's image floor and Headline counts", async 
     await page.evaluate(() => document.fonts.ready);
     await expect
       .poll(async () => (await geometry()).map((card) => card.headlines))
-      .toEqual(masterCollapsed);
+      .toEqual(shown);
     await expectLeads();
+    const closed = await geometry();
     for (const [index, count] of relatedCounts.entries()) {
-      if (count < 2) continue;
+      if (count === shown[index]) continue;
       await page
         .locator(`[data-story-id="floor-story-${index}"]`)
         .getByRole("button", { name: /\+\d+ more$/ })
         .click();
+      await expect(page.locator(".shelf-panel .story-headline")).toHaveCount(
+        count - shown[index],
+      );
+      await expect.poll(geometry).toEqual(closed);
     }
-    await expect
-      .poll(async () => (await geometry()).map((card) => card.headlines))
-      .toEqual(masterExpanded);
     await expectLeads();
   }
 });
@@ -3238,8 +3240,8 @@ test("desktop Headline strips show an unread dot at their own heights", async ({
     size: "L",
     items: [
       { ...item("dot-lead", "lead", title, 1, "L"), story_id: "dot-story" },
-      member(0, "Another angle on what the trailer shows of the game", false),
-      member(1, title, false),
+      member(0, title, false),
+      member(1, "Another angle on what the trailer shows of the game", false),
       member(2, "A read Member about the release date", true),
     ],
   };
@@ -3248,17 +3250,11 @@ test("desktop Headline strips show an unread dot at their own heights", async ({
   const card = page.locator('[data-story-id="dot-story"]');
   await expect(card).toBeVisible();
   await page.getByRole("switch", { name: "Unread", exact: true }).uncheck();
-  // Showing read Members relays the Story out, and "+N more" may appear only
-  // after that, so expand whenever it shows until every Member is a strip.
-  const more = card.getByRole("button", { name: /\+\d+ more$/ });
-  await expect
-    .poll(async () => {
-      if (await more.count()) await more.click();
-      return card.locator(".story-headline").count();
-    })
-    .toBe(3);
+  // The cell shows the first Headline, and its shelf the other two.
+  await card.getByRole("button", { name: "+2 more" }).click();
+  await expect(page.locator(".shelf-panel .story-headline")).toHaveCount(2);
   const strips = () =>
-    card.locator(".story-headline").evaluateAll((elements) =>
+    page.locator(".story-headline").evaluateAll((elements) =>
       elements.map((strip) => {
         const source = strip.querySelector(".story-related-source");
         const dot = [...strip.querySelectorAll(".unread-dot")].find(
@@ -3278,8 +3274,8 @@ test("desktop Headline strips show an unread dot at their own heights", async ({
       }),
     );
   await expect.poll(strips).toEqual([
-    { id: "dot-member-0", height: 72, dot: true, dotOnSourceLine: true },
-    { id: "dot-member-1", height: 44, dot: true, dotOnSourceLine: true },
+    { id: "dot-member-0", height: 44, dot: true, dotOnSourceLine: true },
+    { id: "dot-member-1", height: 72, dot: true, dotOnSourceLine: true },
     { id: "dot-member-2", height: 72, dot: false, dotOnSourceLine: true },
   ]);
 });
@@ -3460,7 +3456,7 @@ test("story footers and neighboring singletons share the same bottom edge", asyn
   await expectAligned();
   await page.screenshot({ path: "/tmp/sema-story-row-aligned.png" });
   await card.getByRole("button", { name: /\+\d+ more/ }).click();
-  await expect(card.locator(".story-headline")).toHaveCount(5);
+  await expect(page.locator(".shelf-panel .story-headline")).toHaveCount(4);
   await expectAligned();
   await expect
     .poll(() =>

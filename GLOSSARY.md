@@ -186,6 +186,10 @@ _Avoid_: Primary, representative, head, founder
 A Member other than the Lead, shown under it as a title line.
 _Avoid_: Sibling, related, secondary
 
+**Shelf**:
+The full-width strip under a desktop grid row holding the Headlines an L Story's cell doesn't show, opened by the cell's "+N more". The grid has one Shelf open at a time; a phone has none, and lists the Headlines in the cell (#241).
+_Avoid_: Drawer (which is the Feeds drawer), panel, tray (which holds a text cell's actions), expanded cell
+
 **Source**:
 A distinct feed among a Cluster's Members. Source count decides whether a Cluster is a Story and lifts a Story's rank.
 _Avoid_: Feed (in this sense), outlet, publisher

@@ -35,6 +35,7 @@ import {
   measuredHeight,
   reuseLayoutRows,
   totalHeight,
+  unshownHeadlines,
   visibleRows,
 } from "../layout/justified";
 import {
@@ -96,6 +97,7 @@ import {
 } from "./SignalState";
 import { SourceBadge } from "./SourceBadge";
 import { StoryCell } from "./StoryCell";
+import { StoryShelf } from "./StoryShelf";
 import { sheetHeadlineSlice } from "./story-layout";
 import { fitSummaryLines } from "./summary-fit";
 import {
@@ -142,6 +144,8 @@ interface GridProps {
   peekMayAnimate(): boolean;
   /** Whether the action sheet may slide in as it opens (input-modality.ts). */
   sheetMayAnimate(): boolean;
+  /** Whether a Story's shelf opening now may move (input-modality.ts). */
+  shelfMayAnimate(): boolean;
   onPassed(geometry: ReadGeometry): void;
   onFinishAndClear(): void;
   onReachedEnd(): void;
@@ -362,6 +366,7 @@ function GridContent(props: GridProps) {
     const rows = stableRows(
       justify(entries, contentWidth(), hasMore, {
         expandedStoryIDs: expandedStoryIDs(),
+        revealedStoryID: props.model.revealedStoryID,
         storyLeadHeights: storyLeadHeights(),
         storyHeadlineHeights: storyHeadlineHeights(),
         phone: mobile(),
@@ -390,6 +395,24 @@ function GridContent(props: GridProps) {
       })),
     ),
   );
+  const unshown = createMemo<ReadonlySet<string>>(() =>
+    mobile() ? new Set() : unshownHeadlines(rows()),
+  );
+  // A Cursor on a Headline the grid shows nowhere goes to its Story (#241):
+  // one whose shelf closes, one a resize puts behind the cap, and one the
+  // reader closes on there. It moves before focus follows it (cursorFocusKey).
+  createEffect(() => {
+    const id = props.focusedID;
+    if (!unshown().has(id)) return;
+    const story = storyHolding(id);
+    if (story) props.actions.onFocus(storyCursorID(story.story_id));
+  });
+  const storyHolding = (id: string) => {
+    for (const row of rows())
+      for (const { story } of row.cells)
+        if (story?.items.some((item) => item.item_id === id)) return story;
+    return undefined;
+  };
   const closedEmpty = createMemo(() =>
     !props.model.archive && props.model.entries.length === 0
       ? emptyState({
@@ -618,6 +641,46 @@ function GridContent(props: GridProps) {
       programmaticScrolling = false;
       userScrolling = false;
     });
+  };
+
+  // The Story whose shelf fades in as it mounts. Read once, so a shelf the
+  // grid mounts again on a scroll back is simply there.
+  let enteringShelf = "";
+  const storyRowTop = (storyID: string) =>
+    rows().find((row) =>
+      row.cells.some((cell) => cell.story?.story_id === storyID),
+    )?.top;
+  // Opening a shelf closes the one open before it. Where that one lay
+  // above, the scroll gives back its height, so the cell pressed stays put.
+  // One batch, so the grid never mounts for the scroll between the two.
+  const expandStory = (storyID: string) => {
+    const scrolled = scroller.scrollTop;
+    let shift = 0;
+    enteringShelf = props.shelfMayAnimate() ? storyID : "";
+    batch(() => {
+      const before = storyRowTop(storyID);
+      props.actions.onExpandStory(storyID);
+      const after = storyRowTop(storyID);
+      if (before !== undefined && after !== undefined) shift = after - before;
+      if (shift) setScrollTop(Math.max(0, scrolled + shift));
+    });
+    enteringShelf = "";
+    if (!shift) return;
+    programmaticScroll(() => {
+      scroller.scrollTop = scrolled + shift;
+      setScrollTop(scroller.scrollTop);
+    });
+  };
+
+  const revealShelf = (row: LayoutRow, byKey: boolean) => {
+    const { shelf } = row;
+    const story = row.cells.find(
+      (cell) => shelf && cell.story?.story_id === shelf.storyID,
+    )?.story;
+    if (!shelf || !story) return;
+    const first = story.items[shelf.first + shelf.shown];
+    props.actions.onRevealShelf(shelf.storyID);
+    if (byKey && first) focusElement(first.item_id);
   };
 
   const reassertScrollTarget = (target: number) => {
@@ -1364,7 +1427,7 @@ function GridContent(props: GridProps) {
                           focusedCell={focusedCell}
                           readContext={readContext()}
                           pressed={pressedCell(storyCursorID(storyID))}
-                          onExpand={(id) => props.actions.onExpandStory?.(id)}
+                          onExpand={expandStory}
                           leadMeasured={
                             measuredHeight(storyLeadHeights(), storyID) !==
                             undefined
@@ -1687,6 +1750,37 @@ function GridContent(props: GridProps) {
                     );
                   }}
                 </For>
+                <Show when={row().shelf?.storyID} keyed>
+                  {(storyID) => {
+                    const enters = enteringShelf === storyID;
+                    const cell = lastKnown<LayoutCell>(() =>
+                      row().cells.find(
+                        (candidate) => candidate.story?.story_id === storyID,
+                      ),
+                    );
+                    const shelf = lastKnown(() => row().shelf);
+                    const story = lastKnown<Story>(
+                      () => liveStories().get(storyID) ?? cell().story,
+                    );
+                    return (
+                      <StoryShelf
+                        story={story()}
+                        cell={cell()}
+                        shelf={shelf()}
+                        archive={archive()}
+                        readContext={readContext()}
+                        enters={enters}
+                        focusedCell={focusedCell}
+                        onFocus={(id) => {
+                          if (!pageFocus) props.actions.onFocus(id);
+                        }}
+                        onOpen={props.actions.onOpen}
+                        onExternalOpen={props.actions.onExternalOpen}
+                        onReveal={(byKey) => revealShelf(row(), byKey)}
+                      />
+                    );
+                  }}
+                </Show>
               </div>
             );
           }}

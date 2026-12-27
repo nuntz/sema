@@ -1,6 +1,7 @@
 // biome-ignore-all lint/a11y/useSemanticElements: The settled header contract requires button elements with radio roles.
 
 import {
+  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -206,9 +207,29 @@ export function App(props: {
   // The Scope cell sits in the grid, so its copy follows the grid's phone edge.
   const [gridPhone, setGridPhone] = createSignal(false);
 
+  // The Stories expanded by their "+N more". A phone keeps any number so; on
+  // desktop the last one has the grid's one shelf, which `revealed`
+  // shows past its cap (#241).
   const [expandedStoryIDs, setExpandedStoryIDs] = createSignal<Set<string>>(
     new Set(),
   );
+  const shownExpandedIDs = createMemo<ReadonlySet<string>>(() =>
+    gridPhone()
+      ? expandedStoryIDs()
+      : new Set([...expandedStoryIDs()].slice(-1)),
+  );
+  const [revealedStoryID, setRevealedStoryID] = createSignal("");
+  const expandStory = (storyID: string) =>
+    batch(() => {
+      const expands = !shownExpandedIDs().has(storyID);
+      setRevealedStoryID("");
+      setExpandedStoryIDs((current) => {
+        const next = new Set(gridPhone() ? current : []);
+        if (expands) next.add(storyID);
+        else next.delete(storyID);
+        return next;
+      });
+    });
   const [error, setError] = createSignal("");
   // A failed load or refresh of the grid (#94). With nothing loaded it is the
   // grid's error state, never first run; over a loaded grid, a banner.
@@ -356,6 +377,7 @@ export function App(props: {
       discardScopeUndo();
       void unkeeps.release();
       setExpandedStoryIDs(new Set<string>());
+      setRevealedStoryID("");
     },
     pagingBlocked: () =>
       Boolean(readerID() || view() !== "grid" || searchActive()),
@@ -1029,7 +1051,7 @@ export function App(props: {
   const readerGridPlace = createMemo(() =>
     readerID()
       ? readerPlace(
-          frontPageSequence(frontPageEntries(), expandedStoryIDs()),
+          frontPageSequence(frontPageEntries(), shownExpandedIDs()),
           readerID(),
           readerStory()?.story_id,
         )
@@ -1890,7 +1912,8 @@ export function App(props: {
       items: gridItems(),
       entries: frontPageEntries(),
       stories: gridStories(),
-      expandedStoryIDs: expandedStoryIDs(),
+      expandedStoryIDs: shownExpandedIDs(),
+      revealedStoryID: revealedStoryID(),
       hasMore: cursor() !== "",
       archive: mode() === "archive",
       unreadOnly: unreadOnly(),
@@ -2567,6 +2590,7 @@ export function App(props: {
                   sendLabel={sendLabel() ?? undefined}
                   peekMayAnimate={inputModality.movesOccasionalSurface}
                   sheetMayAnimate={inputModality.movesOccasionalSurface}
+                  shelfMayAnimate={inputModality.movesOccasionalSurface}
                   pendingNewCount={pendingNew().length}
                   focusedID={focusedID()}
                   layout={{
@@ -2610,13 +2634,8 @@ export function App(props: {
                     onApplyFeed: (item) => void applyFeed(item.feed_id),
                     onMarkBelow: markBelow,
                     onMarkStoryBelow: markStoryBelow,
-                    onExpandStory: (storyID) =>
-                      setExpandedStoryIDs((current) => {
-                        const next = new Set(current);
-                        if (next.has(storyID)) next.delete(storyID);
-                        else next.add(storyID);
-                        return next;
-                      }),
+                    onExpandStory: expandStory,
+                    onRevealShelf: setRevealedStoryID,
                     onToggleOrder: toggleOrder,
                     onUndo: undoLatest,
                     onToast: toasts.show,

@@ -81,6 +81,7 @@ export function StoryCell(props: StoryCellProps) {
     props.story.items.slice(1, 1 + (props.cell.headlineItemCount ?? 0)),
   );
   const remaining = () => props.cell.headlineRemaining ?? 0;
+  const open = () => props.cell.headlineExpanded === true;
   const showHeadlines = () => (props.cell.headlineHeight ?? 0) > 0;
   const cellHeight = () => props.cell.height ?? props.row.height;
   const leadHeight = () =>
@@ -190,7 +191,8 @@ export function StoryCell(props: StoryCellProps) {
         "is-read": cellReadVisuals().dimmed,
         pressed: props.pressed,
         "mobile-story-card": props.cell.mobileStoryCard === true,
-        expanded: props.cell.headlineExpanded === true,
+        expanded: open(),
+        "shelf-open": props.row.shelf?.storyID === props.story.story_id,
         "all-items-cell": props.readContext === "all-items",
         "no-media": !lead()?.media_url,
         "media-failed": mediaFailed(),
@@ -477,62 +479,81 @@ export function StoryCell(props: StoryCellProps) {
       <Show when={editorial() && showHeadlines()}>
         <div class="story-headlines">
           <For each={headlines()}>
-            {(item) => {
-              const repeats = createMemo(() =>
-                repeatsLeadHeadline(lead().title, item.title),
-              );
-              const readVisuals = createMemo(() =>
-                readVisualState(props.readContext, item.read),
-              );
-              return (
-                <PrimaryAction
-                  item={item}
-                  kept={cellKept(item, !!props.archive)}
-                  class="story-headline"
-                  classList={{
-                    focused: props.focusedCell(item.item_id),
-                    read: readVisuals().dimmed,
-                    "related-also": repeats(),
-                    "related-angle": !repeats(),
-                  }}
-                  data-focus-id={item.item_id}
-                  onFocus={() => props.onFocus(item.item_id)}
-                  onMouseEnter={() => props.onFocus(item.item_id)}
-                  onOpen={() => props.onOpen(item)}
-                  onExternalOpen={props.onExternalOpen}
-                >
-                  <UnreadDot visible={readVisuals().unreadDot} />
-                  <RelatedCoverage
-                    repeats={repeats()}
-                    item={item}
-                    age={relativeTime(item.published_ts)}
-                  />
-                </PrimaryAction>
-              );
-            }}
+            {(item) => (
+              <StoryHeadline
+                leadTitle={lead().title}
+                item={item}
+                archive={props.archive}
+                readContext={props.readContext}
+                focused={props.focusedCell(item.item_id)}
+                onFocus={() => props.onFocus(item.item_id)}
+                onOpen={() => props.onOpen(item)}
+                onExternalOpen={props.onExternalOpen}
+              />
+            )}
           </For>
-          <Show when={remaining() > 0}>
+          {/* One button, so a key that expands or collapses the Story keeps its focus. */}
+          <Show when={remaining() > 0 || open()}>
             <button
               type="button"
               class="story-more"
+              classList={{ "story-less": open() }}
+              aria-expanded={open()}
               onClick={() => props.onExpand(props.story.story_id)}
             >
-              +{remaining()} more
-            </button>
-          </Show>
-          <Show when={props.cell.headlineExpanded === true}>
-            <button
-              type="button"
-              class="story-more story-less"
-              onClick={() => props.onExpand(props.story.story_id)}
-            >
-              Show less
-              <Icon name="chevron-up" size={12} />
+              <Show when={open()} fallback={`+${remaining()} more`}>
+                Show less
+                <Icon name="chevron-up" size={12} />
+              </Show>
             </button>
           </Show>
         </div>
       </Show>
     </article>
+  );
+}
+
+/** A Headline's strip, in its Story's cell and in its shelf. */
+export function StoryHeadline(props: {
+  leadTitle: string;
+  item: Item;
+  archive?: boolean;
+  readContext: ReadStateContext;
+  focused: boolean;
+  onFocus(): void;
+  onOpen(): void;
+  onExternalOpen(item: Item): void;
+}) {
+  const repeats = createMemo(() =>
+    repeatsLeadHeadline(props.leadTitle, props.item.title),
+  );
+  const readVisuals = createMemo(() =>
+    readVisualState(props.readContext, props.item.read),
+  );
+  return (
+    <PrimaryAction
+      item={props.item}
+      kept={cellKept(props.item, !!props.archive)}
+      class="story-headline"
+      classList={{
+        focused: props.focused,
+        read: readVisuals().dimmed,
+        "related-also": repeats(),
+        "related-angle": !repeats(),
+      }}
+      data-focus-id={props.item.item_id}
+      onFocus={props.onFocus}
+      onMouseEnter={props.onFocus}
+      onOpen={props.onOpen}
+      onExternalOpen={props.onExternalOpen}
+    >
+      <UnreadDot visible={readVisuals().unreadDot} />
+      <RelatedCoverage
+        repeats={repeats()}
+        item={props.item}
+        age={relativeTime(props.item.published_ts)}
+      />
+    </PrimaryAction>
   );
 }
 

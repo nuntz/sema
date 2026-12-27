@@ -18,6 +18,8 @@ export interface GridData {
   entries: FrontPageEntry[];
   stories?: Story[];
   expandedStoryIDs?: ReadonlySet<string>;
+  /** The expanded Story whose shelf shows every Headline, past its cap (#241). */
+  revealedStoryID?: string;
   hasMore: boolean;
   archive: boolean;
   unreadOnly: boolean;
@@ -75,6 +77,7 @@ export interface GridActions {
   onMarkBelow(item: Item): void;
   onMarkStoryBelow(storyID: string): void;
   onExpandStory(storyID: string): void;
+  onRevealShelf(storyID: string): void;
   onToggleOrder(): void;
   onUndo(): void;
   /** Says what came of a grid action, such as a Peek with no images to show. */

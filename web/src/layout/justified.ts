@@ -18,19 +18,42 @@ export interface LayoutCell {
   headlineExpanded?: true;
 }
 
+/**
+ * The full-width strip under a desktop row that holds the Headlines its expanded
+ * Story's cell doesn't show (#241). It is part of its row, `row.height`
+ * included, so a row isn't passed or paged over until its shelf is.
+ */
+export interface LayoutShelf {
+  storyID: string;
+  /** From the row's top. */
+  top: number;
+  height: number;
+  width: number;
+  columns: number;
+  /** The index, among the Story's Members, of the first Headline it holds. */
+  first: number;
+  /** The Headlines it shows, and those behind its "+N more". */
+  shown: number;
+  hidden: number;
+}
+
 export interface LayoutRow {
   cells: LayoutCell[];
   height: number;
   top: number;
   gap: number;
   kind: "span" | "tall" | "hero" | "pair" | "standard" | "compact";
+  shelf?: LayoutShelf;
 }
 
 export interface JustifyOptions {
   /** Phone rows; Grid takes it from `gridFrame`. */
   phone?: boolean;
   completeSegment?: boolean;
+  /** The expanded Stories: any number on a phone, one on desktop. */
   expandedStoryIDs?: ReadonlySet<string>;
+  /** The expanded Story whose shelf shows every Headline, past its cap. */
+  revealedStoryID?: string;
   storyLeadHeights?: ReadonlyMap<string, number>;
   storyHeadlineHeights?: ReadonlyMap<string, number>;
   storyCardMinHeight?: number;
@@ -89,6 +112,15 @@ export const mobileStoryLeadHeight = 200;
 /** A phone Story card's top and bottom border lines. */
 export const mobileStoryCardBorderHeight = 2;
 const storyLeadMinimumHeight = 120;
+/** A shelf's Headline strip, whether a title or "Also covered by". */
+export const shelfHeadlineHeight = 72;
+/** What a shelf's outline adds: its hairlines lie inside its strips, and the
+ * last line's falls under the outline. */
+const shelfOutlineHeight = 1;
+const shelfColumnMinWidth = 300;
+const shelfMaxColumns = 5;
+const shelfMaxLines = 8;
+const shelfCappedLines = 6;
 const mobileLargeHeight = 168;
 const mobileMediumHeight = 150;
 const mobileSmallHeight = 124;
@@ -603,9 +635,8 @@ export function justify(
   if (options.phone)
     return layoutStoryHeadlines(
       mobileRows(items, containerWidth, paginationOpen),
-      true,
-      options.storyLeadHeights,
-      options.storyHeadlineHeights,
+      containerWidth,
+      options,
     );
 
   const rows: LayoutRow[] = [];
@@ -753,13 +784,7 @@ export function justify(
     if (stableCount < regularRun.length) break;
     index = end;
   }
-  return layoutStoryHeadlines(
-    rows,
-    false,
-    options.storyLeadHeights,
-    options.storyHeadlineHeights,
-    options.storyCardMinHeight,
-  );
+  return layoutStoryHeadlines(rows, containerWidth, options);
 }
 
 /**
@@ -843,12 +868,94 @@ export function measuredHeight(
   return height !== undefined && Number.isFinite(height) ? height : undefined;
 }
 
+/**
+ * How a shelf of `count` Headlines lays out: columns follow the content width,
+ * and a short list takes fewer, wider ones. Past eight lines it shows six,
+ * whose last place is its "+N more". Revealing the rest keeps the columns, so
+ * nothing already shown moves.
+ */
+export function shelfShape(
+  count: number,
+  contentWidth: number,
+  revealed = false,
+): { columns: number; lines: number; shown: number } {
+  const maxColumns = clamp(
+    Math.floor(contentWidth / shelfColumnMinWidth),
+    1,
+    shelfMaxColumns,
+  );
+  const lines = Math.ceil(count / maxColumns);
+  if (lines > shelfMaxLines && !revealed)
+    return {
+      columns: maxColumns,
+      lines: shelfCappedLines,
+      shown: shelfCappedLines * maxColumns - 1,
+    };
+  return { columns: Math.ceil(count / lines), lines, shown: count };
+}
+
+/** The shelf under a row of `rowHeight` whose expanded Story leaves Headlines out. */
+function shelfUnder(
+  cells: LayoutCell[],
+  rowHeight: number,
+  gap: number,
+  contentWidth: number,
+  revealedStoryID?: string,
+): LayoutShelf | undefined {
+  const cell = cells.find(
+    (candidate) =>
+      (candidate.item as LayoutItem).layoutHeadlineMode === "expanded" &&
+      (candidate.headlineRemaining ?? 0) > 0,
+  );
+  if (!cell?.story) return undefined;
+  cell.headlineExpanded = true;
+  const storyID = cell.story.story_id;
+  const count = cell.headlineRemaining ?? 0;
+  const { columns, lines, shown } = shelfShape(
+    count,
+    contentWidth,
+    storyID === revealedStoryID,
+  );
+  return {
+    storyID,
+    top: rowHeight + gap,
+    height: lines * shelfHeadlineHeight + shelfOutlineHeight,
+    width: contentWidth,
+    columns,
+    first: 1 + (cell.headlineItemCount ?? 0),
+    shown,
+    hidden: count - shown,
+  };
+}
+
+/**
+ * The Headlines of the L Stories in `rows` that neither their cell nor a shelf
+ * shows, so the grid has no place for the Cursor on them.
+ */
+export function unshownHeadlines(rows: LayoutRow[]): Set<string> {
+  const unshown = new Set<string>();
+  for (const { cells, shelf } of rows)
+    for (const { story, headlineItemCount } of cells) {
+      if (story?.size !== "L") continue;
+      const shown =
+        1 +
+        (headlineItemCount ?? 0) +
+        (shelf?.storyID === story.story_id ? shelf.shown : 0);
+      for (const item of story.items.slice(shown)) unshown.add(item.item_id);
+    }
+  return unshown;
+}
+
 function layoutStoryHeadlines(
   rows: LayoutRow[],
-  mobile = false,
-  leadHeights?: ReadonlyMap<string, number>,
-  headlineHeights?: ReadonlyMap<string, number>,
-  minimumCardHeight = 0,
+  contentWidth: number,
+  {
+    phone: mobile = false,
+    storyLeadHeights: leadHeights,
+    storyHeadlineHeights: headlineHeights,
+    storyCardMinHeight: minimumCardHeight = 0,
+    revealedStoryID,
+  }: JustifyOptions,
 ): LayoutRow[] {
   let top = 0;
   return rows.map((row) => {
@@ -889,44 +996,43 @@ function layoutStoryHeadlines(
         storyLeadMinimumHeight,
         measuredHeight(leadHeights, story.story_id) ?? 0,
       );
-      if (mode === "collapsed") {
-        // Taller related-coverage rows must retain at least one actionable
-        // headline. Grow the card instead of replacing its entire footer with +1.
-        const availableHeight = Math.max(
-          baseHeight - leadMinimumHeight - storyCardBorderHeight,
-          headlineHeights
-            ? (heights[0] ?? 0) + (headlineCount > 1 ? storyMoreHeight : 0)
-            : 0,
-        );
-        let headlineItemCount = headlineCount;
-        let headlineHeight = allHeadlineHeight;
-        if (allHeadlineHeight > availableHeight) {
-          headlineItemCount = 0;
-          headlineHeight = 0;
-          for (const height of heights) {
-            if (headlineHeight + height + storyMoreHeight > availableHeight)
-              break;
-            headlineHeight += height;
-            headlineItemCount++;
-          }
+      // An expanded Story's cell shows what it shows collapsed; the rest go to the
+      // shelf under its row (#241).
+      // Taller related-coverage rows must retain at least one actionable
+      // headline. Grow the card instead of replacing its entire footer with +1.
+      const availableHeight = Math.max(
+        baseHeight - leadMinimumHeight - storyCardBorderHeight,
+        headlineHeights
+          ? (heights[0] ?? 0) + (headlineCount > 1 ? storyMoreHeight : 0)
+          : 0,
+      );
+      let shown = headlineCount;
+      let shownHeight = allHeadlineHeight;
+      if (allHeadlineHeight > availableHeight) {
+        shown = 0;
+        shownHeight = 0;
+        for (const height of heights) {
+          if (shownHeight + height + storyMoreHeight > availableHeight) break;
+          shownHeight += height;
+          shown++;
         }
-        const headlineRemaining = headlineCount - headlineItemCount;
-        cell.headlineHeight =
-          headlineHeight + (headlineRemaining > 0 ? storyMoreHeight : 0);
-        cell.headlineItemCount = headlineItemCount;
-        cell.headlineRemaining = headlineRemaining;
-      } else {
-        cell.headlineHeight = allHeadlineHeight;
-        cell.headlineItemCount = headlineCount;
-        cell.headlineRemaining = 0;
       }
+      const footerHeight = shown < headlineCount ? storyMoreHeight : 0;
+      // A lone Headline left over takes the footer's place, and the cell grows
+      // by the difference, so its Lead keeps its height.
+      const lone = shown === headlineCount - 1;
+      const loneGrowth = lone ? heights[shown] - footerHeight : 0;
+      if (lone) shown = headlineCount;
+      cell.headlineHeight = shownHeight + footerHeight + loneGrowth;
+      cell.headlineItemCount = shown;
+      cell.headlineRemaining = headlineCount - shown;
 
       // Desktop borders surround both the lead and the related-headline strip.
-      const expandedHeight = Math.max(
+      const neededHeight = Math.max(
         minimumCardHeight,
-        leadMinimumHeight + (cell.headlineHeight ?? 0) + storyCardBorderHeight,
+        leadMinimumHeight + shownHeight + footerHeight + storyCardBorderHeight,
       );
-      const growth = Math.max(0, expandedHeight - baseHeight);
+      const growth = Math.max(0, neededHeight - baseHeight) + loneGrowth;
       cell.height = baseHeight + growth;
       if (growth === 0) continue;
       const baseBottom = (cell.offsetY ?? 0) + baseHeight;
@@ -956,8 +1062,19 @@ function layoutStoryHeadlines(
     ) {
       for (const cell of cells) cell.height = height;
     }
-    const result = { ...row, cells, height, top };
-    top += height + row.gap;
+    const shelf = mobile
+      ? undefined
+      : shelfUnder(cells, height, row.gap, contentWidth, revealedStoryID);
+    // The row takes in its shelf, so no cell may fall back to its height.
+    if (shelf) for (const cell of cells) cell.height ??= height;
+    const result: LayoutRow = {
+      ...row,
+      cells,
+      height: shelf ? shelf.top + shelf.height : height,
+      top,
+      ...(shelf ? { shelf } : {}),
+    };
+    top += result.height + row.gap;
     return result;
   });
 }
@@ -990,8 +1107,23 @@ function sameLayoutCell(left: LayoutCell, right: LayoutCell): boolean {
   );
 }
 
+function sameShelf(left?: LayoutShelf, right?: LayoutShelf): boolean {
+  if (!left || !right) return left === right;
+  return (
+    left.storyID === right.storyID &&
+    left.top === right.top &&
+    left.height === right.height &&
+    left.width === right.width &&
+    left.columns === right.columns &&
+    left.first === right.first &&
+    left.shown === right.shown &&
+    left.hidden === right.hidden
+  );
+}
+
 function sameLayoutRow(left: LayoutRow, right: LayoutRow): boolean {
   return (
+    sameShelf(left.shelf, right.shelf) &&
     left.height === right.height &&
     left.top === right.top &&
     left.gap === right.gap &&

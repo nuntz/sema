@@ -8,7 +8,9 @@ import {
   mobileStoryHeadlineHeight,
   mobileStoryMoreHeight,
   reuseLayoutRows,
+  shelfShape,
   spanEligible,
+  unshownHeadlines,
   visibleRows,
 } from "./justified";
 
@@ -197,7 +199,7 @@ describe("17c desktop bands", () => {
     expect(expanded.cells[2].headlineHeight).toBeUndefined();
   });
 
-  it("fits collapsed story headlines inside a tall band until expanded", () => {
+  it("fits story headlines inside a tall band, open or closed", () => {
     const lead = item("story-lead", "L", 1.5);
     const story: Story = {
       story_id: "story",
@@ -233,8 +235,9 @@ describe("17c desktop bands", () => {
       expandedStoryIDs: new Set(["story"]),
     });
     expect(expanded.height).toBeGreaterThan(collapsed.height);
-    expect(expanded.cells[0].headlineItemCount).toBe(7);
-    expect(expanded.cells[0].headlineRemaining).toBe(0);
+    expect(expanded.cells[0].height).toBe(collapsedStory.height);
+    expect(expanded.cells[0].headlineItemCount).toBe(2);
+    expect(expanded.shelf?.shown).toBe(5);
   });
 
   it.each([0, 7])(
@@ -265,8 +268,9 @@ describe("17c desktop bands", () => {
         expect(
           (cell.height ?? rows[0].height) - (cell.headlineHeight ?? 0) - 3,
         ).toBe(400);
-        expect(cell.headlineItemCount).toBe(expanded ? headlineCount : 0);
-        expect(cell.headlineRemaining).toBe(expanded ? 0 : headlineCount);
+        expect(cell.headlineItemCount).toBe(0);
+        expect(cell.headlineRemaining).toBe(headlineCount);
+        expect(rows[0].shelf?.shown ?? 0).toBe(expanded ? headlineCount : 0);
         expect(rows[1].top).toBe(rows[0].height + rows[0].gap);
         const cells = rows.flatMap((row) =>
           row.cells.map((entry) => ({
@@ -1198,7 +1202,7 @@ describe("layout row identity", () => {
 });
 
 describe("related coverage row sizing", () => {
-  it("grows a long lead to retain an actionable footer and budgets mixed row heights on expansion", () => {
+  it("grows a long lead to retain an actionable footer and keeps it on expansion", () => {
     const story: Story = {
       story_id: "refined",
       source_count: 4,
@@ -1234,9 +1238,10 @@ describe("related coverage row sizing", () => {
       ...options,
       expandedStoryIDs: new Set([story.story_id]),
     });
-    expect(expanded[0].cells[0].headlineItemCount).toBe(3);
-    expect(expanded[0].cells[0].headlineHeight).toBe(72 + 44 + 72);
-    expect(expanded[0].cells[0].height).toBe(280 + 72 + 44 + 72 + 3);
+    expect(expanded[0].cells[0].headlineItemCount).toBe(1);
+    expect(expanded[0].cells[0].headlineHeight).toBe(72 + 33);
+    expect(expanded[0].cells[0].height).toBe(280 + 72 + 33 + 3);
+    expect(expanded[0].shelf?.shown).toBe(2);
     expect(expanded[1].top).toBe(expanded[0].height + expanded[0].gap);
   });
 
@@ -1308,14 +1313,215 @@ describe("story and singleton row alignment", () => {
         "story-lead",
         "right",
       ]);
-      expect(row.height).toBe(expanded ? 280 + 5 * 72 + 3 : 280 + 72 + 33 + 3);
+      const height = 280 + 72 + 33 + 3;
       expect(row.cells.map((cell) => cell.height)).toEqual([
-        row.height,
-        row.height,
-        row.height,
+        height,
+        height,
+        height,
       ]);
+      // Four Headlines on one shelf line.
+      expect(row.height).toBe(expanded ? height + 10 + 72 + 1 : height);
       expect(rows[1].top).toBe(row.height + row.gap);
     }
+  });
+});
+
+describe("the shelf under a desktop Story's row", () => {
+  // The issue's table (#241).
+  it.each([
+    [4, 1408, { columns: 4, lines: 1, shown: 4 }],
+    [5, 1408, { columns: 3, lines: 2, shown: 5 }],
+    [19, 1408, { columns: 4, lines: 5, shown: 19 }],
+    [19, 992, { columns: 3, lines: 7, shown: 19 }],
+    [32, 1408, { columns: 4, lines: 8, shown: 32 }],
+    [33, 1408, { columns: 4, lines: 6, shown: 23 }],
+    [40, 1408, { columns: 4, lines: 6, shown: 23 }],
+  ])("lays %i Headlines out at %ipx", (count, width, shape) => {
+    expect(shelfShape(count, width)).toEqual(shape);
+  });
+
+  it("keeps the capped columns once the rest is revealed", () => {
+    expect(shelfShape(33, 1408, true)).toEqual({
+      columns: 4,
+      lines: 9,
+      shown: 33,
+    });
+    expect(shelfShape(46, 1800, true).columns).toBe(
+      shelfShape(46, 1800).columns,
+    );
+  });
+
+  const story = (count: number): Story => ({
+    story_id: "big",
+    source_count: count + 1,
+    order_key: 0.9,
+    size: "L",
+    items: [
+      item("lead", "L"),
+      ...Array.from({ length: count }, (_, index) =>
+        item(`headline-${index + 1}`, "S"),
+      ),
+    ],
+  });
+  const options = (big: Story, open: boolean, revealed = false) => ({
+    storyLeadHeights: new Map([["big", 280]]),
+    storyHeadlineHeights: new Map(
+      big.items.slice(1).map((member) => [member.item_id, 72]),
+    ),
+    storyCardMinHeight: 310,
+    expandedStoryIDs: new Set(open ? ["big"] : []),
+    revealedStoryID: revealed ? "big" : "",
+  });
+  const tail = Array.from({ length: 12 }, (_, index) =>
+    item(`tail-${index}`, "M"),
+  );
+  const bands = {
+    "a plain row": (big: Story) => [
+      item("left", "L"),
+      { kind: "story" as const, story: big },
+      item("right", "L"),
+    ],
+    "a tall band": (big: Story) => [
+      { kind: "story" as const, story: big },
+      item("beside-1", "M", 1.5),
+      item("beside-2", "S", 1.5),
+      item("beside-3", "S", 1.5),
+      item("beside-4", "S", 1.5),
+      item("beside-5", "S", 1.5),
+    ],
+    "a mosaic": (big: Story) => [
+      {
+        kind: "story" as const,
+        story: {
+          ...big,
+          items: [item("lead", "L", 1), ...big.items.slice(1)],
+        },
+      },
+      ...tail,
+    ],
+  };
+
+  it.each(Object.entries(bands))(
+    "goes under the whole of %s and moves only the rows below",
+    (name, entries) => {
+      const big = story(20);
+      const closed = justify(entries(big), 1408, false, options(big, false));
+      const open = justify(entries(big), 1408, false, options(big, true));
+      expect(open[0].kind).toBe(
+        { "a plain row": "hero", "a tall band": "tall", "a mosaic": "span" }[
+          name
+        ],
+      );
+      const box = (cell: LayoutRow["cells"][number]) => [
+        cell.left,
+        cell.offsetY,
+        cell.width,
+        cell.height,
+      ];
+      expect(open[0].cells.map(box)).toEqual(closed[0].cells.map(box));
+      expect(open[0].cells.every((cell) => Number.isFinite(cell.height))).toBe(
+        true,
+      );
+      const shown = closed[0].cells.find((cell) => cell.story);
+      const cell = open[0].cells.find((entry) => entry.story);
+      expect(cell?.headlineItemCount).toBe(shown?.headlineItemCount);
+      expect(cell?.headlineExpanded).toBe(true);
+      expect(shown?.headlineItemCount).toBe(1);
+      // 19 Headlines: 5 lines of 72px and the outline.
+      expect(open[0].shelf).toEqual({
+        storyID: "big",
+        top: closed[0].height + 10,
+        height: 361,
+        width: 1408,
+        columns: 4,
+        first: 2,
+        shown: 19,
+        hidden: 0,
+      });
+      expect(open[0].height).toBe(closed[0].height + 10 + 361);
+      for (const [index, row] of open.slice(1).entries())
+        expect(row.top).toBe(closed[index + 1].top + 371);
+    },
+  );
+
+  it("caps a very long shelf until the rest is revealed", () => {
+    const big = story(34);
+    const entries = bands["a plain row"](big);
+    const [capped] = justify(entries, 1408, false, options(big, true));
+    expect(capped.shelf).toMatchObject({ shown: 23, hidden: 10, height: 433 });
+    const [revealed] = justify(entries, 1408, false, options(big, true, true));
+    expect(revealed.shelf).toMatchObject({
+      columns: 4,
+      shown: 33,
+      hidden: 0,
+      height: 649,
+    });
+  });
+
+  it("lists the Headlines the grid holds but doesn't show", () => {
+    const big = story(34);
+    const entries = bands["a plain row"](big);
+    const headlines = big.items.slice(1).map((member) => member.item_id);
+    expect([
+      ...unshownHeadlines(justify(entries, 1408, false, options(big, true))),
+    ]).toEqual(headlines.slice(24));
+    expect([
+      ...unshownHeadlines(justify(entries, 1408, false, options(big, false))),
+    ]).toEqual(headlines.slice(1));
+    expect(
+      unshownHeadlines(justify(entries, 1408, false, options(big, true, true)))
+        .size,
+    ).toBe(0);
+  });
+
+  // The strip that takes the 33px footer's place is 72 or 44px tall.
+  it.each([
+    [72, 39],
+    [44, 11],
+  ])(
+    "shows a lone %ipx leftover in the cell, %ipx taller",
+    (height, growth) => {
+      const three = story(3);
+      const two = story(2);
+      const heights = (big: Story) => ({
+        ...options(big, false),
+        storyHeadlineHeights: new Map([
+          ["headline-1", 72],
+          ["headline-2", height],
+          ["headline-3", 72],
+        ]),
+      });
+      const [more] = justify(
+        bands["a plain row"](three),
+        1408,
+        false,
+        heights(three),
+      );
+      expect(more.cells[1].headlineRemaining).toBe(2);
+      for (const open of [false, true]) {
+        const [row] = justify(bands["a plain row"](two), 1408, false, {
+          ...heights(two),
+          expandedStoryIDs: new Set(open ? ["big"] : []),
+        });
+        expect(row.cells[1].headlineItemCount).toBe(2);
+        expect(row.cells[1].headlineRemaining).toBe(0);
+        expect(row.shelf).toBeUndefined();
+        expect(row.height).toBe(more.height + growth);
+        const lead = (cell: LayoutRow["cells"][number]) =>
+          (cell.height ?? 0) - (cell.headlineHeight ?? 0);
+        expect(lead(row.cells[1])).toBe(lead(more.cells[1]));
+      }
+    },
+  );
+
+  it("gives a relayout that only opens the shelf a new row", () => {
+    const big = story(20);
+    const entries = bands["a plain row"](big);
+    const closed = justify(entries, 1408, false, options(big, false));
+    const open = justify(entries, 1408, false, options(big, true));
+    expect(reuseLayoutRows(closed, open)[0]).toBe(open[0]);
+    const again = justify(entries, 1408, false, options(big, true));
+    expect(reuseLayoutRows(open, again)[0]).toBe(open[0]);
   });
 });
 

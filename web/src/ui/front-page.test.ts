@@ -201,6 +201,21 @@ describe("where the reader's Item sits in grid order", () => {
     });
   });
 
+  it("walks an expanded Story's every Headline, whatever its shelf shows", () => {
+    const open = frontPageSequence(
+      [
+        { kind: "story", story: long },
+        { kind: "item", item: item("grid-b") },
+      ],
+      new Set(["long"]),
+    );
+    expect(ids(readerPlace(open, "long-7", "long"))).toEqual({
+      cell: "long-7",
+      previous: "long-6",
+      next: "grid-b",
+    });
+  });
+
   it("places an Item the grid doesn't hold nowhere", () => {
     expect(ids(readerPlace(sequence, "elsewhere"))).toEqual({
       cell: undefined,

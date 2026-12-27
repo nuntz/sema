@@ -2968,6 +2968,44 @@ body:has(.notice-stack[data-instant]) { --dock-lift-duration: 0ms; }
 .mobile-refined-grid .story-card .story-related-source { font-size: 12px; line-height: 1.25; }
 .mobile-refined-grid .story-card .story-related-title { display: block; overflow: hidden; font-size: var(--type-cell-headline); line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
 
+/* An open desktop Story and the shelf under its row read as one shape (#241):
+   one outline runs around the cell, across the gap and around the shelf. It
+   is drawn over the cell rather than by its border, which fades between
+   states and wears the Signal's colour. The cell rises over the piece in the
+   gap, so its Cursor ring stays whole. */
+.story-shelf { --shelf-surface: var(--surface-raised); --shelf-wash: transparent; display: contents; }
+.story-shelf.is-read { --shelf-surface: var(--card-read-bg); }
+.story-shelf[data-signal="1"] { --shelf-wash: var(--signal-boost-wash); }
+.story-shelf[data-signal="-1"] { --shelf-surface: var(--signal-bury-surface); }
+:is(.shelf-panel, .shelf-join, .shelf-frame) { position: absolute; border: 1px solid var(--border-control); }
+.shelf-panel, .shelf-join, .shelf-frame::after { background: linear-gradient(var(--shelf-wash), var(--shelf-wash)) var(--shelf-surface); }
+.shelf-panel { left: 0; overflow: hidden; border-radius: 10px; }
+.joins-left .shelf-panel { border-top-left-radius: 0; }
+.joins-right .shelf-panel { border-top-right-radius: 0; }
+.shelf-panel.enters { animation: shelf-in 180ms ease-out; }
+@keyframes shelf-in { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .shelf-panel.enters { animation: none; } }
+.shelf-join { border-block: 0; pointer-events: none; }
+/* The concave corners where the gap's sides meet the shelf's top edge. */
+.story-shelf:not(.joins-left) .shelf-join::before,
+.story-shelf:not(.joins-right) .shelf-join::after { content: ""; position: absolute; bottom: 0; width: 9px; height: 9px; }
+.shelf-join::before { right: 100%; background: radial-gradient(circle at 0 0, transparent 8px, var(--border-control) 8px, var(--border-control) 9px, var(--shelf-surface) 9px); }
+.shelf-join::after { left: 100%; background: radial-gradient(circle at 100% 0, transparent 8px, var(--border-control) 8px, var(--border-control) 9px, var(--shelf-surface) 9px); }
+.shelf-frame { z-index: 2; border-bottom: 0; border-radius: 10px 10px 0 0; pointer-events: none; }
+.shelf-frame::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; }
+.refined-grid .grid-row > .story-card.shelf-open { z-index: 1; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+/* The last column's and line's hairlines fall under the outline. */
+.shelf-headlines { margin: 0 -1px -1px 0; display: grid; grid-auto-rows: 72px; }
+.refined-grid .shelf-headlines > :is(.story-headline, .story-more) { height: 72px; border: solid var(--card-inner-rule); border-width: 0 1px 1px 0; }
+.refined-grid .shelf-headlines > .story-headline { align-items: flex-start; }
+/* The dots come in with their shelf, not each on its own after it. */
+.shelf-panel .unread-dot:not(.exiting) { animation: none; }
+.refined-grid .shelf-headlines > .story-headline > .unread-dot { width: 6px; height: 6px; margin-top: 4px; background: var(--accent-loud); }
+.refined-grid.keyboard-focus .shelf-headlines > .story-headline.focused,
+.refined-grid .shelf-headlines > :is(.story-headline, .story-more):focus-visible { outline: 2px solid var(--fg-accent); outline-offset: -3px; }
+.refined-grid .story-shelf[data-signal="-1"] .story-related-title { color: var(--signal-bury-ink); }
+.refined-grid .story-shelf[data-signal="-1"] :is(.story-related-source, .story-related-source b) { color: var(--signal-bury-meta); }
+
 .scope-cell { position: absolute; top: 0; left: 16px; right: 16px; height: var(--scope-cell-h); margin: 0; display: flex; align-items: baseline; gap: 14px; padding-top: 16px; color: var(--fg-primary); font-family: "Instrument Sans", sans-serif; font-weight: 600; font-size: 26px; letter-spacing: -0.02em; }
 .scope-cell__title { max-width: var(--scope-title-max); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scope-cell__meta { flex: none; white-space: nowrap; font-family: "IBM Plex Mono", monospace; font-weight: 500; font-size: 13px; letter-spacing: 0.06em; color: var(--fg-quaternary); font-variant-numeric: tabular-nums; }

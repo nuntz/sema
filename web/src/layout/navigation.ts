@@ -3,6 +3,7 @@ import {
   type LayoutRow,
   layoutCellKey,
   mobileStoryHeadlineHeight,
+  shelfHeadlineHeight,
   storyHeadlineHeight,
 } from "./justified";
 
@@ -77,8 +78,8 @@ export interface LayoutRect {
 }
 
 export function cellRects(rows: LayoutRow[]): LayoutRect[] {
-  return rows.flatMap((row) =>
-    row.cells.flatMap((cell) => {
+  return rows.flatMap((row) => [
+    ...row.cells.flatMap((cell) => {
       const left = cell.left;
       const top = row.top + (cell.offsetY ?? 0);
       const right = left + cell.width;
@@ -113,7 +114,37 @@ export function cellRects(rows: LayoutRow[]): LayoutRect[] {
         }),
       ];
     }),
-  );
+    ...shelfRects(row),
+  ]);
+}
+
+/** The shelf's Headlines, left to right and then line by line. */
+function shelfRects(row: LayoutRow): LayoutRect[] {
+  const { shelf } = row;
+  if (!shelf) return [];
+  const story = row.cells.find(
+    (cell) => cell.story?.story_id === shelf.storyID,
+  )?.story;
+  const width = shelf.width / shelf.columns;
+  return (story?.items ?? [])
+    .slice(shelf.first, shelf.first + shelf.shown)
+    .map((item, index) => {
+      const left = (index % shelf.columns) * width;
+      const top =
+        row.top +
+        shelf.top +
+        Math.floor(index / shelf.columns) * shelfHeadlineHeight;
+      return {
+        id: item.item_id,
+        row: { top: row.top, height: row.height, gap: row.gap },
+        left,
+        right: left + width,
+        top,
+        bottom: top + shelfHeadlineHeight,
+        centerX: left + width / 2,
+        centerY: top + shelfHeadlineHeight / 2,
+      };
+    });
 }
 
 function overlaps(startA: number, endA: number, startB: number, endB: number) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Item } from "../types";
+import type { Item, Story } from "../types";
 import { justify, type LayoutRow } from "./justified";
 import {
   cellLandingTop,
@@ -354,5 +354,88 @@ describe("geometric grid navigation", () => {
     expect(rows[1].cells.map((cell) => cell.item.item_id)).toContain(
       nearestCell(rows, "1", "down"),
     );
+  });
+});
+
+describe("moving by position through a Story's shelf", () => {
+  const item = (id: string, size: Item["size"]) =>
+    ({
+      item_id: id,
+      size,
+      media_url: "https://example.com/image.jpg",
+      media_w: 150,
+      media_h: 100,
+    }) as Item;
+  // The middle Story of a plain row holds headline-1; its shelf the other 19,
+  // four to a line at 1408px, so its fifth line holds three.
+  const story: Story = {
+    story_id: "big",
+    source_count: 21,
+    order_key: 1,
+    size: "L",
+    items: [
+      item("lead", "L"),
+      ...Array.from({ length: 20 }, (_, index) =>
+        item(`headline-${index + 1}`, "S"),
+      ),
+    ],
+  };
+  const rows = justify(
+    [
+      item("left", "L"),
+      { kind: "story", story },
+      item("right", "L"),
+      ...Array.from({ length: 3 }, (_, index) => item(`below-${index}`, "L")),
+    ],
+    1408,
+    false,
+    {
+      expandedStoryIDs: new Set(["big"]),
+      storyLeadHeights: new Map([["big", 280]]),
+      storyHeadlineHeights: new Map(
+        story.items.slice(1).map((member) => [member.item_id, 72]),
+      ),
+      storyCardMinHeight: 310,
+    },
+  );
+  const rects = cellRects(rows);
+  const walk = (from: string, ...directions: LayoutDirection[]) =>
+    directions.reduce(
+      (id, direction) => nearestCellRect(rects, id, direction)?.id ?? "",
+      from,
+    );
+
+  it("gives each shelf Headline its own place in the shelf", () => {
+    const rect = (id: string) => rects.find((entry) => entry.id === id);
+    const top = rows[0].top + (rows[0].shelf?.top ?? 0);
+    expect(rect("headline-2")).toMatchObject({ left: 0, right: 352 });
+    expect(rect("headline-2")?.top).toBeCloseTo(top, -1);
+    expect(rect("headline-5")).toMatchObject({ left: 1056, right: 1408 });
+    expect(
+      (rect("headline-6")?.top ?? 0) - (rect("headline-2")?.top ?? 0),
+    ).toBe(72);
+    expect(rects.filter(({ id }) => id.startsWith("headline-"))).toHaveLength(
+      20,
+    );
+  });
+
+  it("goes down from the cell into the shelf and back up", () => {
+    expect(walk("story:big", "down")).toBe("headline-1");
+    expect(["headline-3", "headline-4"]).toContain(walk("headline-1", "down"));
+    expect(walk("headline-3", "up")).toBe("headline-1");
+    expect(walk("left", "down")).toBe("headline-2");
+  });
+
+  it("goes across the shelf's columns and stops at its edges", () => {
+    expect(walk("headline-2", "right")).toBe("headline-3");
+    expect(walk("headline-2", "right", "right", "right")).toBe("headline-5");
+    expect(walk("headline-5", "right")).toBe("headline-5");
+    expect(walk("headline-3", "left", "left")).toBe("headline-2");
+    expect(walk("headline-3", "down")).toBe("headline-7");
+  });
+
+  it("goes out to the row below and back in", () => {
+    expect(walk("headline-18", "down")).toMatch(/^below-/);
+    expect(walk("below-0", "up")).toMatch(/^headline-1[89]$/);
   });
 });
