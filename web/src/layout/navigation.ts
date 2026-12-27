@@ -3,7 +3,9 @@ import {
   type LayoutRow,
   layoutCellKey,
   mobileStoryHeadlineHeight,
+  shelfCell,
   shelfHeadlineHeight,
+  shelfHeadlines,
   storyHeadlineHeight,
 } from "./justified";
 
@@ -122,13 +124,9 @@ export function cellRects(rows: LayoutRow[]): LayoutRect[] {
 function shelfRects(row: LayoutRow): LayoutRect[] {
   const { shelf } = row;
   if (!shelf) return [];
-  const story = row.cells.find(
-    (cell) => cell.story?.story_id === shelf.storyID,
-  )?.story;
   const width = shelf.width / shelf.columns;
-  return (story?.items ?? [])
-    .slice(shelf.first, shelf.first + shelf.shown)
-    .map((item, index) => {
+  return shelfHeadlines(shelf, shelfCell(row)?.story?.items ?? []).map(
+    (item, index) => {
       const left = (index % shelf.columns) * width;
       const top =
         row.top +
@@ -144,7 +142,8 @@ function shelfRects(row: LayoutRow): LayoutRect[] {
         centerX: left + width / 2,
         centerY: top + shelfHeadlineHeight / 2,
       };
-    });
+    },
+  );
 }
 
 function overlaps(startA: number, endA: number, startB: number, endB: number) {

@@ -1,3 +1,4 @@
+import { phoneGridMaxWidth } from "../src/layout/justified";
 import {
   animationsFinished,
   animationTimeline,
@@ -113,7 +114,7 @@ const more = (page: Page, id: string) =>
   cellOf(page, id).getByRole("button", { name: /^\+\d+ more$/ });
 const less = (page: Page, id: string) =>
   cellOf(page, id).getByRole("button", { name: "Show less" });
-const shelf = (page: Page) => page.locator(".shelf-panel");
+const shelf = (page: Page) => page.locator(".shelf");
 const shelfHeadlines = (page: Page) => shelf(page).locator(".story-headline");
 const headline = (page: Page, id: string) =>
   page.locator(`.story-headline[data-focus-id="${id}"]`);
@@ -315,7 +316,7 @@ for (const theme of ["dark", "light"] as const)
         probe.remove();
         return {
           cell: rect('[data-story-id="big"]'),
-          shelf: rect(".shelf-panel"),
+          shelf: rect(".shelf"),
           colors,
         };
       });
@@ -405,6 +406,106 @@ for (const theme of ["dark", "light"] as const)
             [x, shelfTop + 6],
           ),
         ).toEqual([]);
+    });
+
+// A Read Story fades in the Unread view, and a Buried one takes its own
+// surface; the shelf wears what its cell does, and the outline stays neutral.
+const states = {
+  Boosted: { signal: 1, read: false },
+  Buried: { signal: -1, read: false },
+  Read: { signal: 0, read: true },
+  "Buried and Read": { signal: -1, read: true },
+};
+for (const theme of ["dark", "light"] as const)
+  for (const [state, { signal, read }] of Object.entries(states))
+    test(`a ${state} Story's shelf looks like its cell in ${theme}`, async ({
+      page,
+    }) => {
+      const big = story("big", 20);
+      await openEntries(
+        page,
+        [
+          item("left", "L"),
+          {
+            ...big,
+            items: big.items.map((member, index) => ({
+              ...member,
+              read,
+              signal: index ? 0 : signal,
+            })),
+          },
+          item("right", "L"),
+        ],
+        { theme },
+      );
+      await more(page, "big").click();
+      await expect(shelfHeadlines(page)).toHaveCount(19);
+      await expect(cellOf(page, "big")).toHaveAttribute(
+        "data-signal",
+        `${signal}`,
+      );
+      await expect(cellOf(page, "big")).toHaveClass(
+        read ? /\bis-read\b/ : /^(?!.*\bis-read\b)/,
+      );
+      await parkMouse(page);
+      await animationsFinished(page.locator("html"), { subtree: true });
+      const { cell, panel, strip } = await page.evaluate(() => {
+        const rect = (selector: string) => {
+          const { left, top, bottom } = (
+            document.querySelector(selector) as Element
+          ).getBoundingClientRect();
+          return { left, top, bottom };
+        };
+        return {
+          cell: rect('[data-story-id="big"]'),
+          panel: rect(".shelf"),
+          strip: rect('[data-focus-id="big-1"]'),
+        };
+      });
+      const [pixels] = await screenshotPixels(page, await page.screenshot());
+      const at = (x: number, y: number) => {
+        const start = (Math.round(y) * 1440 + Math.round(x)) * 4;
+        return [...pixels.slice(start, start + 3)];
+      };
+      /** How far apart the furthest channel of any two of them is. */
+      const spread = (colors: number[][]) =>
+        Math.max(
+          ...[0, 1, 2].map((channel) => {
+            const values = colors.map((color) => color[channel]);
+            return Math.max(...values) - Math.min(...values);
+          }),
+        );
+      const inside = Math.round(cell.left) + 5;
+      const surfaces = {
+        strip: at(inside, strip.bottom - 6),
+        footer: at(inside, cell.bottom - 6),
+        gap: at(inside, panel.top - 5),
+        shelf: at(inside, panel.top + 60),
+      };
+      expect(
+        spread(Object.values(surfaces)),
+        JSON.stringify(surfaces),
+      ).toBeLessThan(3);
+      const outline = {
+        cell: at(Math.round(cell.left), cell.bottom - 40),
+        shelf: at(panel.left, panel.top + 100),
+        bottom: at(200, Math.round(panel.bottom) - 1),
+      };
+      expect(
+        spread(Object.values(outline)),
+        JSON.stringify(outline),
+      ).toBeLessThan(3);
+      // A title's ink, and how far what holds it fades it.
+      const ink = (id: string) =>
+        headline(page, id)
+          .locator(".story-related-title")
+          .evaluate((title) => {
+            let opacity = 1;
+            for (let at: Element | null = title; at; at = at.parentElement)
+              opacity *= Number(getComputedStyle(at).opacity);
+            return `${getComputedStyle(title).color} at ${opacity.toFixed(2)}`;
+          });
+      expect(await ink("big-2")).toBe(await ink("big-1"));
     });
 
 test("a shelf's +N more adds the rest underneath, and a key goes to the first of them", async ({
@@ -548,22 +649,22 @@ test("a shelf fades in and drops for a pointer, and stays put for a key, reduced
   await expect
     .poll(started)
     .toEqual([
-      "shelf-in on .shelf-panel.enters for 180ms transform translateY(-6px) → none",
+      "shelf-in on .shelf.enters for 180ms transform translateY(-6px) → none",
     ]);
   await expect(shelf(page)).toHaveCSS("opacity", "0");
   await hold(false);
   await animationsFinished(row, { subtree: true });
 
+  // The press left the focus on the button, so a key closes it.
+  await parkMouse(page);
+  await animationsFinished(row, { subtree: true });
   await hold(true);
-  await page.mouse.down();
-  await page.mouse.up();
+  await page.keyboard.press("Enter");
   await expect(shelf(page)).toHaveCount(0);
   await expect.poll(started).toEqual([]);
   await hold(false);
 
-  // A key, Enter on the button included.
-  await parkMouse(page);
-  await animationsFinished(row, { subtree: true });
+  // A key opens it, Enter on the button included, and a pointer closes it.
   await more(page, "big").focus();
   await animationsFinished(row, { subtree: true });
   await hold(true);
@@ -571,18 +672,30 @@ test("a shelf fades in and drops for a pointer, and stays put for a key, reduced
   await expect(shelfHeadlines(page)).toHaveCount(19);
   await expect.poll(started).toEqual([]);
   await expect(shelf(page)).toHaveCSS("opacity", "1");
-  // The button the key pressed keeps the focus, so the key closes it again.
-  await page.keyboard.press("Enter");
+  await expect(less(page, "big")).toBeFocused();
+  await hold(false);
+  await cellOf(page, "big").hover();
+  await less(page, "big").hover();
+  await animationsFinished(row, { subtree: true });
+  await hold(true);
+  await page.mouse.down();
+  await page.mouse.up();
   await expect(shelf(page)).toHaveCount(0);
   await expect.poll(started).toEqual([]);
   await hold(false);
 
+  // Held, so an animation the reduced floor only shortens stays listed.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await more(page, "big").click();
+  await more(page, "big").hover();
+  await animationsFinished(row, { subtree: true });
+  await hold(true);
+  await page.mouse.down();
+  await page.mouse.up();
   await expect(shelfHeadlines(page)).toHaveCount(19);
   await expect
     .poll(() => startedAnimations(shelf(page), { undeclared: false }))
     .toEqual([]);
+  await hold(false);
 });
 
 test("the Cursor walks into the shelf by position, and closing the shelf returns it to the Story", async ({
@@ -711,4 +824,55 @@ test("a phone grid opens a Story in its own cell, several at once", async ({
   await resizeGrid(page, 1440, 1000);
   await expect(shelf(page)).toHaveCount(1);
   await expect(less(page, "two")).toBeVisible();
+});
+
+test("the shelf starts at the phone grid's edge, in its two narrowest columns", async ({
+  page,
+}) => {
+  const { grid } = await openEntries(
+    page,
+    [story("big", 20), ...singles("below", 4, "L")],
+    {
+      width: phoneGridMaxWidth - 1,
+    },
+  );
+  await more(page, "big").click();
+  await expect(cellOf(page, "big").locator(".story-headline")).toHaveCount(20);
+  await expect(shelf(page)).toHaveCount(0);
+  await less(page, "big").click();
+  // The tall phone cell scrolled the grid to reach its button.
+  await grid.evaluate((element) => element.scrollTo(0, 0));
+
+  await resizeGrid(page, phoneGridMaxWidth, 1000);
+  await expect(more(page, "big")).toBeVisible();
+  const height = () =>
+    cellOf(page, "big").evaluate((cell) => cell.getBoundingClientRect().height);
+  const closed = await height();
+  await more(page, "big").click();
+  // 19 Headlines pass eight lines of two, so six lines show, the last place
+  // their "+N more".
+  await expect(shelfHeadlines(page)).toHaveCount(11);
+  await expect(
+    shelf(page).getByRole("button", { name: "+8 more" }),
+  ).toBeVisible();
+  await expect.poll(height).toBe(closed);
+  await expect
+    .poll(() =>
+      shelfHeadlines(page).evaluateAll((strips) => {
+        const { left, right } = (
+          strips[0].closest(".shelf") as Element
+        ).getBoundingClientRect();
+        return {
+          columns: new Set(
+            strips.map((strip) => strip.getBoundingClientRect().left),
+          ).size,
+          narrow: strips.some(
+            (strip) => strip.getBoundingClientRect().width < 300,
+          ),
+          cut: strips.some((strip) => strip.scrollWidth > strip.clientWidth),
+          inGrid: left >= 0 && right <= window.innerWidth,
+        };
+      }),
+    )
+    .toEqual({ columns: 2, narrow: false, cut: false, inGrid: true });
 });

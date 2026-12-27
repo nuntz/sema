@@ -34,6 +34,7 @@ import {
   layoutCellKey,
   measuredHeight,
   reuseLayoutRows,
+  shelfCell,
   totalHeight,
   unshownHeadlines,
   visibleRows,
@@ -674,9 +675,7 @@ function GridContent(props: GridProps) {
 
   const revealShelf = (row: LayoutRow, byKey: boolean) => {
     const { shelf } = row;
-    const story = row.cells.find(
-      (cell) => shelf && cell.story?.story_id === shelf.storyID,
-    )?.story;
+    const story = shelfCell(row)?.story;
     if (!shelf || !story) return;
     const first = story.items[shelf.first + shelf.shown];
     props.actions.onRevealShelf(shelf.storyID);
@@ -1753,11 +1752,7 @@ function GridContent(props: GridProps) {
                 <Show when={row().shelf?.storyID} keyed>
                   {(storyID) => {
                     const enters = enteringShelf === storyID;
-                    const cell = lastKnown<LayoutCell>(() =>
-                      row().cells.find(
-                        (candidate) => candidate.story?.story_id === storyID,
-                      ),
-                    );
+                    const cell = lastKnown<LayoutCell>(() => shelfCell(row()));
                     const shelf = lastKnown(() => row().shelf);
                     const story = lastKnown<Story>(
                       () => liveStories().get(storyID) ?? cell().story,

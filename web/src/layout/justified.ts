@@ -928,6 +928,19 @@ function shelfUnder(
   };
 }
 
+/** The cell of the Story whose shelf lies under `row`. */
+export function shelfCell(row: LayoutRow): LayoutCell | undefined {
+  const { shelf } = row;
+  return (
+    shelf && row.cells.find((cell) => cell.story?.story_id === shelf.storyID)
+  );
+}
+
+/** The Headlines `shelf` shows, of its Story's Members. */
+export function shelfHeadlines(shelf: LayoutShelf, items: Item[]): Item[] {
+  return items.slice(shelf.first, shelf.first + shelf.shown);
+}
+
 /**
  * The Headlines of the L Stories in `rows` that neither their cell nor a shelf
  * shows, so the grid has no place for the Cursor on them.

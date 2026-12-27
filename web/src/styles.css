@@ -2973,33 +2973,37 @@ body:has(.notice-stack[data-instant]) { --dock-lift-duration: 0ms; }
    is drawn over the cell rather than by its border, which fades between
    states and wears the Signal's colour. The cell rises over the piece in the
    gap, so its Cursor ring stays whole. */
-.story-shelf { --shelf-surface: var(--surface-raised); --shelf-wash: transparent; display: contents; }
+.story-shelf { --shelf-surface: var(--surface-raised); --shelf-wash: transparent; --shelf-line: var(--border-control); display: contents; }
 .story-shelf.is-read { --shelf-surface: var(--card-read-bg); }
 .story-shelf[data-signal="1"] { --shelf-wash: var(--signal-boost-wash); }
 .story-shelf[data-signal="-1"] { --shelf-surface: var(--signal-bury-surface); }
-:is(.shelf-panel, .shelf-join, .shelf-frame) { position: absolute; border: 1px solid var(--border-control); }
-.shelf-panel, .shelf-join, .shelf-frame::after { background: linear-gradient(var(--shelf-wash), var(--shelf-wash)) var(--shelf-surface); }
-.shelf-panel { left: 0; overflow: hidden; border-radius: 10px; }
-.joins-left .shelf-panel { border-top-left-radius: 0; }
-.joins-right .shelf-panel { border-top-right-radius: 0; }
-.shelf-panel.enters { animation: shelf-in 180ms ease-out; }
+/* A Buried cell that is Read fades whole. The pieces here overlap, so they
+   take the faded colours instead, and only what the shelf holds fades. */
+.story-shelf.is-read[data-signal="-1"] { --shelf-surface: color-mix(in srgb, var(--signal-bury-surface) 34%, var(--bg)); --shelf-line: color-mix(in srgb, var(--border-control) 34%, var(--bg)); }
+.story-shelf.is-read[data-signal="-1"] .shelf-headlines { opacity: .34; }
+:is(.shelf, .shelf-join, .shelf-frame) { position: absolute; border: 1px solid var(--shelf-line); }
+.shelf, .shelf-join, .shelf-frame::after { background: linear-gradient(var(--shelf-wash), var(--shelf-wash)) var(--shelf-surface); }
+.shelf { left: 0; overflow: hidden; border-radius: 10px; }
+.joins-left .shelf { border-top-left-radius: 0; }
+.joins-right .shelf { border-top-right-radius: 0; }
+.shelf.enters { animation: shelf-in 180ms ease-out; }
 @keyframes shelf-in { from { opacity: 0; transform: translateY(-6px); } }
-@media (prefers-reduced-motion: reduce) { .shelf-panel.enters { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .shelf.enters { animation: none; } }
 .shelf-join { border-block: 0; pointer-events: none; }
 /* The concave corners where the gap's sides meet the shelf's top edge. */
 .story-shelf:not(.joins-left) .shelf-join::before,
 .story-shelf:not(.joins-right) .shelf-join::after { content: ""; position: absolute; bottom: 0; width: 9px; height: 9px; }
-.shelf-join::before { right: 100%; background: radial-gradient(circle at 0 0, transparent 8px, var(--border-control) 8px, var(--border-control) 9px, var(--shelf-surface) 9px); }
-.shelf-join::after { left: 100%; background: radial-gradient(circle at 100% 0, transparent 8px, var(--border-control) 8px, var(--border-control) 9px, var(--shelf-surface) 9px); }
+.shelf-join::before { right: 100%; background: radial-gradient(circle at 0 0, transparent 8px, var(--shelf-line) 8px, var(--shelf-line) 9px, var(--shelf-surface) 9px); }
+.shelf-join::after { left: 100%; background: radial-gradient(circle at 100% 0, transparent 8px, var(--shelf-line) 8px, var(--shelf-line) 9px, var(--shelf-surface) 9px); }
 .shelf-frame { z-index: 2; border-bottom: 0; border-radius: 10px 10px 0 0; pointer-events: none; }
 .shelf-frame::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; }
 .refined-grid .grid-row > .story-card.shelf-open { z-index: 1; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 /* The last column's and line's hairlines fall under the outline. */
-.shelf-headlines { margin: 0 -1px -1px 0; display: grid; grid-auto-rows: 72px; }
-.refined-grid .shelf-headlines > :is(.story-headline, .story-more) { height: 72px; border: solid var(--card-inner-rule); border-width: 0 1px 1px 0; }
+.shelf-headlines { margin: 0 -1px -1px 0; display: grid; grid-auto-rows: var(--shelf-strip-h); }
+.refined-grid .shelf-headlines > :is(.story-headline, .story-more) { height: var(--shelf-strip-h); border: solid var(--card-inner-rule); border-width: 0 1px 1px 0; }
 .refined-grid .shelf-headlines > .story-headline { align-items: flex-start; }
 /* The dots come in with their shelf, not each on its own after it. */
-.shelf-panel .unread-dot:not(.exiting) { animation: none; }
+.shelf .unread-dot:not(.exiting) { animation: none; }
 .refined-grid .shelf-headlines > .story-headline > .unread-dot { width: 6px; height: 6px; margin-top: 4px; background: var(--accent-loud); }
 .refined-grid.keyboard-focus .shelf-headlines > .story-headline.focused,
 .refined-grid .shelf-headlines > :is(.story-headline, .story-more):focus-visible { outline: 2px solid var(--fg-accent); outline-offset: -3px; }

@@ -2075,7 +2075,7 @@ test("desktop story titles and summaries fit their cards after resizing and expa
 
   const expandable = page.locator('[data-story-id="sizing-story-4"]');
   await expandable.getByRole("button", { name: /more$/ }).click();
-  await expect(page.locator(".shelf-panel .story-headline")).toHaveCount(4);
+  await expect(page.locator(".shelf .story-headline")).toHaveCount(4);
   await expect(expandable.locator(".story-headline")).toHaveCount(1);
   await expect.poll(clipping).toEqual([]);
 });
@@ -3214,7 +3214,7 @@ test("desktop Story Leads keep master's image floor and Headline counts", async 
         .locator(`[data-story-id="floor-story-${index}"]`)
         .getByRole("button", { name: /\+\d+ more$/ })
         .click();
-      await expect(page.locator(".shelf-panel .story-headline")).toHaveCount(
+      await expect(page.locator(".shelf .story-headline")).toHaveCount(
         count - shown[index],
       );
       await expect.poll(geometry).toEqual(closed);
@@ -3252,7 +3252,7 @@ test("desktop Headline strips show an unread dot at their own heights", async ({
   await page.getByRole("switch", { name: "Unread", exact: true }).uncheck();
   // The cell shows the first Headline, and its shelf the other two.
   await card.getByRole("button", { name: "+2 more" }).click();
-  await expect(page.locator(".shelf-panel .story-headline")).toHaveCount(2);
+  await expect(page.locator(".shelf .story-headline")).toHaveCount(2);
   const strips = () =>
     page.locator(".story-headline").evaluateAll((elements) =>
       elements.map((strip) => {
@@ -3456,7 +3456,7 @@ test("story footers and neighboring singletons share the same bottom edge", asyn
   await expectAligned();
   await page.screenshot({ path: "/tmp/sema-story-row-aligned.png" });
   await card.getByRole("button", { name: /\+\d+ more/ }).click();
-  await expect(page.locator(".shelf-panel .story-headline")).toHaveCount(4);
+  await expect(page.locator(".shelf .story-headline")).toHaveCount(4);
   await expectAligned();
   await expect
     .poll(() =>

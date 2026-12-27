@@ -1,7 +1,12 @@
 import { For, Show } from "solid-js";
 import { useClock } from "../clock";
 import { headlineText } from "../grid-display";
-import type { LayoutCell, LayoutShelf } from "../layout/justified";
+import {
+  type LayoutCell,
+  type LayoutShelf,
+  shelfHeadlineHeight,
+  shelfHeadlines,
+} from "../layout/justified";
 import { type ReadStateContext, readVisualState } from "../layout/read-state";
 import type { Item, Story } from "../types";
 import { StoryHeadline } from "./StoryCell";
@@ -30,11 +35,7 @@ export function StoryShelf(props: {
 }) {
   useClock();
   const lead = () => props.story.items[0];
-  const headlines = () =>
-    props.story.items.slice(
-      props.shelf.first,
-      props.shelf.first + props.shelf.shown,
-    );
+  const headlines = () => shelfHeadlines(props.shelf, props.story.items);
   const cellTop = () => props.cell.offsetY ?? 0;
   const cellHeight = () => props.cell.height ?? 0;
   const cellBottom = () => cellTop() + cellHeight();
@@ -58,7 +59,7 @@ export function StoryShelf(props: {
       data-signal={props.archive ? 0 : (lead()?.signal ?? 0)}
     >
       <section
-        class="shelf-panel"
+        class="shelf"
         classList={{ enters: props.enters }}
         aria-label={`More Headlines for ${headlineText(lead()?.title ?? "")}`}
         style={{
@@ -70,6 +71,7 @@ export function StoryShelf(props: {
         <div
           class="shelf-headlines"
           style={{
+            "--shelf-strip-h": `${shelfHeadlineHeight}px`,
             "grid-template-columns": `repeat(${props.shelf.columns}, minmax(0, 1fr))`,
           }}
         >
