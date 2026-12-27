@@ -3365,15 +3365,26 @@ test("hover and the Cursor keep the corner's age on an Item and a Story", async 
 // Puts the keyboard Cursor on `cell` as moving it by key does: the cell is
 // the Cursor, its Open control has keyboard focus, and the pointer is off the
 // grid. An Item's Open control doesn't take the Cursor when focused from
-// script, so the cell gets the `mouseenter` hover would send, which the Grid
-// moves the Cursor on; a real pointer would end the keyboard's focus. Call
-// `startKeyboardCursor` once first. It reads nothing back, so the band test's
-// per-cell passes stay fast; callers check the state they need, as
-// `topBandProblems` does with `only`.
+// script, and hover gives it only to a mouse that moves (#241), so the cell
+// gets the `pointermove` of a move onto it, then a key press, which makes the
+// Cursor the keyboard's again. Call `startKeyboardCursor` once first. It
+// reads nothing back, so the band test's per-cell passes stay fast; callers
+// check the state they need, as `topBandProblems` does with `only`.
 async function putKeyboardCursorOn(cell: Locator) {
   await cell.evaluate((c) => {
-    c.dispatchEvent(new MouseEvent("mouseenter"));
-    c.querySelector<HTMLElement>(".story-lead, .cell-main")?.focus();
+    const { left, top } = c.getBoundingClientRect();
+    c.dispatchEvent(
+      new PointerEvent("pointermove", {
+        bubbles: true,
+        clientX: left + 1,
+        clientY: top + 1,
+      }),
+    );
+    const control = c.querySelector<HTMLElement>(".story-lead, .cell-main");
+    control?.focus();
+    control?.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, key: "Shift" }),
+    );
   });
 }
 

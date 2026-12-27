@@ -35,6 +35,8 @@ export interface LayoutShelf {
   /** The Headlines it shows, and those behind its "+N more". */
   shown: number;
   hidden: number;
+  /** Ends on its own "Show less", the cell's being out of view from there. */
+  closes: boolean;
 }
 
 export interface LayoutRow {
@@ -57,6 +59,8 @@ export interface JustifyOptions {
   storyLeadHeights?: ReadonlyMap<string, number>;
   storyHeadlineHeights?: ReadonlyMap<string, number>;
   storyCardMinHeight?: number;
+  /** The height the desktop grid shows at once. */
+  viewportHeight?: number;
 }
 
 interface LayoutItem extends Item {
@@ -900,7 +904,10 @@ function shelfUnder(
   rowHeight: number,
   gap: number,
   contentWidth: number,
-  revealedStoryID?: string,
+  {
+    revealedStoryID,
+    viewportHeight = Number.POSITIVE_INFINITY,
+  }: JustifyOptions,
 ): LayoutShelf | undefined {
   const cell = cells.find(
     (candidate) =>
@@ -916,15 +923,19 @@ function shelfUnder(
     contentWidth,
     storyID === revealedStoryID,
   );
+  const height = lines * shelfHeadlineHeight + shelfOutlineHeight;
+  // Its end and the cell's "Show less" don't fit the grid together.
+  const closes = storyMoreHeight + gap + height > viewportHeight;
   return {
     storyID,
     top: rowHeight + gap,
-    height: lines * shelfHeadlineHeight + shelfOutlineHeight,
+    height: height + (closes ? storyMoreHeight : 0),
     width: contentWidth,
     columns,
     first: 1 + (cell.headlineItemCount ?? 0),
     shown,
     hidden: count - shown,
+    closes,
   };
 }
 
@@ -962,14 +973,14 @@ export function unshownHeadlines(rows: LayoutRow[]): Set<string> {
 function layoutStoryHeadlines(
   rows: LayoutRow[],
   contentWidth: number,
-  {
+  options: JustifyOptions,
+): LayoutRow[] {
+  const {
     phone: mobile = false,
     storyLeadHeights: leadHeights,
     storyHeadlineHeights: headlineHeights,
     storyCardMinHeight: minimumCardHeight = 0,
-    revealedStoryID,
-  }: JustifyOptions,
-): LayoutRow[] {
+  } = options;
   let top = 0;
   return rows.map((row) => {
     const cells = row.cells.map((cell) => ({ ...cell }));
@@ -1077,7 +1088,7 @@ function layoutStoryHeadlines(
     }
     const shelf = mobile
       ? undefined
-      : shelfUnder(cells, height, row.gap, contentWidth, revealedStoryID);
+      : shelfUnder(cells, height, row.gap, contentWidth, options);
     // The row takes in its shelf, so no cell may fall back to its height.
     if (shelf) for (const cell of cells) cell.height ??= height;
     const result: LayoutRow = {
@@ -1130,7 +1141,8 @@ function sameShelf(left?: LayoutShelf, right?: LayoutShelf): boolean {
     left.columns === right.columns &&
     left.first === right.first &&
     left.shown === right.shown &&
-    left.hidden === right.hidden
+    left.hidden === right.hidden &&
+    left.closes === right.closes
   );
 }
 

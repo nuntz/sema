@@ -1401,6 +1401,19 @@ describe("the shelf under a desktop Story's row", () => {
     ],
   };
 
+  it("ends on its own Show less once the cell's can't show beside its end", () => {
+    const big = story(20);
+    const shelfIn = (viewportHeight: number) =>
+      justify(bands["a plain row"](big), 1408, false, {
+        ...options(big, true),
+        viewportHeight,
+      }).find((row) => row.shelf)?.shelf;
+    // Five lines and the outline are 361px, under the 10px gap and the
+    // cell's 33px button.
+    expect(shelfIn(404)).toMatchObject({ closes: false, height: 361 });
+    expect(shelfIn(403)).toMatchObject({ closes: true, height: 394 });
+  });
+
   it.each(Object.entries(bands))(
     "goes under the whole of %s and moves only the rows below",
     (name, entries) => {
@@ -1437,6 +1450,7 @@ describe("the shelf under a desktop Story's row", () => {
         first: 2,
         shown: 19,
         hidden: 0,
+        closes: false,
       });
       expect(open[0].height).toBe(closed[0].height + 10 + 361);
       for (const [index, row] of open.slice(1).entries())

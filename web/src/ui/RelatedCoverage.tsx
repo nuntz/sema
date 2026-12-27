@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
-import { Icon } from "../components/Icon";
 import { gridSourceName, headlineText } from "../grid-display";
 import type { Item } from "../types";
+import { SourceBadge } from "./SourceBadge";
 
 export function RelatedCoverage(props: {
   repeats: boolean;
@@ -10,7 +10,12 @@ export function RelatedCoverage(props: {
 }) {
   return (
     <>
-      <Icon name="stack" size={13} />
+      <SourceBadge
+        connector={props.item.connector}
+        imageURL={props.item.favicon_url}
+        title={props.item.feed_title}
+        size={16}
+      />
       <span class="story-related-copy">
         <Show
           when={props.repeats}

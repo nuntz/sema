@@ -35,6 +35,7 @@ describe("keyboard map", () => {
     ["f", "heart"],
     ["m", "read"],
     ["M", "mark-below"],
+    ["e", "headlines"],
     ["End", "end"],
     ["G", "end"],
     ["Home", "home"],

@@ -1,0 +1,1 @@
+- StoryShelf / StoryCell: + and - on a Headline act on its Story's Lead, while f and m act on the Headline. Intended (GLOSSARY: Story feedback acts on its Lead only).

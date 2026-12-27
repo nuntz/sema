@@ -876,3 +876,235 @@ test("the shelf starts at the phone grid's edge, in its two narrowest columns", 
     )
     .toEqual({ columns: 2, narrow: false, cut: false, inGrid: true });
 });
+
+test("a cell a key scrolls under the resting mouse doesn't take the Cursor, until the mouse moves", async ({
+  page,
+}) => {
+  const { grid } = await openEntries(page, [
+    item("left", "L"),
+    item("right", "L"),
+    story("big", 40),
+    ...singles("below", 3, "L"),
+  ]);
+  await more(page, "big").click();
+  await expect(shelfHeadlines(page)).toHaveCount(23);
+  const mouse = await less(page, "big").boundingBox();
+  if (!mouse) throw new Error("the button isn't laid out");
+  // Down to the row under the shelf. The key that reaches it scrolls the shelf
+  // under the mouse, and no key after it hides where the Cursor went.
+  const scrolled = () => grid.evaluate((element) => element.scrollTop);
+  for (let presses = 0; presses < 12 && (await scrolled()) < 100; presses++) {
+    await page.keyboard.press("j");
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+  }
+  expect(await scrolled()).toBeGreaterThan(100);
+  const under = () =>
+    page.evaluate(
+      ([x, y]) =>
+        document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-focus-id]")
+          ?.dataset.focusId,
+      [mouse.x + mouse.width / 2, mouse.y + mouse.height / 2],
+    );
+  await expect.poll(under).toMatch(/^big-/);
+  // The browser has reported the hover the scroll made.
+  await expect
+    .poll(async () =>
+      headline(page, (await under()) as string).evaluate((strip) =>
+        strip.matches(":hover"),
+      ),
+    )
+    .toBe(true);
+  const [held] = await cursor(page);
+  expect(held).toMatch(/^below-/);
+  await expect(
+    page.locator(`[data-item-id="${held}"] .cell-main`),
+  ).toBeFocused();
+
+  // A real move, however small, hands the Cursor to what is under it.
+  const reached = await under();
+  await page.mouse.move(
+    mouse.x + mouse.width / 2 + 2,
+    mouse.y + mouse.height / 2,
+  );
+  await expect.poll(() => cursor(page)).toEqual([reached]);
+});
+
+test("a Read Headline dims in the Unread view and says so, in the cell and the shelf", async ({
+  page,
+}) => {
+  const big = story("big", 20);
+  await openEntries(page, [
+    item("left", "L"),
+    {
+      ...big,
+      items: big.items.map((member, index) => ({
+        ...member,
+        read: [1, 2, 5].includes(index),
+      })),
+    },
+    item("right", "L"),
+  ]);
+  await more(page, "big").click();
+  await expect(shelfHeadlines(page)).toHaveCount(19);
+  await parkMouse(page);
+  /** Its title's ink, then its feed line's, as the theme's tokens. */
+  const inks = (id: string) =>
+    headline(page, id).evaluate((strip) => {
+      const probe = document.createElement("i");
+      strip.append(probe);
+      const tokens = new Map(
+        ["secondary", "tertiary", "quaternary"].map((name) => {
+          probe.style.color = `var(--fg-${name})`;
+          return [getComputedStyle(probe).color, name];
+        }),
+      );
+      probe.remove();
+      return [".story-related-title", ".story-related-source", "b"].map(
+        (part) => {
+          const element = strip.querySelector(part);
+          return element ? tokens.get(getComputedStyle(element).color) : "";
+        },
+      );
+    });
+  // The first two are Read, one in the cell and one in the shelf; the fifth
+  // repeats the Lead, so it has only its feed line.
+  for (const id of ["big-1", "big-2"]) {
+    expect(await inks(id)).toEqual(["tertiary", "quaternary", ""]);
+    await expect(headline(page, id)).toHaveAccessibleName(/, read$/);
+  }
+  expect(await inks("big-5")).toEqual(["", "quaternary", "quaternary"]);
+  expect(await inks("big-3")).toEqual(["secondary", "tertiary", ""]);
+  // A repeat's feed name is no louder than a Headline's title.
+  expect(await inks("big-10")).toEqual(["", "tertiary", "secondary"]);
+  await expect(headline(page, "big-3")).not.toHaveAccessibleName(/read$/);
+
+  // With Read Items shown the dots tell them apart, so nothing dims.
+  await page.getByRole("switch", { name: "Unread", exact: true }).uncheck();
+  await more(page, "big").or(less(page, "big")).waitFor();
+  if (await more(page, "big").count()) await more(page, "big").click();
+  await expect(shelfHeadlines(page)).toHaveCount(19);
+  expect(await inks("big-2")).toEqual(["secondary", "tertiary", ""]);
+  await expect(headline(page, "big-2")).toHaveAccessibleName(/, read$/);
+});
+
+test("each Headline wears its own Feed's badge", async ({ page }) => {
+  await openEntries(page, [item("left", "L"), story("big", 20)]);
+  await more(page, "big").click();
+  await expect(shelfHeadlines(page)).toHaveCount(19);
+  await expect(shelfHeadlines(page).locator(".source-badge")).toHaveCount(19);
+  await expect(page.locator(".story-headline > .icon")).toHaveCount(0);
+});
+
+test("a shelf taller than the grid ends on its own Show less, which returns to the Story", async ({
+  page,
+}) => {
+  const { grid } = await openEntries(
+    page,
+    [
+      item("left", "L"),
+      story("big", 40),
+      item("right", "L"),
+      ...singles("below", 3, "L"),
+    ],
+    { height: 700 },
+  );
+  const close = shelf(page).getByRole("button", { name: "Show less" });
+  for (const input of ["pointer", "key"] as const) {
+    // Six lines fit the grid with the cell's own button; ten don't.
+    await more(page, "big").click();
+    await expect(shelfHeadlines(page)).toHaveCount(23);
+    await expect(close).toHaveCount(0);
+    await shelf(page).getByRole("button", { name: "+16 more" }).click();
+    await expect(shelfHeadlines(page)).toHaveCount(39);
+    await close.scrollIntoViewIfNeeded();
+    // The last strip, the button and the shelf's edge meet with no gap.
+    await expect
+      .poll(() =>
+        shelf(page).evaluate((panel) => {
+          const bottom = (selector: string) =>
+            Math.max(
+              ...[...panel.querySelectorAll(selector)].map(
+                (element) => element.getBoundingClientRect().bottom,
+              ),
+            );
+          return [
+            Math.round(
+              (panel.querySelector(".shelf-close")?.getBoundingClientRect()
+                .top ?? 0) - bottom(".story-headline"),
+            ),
+            Math.round(
+              panel.getBoundingClientRect().bottom - bottom(".shelf-close"),
+            ),
+          ];
+        }),
+      )
+      .toEqual([-1, 1]);
+    if (input === "pointer") await close.click();
+    else {
+      await parkMouse(page);
+      await close.press("Enter");
+    }
+    await expect(shelf(page)).toHaveCount(0);
+    await expect(cellOf(page, "big").locator(".story-lead")).toBeFocused();
+    // After a press the mouse still rests on a cell, which has the Cursor.
+    if (input === "key")
+      await expect.poll(() => cursor(page)).toEqual(["story:big"]);
+    await expect(more(page, "big")).toBeInViewport({ ratio: 1 });
+    await grid.evaluate((element) => element.scrollTo(0, 0));
+  }
+});
+
+test("e opens and closes the shelf of the Story the Cursor is on, from its Headlines too", async ({
+  page,
+}) => {
+  await openEntries(page, [
+    item("left", "L"),
+    story("big", 20),
+    story("two", 2),
+    ...singles("below", 3, "L"),
+  ]);
+  await parkMouse(page);
+  await cellOf(page, "big").locator(".story-lead").focus();
+  await page.keyboard.press("e");
+  await expect(shelfHeadlines(page)).toHaveCount(19);
+  await expect.poll(() => cursor(page)).toEqual(["story:big"]);
+  await page.keyboard.press("e");
+  await expect(shelf(page)).toHaveCount(0);
+
+  // From the shelf, the Cursor and the focus go back to the Story with it.
+  await page.keyboard.press("e");
+  await headline(page, "big-9").focus();
+  await expect.poll(() => cursor(page)).toEqual(["big-9"]);
+  await page.keyboard.press("e");
+  await expect(shelf(page)).toHaveCount(0);
+  await expect(cellOf(page, "big").locator(".story-lead")).toBeFocused();
+
+  // From the Headline its cell keeps, they stay.
+  await headline(page, "big-1").focus();
+  await page.keyboard.press("e");
+  await expect(shelfHeadlines(page)).toHaveCount(19);
+  await page.keyboard.press("e");
+  await expect(shelf(page)).toHaveCount(0);
+  await expect(headline(page, "big-1")).toBeFocused();
+
+  // A Story that shows every Headline, and an Item, have nothing to open.
+  for (const quiet of [
+    cellOf(page, "two").locator(".story-lead"),
+    page.locator('[data-item-id="left"] .cell-main'),
+  ]) {
+    await quiet.focus();
+    await page.keyboard.press("e");
+    await expect(quiet).toBeFocused();
+    await expect(shelf(page)).toHaveCount(0);
+  }
+
+  await page.keyboard.press("?");
+  await expect(
+    page.getByRole("dialog", { name: "Keyboard", exact: true }),
+  ).toContainText("Show / hide a Story's other Headlines");
+});

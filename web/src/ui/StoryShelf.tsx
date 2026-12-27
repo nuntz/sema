@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import { useClock } from "../clock";
+import { Icon } from "../components/Icon";
 import { headlineText } from "../grid-display";
 import {
   type LayoutCell,
@@ -28,10 +29,12 @@ export function StoryShelf(props: {
   enters: boolean;
   focusedCell(id: string): boolean;
   onFocus(id: string): void;
+  onHover(id: string): void;
   onOpen(item: Item): void;
   onExternalOpen(item: Item): void;
   /** Shows the Headlines past the cap; `byKey` moves focus to the first. */
   onReveal(byKey: boolean): void;
+  onClose(): void;
 }) {
   useClock();
   const lead = () => props.story.items[0];
@@ -84,6 +87,7 @@ export function StoryShelf(props: {
                 readContext={props.readContext}
                 focused={props.focusedCell(item.item_id)}
                 onFocus={() => props.onFocus(item.item_id)}
+                onHover={() => props.onHover(item.item_id)}
                 onOpen={() => props.onOpen(item)}
                 onExternalOpen={props.onExternalOpen}
               />
@@ -100,6 +104,16 @@ export function StoryShelf(props: {
             </button>
           </Show>
         </div>
+        <Show when={props.shelf.closes}>
+          <button
+            type="button"
+            class="story-more shelf-close"
+            onClick={props.onClose}
+          >
+            Show less
+            <Icon name="chevron-up" size={12} />
+          </button>
+        </Show>
       </section>
       <span
         class="shelf-join"

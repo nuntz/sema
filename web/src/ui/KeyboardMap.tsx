@@ -26,6 +26,7 @@ const groups = [
       ["h / ← · l / →", "Previous / next cell"],
       ["j / ↓ · k / ↑", "Next / previous row"],
       ["Enter / o", "Open cell in reader"],
+      ["e", "Show / hide a Story's other Headlines"],
       ["n / j · p / k", "Next / previous Item in reader"],
       ["Space / PageDown", "Page down"],
       ["Shift+Space / PageUp", "Page up"],

@@ -56,6 +56,8 @@ interface StoryCellProps {
   leadMeasured: boolean;
   onLeadHeight(storyID: string, height: number): void;
   onFocus(id: string): void;
+  /** The pointer is over it, for the Cursor to follow. */
+  onHover(id: string): void;
   onOpenLead(story: Story): void;
   /** A pointer has reached the Lead's Peek pill. */
   onPreparePeekLead(story: Story): void;
@@ -170,7 +172,10 @@ export function StoryCell(props: StoryCellProps) {
       return;
     props.onLongPressStart(event, props.story);
   };
-  const focusLeadUnlessHeadline = (target: EventTarget | null) => {
+  const unlessHeadline = (
+    target: EventTarget | null,
+    onStory: (id: string) => void,
+  ) => {
     if (
       !(target instanceof Element) ||
       (!target.closest(".story-headlines") &&
@@ -178,7 +183,7 @@ export function StoryCell(props: StoryCellProps) {
         !target.closest(".cell-actions") &&
         !target.closest(".story-expand"))
     )
-      props.onFocus(focusID());
+      onStory(focusID());
   };
 
   return (
@@ -219,8 +224,8 @@ export function StoryCell(props: StoryCellProps) {
       data-focus-id={focusID()}
       data-story-id={props.story.story_id}
       data-lead-measured={props.leadMeasured ? "" : undefined}
-      onFocus={(event) => focusLeadUnlessHeadline(event.target)}
-      onMouseOver={(event) => focusLeadUnlessHeadline(event.target)}
+      onFocus={(event) => unlessHeadline(event.target, props.onFocus)}
+      onMouseOver={(event) => unlessHeadline(event.target, props.onHover)}
       onPointerDown={pointerDown}
       onPointerMove={props.onLongPressMove}
       onPointerUp={props.onLongPressEnd}
@@ -487,6 +492,7 @@ export function StoryCell(props: StoryCellProps) {
                 readContext={props.readContext}
                 focused={props.focusedCell(item.item_id)}
                 onFocus={() => props.onFocus(item.item_id)}
+                onHover={() => props.onHover(item.item_id)}
                 onOpen={() => props.onOpen(item)}
                 onExternalOpen={props.onExternalOpen}
               />
@@ -521,6 +527,7 @@ export function StoryHeadline(props: {
   readContext: ReadStateContext;
   focused: boolean;
   onFocus(): void;
+  onHover(): void;
   onOpen(): void;
   onExternalOpen(item: Item): void;
 }) {
@@ -534,6 +541,7 @@ export function StoryHeadline(props: {
     <PrimaryAction
       item={props.item}
       kept={cellKept(props.item, !!props.archive)}
+      read={props.item.read}
       class="story-headline"
       classList={{
         focused: props.focused,
@@ -543,7 +551,7 @@ export function StoryHeadline(props: {
       }}
       data-focus-id={props.item.item_id}
       onFocus={props.onFocus}
-      onMouseEnter={props.onFocus}
+      onMouseEnter={props.onHover}
       onOpen={props.onOpen}
       onExternalOpen={props.onExternalOpen}
     >

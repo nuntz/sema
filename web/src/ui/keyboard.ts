@@ -14,6 +14,7 @@ export type GridCommand =
   | "heart"
   | "read"
   | "mark-below"
+  | "headlines"
   | "end"
   | "home"
   | "undo"
@@ -66,6 +67,7 @@ const gridBindings: Record<string, GridCommand> = {
   f: "heart",
   m: "read",
   M: "mark-below",
+  e: "headlines",
   End: "end",
   G: "end",
   Home: "home",

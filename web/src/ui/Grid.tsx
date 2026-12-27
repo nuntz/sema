@@ -335,6 +335,26 @@ function GridContent(props: GridProps) {
     if (width() > 0) props.onPhone?.(mobile());
   });
   const [keyboardFocus, setKeyboardFocus] = createSignal(false);
+  // A key that scrolls the grid slides cells under a resting mouse, which the
+  // browser reports as a hover, with no pointer move or one to where it was.
+  // The Cursor stays with the keys until the mouse moves, then goes to what
+  // is under it.
+  const hoverCursor = (id: string) => {
+    if (!pageFocus && !keyboardFocus()) props.actions.onFocus(id);
+  };
+  let pointer = { x: Number.NaN, y: Number.NaN };
+  const pointerMoved = (event: PointerEvent) => {
+    const { clientX: x, clientY: y } = event;
+    if (x === pointer.x && y === pointer.y) return;
+    pointer = { x, y };
+    if (!keyboardFocus()) return;
+    setKeyboardFocus(false);
+    const cell =
+      event.target instanceof Element &&
+      event.target.closest<HTMLElement>("[data-focus-id], [data-item-id]");
+    const id = cell && (cell.dataset.focusId ?? cell.dataset.itemId);
+    if (id) hoverCursor(id);
+  };
   // Only a new layout key changes the entries we pack. Reads and Signals
   // update live copies, leaving the titles used for Headline heights alone.
   const layoutKey = createMemo(() => props.layout.layoutKey);
@@ -372,6 +392,7 @@ function GridContent(props: GridProps) {
         storyHeadlineHeights: storyHeadlineHeights(),
         phone: mobile(),
         storyCardMinHeight: mobile() ? undefined : 310,
+        viewportHeight: mobile() ? undefined : viewportHeight() || undefined,
       }),
     );
     return { rows, height: totalHeight(rows) };
@@ -680,6 +701,27 @@ function GridContent(props: GridProps) {
     const first = story.items[shelf.first + shelf.shown];
     props.actions.onRevealShelf(shelf.storyID);
     if (byKey && first) focusElement(first.item_id);
+  };
+
+  // Its Story's cell may be far above, so the grid goes back to it.
+  const closeShelf = (storyID: string) => {
+    expandStory(storyID);
+    focusElement(storyCursorID(storyID));
+  };
+
+  /** Shows or hides the Headlines the Cursor's Story keeps back. */
+  const toggleHeadlines = () => {
+    const id = props.focusedID;
+    const storyID = (focusedStory() ?? storyHolding(id))?.story_id;
+    const cell = rows()
+      .flatMap((row) => row.cells)
+      .find((candidate) => storyID && candidate.story?.story_id === storyID);
+    if (!storyID || !(cell?.headlineExpanded || cell?.headlineRemaining))
+      return;
+    expandStory(storyID);
+    // A Headline that went with them hands the Cursor and focus to its Story.
+    if (!navigation().rects.some((rect) => rect.id === id))
+      focusElement(storyCursorID(storyID));
   };
 
   const reassertScrollTarget = (target: number) => {
@@ -1232,6 +1274,9 @@ function GridContent(props: GridProps) {
           else props.actions.onMarkBelow(item);
         }
         break;
+      case "headlines":
+        if (!event.repeat) toggleHeadlines();
+        break;
       case "end":
         goEnd();
         break;
@@ -1272,7 +1317,7 @@ function GridContent(props: GridProps) {
       data-grid-images={imagesEnabled ? "on" : "off"}
       data-layout-width={width()}
       data-layout-height={viewportHeight()}
-      onPointerMove={() => setKeyboardFocus(false)}
+      onPointerMove={pointerMoved}
       onPointerDown={() => {
         setKeyboardFocus(false);
         pageFocus = undefined;
@@ -1435,6 +1480,7 @@ function GridContent(props: GridProps) {
                           onFocus={(id) => {
                             if (!pageFocus) props.actions.onFocus(id);
                           }}
+                          onHover={hoverCursor}
                           onOpenLead={openStoryLead}
                           onPreparePeekLead={(story) => {
                             const lead = story.items[0];
@@ -1541,9 +1587,7 @@ function GridContent(props: GridProps) {
                           !archive() && signalFresh() ? "" : undefined
                         }
                         data-item-id={item().item_id}
-                        onMouseEnter={() => {
-                          if (!pageFocus) props.actions.onFocus(item().item_id);
-                        }}
+                        onMouseEnter={() => hoverCursor(item().item_id)}
                         onDblClick={() => {
                           if (primaryRoute().kind !== "external")
                             openPrimary(item());
@@ -1769,9 +1813,11 @@ function GridContent(props: GridProps) {
                         onFocus={(id) => {
                           if (!pageFocus) props.actions.onFocus(id);
                         }}
+                        onHover={hoverCursor}
                         onOpen={props.actions.onOpen}
                         onExternalOpen={props.actions.onExternalOpen}
                         onReveal={(byKey) => revealShelf(row(), byKey)}
+                        onClose={() => closeShelf(storyID)}
                       />
                     );
                   }}
