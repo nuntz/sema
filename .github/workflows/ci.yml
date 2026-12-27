@@ -42,7 +42,7 @@ jobs:
           cache: true
       - uses: actions/setup-node@v6
         with:
-          node-version: 24.23.0
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
@@ -75,6 +75,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref || github.sha }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
@@ -87,7 +90,7 @@ jobs:
       # The JSON report, from every job and attempt, for scripts/ci-e2e-report.sh: failures and
       # each test's share of its timeout (#65).
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report${{ matrix.stress && format('-stress-{0}', matrix.stress) || '' }}-${{ matrix.shard }}of${{ matrix.shards }}-attempt-${{ github.run_attempt }}
           path: /tmp/sema-playwright-report.json
@@ -95,7 +98,7 @@ jobs:
       # Playwright's per-test output (traces, error context, captured images) for reading a CI-only
       # failure. Artifact names are unique per run, so each attempt gets its own, as the report does.
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-results${{ matrix.stress && format('-stress-{0}', matrix.stress) || '' }}-${{ matrix.shard }}of${{ matrix.shards }}-attempt-${{ github.run_attempt }}
           path: /tmp/sema-playwright-results
@@ -131,6 +134,9 @@ jobs:
           cache-dependency-path: |
             go.sum
             infra/go.sum
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version

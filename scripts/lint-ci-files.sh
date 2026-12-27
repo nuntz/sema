@@ -18,4 +18,10 @@ if grep -nE 'runs-on:.*-latest|image:.*:latest\b|image: [^:]+$' .github/workflow
   echo "Pin each runner and service image to a version, not latest" >&2
   exit 1
 fi
+# A literal Node version is one a .node-version bump misses (#175). This doesn't catch a job that runs
+# Node with no setup-node step, which gets the runner image's.
+if grep -rnE "\bnode-version[\"']?[[:space:]]*:" .github/workflows; then
+  echo "Set up Node with node-version-file: .node-version, not a literal node-version" >&2
+  exit 1
+fi
 echo "Workflows and shell scripts are clean."

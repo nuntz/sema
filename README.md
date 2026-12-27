@@ -139,7 +139,7 @@ The first attempt runs while the user waits, so the toast reports what the Desti
 ## Prerequisites
 
 - Go 1.26.11+. `make lambdas` builds with the `toolchain` version in `go.mod`, which is what CI uses, and downloads it on first use.
-- The Bun in `.bun-version`, which CI installs and `make check` requires, since the unit tests run on its runtime; and Node.js 24 for Playwright and the web build.
+- The Bun in `.bun-version`, which CI installs and `make check` requires, since the unit tests run on its runtime; and Node.js 24 for Playwright and the web build, where CI installs the version in `.node-version`.
 - The Pulumi CLI 3 and the AWS CLI.
 - `zip` and `sha256sum` on `PATH`.
 - An AWS account in `us-east-1`, with Bedrock model access to:

@@ -152,9 +152,9 @@ Run the CI workflow on `master` with a `ref`, from GitHub (Actions → ci → Ru
 gh workflow run ci.yml --ref master -f ref=<known-good-commit>
 ```
 Keep `--ref master`: the deploy job only runs for `master`, and `ref` picks what it tests and
-deploys. Both jobs check out that ref, with the current workflow, so the ref must contain the CI
-deploy job's prerequisites (`scripts/check-live.sh`, `scripts/lint-ci-files.sh`, the `/sema/` role
-path); for an older commit, check it out and [deploy by hand](#deploy-by-hand). The next push to
+deploys. Every job checks out that ref, with the current workflow, so the ref must contain what the
+workflow reads (`.node-version`, `scripts/check-live.sh`, `scripts/lint-ci-files.sh`, the `/sema/`
+role path); for an older commit, check it out and [deploy by hand](#deploy-by-hand). The next push to
 `master` deploys `master` again, so a rollback is never permanent: revert or fix on `master` before
 pushing. A branch name as `ref` is resolved once, by the test job, and that commit is what deploys.
 GitHub keeps only one waiting run in the `deploy` concurrency group, so a push that queues behind a
