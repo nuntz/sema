@@ -952,7 +952,10 @@ func (h *Processor) embedThumbnailURL(ctx context.Context, card extract.MediaCar
 	if card.Provider != "Vimeo" || card.URL == "" {
 		return "", fmt.Errorf("%s embed has no thumbnail", card.Provider)
 	}
-	oembedURL := "https://vimeo.com/api/oembed.json?url=" + url.QueryEscape(card.URL)
+	// Without a width Vimeo names a thumbnail of 295 pixels or less, under the
+	// minimum FetchEmbed accepts, so ask for one well above it (#240).
+	query := url.Values{"url": {card.URL}, "width": {"1280"}}
+	oembedURL := "https://vimeo.com/api/oembed.json?" + query.Encode()
 	response, err := h.HTTP.Get(ctx, oembedURL, nil)
 	if err != nil {
 		return "", fmt.Errorf("fetch Vimeo oEmbed: %w", err)

@@ -3,8 +3,14 @@ package ingest
 import (
 	"context"
 	"errors"
+	"fmt"
+	"image"
+	"image/jpeg"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -272,15 +278,14 @@ func TestAssignStoryCreatesAndJoins(t *testing.T) {
 }
 
 type stubHTTP struct {
-	url      string
-	headers  http.Header
-	response httpx.Response
+	url     string
+	headers http.Header
 }
 
 func (s *stubHTTP) Get(_ context.Context, rawURL string, headers http.Header) (httpx.Response, error) {
 	s.url = rawURL
 	s.headers = headers.Clone()
-	return s.response, nil
+	return httpx.Response{}, nil
 }
 
 func (s stubSummarizer) Summarize(context.Context, string, string) (string, error) {
@@ -808,18 +813,6 @@ func TestForcedSummaryReplayStillKeepsHealthyFeedSummaries(t *testing.T) {
 	}
 }
 
-func TestVimeoThumbnailUsesOfficialOEmbedMetadata(t *testing.T) {
-	client := &stubHTTP{response: httpx.Response{StatusCode: http.StatusOK, Body: []byte(`{"thumbnail_url":"https://i.vimeocdn.com/video/42.jpg"}`)}}
-	h := &Processor{HTTP: client}
-	got, err := h.embedThumbnailURL(context.Background(), extract.MediaCard{Provider: "Vimeo", URL: "https://vimeo.com/12345"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != "https://i.vimeocdn.com/video/42.jpg" || !strings.HasPrefix(client.url, "https://vimeo.com/api/oembed.json?url=") {
-		t.Fatalf("thumbnail = %q, request = %q", got, client.url)
-	}
-}
-
 func TestVectorFailureRetriesStoredEmbeddings(t *testing.T) {
 	for _, imageFailure := range []bool{false, true} {
 		repository := &fakeItemStore{item: domain.Item{PK: "U#user", ItemID: "item", Vector: score.EncodeVector([]float32{1, 0}), ImageVector: score.EncodeVector([]float32{0, 1}), ArchiveSK: "A#saved"}}
@@ -1298,6 +1291,109 @@ func TestStoredYouTubeCardsOnlyUseCachedThumbnails(t *testing.T) {
 				t.Fatalf("cached thumbnail missing: %s", body)
 			}
 		})
+	}
+}
+
+// vimeoTransport answers as Vimeo does: oEmbed names a 295-pixel thumbnail
+// unless the request asks for a width, and never one wider than widest.
+type vimeoTransport struct {
+	widest  int
+	queries []string // as sent, still escaped
+}
+
+func (v *vimeoTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	recorder := httptest.NewRecorder()
+	size, isThumbnail := strings.CutPrefix(request.URL.Path, "/video/98765-")
+	switch {
+	case request.URL.Host == "vimeo.com" && request.URL.Path == "/api/oembed.json":
+		v.queries = append(v.queries, request.URL.RawQuery)
+		query, err := url.ParseQuery(request.URL.RawQuery)
+		if err != nil {
+			return nil, err
+		}
+		width := 295
+		if query.Has("width") {
+			if width, err = strconv.Atoi(query.Get("width")); err != nil {
+				return nil, err
+			}
+		}
+		fmt.Fprintf(recorder, `{"thumbnail_url":"https://i.vimeocdn.com/video/98765-%d"}`, min(width, v.widest))
+	case request.URL.Host == "i.vimeocdn.com" && isThumbnail:
+		width, err := strconv.Atoi(size)
+		if err != nil {
+			return nil, err
+		}
+		recorder.Header().Set("Content-Type", "image/jpeg")
+		if err := jpeg.Encode(recorder, image.NewRGBA(image.Rect(0, 0, width, width*9/16)), nil); err != nil {
+			return nil, err
+		}
+	default:
+		recorder.WriteHeader(http.StatusNotFound)
+	}
+	response := recorder.Result()
+	response.Request = request
+	return response, nil
+}
+
+// processVimeoEmbed ingests an Item whose body embeds a Vimeo video and returns
+// what was stored and the metrics emitted.
+func processVimeoEmbed(t *testing.T, vimeo *vimeoTransport) (*privacyStore, map[string]float64) {
+	t.Helper()
+	repository := &privacyStore{}
+	totals := map[string]float64{}
+	client := httpx.New(time.Second, media.MaxDownloadBytes).WithTransport(vimeo)
+	h := &Processor{Store: repository, HTTP: client, Media: media.New(client), Embedder: stubEmbedder{}, ScoringVersion: "1", Vectors: &stubVectorBatchStore{},
+		Emit: func(metrics map[string]float64, _ map[string]string) {
+			for name, value := range metrics {
+				totals[name] += value
+			}
+		},
+	}
+	raw := `<p>` + strings.Repeat("This article explains a useful video in detail. ", 40) + `</p><iframe src="https://player.vimeo.com/video/98765"></iframe>`
+	message := `{"user":"user","feed_id":"feed","item_id":"item","title":"Article","content_raw":` + strconv.Quote(raw) + `,"published_ts":"` + domain.Timestamp(time.Now().UTC()) + `"}`
+	if _, err := h.process(context.Background(), message); err != nil {
+		t.Fatal(err)
+	}
+	if len(repository.items) != 1 || !repository.items[0].HasBody || len(repository.bodies) != 1 || !strings.Contains(repository.bodies[0], `data-provider="Vimeo"`) {
+		t.Fatalf("items = %#v, bodies = %v", repository.items, repository.bodies)
+	}
+	return repository, totals
+}
+
+func TestVimeoCardStoresAThumbnailLargeEnoughToShow(t *testing.T) {
+	vimeo := &vimeoTransport{widest: 1920}
+	repository, metrics := processVimeoEmbed(t, vimeo)
+	if len(vimeo.queries) != 1 {
+		t.Fatalf("oEmbed queries = %q, want one", vimeo.queries)
+	}
+	query, err := url.ParseQuery(vimeo.queries[0])
+	want := url.Values{"url": {"https://vimeo.com/98765"}, "width": {"1280"}}
+	if err != nil || !reflect.DeepEqual(query, want) {
+		t.Errorf("oEmbed query = %v, %v, want %v", query, err, want)
+	}
+	// This URL parses the same unescaped, so check the escaping on its own.
+	if !strings.Contains(vimeo.queries[0], "url=https%3A%2F%2Fvimeo.com%2F98765") {
+		t.Errorf("oEmbed query %q does not escape the video's URL", vimeo.queries[0])
+	}
+	if key := store.EmbedMediaKey("user", "item", 0); !slices.Contains(repository.contentKeys, key) {
+		t.Errorf("thumbnail %q was not stored: %v", key, repository.contentKeys)
+	}
+	if !strings.Contains(repository.bodies[0], `<img src="/media/`) || metrics["EmbedMediaSucceeded"] != 1 || metrics["EmbedMediaFailed"] != 0 {
+		t.Errorf("metrics = %v, body = %s", metrics, repository.bodies[0])
+	}
+}
+
+func TestVimeoCardStaysCompactWhenTheThumbnailIsStillTooSmall(t *testing.T) {
+	var logs strings.Builder
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	defer slog.SetDefault(previous)
+	repository, metrics := processVimeoEmbed(t, &vimeoTransport{widest: 299})
+	if strings.Contains(repository.bodies[0], "<img") || metrics["EmbedMediaSucceeded"] != 0 || metrics["EmbedMediaFailed"] != 1 {
+		t.Errorf("metrics = %v, body = %s", metrics, repository.bodies[0])
+	}
+	if !strings.Contains(logs.String(), `"msg":"embed thumbnail failed"`) || !strings.Contains(logs.String(), "image width 299 is below 300 pixels") {
+		t.Errorf("logs = %s", logs.String())
 	}
 }
 
