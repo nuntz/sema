@@ -202,7 +202,8 @@
   --settings-header-control-fg: var(--fg-tertiary);
   --settings-header-key-fg: var(--fg-secondary);
   --feed-drawer-bg: var(--panel);
-  /* Settings' 13px bookkeeping: --fg-quaternary falls under 4.5:1 on paper (#162, #165). */
+  /* Settings' 13px bookkeeping takes the tertiary ink on paper, since
+     --fg-quaternary falls under 4.5:1 on its washed and sunken fills (#162, #165). */
   --settings-quiet-fg: var(--fg-quaternary);
 
   /* Legacy aliases remain exact in dark and map onto paper surfaces in light. */
@@ -444,7 +445,7 @@
   --fg-primary: #14161a;
   --fg-secondary: #3d434b;
   --fg-tertiary: #5c6169;
-  --fg-quaternary: #71767e;
+  --fg-quaternary: #656a71;
   --fg-disabled: #8e9299;
   --fg-accent: #546b0b;
   --accent-loud: #d6f24b;
@@ -643,7 +644,7 @@
     --fg-primary: #14161a;
     --fg-secondary: #3d434b;
     --fg-tertiary: #5c6169;
-    --fg-quaternary: #71767e;
+    --fg-quaternary: #656a71;
     --fg-disabled: #8e9299;
     --fg-accent: #546b0b;
     --accent-loud: #d6f24b;
@@ -1223,7 +1224,8 @@ body:has(.notice-stack[data-instant]) { --dock-lift-duration: 0ms; }
 .end-of-feed.closed-empty p { margin: 0; color: var(--fg-secondary); font: 400 17px/1.5 "Instrument Sans", sans-serif; text-wrap: pretty; }
 .empty-actions { display: flex; flex-wrap: wrap; gap: 26px; margin-top: 4px; }
 .end-of-feed.closed-empty button { display: inline-flex; align-items: center; gap: 8px; height: 26px; min-height: 26px; padding: 0; border: 0; border-bottom: 1px solid var(--line-hairline); border-radius: 0; background: none; color: var(--fg-primary); font: 500 15px/1 "Instrument Sans", sans-serif; }
-.empty-key { display: inline-flex; align-items: center; height: 18px; padding: 0 5px; border: 1px solid var(--line-hairline); border-radius: 5px; background: var(--surface-sunken); color: var(--fg-quaternary); font: 500 11px/1 "IBM Plex Mono", monospace; letter-spacing: 0.06em; }
+/* A sunken well needs a darker ink on paper than --fg-quaternary (#165). */
+.empty-key { display: inline-flex; align-items: center; height: 18px; padding: 0 5px; border: 1px solid var(--line-hairline); border-radius: 5px; background: var(--surface-sunken); color: var(--fg-tertiary); font: 500 11px/1 "IBM Plex Mono", monospace; letter-spacing: 0.06em; }
 .end-of-feed.closed-empty--centered { display: grid; place-items: center; text-align: center; }
 .end-of-feed.closed-empty--centered > div { max-width: 44ch; padding: 48px 20px; align-items: center; }
 .end-of-feed.closed-empty--centered .empty-actions { justify-content: center; }
@@ -1984,6 +1986,8 @@ body:has(.notice-stack[data-instant]) { --dock-lift-duration: 0ms; }
   /* A key collapses and expands it in place (Reader.tsx, input-modality.ts, #206). */
   .reader-bottom-actions[data-instant], .reader-bottom-actions[data-instant] .reader-bottom-actions__row { transition: none; }
   .reader-action-sheet { border: .5px solid var(--border-hairline); border-bottom: 0; border-radius: 7px 7px 0 0; background: color-mix(in srgb, var(--surface-page) 92%, transparent); box-shadow: none; -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
+  /* Page material over the scrim is darker than the page, too dark for --fg-quaternary (#165). */
+  .reader-action-sheet header span { color: var(--fg-tertiary); }
 }
 
 @supports not (backdrop-filter: blur(1px)) {
@@ -2565,7 +2569,7 @@ body:has(.notice-stack[data-instant]) { --dock-lift-duration: 0ms; }
 .video-provider-strip > strong .icon { color: currentColor; }
 .video-channel-line { min-height: 61px; margin-bottom: 16px; display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line); }
 .video-channel-line strong { min-width: 0; overflow: hidden; color: var(--fg-primary); font: 600 var(--type-sm)/1 "Instrument Sans", sans-serif; white-space: nowrap; text-overflow: ellipsis; }
-.video-channel-line > span { flex: none; color: var(--fg-quaternary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; white-space: nowrap; }
+.video-channel-line > span:not(.source-badge) { flex: none; color: var(--fg-quaternary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; white-space: nowrap; }
 .video-channel-line + .article-summary { margin: 0 0 28px; }
 .video-description { color: var(--article-body-fg); font: 400 var(--type-md)/1.72 "Newsreader", Georgia, serif; }
 .video-description p { margin: 0 0 19px; white-space: pre-wrap; text-wrap: pretty; }
@@ -2624,7 +2628,7 @@ body:has(.notice-stack[data-instant]) { --dock-lift-duration: 0ms; }
 .reddit-reader-actions a:hover { background: var(--surface-raised-hover); color: var(--fg-primary); }
 .reddit-source-line { min-height: 51px; margin-bottom: 16px; display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line); }
 .reddit-source-line strong { min-width: 0; overflow: hidden; color: var(--fg-primary); font: 600 var(--type-sm)/1 "Instrument Sans", sans-serif; white-space: nowrap; text-overflow: ellipsis; }
-.reddit-source-line > span { min-width: 0; overflow: hidden; color: var(--fg-quaternary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; white-space: nowrap; text-overflow: ellipsis; }
+.reddit-source-line > span:not(.source-badge) { min-width: 0; overflow: hidden; color: var(--fg-quaternary); font: 400 var(--type-xs)/1 "IBM Plex Mono", monospace; white-space: nowrap; text-overflow: ellipsis; }
 .reddit-source-line + .article-summary { margin: 0 0 28px; }
 
 @media (max-width: 723px) {

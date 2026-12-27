@@ -31,7 +31,7 @@ colors:
   paper-ink: "#14161a"
   paper-ink-secondary: "#3d434b"
   paper-ink-tertiary: "#5c6169"
-  paper-ink-faint: "#71767e"
+  paper-ink-faint: "#656a71"
   paper-control-border: "#c9c5bc"
   paper-hairline: "#dcd8d0"
 typography:
@@ -201,7 +201,7 @@ A near-black and warm-paper neutral pair, a bone white for Kept, and one acid-li
 - **Chrome on Paper** (`chrome-on-paper`): the grid header and the desktop reader header in the light theme. They stay dark over Proof Paper; the phone reader's bars are page material instead (The Dark Frame Rule).
 - **Print White → Print Disabled** (`print-white`, `print-grey`, `print-mid`, `print-faint`, `print-disabled`): a five-step text ladder on dark. White is for titles; grey and mid are for summaries, metadata and Read titles; faint is for quiet labels.
 - **Proof Paper** (`proof-paper`): the light-theme page, warm off-white. Cells and sheets sit on `proof-paper-raised` (white), and wells use `proof-paper-sunken`.
-- **Paper Ink** (`paper-ink` → `paper-ink-faint`): the same four-step text ladder on Proof Paper.
+- **Paper Ink** (`paper-ink` → `paper-ink-faint`): the same four-step text ladder on Proof Paper. `paper-ink-faint` is for quiet labels on the page (4.57:1), on white cells, sheets and menus (5.45:1) and on a menu's highlighted option (4.95:1). It is too light for small text on sunken wells (4.13:1), on selected fills (3.98:1), or on the page under a wash or a scrim, so text there, such as a key hint or the phone reader's More sheet, takes `paper-ink-tertiary` (#165).
 - **Rules**: rules are hairlines. On dark they are white at 5–18% alpha (the `--line-*` family), plus `darkroom-hairline` and `darkroom-control-border`. On paper they are `paper-hairline` and `paper-control-border`.
 
 ### Named Rules
