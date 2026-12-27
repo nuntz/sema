@@ -37,7 +37,8 @@ func TestRemovalDryRunApplyAndRepeat(t *testing.T) {
 		{ItemID: "frozen", FeedID: "golang", Title: "Iterators", Connector: domain.ConnectorReddit, FeedTitle: "Go threads", FaviconKey: "favicons/golang.png", FeedURL: "https://www.reddit.com/r/golang/", FeedTags: []string{"go", "dev"}},
 		{ItemID: "article", FeedID: "blog", Title: "An article", Connector: domain.ConnectorRSS, FeedTitle: "Old blog title"},
 	} {
-		item.PK, item.SK, item.HeartedTS = domain.UserPK("user"), domain.ArchiveSK(now, item.ItemID), domain.Timestamp(now)
+		item.PK, item.SK = domain.UserPK("user"), domain.ArchiveSK(now, item.ItemID)
+		item.FetchedTS, item.HeartedTS = domain.Timestamp(now), domain.Timestamp(now)
 		row, err := attributevalue.MarshalMap(item)
 		if err != nil {
 			t.Fatal(err)

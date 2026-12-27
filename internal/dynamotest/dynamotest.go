@@ -64,12 +64,14 @@ func NewTable(t testing.TB) (*dynamodb.Client, string) {
 			{AttributeName: aws.String("gsi1pk"), AttributeType: types.ScalarAttributeTypeS},
 			{AttributeName: aws.String("next_fetch_at"), AttributeType: types.ScalarAttributeTypeS},
 			{AttributeName: aws.String("unread_pk"), AttributeType: types.ScalarAttributeTypeS},
+			{AttributeName: aws.String("fetched_ts"), AttributeType: types.ScalarAttributeTypeS},
 		},
 		GlobalSecondaryIndexes: []types.GlobalSecondaryIndex{
 			{IndexName: aws.String("by-score"), KeySchema: []types.KeySchemaElement{{AttributeName: aws.String("PK"), KeyType: types.KeyTypeHash}, {AttributeName: aws.String("score"), KeyType: types.KeyTypeRange}}, Projection: &types.Projection{ProjectionType: types.ProjectionTypeAll}},
 			{IndexName: aws.String("by-next-fetch"), KeySchema: []types.KeySchemaElement{{AttributeName: aws.String("gsi1pk"), KeyType: types.KeyTypeHash}, {AttributeName: aws.String("next_fetch_at"), KeyType: types.KeyTypeRange}}, Projection: &types.Projection{ProjectionType: types.ProjectionTypeKeysOnly}},
 			{IndexName: aws.String("feed-status"), KeySchema: []types.KeySchemaElement{{AttributeName: aws.String("gsi1pk"), KeyType: types.KeyTypeHash}, {AttributeName: aws.String("next_fetch_at"), KeyType: types.KeyTypeRange}}, Projection: &types.Projection{ProjectionType: types.ProjectionTypeInclude, NonKeyAttributes: []string{"connector", "muted", "error_count", "refused_since"}}},
 			{IndexName: aws.String("unread-by-score"), KeySchema: []types.KeySchemaElement{{AttributeName: aws.String("unread_pk"), KeyType: types.KeyTypeHash}, {AttributeName: aws.String("score"), KeyType: types.KeyTypeRange}}, Projection: &types.Projection{ProjectionType: types.ProjectionTypeAll}},
+			{IndexName: aws.String("by-fetched"), KeySchema: []types.KeySchemaElement{{AttributeName: aws.String("PK"), KeyType: types.KeyTypeHash}, {AttributeName: aws.String("fetched_ts"), KeyType: types.KeyTypeRange}}, Projection: &types.Projection{ProjectionType: types.ProjectionTypeInclude, NonKeyAttributes: []string{"item_id", "feed_id", "ttl"}}},
 		},
 	})
 	if err != nil {

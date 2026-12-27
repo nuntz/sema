@@ -579,6 +579,7 @@ func TestReadLegacyItemsAndIdentityBoundaries(t *testing.T) {
 		{PK: "U#reader", SK: "I#deleted", ItemID: "deleted", TTL: expires},
 		{PK: "U#reader", SK: "A#archive", ItemID: "archive", TTL: 0},
 	} {
+		item.FetchedTS = domain.Timestamp(time.Now())
 		row, err := attributevalue.MarshalMap(item)
 		if err != nil {
 			t.Fatal(err)
@@ -631,7 +632,7 @@ func TestRepublishAfterTheLiveWindowIsIgnored(t *testing.T) {
 	original := domain.Item{
 		PK: domain.UserPK("user"), SK: domain.ItemSK(published, "redated"), FeedPK: domain.FeedSK("feed"),
 		ItemID: "redated", FeedID: "feed", Title: "Re-dated", PublishedTS: domain.Timestamp(published),
-		TTL: domain.LiveWindowTTL(published),
+		FetchedTS: domain.Timestamp(published), TTL: domain.LiveWindowTTL(published),
 	}
 	if written, err := repository.PutItem(ctx, original); err != nil || !written {
 		t.Fatalf("original put = %v, %v", written, err)
@@ -653,7 +654,7 @@ func TestItemKnownAfterTheLiveWindow(t *testing.T) {
 	expired := domain.Item{
 		PK: domain.UserPK("user"), SK: domain.ItemSK(published, "expired"), FeedPK: domain.FeedSK("feed"),
 		ItemID: "expired", FeedID: "feed", Title: "Expired", PublishedTS: domain.Timestamp(published),
-		TTL: domain.LiveWindowTTL(published),
+		FetchedTS: domain.Timestamp(published), TTL: domain.LiveWindowTTL(published),
 	}
 	if written, err := repository.PutItem(ctx, expired); err != nil || !written {
 		t.Fatalf("put = %v, %v", written, err)

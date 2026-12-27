@@ -666,3 +666,21 @@ Failing-Connector detection adds the `feed-status` index to the table. It reuses
 which every scheduled Feed already carries, so there is no backfill; DynamoDB builds it online during
 `make deploy`, which shows the table as updated, never replaced. Until the index is active the scheduler
 logs `feed status read failed` and emits no `ConnectorsFailing`, while fetches carry on as before.
+
+### Live Item index rollout
+
+Full reloads of the live Item index read the `by-fetched` index instead of whole Item rows (#242). It is
+keyed on `PK` and `fetched_ts`, which every Item and Archive row already carries, so there is no backfill
+and no writer change; DynamoDB builds it online. It ships in two deploys, because the API can't serve
+feed counts or Stories from an index that is still building:
+
+1. Deploy the index alone. The preview shows the table as updated, never replaced.
+2. Deploy the code that reads it, once this prints `ACTIVE`:
+
+   ```sh
+   aws dynamodb describe-table --region us-east-1 --table-name sema-prod \
+     --query "Table.GlobalSecondaryIndexes[?IndexName=='by-fetched'].IndexStatus" --output text
+   ```
+
+To go back, revert the second change and leave the index in place. A rollback to a commit from before
+the index deletes it, so the way forward again is the same two deploys.

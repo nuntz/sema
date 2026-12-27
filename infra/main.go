@@ -140,6 +140,7 @@ func program(ctx *pulumi.Context, assets programAssets) error {
 			&dynamodb.TableAttributeArgs{Name: pulumi.String("gsi1pk"), Type: pulumi.String("S")},
 			&dynamodb.TableAttributeArgs{Name: pulumi.String("next_fetch_at"), Type: pulumi.String("S")},
 			&dynamodb.TableAttributeArgs{Name: pulumi.String("unread_pk"), Type: pulumi.String("S")},
+			&dynamodb.TableAttributeArgs{Name: pulumi.String("fetched_ts"), Type: pulumi.String("S")},
 		},
 		GlobalSecondaryIndexes: tableIndexes(),
 		Ttl:                    &dynamodb.TableTtlArgs{AttributeName: pulumi.String("ttl"), Enabled: pulumi.Bool(true)},
@@ -677,6 +678,13 @@ func tableIndexes() dynamodb.TableGlobalSecondaryIndexArray {
 			&dynamodb.TableGlobalSecondaryIndexKeySchemaArgs{AttributeName: pulumi.String("unread_pk"), KeyType: pulumi.String("HASH")},
 			&dynamodb.TableGlobalSecondaryIndexKeySchemaArgs{AttributeName: pulumi.String("score"), KeyType: pulumi.String("RANGE")},
 		}, ProjectionType: pulumi.String("ALL")},
+		// The few fields a full reload of the live Item index needs, without the
+		// rest of each Item row. Archive rows carry fetched_ts too, so they are in
+		// it as well.
+		&dynamodb.TableGlobalSecondaryIndexArgs{Name: pulumi.String("by-fetched"), KeySchemas: dynamodb.TableGlobalSecondaryIndexKeySchemaArray{
+			&dynamodb.TableGlobalSecondaryIndexKeySchemaArgs{AttributeName: pulumi.String("PK"), KeyType: pulumi.String("HASH")},
+			&dynamodb.TableGlobalSecondaryIndexKeySchemaArgs{AttributeName: pulumi.String("fetched_ts"), KeyType: pulumi.String("RANGE")},
+		}, ProjectionType: pulumi.String("INCLUDE"), NonKeyAttributes: pulumi.StringArray{pulumi.String("item_id"), pulumi.String("feed_id"), pulumi.String("ttl")}},
 	}
 }
 
