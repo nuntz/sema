@@ -32,7 +32,7 @@ export async function activateStandalone(page: Page) {
           rule instanceof CSSMediaRule &&
           rule.media.mediaText.includes("display-mode: standalone")
         ) {
-          rule.media.mediaText = rule.media.mediaText.replace(
+          rule.media.mediaText = rule.media.mediaText.replaceAll(
             "(display-mode: standalone)",
             "all",
           );

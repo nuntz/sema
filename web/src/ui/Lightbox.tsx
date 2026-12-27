@@ -16,7 +16,7 @@ import { focusQuietly, TooltipBubble } from "../components/Tooltip";
 import { coarsePointerQuery } from "../input-modality";
 import { responsiveMediaSource } from "../media-image";
 import { createMediaQuery } from "../media-query";
-import { phoneViewportQuery } from "../viewport";
+import { peekPhoneQuery } from "../viewport";
 import { inertOutside } from "./inert-behind";
 import {
   imageIndex,
@@ -87,11 +87,12 @@ export function Lightbox(props: {
   onClose(): void;
   onOpenReader?(): void;
 }) {
-  // Width decides layout (bars, caption, dots, nav zones); touch decides the
-  // gestures (swipe, pinch, double-tap, drag down) and their zoom range, so a
-  // phone on its side swipes as one held upright (#127). The phone layout has
-  // no nav zones, so it keeps the gestures for a mouse too.
-  const phone = createMediaQuery(phoneViewportQuery);
+  // Width decides layout (bars, caption, dots, nav zones), except that a short
+  // touch screen, a phone on its side, takes the phone's (#223); touch decides
+  // the gestures (swipe, pinch, double-tap, drag down) and their zoom range at
+  // any size (#127). The phone layout has no nav zones, so it keeps the
+  // gestures for a mouse too.
+  const phone = createMediaQuery(peekPhoneQuery);
   const coarse = createMediaQuery(coarsePointerQuery);
   const gestures = () => coarse() || phone();
   const reduced = createMediaQuery("(prefers-reduced-motion: reduce)");

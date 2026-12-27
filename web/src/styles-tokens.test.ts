@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import { phoneGridMaxWidth } from "./layout/justified";
 import {
   compactHeaderMaxWidth,
+  peekPhoneQuery,
   phoneViewportMaxWidth,
+  shortPeekMaxHeight,
   smallPhoneMaxWidth,
   wideReaderMinWidth,
 } from "./viewport";
@@ -261,6 +263,69 @@ describe("styles.css viewport phone edge", () => {
         ),
       );
     expect(literal).toEqual([]);
+  });
+});
+
+// The image Peek's phone layout has an edge of its own: a phone viewport, or a
+// touch screen at most 500px high (#223). Lightbox reads it in script and the
+// stylesheet states it again, as the phone's rules and as the desktop's, so
+// each is evaluated on both sides of every bound rather than read as text.
+describe("styles.css image Peek phone edge", () => {
+  type Screen = { width: number; height: number; coarse: boolean };
+
+  // Whether `screen` matches a media query list, in the installed app.
+  function matches(list: string, screen: Screen): boolean {
+    return list.split(",").some((query) =>
+      query
+        .trim()
+        .split(" and ")
+        .every((condition) => {
+          const [, bound, side, px] =
+            /^\((max|min)-(width|height):\s*(\d+)px\)$/.exec(condition) ?? [];
+          if (bound) {
+            const size = side === "width" ? screen.width : screen.height;
+            return bound === "max" ? size <= Number(px) : size >= Number(px);
+          }
+          if (condition === "(pointer: coarse)") return screen.coarse;
+          if (condition === "(not (pointer: coarse))") return !screen.coarse;
+          if (condition === "(display-mode: standalone)") return true;
+          throw new Error(`Unknown media condition ${condition}`);
+        }),
+    );
+  }
+
+  // Either side of each edge, and well past both.
+  const widths = [320, phoneViewportMaxWidth - 1, phoneViewportMaxWidth, 1280];
+  const heights = [390, shortPeekMaxHeight - 1, shortPeekMaxHeight, 844];
+  const screens = widths.flatMap((width) =>
+    heights.flatMap((height) =>
+      [true, false].map((coarse): Screen => ({ width, height, coarse })),
+    ),
+  );
+  const shown = (query: string) =>
+    screens.filter((screen) => matches(query, screen));
+  const phone = screens.filter(
+    ({ width, height, coarse }) =>
+      width < phoneViewportMaxWidth || (coarse && height < shortPeekMaxHeight),
+  );
+  const desktop = screens.filter((screen) => !phone.includes(screen));
+
+  it("gives Lightbox the phone layout on a phone or a short touch screen", () => {
+    expect(shown(peekPhoneQuery)).toEqual(phone);
+  });
+
+  it("switches every image Peek rule at that edge", () => {
+    // The reader's own images, which open its Peek, follow the page's edge.
+    const peekPart = /\.lb-(?!lead-host|inline|openable|hover-pill)/;
+    const peek = widthQueries().filter(({ body }) =>
+      rules(body).some(([selector]) => peekPart.test(selector)),
+    );
+    const layouts = peek.map(({ query }) => {
+      const at = JSON.stringify(shown(query));
+      if (at === JSON.stringify(phone)) return "phone";
+      return at === JSON.stringify(desktop) ? "desktop" : query;
+    });
+    expect([...new Set(layouts)].sort()).toEqual(["desktop", "phone"]);
   });
 });
 

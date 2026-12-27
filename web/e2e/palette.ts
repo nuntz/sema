@@ -23,6 +23,17 @@ export const pageThemeColor = { light: "#edebe6", dark: "#0b0c0e" } as const;
 /** theme-color under the app's chrome. */
 export const chromeThemeColor = { light: "#14161a", dark: "#0b0c0e" } as const;
 
+/** The root background the installed iOS app tints the status bar from, under
+ * the app's chrome (`--surface-chrome`): `chromeThemeColor`, as computed. */
+export const chromeRootTint = {
+  light: "rgb(20, 22, 26)",
+  dark: "rgb(11, 12, 14)",
+} as const;
+
+/** The same root background under a Peek (`--lb-tint-*`), the same in both
+ * themes. */
+export const peekRootTint = "rgb(6, 7, 8)";
+
 /** The backing a decoded Peek image sits on (`--media-image-backing`, Proof
  * Paper), the same in both themes. */
 export const proofPaper = "rgb(237, 235, 230)";

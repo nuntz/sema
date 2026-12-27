@@ -15,7 +15,7 @@ import {
   simulateStatusBar,
 } from "./standalone";
 import { expect, type Locator, type Page, test } from "./test";
-import { landscapePhone, line, touchGesture } from "./touch";
+import { landscapePhone, landscapeTablet, line, touchGesture } from "./touch";
 import { stubYouTube } from "./youtube-stub";
 
 // Play sits on the photo above the title (#95): on the photo, centred
@@ -1431,64 +1431,85 @@ test("installed phone peeks tint the status bar from the grid", async ({
   expect(await rootTint(page)).toEqual(scrim);
 });
 
-// A phone on its side is wider than the phone edge, so it gets the desktop
-// Peek's layout, but it is still a touch screen: touch, not width, decides
-// the gestures (#127).
-test.describe("on a phone in landscape", () => {
-  test.use({ viewport: landscapePhone, hasTouch: true });
-  const middle = { x: landscapePhone.width / 2, y: landscapePhone.height / 2 };
+/** Opens the image Peek from the grid, on the first of its three images. */
+async function openTouchPeek(page: Page) {
+  await openGrid(page);
+  await page.keyboard.press("i");
+  await expect(page.locator(".lb-counter")).toHaveText("1 / 3");
+}
 
-  async function openPeek(page: Page) {
-    await openGrid(page);
-    await page.keyboard.press("i");
-    await expect(page.locator(".lb-counter")).toHaveText("1 / 3");
-  }
+// Touch, not the layout, decides the gestures (#127): a phone on its side has
+// the Peek's phone layout (#223) and a tablet its desktop one, and both swipe,
+// pinch and drag.
+for (const [device, viewport] of [
+  ["phone", landscapePhone],
+  ["larger phone", { width: 932, height: 430 }],
+  ["tablet", landscapeTablet],
+] as const)
+  test.describe(`on a ${device} in landscape, at ${viewport.width}×${viewport.height}`, () => {
+    test.use({ viewport, hasTouch: true });
+    const middle = { x: viewport.width / 2, y: viewport.height / 2 };
 
-  test("a swipe moves to the next image", async ({ page }) => {
-    await openPeek(page);
-    await touchGesture(page, [
-      line(
-        { x: middle.x + 240, y: middle.y },
-        { x: middle.x - 240, y: middle.y },
-      ),
-    ]);
-    await expect(page.locator(".lb-counter")).toHaveText("2 / 3");
+    test("a swipe moves to the next image", async ({ page }) => {
+      await openTouchPeek(page);
+      await touchGesture(page, [
+        line(
+          { x: middle.x + 240, y: middle.y },
+          { x: middle.x - 240, y: middle.y },
+        ),
+      ]);
+      await expect(page.locator(".lb-counter")).toHaveText("2 / 3");
+    });
+
+    test("a pinch zooms", async ({ page }) => {
+      await openTouchPeek(page);
+      const overlay = page.locator(".lb-overlay");
+      await expect(overlay).not.toHaveAttribute("data-zoom");
+      await touchGesture(page, [
+        line(
+          { x: middle.x - 35, y: middle.y },
+          { x: middle.x - 70, y: middle.y },
+        ),
+        line(
+          { x: middle.x + 35, y: middle.y },
+          { x: middle.x + 70, y: middle.y },
+        ),
+      ]);
+      await expect(overlay).toHaveAttribute("data-zoom", "");
+    });
+
+    test("a double-tap zooms", async ({ page }) => {
+      await openTouchPeek(page);
+      const overlay = page.locator(".lb-overlay");
+      await touchGesture(page, [[middle]]);
+      await touchGesture(page, [[middle]]);
+      await expect(overlay).toHaveAttribute("data-zoom", "");
+    });
+
+    test("a drag down closes the Peek", async ({ page }) => {
+      await openTouchPeek(page);
+      await touchGesture(page, [
+        line({ x: middle.x, y: 100 }, { x: middle.x, y: 260 }),
+      ]);
+      await expect(page.locator(".lb-overlay")).toHaveCount(0);
+    });
   });
 
-  test("a pinch zooms", async ({ page }) => {
-    await openPeek(page);
-    const overlay = page.locator(".lb-overlay");
-    await expect(overlay).not.toHaveAttribute("data-zoom");
-    await touchGesture(page, [
-      line(
-        { x: middle.x - 35, y: middle.y },
-        { x: middle.x - 70, y: middle.y },
-      ),
-      line(
-        { x: middle.x + 35, y: middle.y },
-        { x: middle.x + 70, y: middle.y },
-      ),
-    ]);
-    await expect(overlay).toHaveAttribute("data-zoom", "");
-  });
+// The installed app on its side: 47px notch and corner insets either side, under
+// the Peek's phone layout by width and by height, and its desktop one.
+for (const viewport of [
+  { width: phoneViewportMaxWidth - 1, height: landscapePhone.height },
+  landscapePhone,
+  landscapeTablet,
+])
+  test.describe(`under touch at ${viewport.width}×${viewport.height}`, () => {
+    test.use({ viewport, hasTouch: true });
 
-  test("a drag down closes the Peek", async ({ page }) => {
-    await openPeek(page);
-    await touchGesture(page, [
-      line({ x: middle.x, y: 100 }, { x: middle.x, y: 260 }),
-    ]);
-    await expect(page.locator(".lb-overlay")).toHaveCount(0);
-  });
-
-  // The installed app on its side: 47px notch and corner insets either side,
-  // under the phone layout just below its edge and the desktop one past it.
-  for (const width of [phoneViewportMaxWidth - 1, landscapePhone.width]) {
-    test(`at ${width}px every Peek control lies inside the side safe area`, async ({
+    test("every Peek control lies inside the side safe area", async ({
       page,
     }) => {
       const inset = 47;
-      await page.setViewportSize({ width, height: landscapePhone.height });
-      await openPeek(page);
+      await openTouchPeek(page);
       await simulateSafeArea(page, { left: inset, right: inset });
       const overlay = page.locator(".lb-overlay");
       await animationsFinished(overlay, { subtree: true });
@@ -1511,5 +1532,4 @@ test.describe("on a phone in landscape", () => {
         )
         .toEqual([]);
     });
-  }
-});
+  });

@@ -319,6 +319,8 @@
   /* Standalone iOS draws the status bar over the page (black-translucent). */
   --safe-top: env(safe-area-inset-top, 0px);
   --bar-top: var(--safe-top);
+  /* Below a status bar, and the 16px its iOS 26+ edge blur takes. */
+  --bar-top-clear: calc(var(--safe-top) + min(var(--safe-top) * 1000, 16px));
   /* How far the layout viewport stops above the screen bottom (WebKit bug 301994). */
   --viewport-gap: 0px;
   --header-pad-x: 20px;
@@ -816,12 +818,19 @@ body { background: var(--bg); }
 /* Phone reader and Peek bars carry small text, so they sit below the strongest part of
    the iOS 26+ edge blur (only under a status bar), and the tint follows whatever is on top:
    the reader's page material; a lightbox or Video Peek scrim; the image lightbox's top bar
-   while its controls show (awake, or zoomed, where they never idle away). */
+   while its controls show (awake, or zoomed, where they never idle away). The image Peek
+   has its phone bars at an edge of its own (peekPhoneQuery, #223), so its rules come apart
+   from the reader's and the Video Peek's. */
 @media (display-mode: standalone) and (max-width: 723px) {
-  :root { --bar-top: calc(var(--safe-top) + min(var(--safe-top) * 1000, 16px)); }
+  :root { --bar-top: var(--bar-top-clear); }
   :root:has(.reader), :root:has(.reader) body { background: var(--bg); }
-  :root:has(.lb-overlay), :root:has(.lb-overlay) body { background: var(--lb-tint-scrim); }
-  :root:has(.reader):has(.lb-overlay), :root:has(.reader):has(.lb-overlay) body { background: var(--lb-tint-scrim-reader); }
+  :root:has(.video-peek), :root:has(.video-peek) body { background: var(--lb-tint-scrim); }
+  :root:has(.reader):has(.video-peek), :root:has(.reader):has(.video-peek) body { background: var(--lb-tint-scrim-reader); }
+}
+@media (display-mode: standalone) and (max-width: 723px), (display-mode: standalone) and (pointer: coarse) and (max-height: 500px) {
+  .lb-top { --bar-top: var(--bar-top-clear); }
+  :root:has(.lb-top), :root:has(.lb-top) body { background: var(--lb-tint-scrim); }
+  :root:has(.reader):has(.lb-top), :root:has(.reader):has(.lb-top) body { background: var(--lb-tint-scrim-reader); }
   :root:has(.lb-overlay:not([data-idle]) .lb-top, .lb-overlay[data-zoom] .lb-top), :root:has(.lb-overlay:not([data-idle]) .lb-top, .lb-overlay[data-zoom] .lb-top) body { background: var(--lb-tint-bar); }
 }
 button, input { font: inherit; }
@@ -1607,12 +1616,15 @@ body:has(.notice-stack[data-instant]) { --dock-lift-duration: 0ms; }
    Dark Frame Rule). :where keeps them as weak as .icon, so .lb-failure's own wins. */
 :where(.lb-overlay, .video-stage) .icon { color: var(--media-fg-tertiary); }
 :where(.lb-overlay, .video-stage) :is(button:hover, a:hover, button[aria-pressed="true"]) .icon { color: var(--media-fg-primary); }
-@media (min-width: 724px) { .lb-overlay[data-idle] :is(.lb-top, .lb-nav) { opacity: .55; } }
-@media (min-width: 724px) {
+/* The Peek's two layouts. Its phone layout is peekPhoneQuery (viewport.ts), a
+   phone viewport or a touch screen at most 500px high, which a phone on its
+   side is at any width (#223); its desktop layout is the rest. */
+@media (min-width: 724px) and (not (pointer: coarse)), (min-width: 724px) and (min-height: 501px) {
+  .lb-overlay[data-idle] :is(.lb-top, .lb-nav) { opacity: .55; }
   .lb-caption { bottom: 20px; left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2); right: auto; transform: translateX(-50%); width: max-content; max-width: calc(100% - 40px - env(safe-area-inset-left) - env(safe-area-inset-right)); box-sizing: border-box; padding: 12px 16px; border-radius: 8px; background: var(--lb-control); backdrop-filter: blur(14px); }
   .lb-caption .lb-caption-previous { top: 12px; left: 16px; right: 16px; }
 }
-@media (max-width: 723px) {
+@media (max-width: 723px), (pointer: coarse) and (max-height: 500px) {
   .lb-top { top: 0; left: 0; right: 0; height: calc(44px + var(--bar-top)); padding: var(--bar-top) calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left)); background: rgba(6,7,8,.72); backdrop-filter: blur(18px); border-bottom: .5px solid rgba(244,242,238,.14); }
   /* The caption bar clears the home indicator, and with no caption only its
      grabber stays (#130). */

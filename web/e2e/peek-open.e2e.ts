@@ -6,7 +6,7 @@ import {
   startedAnimations,
 } from "./animations";
 import { offOrigin } from "./peek-frame";
-import { openHeldGrid, tiles } from "./peek-held-body";
+import { openHeldGrid, tiles, watchBodyRead } from "./peek-held-body";
 import { expect, type Page, test } from "./test";
 import { touchFrames } from "./touch";
 
@@ -82,25 +82,11 @@ const crossings = (frames: Awaited<ReturnType<typeof through>>) =>
 async function openKnown(page: Page, held: ReturnType<typeof openHeldGrid>) {
   const { cell, release } = await held;
   const hold = await animationTimeline(page);
-  // The app holds the body once it has read it, after the response finishes.
-  await page.evaluate(() => {
-    const record = window as Window & { bodyRead?: boolean };
-    const text = Response.prototype.text;
-    Response.prototype.text = async function () {
-      const markup = await text.call(this);
-      if (this.url.endsWith("/archive/peek.html"))
-        setTimeout(() => {
-          record.bodyRead = true;
-        });
-      return markup;
-    };
-  });
+  const bodyRead = await watchBodyRead(page);
   release();
   await cell.hover();
   await cell.locator(".peek-pill").hover();
-  await page.waitForFunction(
-    () => (window as Window & { bodyRead?: boolean }).bodyRead,
-  );
+  await bodyRead();
   await hold(true);
   await cell.locator(".peek-pill").click();
   await expect(page.locator(".lb-strip button")).toHaveCount(tiles);

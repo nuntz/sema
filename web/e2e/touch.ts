@@ -4,14 +4,27 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
-import { phoneViewportMaxWidth } from "../src/viewport";
+import { phoneViewportMaxWidth, shortPeekMaxHeight } from "../src/viewport";
 
 /** A phone turned on its side: a touch screen at or past the phone edge, so it
- * gets the desktop layout with touch gestures and touch sizes (#127). Use it
- * with `hasTouch: true`, which makes `(pointer: coarse)` match. */
+ * gets the desktop layout with touch gestures and touch sizes (#127), except in
+ * the image Peek, which takes its phone layout on so short a screen (#223). Use
+ * it with `hasTouch: true`, which makes `(pointer: coarse)` match. */
 export const landscapePhone = { width: 844, height: 390 };
-if (landscapePhone.width < phoneViewportMaxWidth)
-  throw new Error("landscapePhone must be at or past the phone edge");
+if (
+  landscapePhone.width < phoneViewportMaxWidth ||
+  landscapePhone.height >= shortPeekMaxHeight
+)
+  throw new Error("landscapePhone must be past the phone edge, and short");
+
+/** A small tablet on its side: a touch screen that gets the desktop layout in
+ * the image Peek too, nav zones included, though not by much. */
+export const landscapeTablet = { width: 1024, height: 600 };
+if (
+  landscapeTablet.width < phoneViewportMaxWidth ||
+  landscapeTablet.height < shortPeekMaxHeight
+)
+  throw new Error("landscapeTablet must be past both of the Peek's edges");
 
 type Point = { x: number; y: number };
 

@@ -6,6 +6,39 @@ import { expect, type Page } from "./test";
  * filmstrip. */
 export const tiles = 15;
 
+/** Keeps every Peek opened from here on awake, its bars showing. */
+export function neverIdle(page: Page) {
+  return page.evaluate(() => {
+    const schedule = window.setTimeout;
+    window.setTimeout = ((
+      run: TimerHandler,
+      ms?: number,
+      ...rest: unknown[]
+    ) => (ms === 3000 ? 0 : schedule(run, ms, ...rest))) as typeof setTimeout;
+  });
+}
+
+/** Watches for the app to read the Item's body, and returns a wait for it: the
+ * app holds a body only once it has read it, after the response finishes. */
+export async function watchBodyRead(page: Page) {
+  await page.evaluate(() => {
+    const record = window as Window & { bodyRead?: boolean };
+    const text = Response.prototype.text;
+    Response.prototype.text = async function () {
+      const markup = await text.call(this);
+      if (this.url.endsWith("/archive/peek.html"))
+        setTimeout(() => {
+          record.bodyRead = true;
+        });
+      return markup;
+    };
+  });
+  return () =>
+    page.waitForFunction(
+      () => (window as Window & { bodyRead?: boolean }).bodyRead,
+    );
+}
+
 /** Opens the grid on an Item whose body holds enough images for a filmstrip,
  * and holds that body until `release`. The Peek never idles, which would dim
  * its controls 3s after it opens, sooner than a slowed open may land. */
@@ -44,14 +77,7 @@ export async function openHeldGrid(
         `<img src="/media/e2e/peek/${1600 + index}x1000.svg" width="${1600 + index}" height="1000" alt="">`,
     ).join(""),
   });
-  await page.evaluate(() => {
-    const schedule = window.setTimeout;
-    window.setTimeout = ((
-      run: TimerHandler,
-      ms?: number,
-      ...rest: unknown[]
-    ) => (ms === 3000 ? 0 : schedule(run, ms, ...rest))) as typeof setTimeout;
-  });
+  await neverIdle(page);
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;

@@ -1,7 +1,13 @@
 import { animationsFinished, animationTimeline } from "./animations";
 import { openGrid } from "./grid-fixture";
 import { expect, type Locator, type Page, test } from "./test";
-import { line, touchFrames, touchGesture } from "./touch";
+import {
+  landscapePhone,
+  landscapeTablet,
+  line,
+  touchFrames,
+  touchGesture,
+} from "./touch";
 
 // Swipes, pinches, pans and double-taps in the grid's image Peek, through the
 // App (#215). The fixture's Item has three 1600×1000 images.
@@ -169,10 +175,10 @@ for (const viewport of [
   });
 }
 
-// From 724px the Peek has 112px nav zones at its sides. Under touch, a touch
-// that moves on one swipes and one that doesn't pages (PD2-2).
+// On its desktop layout the Peek has 112px nav zones at its sides. Under touch,
+// a touch that moves on one swipes and one that doesn't pages (PD2-2).
 for (const viewport of [
-  { width: 844, height: 390 },
+  landscapeTablet,
   { width: 820, height: 1180 },
   { width: 1180, height: 820 },
 ]) {
@@ -206,7 +212,8 @@ for (const viewport of [
 // that catches the image as it moves starts from where it is (PD2-17).
 for (const viewport of [
   { width: 390, height: 844 },
-  { width: 844, height: 390 },
+  landscapePhone,
+  landscapeTablet,
 ]) {
   test.describe(`catching the image under touch at ${viewport.width}×${viewport.height}`, () => {
     test.use({ viewport, hasTouch: true });

@@ -1,10 +1,13 @@
+import { coarsePointerQuery } from "./input-modality";
+
 /**
  * The viewport widths the layout switches at. Each `...MaxWidth` is the first
  * width that no longer gets the narrow layout: a viewport narrower than it
  * does. styles.css states each as a max-width one pixel under it and a
  * min-width at it, TypeScript builds its media queries from these, and e2e
  * specs take their widths from them; styles-tokens.test.ts and
- * no-literal-width-edge.grit hold all three to these values.
+ * no-literal-width-edge.grit hold all three to these values. One edge is a
+ * height: `shortPeekMaxHeight`, for the image Peek alone.
  */
 
 /**
@@ -32,3 +35,18 @@ export const narrowerThan = (width: number) => `(max-width: ${width - 1}px)`;
 
 /** The media query a phone viewport matches. */
 export const phoneViewportQuery = narrowerThan(phoneViewportMaxWidth);
+
+/**
+ * Where a short screen ends for the image Peek: under a coarse pointer, a
+ * viewport shorter than this gets the Peek's phone layout at any width. The
+ * desktop's bars and filmstrip left a phone on its side a 262×164 image (#223).
+ * It lies between the phones on their side and the tablets.
+ */
+export const shortPeekMaxHeight = 501;
+
+/**
+ * The media query the image Peek's phone layout matches: a phone viewport, or
+ * a short touch screen. It is the one exception to "width decides layout"
+ * (#127); every other surface takes `phoneViewportQuery`.
+ */
+export const peekPhoneQuery = `${phoneViewportQuery}, ${coarsePointerQuery} and (max-height: ${shortPeekMaxHeight - 1}px)`;
