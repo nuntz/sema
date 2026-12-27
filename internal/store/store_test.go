@@ -130,14 +130,15 @@ func TestListItemProjectionReflectsAllStoredFieldsExceptLargeSearchFields(t *tes
 }
 
 // Both live Item index reads page to the end, eventually consistent, and
-// read only live Item rows: the unread one through the sparse unread index.
+// read only live Item rows: the live one through the narrow by-fetched index,
+// the unread one through the sparse unread index.
 func TestLiveItemIndexReadsPageThroughLiveRows(t *testing.T) {
 	for _, read := range []struct {
 		name  string
 		index string
 		load  func(*Store) ([]domain.LiveItemEntry, error)
 	}{
-		{"live", "", func(s *Store) ([]domain.LiveItemEntry, error) { return s.LiveItemIndex(context.Background(), "user") }},
+		{"live", "by-fetched", func(s *Store) ([]domain.LiveItemEntry, error) { return s.LiveItemIndex(context.Background(), "user") }},
 		{"unread", "unread-by-score", func(s *Store) ([]domain.LiveItemEntry, error) {
 			return s.UnreadItemIndex(context.Background(), "user")
 		}},

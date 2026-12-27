@@ -809,40 +809,38 @@ func (s *Store) Items(ctx context.Context, userID string, order domain.Order, en
 }
 
 // LiveItemIndex returns an entry for every live Item row of the user, oldest
-// published first, for the Request snapshot's live Item index. It reads
-// eventually consistent.
+// fetched first, for the Request snapshot's live Item index. It reads the
+// narrow by-fetched index, not whole Item rows, and that index is eventually
+// consistent: a row just written can be briefly missing, and one just deleted
+// can still be there.
 func (s *Store) LiveItemIndex(ctx context.Context, userID string) ([]domain.LiveItemEntry, error) {
-	return s.liveItemEntries(ctx, &dynamodb.QueryInput{
-		KeyConditionExpression: aws.String("PK = :pk AND begins_with(SK, :prefix)"),
-		FilterExpression:       aws.String("#ttl > :now"),
-	}, userID)
+	return s.liveItemEntries(ctx, "by-fetched", "PK", userID)
 }
 
 // UnreadItemIndex returns an entry for every live Item row in the user's
-// sparse unread index, which every new Item joins on ingest. Unread rows are
-// a subset of live rows, so it never costs more than LiveItemIndex. The index
-// is eventually consistent: a row it has not dropped yet may be Read, and a
-// new one can be briefly missing.
+// sparse unread index, which every new Item joins on ingest. The index is
+// eventually consistent: a row it has not dropped yet may be Read, and a new
+// one can be briefly missing.
 func (s *Store) UnreadItemIndex(ctx context.Context, userID string) ([]domain.LiveItemEntry, error) {
-	return s.liveItemEntries(ctx, &dynamodb.QueryInput{
-		IndexName:              aws.String("unread-by-score"),
-		KeyConditionExpression: aws.String("unread_pk = :pk"),
-		// Only live rows carry unread_pk; the prefix guards against any other
-		// row that gains one.
-		FilterExpression: aws.String("#ttl > :now AND begins_with(SK, :prefix)"),
-	}, userID)
+	return s.liveItemEntries(ctx, "unread-by-score", "unread_pk", userID)
 }
 
-// liveItemEntries pages through input, which sets its index, key condition
-// and filter over :pk, :prefix and :now.
-func (s *Store) liveItemEntries(ctx context.Context, input *dynamodb.QueryInput, userID string) ([]domain.LiveItemEntry, error) {
-	input.TableName = aws.String(s.table)
-	input.ProjectionExpression = aws.String("item_id, feed_id, fetched_ts, #ttl")
-	input.ExpressionAttributeNames = map[string]string{"#ttl": "ttl"}
-	input.ExpressionAttributeValues = map[string]types.AttributeValue{
-		":pk":     &types.AttributeValueMemberS{Value: domain.UserPK(userID)},
-		":prefix": &types.AttributeValueMemberS{Value: "I#"},
-		":now":    &types.AttributeValueMemberN{Value: strconv.FormatInt(time.Now().Unix(), 10)},
+// liveItemEntries pages through the user's live Item rows in index, whose hash
+// key is hashKey. by-fetched holds Archive rows too, and the key prefix leaves
+// them out.
+func (s *Store) liveItemEntries(ctx context.Context, index, hashKey, userID string) ([]domain.LiveItemEntry, error) {
+	input := &dynamodb.QueryInput{
+		TableName:                aws.String(s.table),
+		IndexName:                aws.String(index),
+		KeyConditionExpression:   aws.String(hashKey + " = :pk"),
+		FilterExpression:         aws.String("#ttl > :now AND begins_with(SK, :prefix)"),
+		ProjectionExpression:     aws.String("item_id, feed_id, fetched_ts, #ttl"),
+		ExpressionAttributeNames: map[string]string{"#ttl": "ttl"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":pk":     &types.AttributeValueMemberS{Value: domain.UserPK(userID)},
+			":prefix": &types.AttributeValueMemberS{Value: "I#"},
+			":now":    &types.AttributeValueMemberN{Value: strconv.FormatInt(time.Now().Unix(), 10)},
+		},
 	}
 	entries := []domain.LiveItemEntry{}
 	for {

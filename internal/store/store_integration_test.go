@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -833,5 +834,74 @@ func TestFeedStatusesReadsEveryScheduledFeedsState(t *testing.T) {
 		if !reflect.DeepEqual(got[name], feed) {
 			t.Errorf("FeedStatuses[%s] = %#v, want %#v", name, got[name], feed)
 		}
+	}
+}
+
+// A full reload of the live Item index returns what a query of the whole live
+// Item rows does, though in another order: Items here are fetched in the
+// reverse of the order they were published in.
+func TestLiveItemIndexHoldsEveryLiveItemRow(t *testing.T) {
+	ctx, repository := newIntegrationStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	expires := now.Add(time.Hour).Unix()
+	put := func(sk, itemID, feedID string, fetched time.Time, ttl int64) domain.LiveItemEntry {
+		t.Helper()
+		row, err := attributevalue.MarshalMap(domain.Item{
+			PK: domain.UserPK("user"), SK: sk, ItemID: itemID, FeedID: feedID,
+			Title: "Title", FetchedTS: domain.Timestamp(fetched), TTL: ttl,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repository.db.PutItem(ctx, &dynamodb.PutItemInput{TableName: aws.String(repository.table), Item: row}); err != nil {
+			t.Fatal(err)
+		}
+		return domain.LiveItemEntry{ItemID: itemID, FeedID: feedID, FetchedTS: domain.Timestamp(fetched), TTL: ttl}
+	}
+	hoursAgo := func(hours int) time.Time { return now.Add(-time.Duration(hours) * time.Hour) }
+	want := []domain.LiveItemEntry{
+		put(domain.ItemSK(hoursAgo(9), "older"), "older", "news", hoursAgo(1), expires),
+		// Identity reconciliation has not deleted the first of these yet.
+		put(domain.ItemSK(hoursAgo(8), "moved"), "moved", "blog", hoursAgo(2), expires),
+		put(domain.ItemSK(hoursAgo(7), "moved"), "moved", "blog", hoursAgo(3), expires+60),
+		put(domain.ItemSK(hoursAgo(6), "newer"), "newer", "news", hoursAgo(4), expires),
+	}
+	put(domain.ItemSK(hoursAgo(5), "expired"), "expired", "news", hoursAgo(5), now.Add(-time.Minute).Unix())
+	// A stored Archive row has no ttl. This one does, so only its key can leave
+	// it out.
+	put(domain.ArchiveSK(now, "kept"), "kept", "news", hoursAgo(5), expires)
+
+	rows, err := repository.db.Query(ctx, &dynamodb.QueryInput{
+		TableName:                aws.String(repository.table),
+		KeyConditionExpression:   aws.String("PK = :pk AND begins_with(SK, :prefix)"),
+		FilterExpression:         aws.String("#ttl > :now"),
+		ExpressionAttributeNames: map[string]string{"#ttl": "ttl"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":pk":     &types.AttributeValueMemberS{Value: domain.UserPK("user")},
+			":prefix": &types.AttributeValueMemberS{Value: "I#"},
+			":now":    &types.AttributeValueMemberN{Value: fmt.Sprint(now.Unix())},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var whole []domain.LiveItemEntry
+	if err := attributevalue.UnmarshalListOfMaps(rows.Items, &whole); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := repository.LiveItemIndex(ctx, "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	byFetched := func(a, b domain.LiveItemEntry) int { return strings.Compare(a.FetchedTS, b.FetchedTS) }
+	for _, entries := range [][]domain.LiveItemEntry{want, whole, reloaded} {
+		slices.SortFunc(entries, byFetched)
+	}
+	if !reflect.DeepEqual(whole, want) {
+		t.Fatalf("whole live rows = %+v, want %+v", whole, want)
+	}
+	if !reflect.DeepEqual(reloaded, want) {
+		t.Fatalf("live Item index = %+v, want %+v", reloaded, want)
 	}
 }

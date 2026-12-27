@@ -12,9 +12,9 @@ import "github.com/nuntz/sema/internal/domain"
 // holds and live doesn't is taken for one more Source, and Render decides. So
 // this can return a Cluster that Render won't show, such as one with a Read
 // Member from a removed Feed. It leaves out one that Render would show only
-// for a Member in neither: an unread Item the eventually consistent unread
-// index doesn't list yet, or one Read elsewhere between the request's reads of
-// read and live.
+// for a Member in neither: an unread Item that the eventually consistent table
+// index live was read from doesn't list yet, or one Read elsewhere between the
+// request's reads of read and live.
 func Renderable(clusters []domain.Cluster, live []domain.LiveItemEntry, read map[string]bool, window domain.FetchWindow, allowed map[string]bool, unreadOnly bool) []domain.Cluster {
 	indexed := make(map[string]bool, len(live))
 	visible := make(map[string]string, len(live)) // Feed by Item ID

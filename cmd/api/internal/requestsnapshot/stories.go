@@ -12,7 +12,7 @@ import (
 // storyTTL bounds how long a rendered Story list can serve. Its versions
 // cover every user write a Story shows, so the TTL only bounds what moves no
 // version: Clusters, Item content, the ranking model's priors, and a new
-// Member the unread index didn't list yet when the Story rendered (#169).
+// Member the live Item index didn't hold yet when the Story rendered (#169).
 const storyTTL = 4 * time.Minute
 
 // storyKey is one user's Story filters, as the caller set them.

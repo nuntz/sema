@@ -75,15 +75,17 @@ func TestFeedCountsCountEachWindowsLiveItemsPerFeed(t *testing.T) {
 
 // The live Item index reloads in full when it is 10 minutes old, and until
 // then each call only tops it up from the user's unread Items, which costs
-// fewer read units than the reload. An Item that arrives in between doesn't
-// put the reload off.
+// fewer read units than the reload while few Items are unread. An Item that
+// arrives in between doesn't put the reload off.
 func TestFeedCountsReloadTheLiveItemIndexEveryTenMinutes(t *testing.T) {
 	db, table := dynamotest.NewTable(t)
 	repository := store.New(dynamodb.New(db.Options(), measureConsumedCapacity), nil, table, "", "")
 	now := time.Now().UTC()
 	putCountsFeed(t, repository, "news")
 	var read []string
-	for i := range 30 {
+	// About one Item in twenty is unread, as in production: the top-up reads whole
+	// rows and the reload narrow ones, so a large unread share would cost more.
+	for i := range 100 {
 		id := fmt.Sprint("news-", i)
 		putPaddedItem(t, repository, "news", id, now.Add(-time.Hour), now.Add(time.Hour))
 		if i >= 5 {
@@ -105,10 +107,10 @@ func TestFeedCountsReloadTheLiveItemIndexEveryTenMinutes(t *testing.T) {
 	clock = now.Add(10 * time.Minute)
 	_, due := feedCounts(t, s, nil)
 
-	if want := (domain.FeedItemCount{All: 30, Unread: 5}); counts["news"] != want {
+	if want := (domain.FeedItemCount{All: 100, Unread: 5}); counts["news"] != want {
 		t.Fatalf("counts = %v, want news %v", counts, want)
 	}
-	if want := (domain.FeedItemCount{All: 31, Unread: 6}); arrived["news"] != want {
+	if want := (domain.FeedItemCount{All: 101, Unread: 6}); arrived["news"] != want {
 		t.Fatalf("counts after an arrival = %v, want news %v", arrived, want)
 	}
 	for _, call := range []struct {

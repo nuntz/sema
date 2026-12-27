@@ -26,25 +26,29 @@ const (
 // It has no version row, on purpose (#190). Ingest moves no version, because
 // Items arrive about once a minute and a version would rarely hit, so the
 // index reloads in full every liveTTL and, on every use in between, merges in
-// the user's rows from the sparse unread index. Its staleness contract:
+// the user's rows from the sparse unread index. Both reads go through a table
+// index, which lags the Item rows, usually by well under a second. Its
+// staleness contract:
 //
 //   - User writes always show: Read state comes from the Read snapshot and
 //     Feeds from the Feed snapshot, never from the index, and Expiry is
 //     checked against the Snapshot's clock on every use.
-//   - Unread is never wrong, apart from the lag of an eventually consistent
-//     read: every new Item is unread, so the top-up adds it at once.
-//   - All can miss an Item that was ingested and then Read on another
-//     instance before this instance saw it, for at most liveTTL.
+//   - Unread is never wrong, apart from that lag: every new Item is unread, so
+//     the top-up adds it at once. A reload skips the top-up, so it can miss an
+//     Item written just before it, which the next use's top-up adds.
+//   - All can miss an Item that was Read before a reload or top-up here saw
+//     it, until the next reload: for at most liveTTL.
 //     Stories still show such an Item: story.Renderable allows for it (#169).
-//   - An Item row that identity reconciliation deletes can linger for at
-//     most liveTTL, so until then its Item can count in that row's Window.
+//   - An Item row that identity reconciliation deletes can linger until the
+//     first reload after the table index drops it, so until then its Item can
+//     count in that row's Window.
 //
 // Live Item rows leave only by Expiry and identity reconciliation: Keep
 // leaves the live row in place, and removing a Feed deletes only the Feed
 // row. So the bounded staleness affects ingestion, never the user's own
 // actions.
 type liveIndex struct {
-	// rows are oldest published first as reloaded, then top-up arrivals.
+	// rows are oldest fetched first as reloaded, then top-up arrivals.
 	rows []domain.LiveItemEntry
 	// ids are the Item IDs rows hold.
 	ids map[string]bool
@@ -107,8 +111,8 @@ func (s *Snapshot) LiveItems(ctx context.Context) ([]domain.LiveItemEntry, error
 
 // loadLiveIndex returns the instance's index for the user, reloaded in full
 // when it has none or its copy is liveTTL old, and topped up from the unread
-// index otherwise. A full reload already reads every unread row, so it skips
-// the top-up. The caller holds liveMu.
+// index otherwise. A full reload reads every live row, unread ones included, so
+// it skips the top-up. The caller holds liveMu.
 func (s *Snapshot) loadLiveIndex(ctx context.Context) (*liveIndex, error) {
 	cache := s.cache
 	reloaded := false
