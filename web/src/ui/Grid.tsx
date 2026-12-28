@@ -2233,8 +2233,10 @@ function VideoPlay(props: { label: string; small: boolean; onPlay(): void }) {
     };
     const observer = new ResizeObserver(measure);
     observer.observe(cell);
+    // The Signal line makes its room in the copy's padding, which moves the
+    // title without resizing the copy's content box (#186).
     const copy = cell.querySelector(".cell-copy");
-    if (copy) observer.observe(copy);
+    if (copy) observer.observe(copy, { box: "border-box" });
     onCleanup(() => observer.disconnect());
   });
   const inBand = () => top() === undefined;

@@ -386,6 +386,10 @@ function MatchPlay(props: { label: string; onPlay(): void }) {
     const observer = new ResizeObserver(measure);
     observer.observe(cell);
     observer.observe(band);
+    // The title also moves inside a cell its row holds at one size, as an
+    // excerpt comes or goes (#186).
+    const copy = cell.querySelector(".cell-copy");
+    if (copy) observer.observe(copy, { box: "border-box" });
     onCleanup(() => observer.disconnect());
   });
   const inBand = () => top() === undefined;

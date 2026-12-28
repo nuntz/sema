@@ -105,6 +105,8 @@ interface Answers {
     semantic_available: boolean;
   };
   similar: Fixture[];
+  /** Another answer for a later query, by the request's URL. */
+  searchAgain?(url: URL): Answers["search"] | undefined;
   /** The grid's Items under Search, one of them unless given. */
   grid?: Fixture[];
 }
@@ -157,7 +159,9 @@ async function openSearch(page: Page, answers = standard) {
     items: () => grid,
     answer: async (request, url, route) => {
       if (url.pathname === "/api/search") {
-        await route.fulfill({ json: answers.search });
+        await route.fulfill({
+          json: answers.searchAgain?.(url) ?? answers.search,
+        });
         return true;
       }
       if (/^\/api\/items\/[^/]+\/similar$/.test(url.pathname)) {
@@ -1076,6 +1080,50 @@ test.describe("at 1280px", () => {
     await expect(openReader(page).locator("h1")).toHaveText(
       `video plain ${long}`,
     );
+  });
+
+  // A cell held open by its row grows its copy without growing itself, and
+  // its Play once stayed where the shorter copy had put it (#186).
+  test("a Video Item's Play follows its title as its excerpt comes", async ({
+    page,
+  }) => {
+    const answer = (shown: object): Answers["search"] => ({
+      matches: {
+        window: [
+          item("tall", `Tall ${long}`, { ...photo, excerpt }),
+          item("video", `Video ${long}`, { ...video, ...shown }),
+        ],
+        archive: [],
+      },
+      related: { window: matrix("near", near), archive: [] },
+      semantic_available: true,
+    });
+    await openSearch(page, {
+      search: answer({}),
+      searchAgain: (url) =>
+        url.searchParams.get("q") === `${query}s`
+          ? answer({ excerpt: "…topics…" })
+          : undefined,
+      similar: [],
+    });
+    const cell = resultCell(page, "video");
+    // Midway from the actions' foot to the title, give or take the border it
+    // is placed inside, or in the band.
+    const playPlace = () =>
+      cell.evaluate((el) => {
+        const at = (selector: string) =>
+          el.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect();
+        const play = at(".video-play");
+        if (el.querySelector('.video-play[data-place="band"]')) return "band";
+        const off =
+          (play.top + play.bottom) / 2 -
+          (at(".cell-actions button").bottom + at("h2").top) / 2;
+        return Math.abs(off) <= 1.5 ? "centred" : `${off}px off centre`;
+      });
+    await expect.poll(playPlace).toBe("centred");
+    await page.keyboard.type("s");
+    await expect(cell.locator(".match-excerpt")).toHaveText("…topics…");
+    await expect.poll(playPlace).toBe("band");
   });
 
   for (const width of [phoneViewportMaxWidth, 1280])

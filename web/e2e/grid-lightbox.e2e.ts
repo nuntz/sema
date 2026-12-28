@@ -1533,3 +1533,22 @@ for (const viewport of [
         .toEqual([]);
     });
   });
+
+// The Signal line shows and hides by the copy's padding alone, which moves
+// the title and once left the Play where it was, over the title (#186).
+test("a video's Play follows its title as the Signal line comes and goes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  const { cell } = await openGrid(page, "youtube");
+  const play = cell.locator(".video-play");
+  const line = cell.locator(".why-hint.has-signal");
+  await expectPlayAboveTitle(cell, play, "photo");
+  await page.keyboard.press("+");
+  await expect(line).toBeVisible();
+  // The raised title leaves less than the Play and its air.
+  await expectPlayAboveTitle(cell, play, "band");
+  await page.keyboard.press("+");
+  await expect(line).toHaveCount(0);
+  await expectPlayAboveTitle(cell, play, "photo");
+});
