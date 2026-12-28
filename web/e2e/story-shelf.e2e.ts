@@ -749,6 +749,45 @@ test("the Cursor walks into the shelf by position, and closing the shelf returns
   await expect.poll(() => cursor(page)).toEqual(["story:big"]);
 });
 
+test("a key's late focus leaves the Cursor where the next key put it", async ({
+  page,
+}) => {
+  await openEntries(page, [
+    item("left", "L"),
+    story("big", 20),
+    item("right", "L"),
+  ]);
+  await more(page, "big").press("Enter");
+  await expect(shelfHeadlines(page)).toHaveCount(19);
+  await headline(page, "big-1").focus();
+  await expect.poll(() => cursor(page)).toEqual(["big-1"]);
+  // Both keys land before the frame in which the first focuses its Headline,
+  // as on a busy page. Home queues no focus of its own to hide that one (#243).
+  const marks = await page.evaluate(async () => {
+    const mark = () => {
+      const marked = document.querySelector<HTMLElement>(
+        ".story-headline.focused, .grid-cell.focused",
+      );
+      return marked?.dataset.focusId ?? marked?.dataset.itemId;
+    };
+    const press = (key: string) => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+      return mark();
+    };
+    const pressed = [press("j"), press("Home")];
+    // Frames run in the order they were asked for, so the late focus is past.
+    await new Promise(requestAnimationFrame);
+    return [...pressed, mark()];
+  });
+  expect(marks[0]).toMatch(/^big-[34]$/);
+  expect(marks.slice(1)).toEqual(["left", "left"]);
+  await expect(page.locator(".grid-scroll")).toBeFocused();
+  await page.keyboard.press("l");
+  await expect.poll(() => cursor(page)).toEqual(["right"]);
+});
+
 test("the reader walks every Headline, and one behind the cap returns to the Story's cell", async ({
   page,
 }) => {

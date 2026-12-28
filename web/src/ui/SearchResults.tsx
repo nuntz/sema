@@ -121,11 +121,14 @@ export function SearchResults(props: SearchResultsProps) {
       () => props.focusKey,
       () => {
         const id = untrack(() => props.focusedID);
-        requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          // A result that takes focus is the focused one, so one a key has
+          // moved on from is passed over (#243).
+          if (props.focusedID !== id) return;
           scroller
             .querySelector<HTMLElement>(`[data-search-id="${CSS.escape(id)}"]`)
-            ?.focus({ preventScroll: true }),
-        );
+            ?.focus({ preventScroll: true });
+        });
       },
       { defer: true },
     ),

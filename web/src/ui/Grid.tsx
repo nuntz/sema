@@ -32,7 +32,6 @@ import {
   type LayoutCell,
   type LayoutRow,
   layoutCellKey,
-  measuredHeight,
   reuseLayoutRows,
   shelfCell,
   totalHeight,
@@ -871,10 +870,7 @@ function GridContent(props: GridProps) {
     if (nextKey === currentCursorFocusInPlaceKey) return;
     currentCursorFocusInPlaceKey = nextKey;
     const id = untrack(() => props.focusedID);
-    if (id)
-      requestAnimationFrame(() =>
-        focusControl(id)?.focus({ preventScroll: true }),
-      );
+    if (id) focusNextFrame(id);
   });
 
   createEffect(() => {
@@ -948,8 +944,16 @@ function GridContent(props: GridProps) {
       // Mount a destination outside the current virtual window before focusing it.
       setScrollTop(scroller.scrollTop);
     });
+    focusNextFrame(id);
+  };
+
+  // Focus follows the Cursor a frame later, once its cell has mounted. A
+  // Headline that takes focus takes the Cursor, so one the Cursor has already
+  // left is passed over, or it would pull the Cursor back (#243).
+  const focusNextFrame = (id: string) => {
     requestAnimationFrame(() => {
-      focusControl(id)?.focus({ preventScroll: true });
+      if (props.focusedID === id)
+        focusControl(id)?.focus({ preventScroll: true });
     });
   };
 
@@ -1472,10 +1476,6 @@ function GridContent(props: GridProps) {
                           readContext={readContext()}
                           pressed={pressedCell(storyCursorID(storyID))}
                           onExpand={expandStory}
-                          leadMeasured={
-                            measuredHeight(storyLeadHeights(), storyID) !==
-                            undefined
-                          }
                           onLeadHeight={recordStoryLeadHeight}
                           onFocus={(id) => {
                             if (!pageFocus) props.actions.onFocus(id);

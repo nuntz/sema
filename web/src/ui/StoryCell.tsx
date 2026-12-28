@@ -52,8 +52,6 @@ interface StoryCellProps {
   phone?: boolean;
   pressed: boolean;
   onExpand(storyID: string): void;
-  /** The layout has a measured Lead height for this Story; a later re-measure, as after a width change, can still resize its row. */
-  leadMeasured: boolean;
   onLeadHeight(storyID: string, height: number): void;
   onFocus(id: string): void;
   /** The pointer is over it, for the Cursor to follow. */
@@ -121,6 +119,13 @@ export function StoryCell(props: StoryCellProps) {
       metrics.summaryMargin;
     return available >= metrics.summaryLineHeight ? 1 : 0;
   };
+  // The cell's width when its Lead was last measured. A new width wraps the
+  // title anew, so until the Lead is measured at it the row can still resize.
+  const [measuredWidth, setMeasuredWidth] = createSignal<number>();
+  const leadMeasured = () => {
+    const width = measuredWidth();
+    return width !== undefined && Math.abs(width - props.cell.width) < 0.5;
+  };
   const measureTitle = (title: HTMLHeadingElement) => {
     // Keep optional summaries out of the minimum height to avoid a layout loop.
     // As before the copy moved over the image, the Lead's minimum is its copy
@@ -151,7 +156,10 @@ export function StoryCell(props: StoryCellProps) {
         summaryLineHeight: Number.parseFloat(summaryStyle?.lineHeight ?? "0"),
         summaryMargin: Number.parseFloat(summaryStyle?.marginTop ?? "0"),
       });
+      // Read before the height lands, which can lay the row out again.
+      const { width } = props.cell;
       props.onLeadHeight(props.story.story_id, Math.ceil(height + mediaFloor));
+      setMeasuredWidth(width);
     });
     observer.observe(title);
     onCleanup(() => observer.disconnect());
@@ -223,7 +231,7 @@ export function StoryCell(props: StoryCellProps) {
       data-item-id={focusID()}
       data-focus-id={focusID()}
       data-story-id={props.story.story_id}
-      data-lead-measured={props.leadMeasured ? "" : undefined}
+      data-lead-measured={leadMeasured() ? "" : undefined}
       onFocus={(event) => unlessHeadline(event.target, props.onFocus)}
       onMouseOver={(event) => unlessHeadline(event.target, props.onHover)}
       onPointerDown={pointerDown}

@@ -206,6 +206,41 @@ test.describe("at 1280px", () => {
     await expect(boost).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator(".reader")).toHaveCount(0);
   });
+
+  test("a key pressed as a result's reader closes moves on from that result", async ({
+    page,
+  }) => {
+    await openSearchApp(page);
+    await search(page);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(openReader(page).locator("h1")).toHaveText("Result 0");
+    // ArrowDown lands before the frame that returns focus to the result the
+    // reader showed, as on a busy page (#243).
+    const focused = await page.evaluate(async () => {
+      const at = () =>
+        document.activeElement?.closest<HTMLElement>("[data-search-id]")
+          ?.dataset.searchId;
+      const press = (key: string) => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        return at();
+      };
+      press("Escape");
+      const pressed = press("ArrowDown");
+      // Frames run in the order they were asked for, so the late focus is past.
+      await new Promise(requestAnimationFrame);
+      return [pressed, at()];
+    });
+    expect(focused).toEqual(["result-1", "result-1"]);
+    await page.keyboard.press("j");
+    await expect(result(page, "result-2")).toBeFocused();
+  });
 });
 
 const scrollTop = (scroller: Locator) =>
