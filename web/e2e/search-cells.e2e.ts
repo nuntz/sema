@@ -1,5 +1,12 @@
 import { phoneViewportMaxWidth } from "../src/viewport";
 import { textContrast } from "./contrast";
+import {
+  answerPhoto,
+  expectPhotosFailed,
+  expectPhotosLoaded,
+  expectSameGeometry,
+  photoURL,
+} from "./failed-photo";
 import { presses } from "./focus";
 import { stubGridAPI } from "./grid-header";
 import { openReader } from "./reader";
@@ -68,8 +75,12 @@ const states = {
 const kinds = { image: photo, text: {}, video } as const;
 
 /** Every kind in every state, `prefix`ed, with `extra` by its index. */
-const matrix = (prefix: string, extra: (index: number) => object) =>
-  Object.entries(kinds).flatMap(([kind, media], k) =>
+const matrix = (
+  prefix: string,
+  extra: (index: number) => object,
+  of: Record<string, object> = kinds,
+) =>
+  Object.entries(of).flatMap(([kind, media], k) =>
     Object.entries(states).map(([state, patch], s) =>
       item(`${prefix}-${kind}-${state}`, `${kind} ${state} ${long}`, {
         ...media,
@@ -84,6 +95,19 @@ const excerpt =
   "…a summary that holds the Topic word, long enough to run onto a second line of the cell, and the topic again…";
 const sources = ["text", "image", "both"] as const;
 const near = (index: number) => ({ match_source: sources[index % 3] });
+
+type Fixture = ReturnType<typeof item>;
+/** What Search and Similar answer with. */
+interface Answers {
+  search: {
+    matches: { window: Fixture[]; archive: Fixture[] };
+    related: { window: Fixture[]; archive: Fixture[] };
+    semantic_available: boolean;
+  };
+  similar: Fixture[];
+  /** The grid's Items under Search, one of them unless given. */
+  grid?: Fixture[];
+}
 
 const searchResponse = {
   matches: {
@@ -101,7 +125,6 @@ const searchResponse = {
   related: { window: matrix("near", near), archive: [] },
   semantic_available: true,
 };
-const resultCount = 32;
 
 const similarItems = [
   ...matrix("similar", near),
@@ -110,6 +133,11 @@ const similarItems = [
     match_source: "image",
   }),
 ];
+
+const standard: Answers = { search: searchResponse, similar: similarItems };
+const answered = ({ search: { matches, related } }: Answers) =>
+  [matches, related].flatMap(({ window, archive }) => [...window, ...archive])
+    .length;
 
 const results = (page: Page) => page.locator(".search-results");
 const similar = (page: Page) => page.getByRole("dialog", { name: /^Similar/ });
@@ -120,19 +148,20 @@ const similarCell = (page: Page, id: string) =>
 
 /** Opens Search on `query` and waits for every result. Signal and Keep writes
  * are recorded in the returned list. */
-async function openSearch(page: Page) {
+async function openSearch(page: Page, answers = standard) {
   const writes: string[] = [];
+  const { grid = [item("grid-0", "Grid item")] } = answers;
   await stubGridAPI(page, {
     feeds: () => feeds,
     counts: () => ({ review: { all: 1, unread: 1 } }),
-    items: () => [item("grid-0", "Grid item")],
+    items: () => grid,
     answer: async (request, url, route) => {
       if (url.pathname === "/api/search") {
-        await route.fulfill({ json: searchResponse });
+        await route.fulfill({ json: answers.search });
         return true;
       }
       if (/^\/api\/items\/[^/]+\/similar$/.test(url.pathname)) {
-        await route.fulfill({ json: { items: similarItems } });
+        await route.fulfill({ json: { items: answers.similar } });
         return true;
       }
       if (request.method() !== "GET")
@@ -146,22 +175,26 @@ async function openSearch(page: Page) {
     },
   });
   await page.goto("/");
-  await expect(page.locator('[data-item-id="grid-0"]')).toBeVisible();
+  await expect(
+    grid.length
+      ? page.locator('[data-item-id="grid-0"]')
+      : page.getByRole("heading", { name: "Nothing in the Live Window" }),
+  ).toBeVisible();
   await page.keyboard.press("/");
   await page.keyboard.type(query);
   await expect(results(page).locator("[data-search-id]")).toHaveCount(
-    resultCount,
+    answered(answers),
   );
   await page.evaluate(() => document.fonts.ready);
   return writes;
 }
 
 /** Opens Similar for the first result by its key. */
-async function openSimilar(page: Page) {
+async function openSimilar(page: Page, answers = standard) {
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("r");
   await expect(similar(page).locator("[data-similar-id]")).toHaveCount(
-    similarItems.length,
+    answers.similar.length,
   );
   await page.evaluate(() => document.fonts.ready);
 }
@@ -229,11 +262,13 @@ test.describe("reasons", () => {
 // another band control or leaves the cell; where its copy leaves the cell;
 // where it hides a Signal or Keep, its feed line's age or "✓ read", or a
 // video's Play. With `only`, it checks that cell alone, and first that it is
-// in the named state.
+// in the named state. `expiring` names the cells whose time-left marker stands
+// in for the age, with the marker's words; any other cell shows its age.
 function matchCellProblems(root: Element, arg?: unknown): string[] {
-  const only = arg as
-    | { id: string; state: "hover" | "focus"; phone: boolean }
-    | undefined;
+  const { only, expiring = {} } = (arg ?? {}) as {
+    only?: { id: string; state: "hover" | "focus"; phone: boolean };
+    expiring?: Record<string, string>;
+  };
   const shown = (el: Element) => {
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) return false;
@@ -346,17 +381,35 @@ function matchCellProblems(root: Element, arg?: unknown): string[] {
       if (out > 1)
         report(`${name(el)} runs out of the cell by ${Math.round(out)}px`);
     }
-    // The feed line keeps the age whole, and a Read cell's "✓ read".
+    // The feed line keeps the age whole, or the time-left marker of a cell
+    // about to Expire in its place, and a Read cell's "✓ read".
+    const whole = (part: Element, what: string) => {
+      const r = part.getBoundingClientRect();
+      if (part.scrollWidth > part.clientWidth + 1 || r.right > box.right - 1)
+        report(`cuts ${what} on its feed line`);
+    };
     const age = cell.querySelector(".cell-meta .match-age");
-    if (!age || !shown(age)) report("drops the age from its feed line");
-    else {
-      const r = age.getBoundingClientRect();
-      if (age.scrollWidth > age.clientWidth + 1 || r.right > box.right - 1)
-        report("cuts the age on its feed line");
+    const marker = cell.querySelector(".cell-meta .expiry-pill");
+    const left = expiring[id ?? ""];
+    if (left) {
+      if (!marker || !shown(marker))
+        report("drops the time-left marker from its feed line");
+      else {
+        if (marker.textContent !== left)
+          report(`says "${marker.textContent}", not "${left}"`);
+        whole(marker, "the time-left marker");
+      }
+      if (age && shown(age)) report("shows its age beside its time left");
+    } else {
+      if (!age || !shown(age)) report("drops the age from its feed line");
+      else whole(age, "the age");
+      if (marker) report("shows a time-left marker");
     }
     const read = cell.querySelector(".cell-meta .refined-read-label");
-    if (cell.dataset.read !== undefined && (!read || !shown(read)))
-      report("drops ✓ read from its feed line");
+    if (cell.dataset.read !== undefined) {
+      if (!read || !shown(read)) report("drops ✓ read from its feed line");
+      else whole(read, "✓ read");
+    }
   }
   if (only && !found) problems.push(`${only.id}: no such cell`);
   return problems;
@@ -365,7 +418,8 @@ function matchCellProblems(root: Element, arg?: unknown): string[] {
 // The band changes at the phone edge, so it is checked just below and at it,
 // on the viewport and on the results' own width (a scrollbar narrows them),
 // at the narrowest phone, and at two desktop widths, as the grid is (#87).
-const bandWidths: ({ viewport: number } | { results: number })[] = [
+type BandWidth = { viewport: number } | { results: number };
+const bandWidths: BandWidth[] = [
   { viewport: 320 },
   { viewport: phoneViewportMaxWidth - 1 },
   { viewport: phoneViewportMaxWidth },
@@ -374,6 +428,63 @@ const bandWidths: ({ viewport: number } | { results: number })[] = [
   { viewport: 960 },
   { viewport: 1440 },
 ];
+type Surface = "result" | "Similar";
+/** Each surface at each band width that applies to it: Similar's width follows
+ * the viewport alone. */
+const surfaceWidths = (["result", "Similar"] as const).flatMap((surface) =>
+  bandWidths
+    .filter((width) => surface === "result" || "viewport" in width)
+    .map((width) => ({
+      surface,
+      width,
+      at:
+        "results" in width
+          ? `on ${width.results}px of results`
+          : `at ${width.viewport}px`,
+    })),
+);
+
+/** Opens `surface` at `width` in `theme` and returns its root, once every cell
+ * of `answers` shows. */
+async function openSurface(
+  page: Page,
+  {
+    surface,
+    width,
+    theme,
+    height = 900,
+    answers = standard,
+  }: {
+    surface: Surface;
+    width: BandWidth;
+    theme: "light" | "dark";
+    height?: number;
+    answers?: Answers;
+  },
+) {
+  await page.setViewportSize({
+    width: "results" in width ? width.results : width.viewport,
+    height,
+  });
+  await setTheme(page, theme);
+  await openSearch(page, answers);
+  if ("results" in width) {
+    const scrollbar = await results(page).evaluate(
+      (el: HTMLElement) => el.offsetWidth - el.clientWidth,
+    );
+    await page.setViewportSize({ width: width.results + scrollbar, height });
+    await expect
+      .poll(() => results(page).evaluate((el) => el.clientWidth))
+      .toBe(width.results);
+  }
+  if (surface === "Similar") await openSimilar(page, answers);
+  const root = surface === "Similar" ? similar(page) : results(page);
+  await expect(root.locator(".match-cell")).toHaveCount(
+    surface === "Similar" ? answers.similar.length : answered(answers),
+  );
+  return root;
+}
+
 // Every pass in both themes, as the matrix asks (#147 S5): a theme's rules
 // can move a control, such as a border that only one theme draws.
 // A hover or focus walk visits every cell, so each walks half of them, to
@@ -393,97 +504,325 @@ const bandPasses: BandPass[] = (
   ),
 );
 
-for (const surface of ["result", "Similar"] as const)
-  for (const { pass, theme, half } of bandPasses)
-    for (const width of bandWidths) {
-      // Similar's width follows the viewport alone.
-      if (surface === "Similar" && "results" in width) continue;
-      const at =
-        "results" in width
-          ? `on ${width.results}px of results`
-          : `at ${width.viewport}px`;
-      const walked = half ? `, ${half === 1 ? "first" : "second"} half,` : "";
-      test(`${surface} cells keep the band clear of copy ${pass}${walked} ${at} in ${theme}`, async ({
-        page,
-      }) => {
-        const viewport = "results" in width ? width.results : width.viewport;
-        await page.setViewportSize({ width: viewport, height: 900 });
-        await setTheme(page, theme);
-        await openSearch(page);
-        if ("results" in width) {
-          const scrollbar = await results(page).evaluate(
-            (el: HTMLElement) => el.offsetWidth - el.clientWidth,
-          );
-          await page.setViewportSize({
-            width: width.results + scrollbar,
-            height: 900,
-          });
-          await expect
-            .poll(() => results(page).evaluate((el) => el.clientWidth))
-            .toBe(width.results);
+for (const { surface, width, at } of surfaceWidths)
+  for (const { pass, theme, half } of bandPasses) {
+    const walked = half ? `, ${half === 1 ? "first" : "second"} half,` : "";
+    test(`${surface} cells keep the band clear of copy ${pass}${walked} ${at} in ${theme}`, async ({
+      page,
+    }) => {
+      const viewport = "results" in width ? width.results : width.viewport;
+      const root = await openSurface(page, { surface, width, theme });
+      const cells = root.locator(".match-cell");
+      await expect
+        .poll(() => root.evaluate(matchCellProblems).then((p) => p.sort()))
+        .toEqual([]);
+      if (pass === "at rest") return;
+      await page.addStyleTag({
+        content: "*, *::before, *::after { transition: none !important; }",
+      });
+      const ids = await cells.evaluateAll((all) =>
+        all.map(
+          (cell) =>
+            (cell as HTMLElement).dataset.searchId ??
+            (cell as HTMLElement).dataset.similarId ??
+            "",
+        ),
+      );
+      const phone = viewport <= phoneViewportMaxWidth - 1;
+      if (pass === "under focus") {
+        await page.mouse.move(0, 0);
+        // Search steps in from the input at its first result, and k puts
+        // focus on Similar's first cell.
+        await page.keyboard.press(surface === "result" ? "ArrowDown" : "k");
+      }
+      const middle = Math.ceil(ids.length / 2);
+      const walk = half === 1 ? [0, middle] : [middle, ids.length];
+      for (const [index, id] of ids.entries()) {
+        if (index >= walk[1]) break;
+        // Focus steps through the first half to reach the second.
+        if (index < walk[0]) {
+          if (pass === "under focus" && index > 0)
+            await page.keyboard.press("j");
+          continue;
         }
-        if (surface === "Similar") await openSimilar(page);
-        const root = surface === "Similar" ? similar(page) : results(page);
-        const cells = root.locator(".match-cell");
-        await expect(cells).toHaveCount(
-          surface === "Similar" ? similarItems.length : resultCount,
+        const cell = root.locator(
+          `[data-search-id="${id}"], [data-similar-id="${id}"]`,
         );
+        if (pass === "under hover") {
+          await cell.scrollIntoViewIfNeeded();
+          const box = await cell.boundingBox();
+          if (!box) throw new Error(`${id} isn't laid out`);
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height - 6);
+        } else if (index > 0) await page.keyboard.press("j");
         await expect
-          .poll(() => root.evaluate(matchCellProblems).then((p) => p.sort()))
-          .toEqual([]);
-        if (pass === "at rest") return;
-        await page.addStyleTag({
-          content: "*, *::before, *::after { transition: none !important; }",
-        });
-        const ids = await cells.evaluateAll((all) =>
-          all.map(
-            (cell) =>
-              (cell as HTMLElement).dataset.searchId ??
-              (cell as HTMLElement).dataset.similarId ??
-              "",
-          ),
-        );
-        const phone = viewport <= phoneViewportMaxWidth - 1;
-        if (pass === "under focus") {
-          await page.mouse.move(0, 0);
-          // Search steps in from the input at its first result, and k puts
-          // focus on Similar's first cell.
-          await page.keyboard.press(surface === "result" ? "ArrowDown" : "k");
-        }
-        const middle = Math.ceil(ids.length / 2);
-        const walk = half === 1 ? [0, middle] : [middle, ids.length];
-        for (const [index, id] of ids.entries()) {
-          if (index >= walk[1]) break;
-          // Focus steps through the first half to reach the second.
-          if (index < walk[0]) {
-            if (pass === "under focus" && index > 0)
-              await page.keyboard.press("j");
-            continue;
-          }
-          const cell = root.locator(
-            `[data-search-id="${id}"], [data-similar-id="${id}"]`,
-          );
-          if (pass === "under hover") {
-            await cell.scrollIntoViewIfNeeded();
-            const box = await cell.boundingBox();
-            if (!box) throw new Error(`${id} isn't laid out`);
-            await page.mouse.move(
-              box.x + box.width / 2,
-              box.y + box.height - 6,
-            );
-          } else if (index > 0) await page.keyboard.press("j");
-          await expect
-            .poll(() =>
-              root.evaluate(matchCellProblems, {
+          .poll(() =>
+            root.evaluate(matchCellProblems, {
+              only: {
                 id,
                 state: pass === "under hover" ? "hover" : "focus",
                 phone,
-              }),
-            )
-            .toEqual([]);
-        }
+              },
+            }),
+          )
+          .toEqual([]);
+      }
+    });
+  }
+
+const missing = { media_url: photoURL };
+const failingKinds = {
+  image: { ...photo, ...missing },
+  video: { ...video, ...missing },
+};
+const failing: Answers = {
+  search: {
+    matches: {
+      window: matrix(
+        "match",
+        (index) => (index % 2 ? { excerpt } : {}),
+        failingKinds,
+      ),
+      archive: [
+        item("kept-reddit", `Kept Reddit ${long}`, {
+          ...keptReddit,
+          ...missing,
+        }),
+      ],
+    },
+    related: { window: matrix("near", near, failingKinds), archive: [] },
+    semantic_available: true,
+  },
+  similar: matrix("similar", near, failingKinds),
+};
+
+// A failed photo showed the browser's broken-image glyph over the page's
+// surface, white in the light theme (#186). Every state is here, since Read
+// and Bury have treatments of their own for the photo and the cell.
+for (const { surface, width, at } of surfaceWidths)
+  for (const theme of ["light", "dark"] as const)
+    test(`a ${surface} cell whose photo fails keeps its geometry over the media surface ${at} in ${theme}`, async ({
+      page,
+      context,
+    }) => {
+      // Tall enough that no photo waits to load.
+      const opened = {
+        surface,
+        width,
+        theme,
+        height: 3000,
+        answers: failing,
+      };
+      // The same cells with their photos, side by side with these, so the two
+      // are compared once both have placed their Play.
+      const other = await context.newPage();
+      await answerPhoto(other, "photo");
+      const loaded = (await openSurface(other, opened)).locator(".match-cell");
+      await expectPhotosLoaded(loaded);
+      await answerPhoto(page, "404");
+      const root = await openSurface(page, opened);
+      const failed = root.locator(".match-cell");
+      await expectPhotosFailed(failed);
+      await expect.poll(() => root.evaluate(matchCellProblems)).toEqual([]);
+      await expectSameGeometry(failed, loaded);
+    });
+
+// The stub's clock starts at 2026-09-08T02:00Z.
+const now = Date.parse("2026-09-08T02:00:00Z");
+/** When an Item was published that Expires in `hours`. */
+const expiresIn = (hours: number) =>
+  new Date(now - (168 - hours) * 3_600_000).toISOString();
+/** Hours left, and the compact marker's words for them. */
+const timeLeft = [
+  [46, "2d"],
+  [19, "19h"],
+  [3, "3h"],
+  [-1, "now"],
+] as const;
+const longFeed = "Daily reports from a very long publication name";
+/** Every kind in every state about to Expire, with a short feed name and
+ * then a long one, and a Reddit Item, whose feed line stretches and clears its
+ * discussion link. */
+const expiringMatrix = (prefix: string, extra: (index: number) => object) => [
+  item(`${prefix}-reddit`, `Reddit ${long}`, {
+    ...keptReddit,
+    ...extra(0),
+    hearted: false,
+    hearted_ts: undefined,
+    published_ts: expiresIn(19),
+  }),
+  ...["Review", longFeed].flatMap((feed_title, f) =>
+    matrix(`${prefix}-${f ? "long" : "short"}`, (index) => ({
+      ...extra(index),
+      feed_title,
+      published_ts: expiresIn(timeLeft[index % 4][0]),
+    })),
+  ),
+];
+const expiring: Answers = {
+  search: {
+    matches: {
+      window: expiringMatrix("match", (index) =>
+        index % 2 ? { excerpt } : {},
+      ),
+      archive: [
+        item("kept-reddit", `Kept Reddit ${long}`, {
+          ...keptReddit,
+          published_ts: expiresIn(3),
+        }),
+      ],
+    },
+    related: { window: expiringMatrix("near", near), archive: [] },
+    semantic_available: true,
+  },
+  similar: expiringMatrix("similar", near),
+};
+const compactWords = new Map<string, string>(
+  timeLeft.map(([hours, words]) => [expiresIn(hours), words]),
+);
+/** The marker each of those cells shows: every one but the Kept, which don't
+ * Expire. */
+const expiringLeft = Object.fromEntries(
+  [
+    ...expiring.search.matches.window,
+    ...expiring.search.related.window,
+    ...expiring.similar,
+  ]
+    .filter(({ hearted }) => !hearted)
+    .map(({ item_id, published_ts }) => [
+      item_id,
+      compactWords.get(published_ts),
+    ]),
+);
+
+for (const { surface, width, at } of surfaceWidths)
+  for (const theme of ["light", "dark"] as const)
+    test(`a ${surface} cell about to Expire shows its time left whole in place of its age ${at} in ${theme}`, async ({
+      page,
+    }) => {
+      const root = await openSurface(page, {
+        surface,
+        width,
+        theme,
+        answers: expiring,
       });
-    }
+      await expect
+        .poll(() =>
+          root.evaluate(matchCellProblems, { expiring: expiringLeft }),
+        )
+        .toEqual([]);
+    });
+
+test.describe("time left at 1280px", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+  const marker = (cell: Locator) => cell.locator(".cell-meta .expiry-pill");
+  const age = (cell: Locator) => cell.locator(".cell-meta .match-age");
+  /** One result, and one Similar cell. */
+  const alone = (extra: object): Answers => ({
+    search: {
+      matches: { window: [item("alone", `Alone ${long}`, extra)], archive: [] },
+      related: { window: [], archive: [] },
+      semantic_available: true,
+    },
+    similar: [item("alone-too", `Alone too ${long}`, extra)],
+  });
+  const height = (cell: Locator) =>
+    cell.evaluate((el) => el.getBoundingClientRect().height);
+
+  test("the Open label ends with the time left, except on a Kept or Archive cell", async ({
+    page,
+  }) => {
+    await openSearch(page, expiring);
+    const says = (cell: Locator, name: string) =>
+      expect(cell.locator(".cell-main")).toHaveAttribute("aria-label", name);
+    await says(
+      resultCell(page, "match-short-image-plain"),
+      `Open image plain ${long}, unread, 2 days left`,
+    );
+    await says(
+      resultCell(page, "near-short-image-read"),
+      `Open image read ${long}, read, 19 hours left`,
+    );
+    await says(
+      resultCell(page, "match-short-image-boosted"),
+      `Open image boosted ${long}, boosted, unread, about three hours left`,
+    );
+    await says(
+      resultCell(page, "match-short-image-kept"),
+      `Open image kept ${long}, boosted, kept, unread`,
+    );
+    // Published as long ago as an Item with three hours left.
+    await says(resultCell(page, "kept-reddit"), `Open Kept Reddit ${long}`);
+    await expect(age(resultCell(page, "kept-reddit"))).toHaveText("· kept 7d");
+
+    await openSimilar(page, expiring);
+    await says(
+      similarCell(page, "similar-short-image-buried"),
+      `Open image buried ${long}, buried, unread, goes now`,
+    );
+    await says(
+      similarCell(page, "similar-short-image-kept"),
+      `Open image kept ${long}, boosted, kept, unread`,
+    );
+  });
+
+  for (const surface of ["result", "Similar"] as const)
+    test(`Keep swaps a ${surface} cell's time left for its age in place, and Unkeep swaps it back`, async ({
+      page,
+    }) => {
+      // Alone in its row, where no neighbour holds its height.
+      const answers = alone({ published_ts: expiresIn(19) });
+      await openSearch(page, answers);
+      if (surface === "Similar") await openSimilar(page, answers);
+      const cell =
+        surface === "Similar"
+          ? similarCell(page, "alone-too")
+          : resultCell(page, "alone");
+      const open = cell.locator(".cell-main");
+      const keep = cell.getByRole("button", { name: "Keep", exact: true });
+      await expect(marker(cell)).toHaveText("19h");
+      const before = await height(cell);
+      await cell.hover();
+      await keep.click();
+      await expect(marker(cell)).toHaveCount(0);
+      await expect(age(cell)).toHaveText("· 6d");
+      await expect(open).not.toHaveAttribute("aria-label", /left/);
+      await expect.poll(() => height(cell)).toBe(before);
+      await keep.click();
+      await expect(marker(cell)).toHaveText("19h");
+      await expect(age(cell)).toHaveCount(0);
+      await expect(open).toHaveAttribute("aria-label", /, 19 hours left$/);
+      await expect.poll(() => height(cell)).toBe(before);
+    });
+
+  // The app's clock ticks only while something on screen asks it to, and with
+  // no grid under Search that is the cells alone.
+  for (const grid of [undefined, []])
+    test(`the time left appears and counts down while results stay open over ${grid ? "an empty" : "a filled"} grid`, async ({
+      page,
+    }) => {
+      const answers = { ...alone({ published_ts: expiresIn(49) }), grid };
+      await openSearch(page, answers);
+      await openSimilar(page, answers);
+      const cells = [resultCell(page, "alone"), similarCell(page, "alone-too")];
+      for (const cell of cells) {
+        await expect(age(cell)).toHaveText("· 4d");
+        await expect(marker(cell)).toHaveCount(0);
+      }
+      await page.clock.fastForward(2 * 3_600_000);
+      for (const cell of cells) {
+        await expect(marker(cell)).toHaveText("2d");
+        await expect(age(cell)).toHaveCount(0);
+      }
+      await page.clock.fastForward(24 * 3_600_000);
+      for (const cell of cells) {
+        await expect(marker(cell)).toHaveText("23h");
+        await expect(cell.locator(".cell-main")).toHaveAttribute(
+          "aria-label",
+          /, 23 hours left$/,
+        );
+      }
+    });
+});
 
 /** A cell control's colours, which over a photo must not follow the theme. */
 const looks = (root: Locator, selector: string) =>

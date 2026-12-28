@@ -16,7 +16,8 @@ function visibility() {
   }
 }
 
-// One timer shared by mounted grids and readers; sleeping tabs do no work.
+// One timer shared by every mounted surface that shows an age or time left;
+// sleeping tabs do no work.
 export function useClock() {
   if (typeof document !== "undefined") {
     if (users++ === 0) {

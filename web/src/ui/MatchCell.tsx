@@ -1,6 +1,7 @@
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
-import { relativeTime } from "../clock";
+import { clockNow, relativeTime, useClock } from "../clock";
 import { Icon, type IconName } from "../components/Icon";
+import { expirySentence, itemExpiryState } from "../expiry";
 import { feedbackEligibility } from "../feedback";
 import { gridSourceName, headlineText } from "../grid-display";
 import { cellKept, openLabel } from "../open-label";
@@ -15,6 +16,7 @@ import { keptBuryLabel, type SignalValue } from "../signal-feedback";
 import type { Item } from "../types";
 import { isVideoItem } from "../video-item";
 import { phoneViewportQuery } from "../viewport";
+import { ExpiryPill } from "./ExpiryPill";
 import { UnreadDot } from "./Grid";
 import { ResponsiveImage } from "./ResponsiveImage";
 import { KeptMarker, SignalMarker } from "./SignalState";
@@ -65,8 +67,16 @@ export function MatchCell(props: {
   onLongPress(cell: HTMLElement): void;
 }) {
   const item = () => props.item;
+  // Search can open over an empty grid, where nothing else runs the clock its
+  // age and time left follow (#186).
+  useClock();
   let cell!: HTMLElement;
   const [pressed, setPressed] = createSignal(false);
+  // The photo that failed to load, so a new one gets its own try, as a
+  // Story's Lead Image does (#96, #186).
+  const [failedMedia, setFailedMedia] = createSignal<string>();
+  const mediaFailed = () =>
+    !!item().media_url && failedMedia() === item().media_url;
   let press: LongPressGesture | undefined;
   let pressTimer: number | undefined;
   let holdTimer: number | undefined;
@@ -115,6 +125,9 @@ export function MatchCell(props: {
   const eligible = () => feedbackEligibility(item(), props.archive);
   // An Archive cell shows, and speaks, no Signal, as the grid's does.
   const signal = (): SignalValue => (eligible().signal ? item().signal : 0);
+  // An Archive Item is Kept, so it never Expires.
+  const expiring = () =>
+    !props.archive && itemExpiryState(item(), clockNow()) !== "none";
   const label = () =>
     openLabel({
       title: headlineText(item().title),
@@ -123,6 +136,9 @@ export function MatchCell(props: {
       kept: cellKept(item(), !!props.archive),
       unread: unread(),
       read: item().read && !props.archive,
+      expiry: expiring()
+        ? expirySentence(item().published_ts, clockNow())
+        : undefined,
     });
   const actions = matchActions({
     item,
@@ -153,6 +169,7 @@ export function MatchCell(props: {
         pressed: pressed(),
         "archive-cell": !!props.archive,
         "text-cell": !item().media_url,
+        "media-failed": mediaFailed(),
         "video-cell": isVideoItem(item()) && !!item().media_url,
         "reddit-cell": isRedditItem(item()),
       }}
@@ -183,6 +200,7 @@ export function MatchCell(props: {
           item={item()}
           sizes={matchImageSizes[props.surface]}
           alt=""
+          onError={() => setFailedMedia(item().media_url)}
         />
       </Show>
       <div class="cell-scrim" />
@@ -285,12 +303,26 @@ export function MatchCell(props: {
           <span class="cell-feed">
             <bdi>{gridSourceName(item())}</bdi>
           </span>
-          <span class="match-age">
-            {"· "}
-            {props.archive
-              ? `kept ${relativeTime(item().hearted_ts || item().published_ts)}`
-              : relativeTime(item().published_ts)}
-          </span>
+          <Show
+            when={expiring()}
+            fallback={
+              <span class="match-age">
+                {"· "}
+                {props.archive
+                  ? `kept ${relativeTime(item().hearted_ts || item().published_ts)}`
+                  : relativeTime(item().published_ts)}
+              </span>
+            }
+          >
+            <span class="match-expiry">
+              <ExpiryPill
+                published={item().published_ts}
+                now={clockNow()}
+                compact
+                unread={unread()}
+              />
+            </span>
+          </Show>
           <Show when={item().read && !props.archive}>
             <span class="refined-read-label">
               <Icon name="check" size={13} />

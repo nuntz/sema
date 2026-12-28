@@ -17,6 +17,10 @@ export const markerLime = "rgb(214, 242, 75)";
  * same in both themes (the Dark Frame Rule). */
 export const mediaInk = "rgb(244, 242, 238)";
 
+/** The surface under a photo that failed to load (`--media-surface`), the same
+ * in both themes. */
+export const mediaSurface = "rgb(28, 31, 37)";
+
 /** theme-color over a screen with no chrome on top: the page (`--bg`). */
 export const pageThemeColor = { light: "#edebe6", dark: "#0b0c0e" } as const;
 

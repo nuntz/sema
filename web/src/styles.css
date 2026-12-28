@@ -1131,7 +1131,12 @@ body:has(.notice-stack[data-instant]) { --dock-lift-duration: 0ms; }
 .match-cell .cell-meta { margin-top: 7px; }
 .match-cell .cell-meta > .cell-feed { flex: 0 1 auto; }
 /* Above the Reddit cell's stretching feed line. */
-.grid-cell.match-cell .cell-meta > span:is(.match-age, .refined-read-label, .unread-dot) { flex: none; }
+.grid-cell.match-cell .cell-meta > span:is(.match-age, .match-expiry, .refined-read-label, .unread-dot) { flex: none; }
+/* The time-left marker in the age's place keeps its own type and colours, as
+   a child of its box. The box takes no height, so the marker lies centred on
+   the line without raising it, and Keep, which swaps it for the age, doesn't
+   resize the cell (#186). */
+.grid-cell.match-cell .cell-meta > .match-expiry { height: 0; display: inline-flex; align-items: center; overflow: visible; }
 .match-cell .refined-read-label { display: inline-flex; align-items: center; gap: 4px; }
 /* The copy clears a Reddit Item's discussion link by the link's own size and
    inset, read from the properties that place it, plus an 8px gap. */
@@ -2564,8 +2569,6 @@ body:has(.notice-stack[data-instant]) { --dock-lift-duration: 0ms; }
   .grid-cell button.video-play:not([data-place="band"])::before { content: ""; position: absolute; inset: min(0px, calc((var(--video-play-size) - var(--touch-min)) / 2)); }
 }
 @media (prefers-reduced-motion: reduce) { .grid-cell button.video-play { transition: none; } }
-.video-cell.media-failed > img { display: none; }
-.video-cell.media-failed { background: var(--surface); }
 
 .video-media-card { margin: 2px 0 0; display: block; overflow: hidden; border: 1px solid var(--line-medium); border-radius: var(--media-radius); background: var(--surface); box-shadow: var(--shadow-raised); color: inherit; text-decoration: none; }
 .video-media-card:hover { border-color: var(--line-heavy); }
@@ -3252,14 +3255,16 @@ body:has(.notice-stack[data-instant]) { --dock-lift-duration: 0ms; }
 .refined-grid .grid-row > .grid-cell[data-signal="1"] { border-color: var(--signal-boost-border); }
 .refined-grid.keyboard-focus .grid-cell.focused[data-signal],
 .refined-grid .grid-row > .grid-cell[data-signal]:has(:is(.cell-main, .story-lead):focus-visible) { outline-color: var(--signal-focus); }
-/* A Lead Image that fails to load leaves the dark media surface under the
-   title scrim. The img keeps its box, since the row is already laid out and
-   the cell measures its photo (#96). It follows and outranks the Read,
-   hover and Bury cell surfaces. */
-.refined-grid .grid-row > .grid-cell.media-failed:not(.video-cell) > img,
-.refined-grid .grid-row > .grid-cell.media-failed .story-media > img { visibility: hidden; }
-.refined-grid .grid-row > .grid-cell.media-failed:not(.video-cell),
-.refined-grid .grid-row > .grid-cell.media-failed .story-media { background: var(--media-surface); }
+/* A photo that fails to load, a Video Item's included, leaves the dark media
+   surface under the title scrim, on the grid and on result and Similar cells
+   (#96, #186). The img keeps its box, since the row is already laid out and
+   the cell measures its photo. The :is() gives a result cell the grid cell's
+   weight, so the one rule follows and outranks the Read, hover and Bury cell
+   surfaces. */
+.grid-cell.media-failed > img,
+.grid-cell.media-failed .story-media > img { visibility: hidden; }
+.grid-cell.media-failed:is(.match-cell, .refined-grid .grid-row > .grid-cell),
+.grid-cell.media-failed .story-media { background: var(--media-surface); }
 
 .mobile-refined-grid .grid-cell:has(.signal-mobile-chip) .story-badges { left: 42px; }
 .signal-why { display: flex; align-items: baseline; min-width: 0; }
