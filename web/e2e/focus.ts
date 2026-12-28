@@ -46,3 +46,13 @@ export async function expectTabWraps(
   await page.keyboard.press("Shift+Tab");
   await expect(last).toBeFocused();
 }
+
+/** Waits two frames, in which the browser reports a hover to whatever a scroll
+ * has just brought under a mouse at rest. */
+export const restingHover = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );

@@ -1,4 +1,5 @@
 import { compactHeaderMaxWidth } from "../src/viewport";
+import { restingHover } from "./focus";
 import {
   type GridAPI,
   itemCounts,
@@ -74,18 +75,20 @@ interface Stub {
 }
 
 /** Opens the live grid at `width`, remembering `profile`'s Scope, and records
- * every profile patch and grid request; `answer` answers a request first. */
+ * every profile patch and grid request; `answer` answers a request first, and
+ * `listed` is the Feed list the picker offers. */
 async function openGrid(
   page: Page,
   width: number,
   profile: Profile = {},
   answer?: GridAPI["answer"],
+  listed = feeds,
 ): Promise<Stub> {
   const stub: Stub = { patches: [], itemRequests: [] };
   await stubGridAPI(page, {
     profile,
-    feeds: () => feeds,
-    counts: () => itemCounts(feeds),
+    feeds: () => listed,
+    counts: () => itemCounts(listed),
     items: (url) => {
       stub.itemRequests.push(url);
       const tag = url.searchParams.get("tag");
@@ -422,6 +425,251 @@ for (const width of [1280, 390]) {
     expect(stub.patches).toEqual([]);
   });
 }
+
+// 30 Tags of one Feed each, #tag-01 to #tag-30, beside #design and #tech:
+// more than the picker shows at once on either side of #tag-15.
+const longList = [
+  ...feeds,
+  ...Array.from({ length: 30 }, (_, index) => {
+    const name = `tag-${String(index + 1).padStart(2, "0")}`;
+    return {
+      ...feeds[1],
+      feed_id: name,
+      title: `Feed ${name}`,
+      tags: [name],
+      item_count: 1,
+    };
+  }),
+];
+
+const pickerList = (page: Page) => page.locator(".grid-tag-menu");
+
+/** Where the picker's highlighted row sits in the part of the list that
+ * shows: its name, how far its middle is from the list's, in rows, and whether
+ * all of it shows. */
+const highlightedRow = (page: Page) =>
+  pickerList(page).evaluate((list) => {
+    const row = list.querySelector(".highlighted");
+    if (!row) return { name: "none", rowsOff: Number.NaN, shown: false };
+    const outer = list.getBoundingClientRect();
+    const inner = row.getBoundingClientRect();
+    const off = (inner.top + inner.bottom) / 2 - (outer.top + outer.bottom) / 2;
+    return {
+      name: row.querySelector(":scope > span:not(.source-badge)")?.textContent,
+      rowsOff: Math.round(off / inner.height),
+      shown:
+        inner.height > 0 &&
+        inner.top >= outer.top &&
+        inner.bottom <= outer.bottom,
+    };
+  });
+
+/** Opens the grid in the Scope of `profile`, from `longList`, with an Item. */
+const openLongList = (
+  page: Page,
+  width: number,
+  profile: Profile,
+  answer?: GridAPI["answer"],
+) =>
+  openGrid(
+    page,
+    width,
+    profile,
+    async (request, url, route) => {
+      if (await answer?.(request, url, route)) return true;
+      if (url.pathname !== "/api/items") return false;
+      await route.fulfill({
+        json: { items: [item("Wire one", "wire")], next_cursor: null },
+      });
+      return true;
+    },
+    longList,
+  );
+
+/** Opens the picker from #tag-15's chip, with its row in the middle. */
+async function openCentred(page: Page) {
+  await scopeChip(page, "#tag-15").click();
+  await expect
+    .poll(() => highlightedRow(page))
+    .toEqual({ name: "tag-15", rowsOff: 0, shown: true });
+}
+
+for (const width of [1280, 390]) {
+  for (const [name, profile] of [
+    ["tag-15", { tag_pref: "tag-15" }],
+    ["Feed tag-15", { feed_pref: "tag-15" }],
+  ] as const) {
+    test(`at ${width}px, after a Clear, the picker opens with ${name} in the middle of a long list`, async ({
+      page,
+    }) => {
+      await openLongList(page, width, profile);
+      await page
+        .getByRole("button", { name: "Mark the rest read & clear" })
+        .click();
+      await expect(page.locator("[data-item-id]")).toHaveCount(0);
+      // Clearing opens nothing by itself.
+      await expect(pickerList(page)).toHaveCount(0);
+
+      await page.locator(".tag-chip-body").click();
+      await expect
+        .poll(() => highlightedRow(page))
+        .toEqual({ name, rowsOff: 0, shown: true });
+    });
+  }
+}
+
+// Unscoped, or in the first or last Scope, the list opens at that end of its
+// scroll, with the highlighted row in view.
+for (const [name, profile, end] of [
+  ["design", {}, "top"],
+  ["design", { tag_pref: "design" }, "top"],
+  ["Wire", { feed_pref: "wire" }, "bottom"],
+] as const) {
+  test(`the picker opens on ${name} at the ${end} of a long list, ${Object.keys(profile)[0] ?? "unscoped"}`, async ({
+    page,
+  }) => {
+    await openLongList(page, 1280, profile);
+    await page.keyboard.press("#");
+    await expect
+      .poll(() => highlightedRow(page))
+      .toMatchObject({ name, shown: true });
+    await expect
+      .poll(() =>
+        pickerList(page).evaluate((list) => {
+          if (list.scrollHeight <= list.clientHeight) return "no scroll";
+          if (list.scrollTop === 0) return "top";
+          const left = list.scrollHeight - list.clientHeight - list.scrollTop;
+          return left < 1 ? "bottom" : `${left}px left`;
+        }),
+      )
+      .toBe(end);
+  });
+}
+
+test("the picker keeps its place when the counts it asked for arrive", async ({
+  page,
+}) => {
+  let opened = false;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await openLongList(
+    page,
+    1280,
+    { tag_pref: "tag-15" },
+    async (_request, url, route) => {
+      if (!opened || url.pathname !== "/api/feeds/counts") return false;
+      await held;
+      await route.fulfill({
+        json: {
+          feeds: itemCounts(
+            longList.map((feed) => ({ ...feed, item_count: 7 })),
+          ),
+        },
+      });
+      return true;
+    },
+  );
+  opened = true;
+  await openCentred(page);
+
+  // The user has scrolled on by three rows before the counts land.
+  await pickerList(page).evaluate((list) => {
+    const row = list.querySelector<HTMLElement>(".highlighted");
+    list.scrollTop += 3 * (row?.offsetHeight ?? 0);
+  });
+  const moved = { name: "tag-15", rowsOff: -3, shown: true };
+  await expect.poll(() => highlightedRow(page)).toEqual(moved);
+  release();
+  await expect(
+    page.getByRole("option", { name: /^tag-15\b/ }).locator("small"),
+  ).toHaveText("7");
+  await expect.poll(() => highlightedRow(page)).toEqual(moved);
+});
+
+for (const [button, name, profile] of [
+  ["Scope to a tag or feed", "tag-15", { tag_pref: "tag-15" }],
+  ["Scope to a feed", "Feed tag-15", { feed_pref: "tag-15" }],
+] as const) {
+  test(`at 390px, the Tag strip's "${button}" opens the picker with ${name} in the middle`, async ({
+    page,
+  }) => {
+    await openLongList(page, 390, profile);
+    await page
+      .locator(".tag-strip")
+      .getByRole("button", { name: button, exact: true })
+      .click();
+    await expect
+      .poll(() => highlightedRow(page))
+      .toEqual({ name, rowsOff: 0, shown: true });
+  });
+}
+
+for (const width of [1280, 390]) {
+  test(`at ${width}px, the arrow keys keep the picker's highlighted row in view, round both ends`, async ({
+    page,
+  }) => {
+    await openLongList(page, width, { tag_pref: "tag-15" });
+    await openCentred(page);
+
+    const press = async (key: string, times: number, name: string) => {
+      for (let count = 0; count < times; count++)
+        await page.keyboard.press(key);
+      await expect
+        .poll(() => highlightedRow(page))
+        .toMatchObject({ name, shown: true });
+    };
+    await press("ArrowDown", 9, "tag-24");
+    await press("ArrowUp", 20, "tag-04");
+    // Up past the first row, #design, to the last, and down past it again.
+    await press("ArrowUp", 5, "Wire");
+    await press("ArrowDown", 1, "design");
+    // The first row brings the "Tags" heading above it back too.
+    await expect
+      .poll(() => pickerList(page).evaluate((list) => list.scrollTop))
+      .toBe(0);
+  });
+}
+
+test("a mouse at rest over the picker leaves the highlight to the arrow keys", async ({
+  page,
+}) => {
+  await openLongList(page, 1280, { tag_pref: "tag-15" });
+  await openCentred(page);
+
+  // A hover highlights the row under it and scrolls nothing.
+  const before = await pickerList(page).evaluate((list) => list.scrollTop);
+  await page.getByRole("option", { name: /^tag-17\b/ }).hover();
+  await expect
+    .poll(() => highlightedRow(page))
+    .toEqual({ name: "tag-17", rowsOff: 2, shown: true });
+  await expect
+    .poll(() => pickerList(page).evaluate((list) => list.scrollTop))
+    .toBe(before);
+
+  // The list scrolls rows past the mouse, which must not take the highlight.
+  for (const next of ["tag-18", "tag-19", "tag-20", "tag-21", "tag-22"]) {
+    await page.keyboard.press("ArrowDown");
+    await restingHover(page);
+    await expect
+      .poll(() => highlightedRow(page))
+      .toMatchObject({ name: next, shown: true });
+  }
+});
+
+test("typing in the picker shows its matches from the first", async ({
+  page,
+}) => {
+  await openLongList(page, 1280, { tag_pref: "tag-15" });
+  await openCentred(page);
+  // Still a long list: every Tag but #design and #tech matches.
+  await page.keyboard.type("tag");
+  await expect(page.getByRole("option", { name: /^design\b/ })).toHaveCount(0);
+  await expect
+    .poll(() => highlightedRow(page))
+    .toMatchObject({ name: "tag-01", shown: true });
+});
 
 const undoToast = (page: Page) => page.locator(".finish-undo-toast");
 const undoButton = (page: Page) =>

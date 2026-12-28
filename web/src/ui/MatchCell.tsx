@@ -18,6 +18,7 @@ import { isVideoItem } from "../video-item";
 import { phoneViewportQuery } from "../viewport";
 import { ExpiryPill } from "./ExpiryPill";
 import { UnreadDot } from "./Grid";
+import { mouseMoved } from "./mouse-moved";
 import { ResponsiveImage } from "./ResponsiveImage";
 import { KeptMarker, SignalMarker } from "./SignalState";
 import { SourceBadge } from "./SourceBadge";
@@ -179,7 +180,9 @@ export function MatchCell(props: {
       data-kept={item().hearted ? "" : undefined}
       data-read={item().read && !props.archive ? "" : undefined}
       onFocus={props.onFocus}
-      onMouseEnter={props.onFocus}
+      onMouseMove={(event) => {
+        if (mouseMoved(event)) props.onFocus();
+      }}
       onPointerDown={startPress}
       onPointerMove={(event) => {
         if (press && moveLongPress(press, event.clientX, event.clientY))

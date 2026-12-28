@@ -1,5 +1,6 @@
 import { phoneViewportMaxWidth, smallPhoneMaxWidth } from "../src/viewport";
 import { animationsFinished } from "./animations";
+import { restingHover } from "./focus";
 import { openGrid } from "./grid-fixture";
 import { stubGridAPI } from "./grid-header";
 import { openReader } from "./reader";
@@ -184,6 +185,28 @@ for (const width of widths) {
         });
   });
 }
+
+// A key's scroll slides results under a mouse at rest, which the browser
+// reports as a hover; the grid's Cursor stays with the keys then too.
+test("a mouse at rest over the results leaves their focus to the keys", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openSearchApp(page);
+  await search(page);
+  await page.keyboard.press("ArrowDown");
+  await expect(result(page, "result-0")).toBeFocused();
+  await result(page, "result-4").hover();
+  await expect(result(page, "result-4")).toHaveClass(/\bfocused\b/);
+  for (let next = 5; next < 45; next++) {
+    await page.keyboard.press("j");
+    await restingHover(page);
+    await expect(result(page, `result-${next}`)).toHaveClass(/\bfocused\b/);
+  }
+  // Moved, the mouse has the focus again.
+  await result(page, "result-40").hover();
+  await expect(result(page, "result-40")).toHaveClass(/\bfocused\b/);
+});
 
 // A focused button in a result keeps Enter for itself: Search's keys once
 // opened the result's reader instead (#153).

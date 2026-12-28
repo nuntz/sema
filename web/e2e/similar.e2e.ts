@@ -3,7 +3,7 @@ import {
   animationTimeline,
   startedAnimations,
 } from "./animations";
-import { presses } from "./focus";
+import { presses, restingHover } from "./focus";
 import { stubGridAPI } from "./grid-header";
 import { openReader } from "./reader";
 import { activateStandalone, simulateSafeArea } from "./standalone";
@@ -289,6 +289,25 @@ test.describe("a walk through Similar", () => {
     await page.goBack();
     await expect(anySimilar(page)).toHaveCount(0);
   });
+});
+
+test("a mouse at rest over Similar leaves its cells' focus to the keys", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { cursorID } = await openApp(page, 60);
+  await page.keyboard.press("r");
+  const cell = (index: number) =>
+    similarCell(page, `${cursorID}-near-${index}`);
+  await cell(4).hover();
+  await expect(cell(4)).toHaveClass(/\bfocused\b/);
+  for (let next = 5; next < 45; next++) {
+    await page.keyboard.press("j");
+    await restingHover(page);
+    await expect(cell(next)).toHaveClass(/\bfocused\b/);
+  }
+  await cell(40).hover();
+  await expect(cell(40)).toHaveClass(/\bfocused\b/);
 });
 
 // A focused button in a Similar cell keeps Enter for itself, and Enter on the

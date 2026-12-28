@@ -12,6 +12,7 @@ import { Tooltip } from "../components/Tooltip";
 import { formatCount } from "../count-label";
 import { sameGridScope } from "../grid-scope";
 import type { Feed, FeedItemCounts, GridScope } from "../types";
+import { mouseMoved } from "./mouse-moved";
 import { SourceBadge } from "./SourceBadge";
 import {
   feedScopeChip,
@@ -54,6 +55,7 @@ export function TagFilter(props: {
   const [highlight, setHighlight] = createSignal(0);
   const [mode, setMode] = createSignal<TagFilterMode>("all");
   let input!: HTMLInputElement;
+  let list!: HTMLDivElement;
   let previousOpenRequest = props.openRequest?.id;
 
   const matches = createMemo(() => {
@@ -92,13 +94,44 @@ export function TagFilter(props: {
   const current = (option: ScopeFilterOption) =>
     sameGridScope(option, props.value);
 
+  // Every scroll here moves the list alone, so the page behind it stays put.
+  const highlightedRow = () => {
+    const option = matches()[highlight()];
+    return option && document.getElementById(scopeOptionID(option));
+  };
+  const centreHighlight = () => {
+    const row = highlightedRow();
+    if (row)
+      list.scrollTop =
+        row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
+  };
+  /** Moves the highlight by key to `index`, round either end, scrolling only
+   * as far as shows its row; the first row shows the heading above it too. */
+  const moveHighlight = (index: number) => {
+    const count = Math.max(matches().length, 1);
+    setHighlight((index + count) % count);
+    const row = highlightedRow();
+    if (!row) return;
+    const top = highlight() === 0 ? 0 : row.offsetTop;
+    const bottom = row.offsetTop + row.offsetHeight;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight)
+      list.scrollTop = bottom - list.clientHeight;
+  };
+
   const begin = (nextMode: TagFilterMode = "all") => {
     setMode(nextMode);
     setQuery("");
-    // It opens on the current Scope, so Enter keeps it (#193).
+    // It opens on the current Scope, so Enter keeps it (#193), with its row in
+    // the middle of the list, between the Scopes on either side.
     setHighlight(scopeOptionIndex(matches(), props.value));
     setOpen(true);
-    queueMicrotask(() => input?.focus());
+    // The Tag strip opens it from an effect, which draws the rows only once it
+    // ends.
+    queueMicrotask(() => {
+      input?.focus();
+      centreHighlight();
+    });
   };
   const apply = (scope: GridScope) => {
     props.onChange(scope);
@@ -151,14 +184,10 @@ export function TagFilter(props: {
     const available = matches();
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setHighlight((value) => (value + 1) % Math.max(available.length, 1));
+      moveHighlight(highlight() + 1);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setHighlight(
-        (value) =>
-          (value - 1 + Math.max(available.length, 1)) %
-          Math.max(available.length, 1),
-      );
+      moveHighlight(highlight() - 1);
     } else if (event.key === "Enter") {
       event.preventDefault();
       const next = scopeForEnter(available, highlight());
@@ -307,6 +336,7 @@ export function TagFilter(props: {
             onInput={(event) => {
               setQuery(event.currentTarget.value);
               setHighlight(0);
+              list.scrollTop = 0;
             }}
             onKeyDown={onKeyDown}
             onBlur={(event) => {
@@ -318,7 +348,12 @@ export function TagFilter(props: {
                 setOpen(false);
             }}
           />
-          <div id="grid-scope-options" class="grid-tag-menu" role="listbox">
+          <div
+            ref={list}
+            id="grid-scope-options"
+            class="grid-tag-menu"
+            role="listbox"
+          >
             <Show
               when={matches().length > 0}
               fallback={<span class="no-tag">{emptyCopy()}</span>}
@@ -337,7 +372,9 @@ export function TagFilter(props: {
                         class="tag-scope-option"
                         classList={{ highlighted: index() === highlight() }}
                         onMouseDown={(event) => event.preventDefault()}
-                        onMouseEnter={() => setHighlight(index())}
+                        onMouseMove={(event) => {
+                          if (mouseMoved(event)) setHighlight(index());
+                        }}
                         onClick={() => apply(optionScope(option))}
                       >
                         <span>{option.tag}</span>
@@ -371,7 +408,9 @@ export function TagFilter(props: {
                         class="feed-scope-option"
                         classList={{ highlighted: index() === highlight() }}
                         onMouseDown={(event) => event.preventDefault()}
-                        onMouseEnter={() => setHighlight(index())}
+                        onMouseMove={(event) => {
+                          if (mouseMoved(event)) setHighlight(index());
+                        }}
                         onClick={() => apply(optionScope(option))}
                       >
                         <SourceBadge
