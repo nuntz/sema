@@ -108,3 +108,95 @@ func TestRefusalRetryAndOrdinaryError(t *testing.T) {
 		t.Fatalf("ordinary error=%+v", got)
 	}
 }
+
+// nextFetchClock is when AfterFetch scheduled feed's next fetch, to the second.
+func nextFetchClock(t *testing.T, feed domain.Feed) string {
+	t.Helper()
+	next, err := time.Parse(time.RFC3339Nano, feed.NextFetchAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return next.UTC().Format("2006-01-02 15:04:05")
+}
+
+func TestDailyYouTubeFeedIsNeverScheduledDuringTheNightly503s(t *testing.T) {
+	fetched := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	// Each Feed ID was picked for its daily slot.
+	for _, test := range []struct{ feedID, connector, want string }{
+		{"channel-3999", domain.ConnectorYouTube, "2027-01-02 01:59:02"},
+		{"channel-13", domain.ConnectorYouTube, "2027-01-02 08:00:17"},   // slot 02:00:17
+		{"channel-3780", domain.ConnectorYouTube, "2027-01-02 08:59:29"}, // slot 07:59:29
+		{"channel-1741", domain.ConnectorYouTube, "2027-01-02 08:00:13"},
+		{"channel-13", domain.ConnectorRSS, "2027-01-02 02:00:17"},
+		{"channel-13", "", "2027-01-02 02:00:17"},
+	} {
+		t.Run(test.feedID+" "+test.connector, func(t *testing.T) {
+			feed := domain.Feed{PK: "U#user", FeedID: test.feedID, Connector: test.connector, FetchIntervalH: 24}
+			got, _ := AfterFetch(feed, domain.FetchResult{}, nil, fetched)
+			if next := nextFetchClock(t, got); next != test.want {
+				t.Fatalf("next fetch = %s, want %s", next, test.want)
+			}
+		})
+	}
+}
+
+func TestYouTubeRetryAfterAnErrorSkipsTheNightly503s(t *testing.T) {
+	unavailable := &connector.HTTPStatusError{StatusCode: http.StatusServiceUnavailable}
+	// The first retry comes two hours after the failed fetch.
+	for _, test := range []struct{ failed, feedID, connector, want string }{
+		{"2027-01-01 23:59:59", "channel-13", domain.ConnectorYouTube, "2027-01-02 01:59:59"},
+		{"2027-01-02 00:00:00", "channel-13", domain.ConnectorYouTube, "2027-01-02 08:00:17"},
+		{"2027-01-02 03:58:00", "channel-13", domain.ConnectorYouTube, "2027-01-02 08:00:17"},
+		{"2027-01-02 03:58:00", "channel-3780", domain.ConnectorYouTube, "2027-01-02 08:59:29"},
+		{"2027-01-02 05:59:59", "channel-13", domain.ConnectorYouTube, "2027-01-02 08:00:17"},
+		{"2027-01-02 06:00:00", "channel-13", domain.ConnectorYouTube, "2027-01-02 08:00:00"},
+		{"2027-01-02 03:58:00", "channel-13", domain.ConnectorRSS, "2027-01-02 05:58:00"},
+	} {
+		t.Run(test.failed+" "+test.feedID+" "+test.connector, func(t *testing.T) {
+			failed, err := time.Parse("2006-01-02 15:04:05", test.failed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			feed := domain.Feed{PK: "U#user", FeedID: test.feedID, Connector: test.connector, FetchIntervalH: 24}
+			got, _ := AfterFetch(feed, domain.FetchResult{}, unavailable, failed)
+			if next := nextFetchClock(t, got); next != test.want {
+				t.Fatalf("retry = %s, want %s", next, test.want)
+			}
+		})
+	}
+}
+
+func TestRefusedYouTubeFeedKeepsTheRefusedScheduleAtNight(t *testing.T) {
+	refused := &connector.HTTPStatusError{StatusCode: http.StatusInternalServerError, Header: http.Header{"Retry-After": {"3600"}}}
+	feed := domain.Feed{PK: "U#user", FeedID: "channel-13", Connector: domain.ConnectorYouTube, FetchIntervalH: 24}
+	got, _ := AfterFetch(feed, domain.FetchResult{}, refused, time.Date(2027, 1, 2, 3, 58, 0, 0, time.UTC))
+	if next := nextFetchClock(t, got); next != "2027-01-02 04:58:00" {
+		t.Fatalf("retry = %s, want the time Retry-After gave", next)
+	}
+}
+
+// A fetch can also succeed during the night, after a manual retry. The Feed's
+// slot may have passed by then, but the fetch it was moved to has not.
+func TestNightFetchKeepsTheSameMorningsMovedFetch(t *testing.T) {
+	for _, test := range []struct{ fetched, feedID, connector, want string }{
+		{"2027-01-02 01:45:00", "channel-13", domain.ConnectorYouTube, "2027-01-02 08:00:17"}, // slot 02:00:17, too soon to use
+		{"2027-01-02 04:00:00", "channel-13", domain.ConnectorYouTube, "2027-01-02 08:00:17"},
+		{"2027-01-02 08:10:00", "channel-3780", domain.ConnectorYouTube, "2027-01-02 08:59:29"}, // slot 07:59:29
+		{"2027-01-02 07:45:00", "channel-13", domain.ConnectorYouTube, "2027-01-03 08:00:17"},   // under 30 minutes away
+		{"2027-01-02 08:00:20", "channel-13", domain.ConnectorYouTube, "2027-01-03 08:00:17"},
+		{"2027-01-02 04:00:00", "channel-3999", domain.ConnectorYouTube, "2027-01-03 01:59:02"},
+		{"2027-01-02 04:00:00", "channel-13", domain.ConnectorRSS, "2027-01-03 02:00:17"},
+	} {
+		t.Run(test.fetched+" "+test.feedID+" "+test.connector, func(t *testing.T) {
+			fetched, err := time.Parse("2006-01-02 15:04:05", test.fetched)
+			if err != nil {
+				t.Fatal(err)
+			}
+			feed := domain.Feed{PK: "U#user", FeedID: test.feedID, Connector: test.connector, FetchIntervalH: 24}
+			got, _ := AfterFetch(feed, domain.FetchResult{}, nil, fetched)
+			if next := nextFetchClock(t, got); next != test.want {
+				t.Fatalf("next fetch = %s, want %s", next, test.want)
+			}
+		})
+	}
+}

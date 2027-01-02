@@ -122,6 +122,8 @@ Sema counts the new Items each Feed brought over the last seven UTC days, today 
 
 New Feeds start hourly for their first week. A quiet Feed that gets busy speeds up on the first fetch that takes its count past a threshold. The user can pin any Feed to a fixed Cadence. The trade-off is deliberate: a Feed that publishes rarely may be seen up to a day late.
 
+YouTube answers many feed requests with a 503 every night between 02:00 and 08:00 UTC. A YouTube Feed's scheduled fetch, or its retry after a failed one, that would fall in those hours moves to the hour after them. Refusals keep their own schedule, below (#245).
+
 A Refused fetch is not a Feed error. Examples are a 429 from any source, and the 404s and 500s YouTube returns when it throttles feed readers. A refusal never slows or breaks the Feed. Sema retries at the time the source's `Retry-After` header gives. Without that header, it retries after one Cadence period or six hours, whichever is shorter, plus up to five minutes of jitter, so the retry lands outside the source's burst window. Only a Feed refused continuously for a day is shown as broken, and Sema keeps retrying it on the same schedule.
 
 ## Connectors

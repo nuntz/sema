@@ -237,7 +237,7 @@ func (h *handler) persistFeed(ctx context.Context, userID string, fetched domain
 		fetched.FetchIntervalH = current.FetchIntervalH
 		if lastFetch, parseErr := time.Parse(time.RFC3339Nano, fetched.LastFetchAt); parseErr == nil {
 			domain.UpdateCadence(&fetched, lastFetch, 0)
-			fetched.NextFetchAt = domain.Timestamp(domain.NextFeedFetch(feedstatus.ScheduleKey(fetched), lastFetch, domain.FeedIntervalHours(fetched)))
+			fetched.NextFetchAt = domain.Timestamp(feedstatus.NextFetch(fetched, lastFetch))
 		}
 	}
 	fetched.FetchIntervalH = current.FetchIntervalH

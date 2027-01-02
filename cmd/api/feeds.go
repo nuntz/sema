@@ -288,7 +288,7 @@ func (s *server) patchFeed(ctx context.Context, user *requestsnapshot.Snapshot, 
 		}
 		domain.UpdateCadence(&feed, time.Now().UTC(), 0)
 		if feed.ErrorCount == 0 && feed.RefusedSince == "" {
-			feed.NextFetchAt = domain.Timestamp(domain.NextFeedFetch(feedstatus.ScheduleKey(feed), time.Now().UTC(), domain.FeedIntervalHours(feed)))
+			feed.NextFetchAt = domain.Timestamp(feedstatus.NextFetch(feed, time.Now().UTC()))
 		}
 	}
 	if input.Muted != nil {

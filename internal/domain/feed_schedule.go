@@ -7,12 +7,15 @@ import (
 
 const (
 	defaultFeedFetchPeriod = time.Hour
-	minFeedDelay           = 30 * time.Minute
+	// MinFeedDelay is the least time between a fetch and the Feed's next slot.
+	MinFeedDelay = 30 * time.Minute
 )
 
 // NextFeedFetch assigns each feed a stable phase within the hour. Requiring the
 // next occurrence to be at least 30 minutes away prevents an early scheduler
 // invocation from selecting the phase that the current fetch is satisfying.
+// Callers schedule a Feed with feedstatus.NextFetch, which also applies its
+// Connector's rules.
 func NextFeedFetch(key string, after time.Time, intervalHours ...int) time.Time {
 	after = after.UTC()
 	period := defaultFeedFetchPeriod
@@ -23,7 +26,7 @@ func NextFeedFetch(key string, after time.Time, intervalHours ...int) time.Time 
 		}
 	}
 	next := after.Truncate(period).Add(StableOffset(key, period))
-	for next.Before(after.Add(minFeedDelay)) {
+	for next.Before(after.Add(MinFeedDelay)) {
 		next = next.Add(period)
 	}
 	return next

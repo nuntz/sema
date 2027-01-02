@@ -63,6 +63,26 @@ func TestFeedListExcludesLinkItemsAndExposesRefusals(t *testing.T) {
 	}
 }
 
+func TestPatchCadenceKeepsAYouTubeFeedOutOfTheNightly503s(t *testing.T) {
+	// channel-13's daily slot is 02:00:17 UTC, whatever day the test runs.
+	feed := domain.Feed{PK: "U#user", SK: "F#channel-13", FeedID: "channel-13", Connector: domain.ConnectorYouTube, FetchIntervalH: 1}
+	s := &server{
+		store:         &fakeAPIStore{feed: func(context.Context, string, string) (domain.Feed, error) { return feed, nil }},
+		snapshotStore: &fakeSnapshotStore{putFeed: func(_ context.Context, saved domain.Feed) error { feed = saved; return nil }},
+	}
+	got := s.patchFeed(context.Background(), s.requestSnapshot("user"), "channel-13", `{"fetch_interval_h":24}`)
+	if got.StatusCode != 200 {
+		t.Fatalf("status = %d, body = %s", got.StatusCode, got.Body)
+	}
+	next, err := time.Parse(time.RFC3339Nano, feed.NextFetchAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if clock := next.UTC().Format("15:04:05"); clock != "08:00:17" {
+		t.Fatalf("next fetch = %s, want 08:00:17", next)
+	}
+}
+
 func TestSubscribeCadenceDefaultsAndPins(t *testing.T) {
 	for _, cadence := range []string{"", `,"fetch_interval_h":null`, `,"fetch_interval_h":6`, `,"fetch_interval_h":5`} {
 		var saved domain.Feed

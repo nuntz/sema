@@ -312,6 +312,28 @@ func TestPersistFeedDropsResultForEditedURL(t *testing.T) {
 	}
 }
 
+func TestCadenceEditedDuringAFetchKeepsAYouTubeFeedOutOfTheNightly503s(t *testing.T) {
+	// channel-13's daily slot is 02:00:17 UTC.
+	fetched := domain.Feed{
+		PK: "U#user", SK: "F#channel-13", FeedID: "channel-13", Connector: domain.ConnectorYouTube,
+		URL: "https://example.com/feed", FetchIntervalH: 1, LastStatus: "200", LastFetchAt: "2027-01-01T12:00:00Z",
+	}
+	current := fetched
+	current.FetchIntervalH = 24
+	store := &fakeFeedStore{feed: current}
+	handler := &handler{store: store}
+	if err := handler.persistFeed(context.Background(), "user", fetched); err != nil {
+		t.Fatal(err)
+	}
+	next, err := time.Parse(time.RFC3339Nano, store.putFeeds[0].NextFetchAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := next.UTC().Format("2006-01-02 15:04:05"); got != "2027-01-02 08:00:17" {
+		t.Fatalf("next fetch = %s, want 2027-01-02 08:00:17", got)
+	}
+}
+
 func TestRefusalsPersistAndRecover(t *testing.T) {
 	for _, test := range []struct {
 		connector       string
