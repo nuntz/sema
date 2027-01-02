@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -174,6 +175,32 @@ func TestEveryLambdaActionFitsInsideTheBoundary(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// Body images decode and encode one at a time, so the item worker needs a full
+// vCPU to finish an image-heavy Item inside its budget (#244). Lambda gives one
+// at 1,769 MB. Go's memory limit has to follow the size: near it, the worker is
+// killed before the collector reacts; far below it, memory goes unused.
+func TestItemWorkerHasAFullVCPUAndAMemoryLimitToMatch(t *testing.T) {
+	mocks := runStack(t)
+	functions := mocks.of("aws:lambda/function:Function")
+	index := slices.IndexFunc(functions, func(entry registered) bool { return entry.name == "item-worker" })
+	if index < 0 {
+		t.Fatal("no item-worker function registered")
+	}
+	inputs := functions[index].inputs
+	memory := inputs["memorySize"].NumberValue()
+	if memory < 1769 {
+		t.Errorf("item-worker memory = %v MB, want at least 1769 for a full vCPU", memory)
+	}
+	raw := inputs["environment"].ObjectValue()["variables"].ObjectValue()["GOMEMLIMIT"].StringValue()
+	limit, err := strconv.ParseFloat(strings.TrimSuffix(raw, "MiB"), 64)
+	if err != nil {
+		t.Fatalf("GOMEMLIMIT = %q, want a number of MiB", raw)
+	}
+	if share := limit / memory; share < 0.7 || share > 0.85 {
+		t.Errorf("GOMEMLIMIT = %s is %.0f%% of %v MB, want 70%% to 85%%", raw, share*100, memory)
 	}
 }
 

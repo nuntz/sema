@@ -10,6 +10,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -110,6 +111,72 @@ func TestFetchBodyImageDownscalesLongerEdgeToSixteenHundredPixels(t *testing.T) 
 	configuration, format, err := image.DecodeConfig(bytes.NewReader(inline.Bytes))
 	if err != nil || format != "webp" || configuration.Width != 1600 || configuration.Height != 533 {
 		t.Fatalf("encoded body image = %#v, %q, %v", configuration, format, err)
+	}
+}
+
+// Publishers send cut-out product shots and screenshots: a picture on a large
+// transparent surround. At the encoder's default effort this one took 17 to 26
+// times as long as the same picture without transparency, and now takes two to
+// three times as long (#244). The bound sits between, so a busy machine doesn't
+// decide the result. With GOMAXPROCS=1 the encoder searches another way, fast at
+// either effort; the item worker has two.
+func TestFetchBodyImageKeepsTransparencyWithoutSlowingDown(t *testing.T) {
+	const width, height, maxRatio = 1500, 1000, 7
+	opaque := image.NewNRGBA(image.Rect(0, 0, width, height))
+	cutOut := image.NewNRGBA(opaque.Bounds())
+	for y := range height {
+		for x := range width {
+			pixel := color.NRGBA{R: uint8(x / 8), G: uint8(x / 6), B: uint8(y / 4), A: 255}
+			opaque.SetNRGBA(x, y, pixel)
+			// Opaque inside an ellipse, fading to nothing over its edge.
+			dx, dy := float64(x-width/2)/(width/2), float64(y-height/2)/(height/2)
+			pixel.A = uint8(255 * min(1, max(0, (0.3-dx*dx-dy*dy)*40)))
+			cutOut.SetNRGBA(x, y, pixel)
+		}
+	}
+	processor := func(source image.Image) *Processor {
+		var body bytes.Buffer
+		if err := png.Encode(&body, source); err != nil {
+			t.Fatal(err)
+		}
+		return newProcessor(&fakeClient{response: httpx.Response{
+			StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"image/png"}}, Body: body.Bytes(),
+		}})
+	}
+	fetch := func(p *Processor) (Image, time.Duration) {
+		started := time.Now()
+		stored, err := p.FetchBodyImage(context.Background(), "https://publisher.example/image.png")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return stored, time.Since(started)
+	}
+
+	opaqueProcessor, cutOutProcessor := processor(opaque), processor(cutOut)
+	opaqueTime, cutOutTime := time.Duration(math.MaxInt64), time.Duration(math.MaxInt64)
+	var stored Image
+	// Take turns, so a spell of load slows both, and compare the fastest of each.
+	for range 3 {
+		_, elapsed := fetch(opaqueProcessor)
+		opaqueTime = min(opaqueTime, elapsed)
+		stored, elapsed = fetch(cutOutProcessor)
+		cutOutTime = min(cutOutTime, elapsed)
+	}
+	if cutOutTime > maxRatio*opaqueTime {
+		t.Errorf("a transparent surround took %v, over %d times the %v the opaque picture took", cutOutTime, maxRatio, opaqueTime)
+	}
+
+	decoded, _, err := image.Decode(bytes.NewReader(stored.Bytes))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for y := range height {
+		for x := range width {
+			_, _, _, alpha := decoded.At(x, y).RGBA()
+			if got, want := uint8(alpha>>8), cutOut.NRGBAAt(x, y).A; got != want {
+				t.Fatalf("alpha at %d,%d = %d, want %d", x, y, got, want)
+			}
+		}
 	}
 }
 

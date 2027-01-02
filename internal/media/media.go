@@ -234,6 +234,10 @@ func (p *Processor) FetchBodyImage(ctx context.Context, sourceURL string) (Image
 	}
 	options := webpcodec.DefaultOptions()
 	options.Quality = 85
+	// At the default effort, 4, a picture on a transparent surround took about 16 s
+	// on a 1,024 MB Lambda, nearly all of it compressing the alpha channel. 3 takes
+	// under 1 s there, keeps alpha exact and stores 3% to 8% more bytes (#244).
+	options.Method = 3
 	var output bytes.Buffer
 	if err := webpcodec.Encode(&output, encoded, options); err != nil {
 		return Image{}, &LeadError{URL: sourceURL, ContentType: contentType, Err: fmt.Errorf("encode: %w", err)}

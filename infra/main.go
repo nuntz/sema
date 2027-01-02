@@ -280,8 +280,10 @@ func program(ctx *pulumi.Context, assets programAssets) error {
 	if err != nil {
 		return err
 	}
-	itemWorker, err := function(ctx, "item-worker", itemRole, 1024, itemWorkerTimeoutSeconds, 10, merge(common, storyEnvironment, pulumi.StringMap{
-		"GOMEMLIMIT": pulumi.String("800MiB"), "JUDGE_QUEUE_URL": judgeQueue.Url,
+	// 1,769 MB is where Lambda gives a full vCPU, which body images need to decode and
+	// encode inside their budget (#244). Keep GOMEMLIMIT at about 80% of it.
+	itemWorker, err := function(ctx, "item-worker", itemRole, 1769, itemWorkerTimeoutSeconds, 10, merge(common, storyEnvironment, pulumi.StringMap{
+		"GOMEMLIMIT": pulumi.String("1400MiB"), "JUDGE_QUEUE_URL": judgeQueue.Url,
 	}))
 	if err != nil {
 		return err
